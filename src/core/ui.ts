@@ -1,0 +1,214 @@
+/**
+ * UI ⇄ game bridge. The UI (src/ui, Preact) renders from these signals and calls these commands;
+ * it never touches the sim, three.js or audio directly. The game layer (src/game) implements it.
+ * A mock implementation for UI development lives in src/ui/dev.
+ */
+import type { Signal } from '@preact/signals';
+import type { AiStatus } from './ai';
+import type {
+  AbilityKind, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MissionDef, MissionResult, MutatorDef,
+  Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind, WavePlan,
+} from './types';
+
+export type Screen =
+  | 'boot' | 'title' | 'campaign' | 'briefing' | 'skirmish' | 'expansions' | 'tech' | 'codex'
+  | 'settings' | 'loading' | 'mission' | 'debrief' | 'credits';
+
+export interface HudTowerOption {
+  kind: TowerKind;
+  name: string;
+  role: string;
+  cost: number;
+  color: string;
+  hotkey: string;
+  affordable: boolean;
+  unlocked: boolean;
+}
+
+export interface HudStatRow {
+  label: string;
+  value: string;
+  /** Value after the next upgrade, if any. */
+  next?: string;
+}
+
+export interface HudSelection {
+  towerId: number;
+  kind: TowerKind;
+  name: string;
+  level: number; // 0..2
+  kills: number;
+  damage: number;
+  targeting: TargetingMode;
+  targetingModes: TargetingMode[];
+  upgradeCost: number | null; // null at max
+  canUpgrade: boolean;
+  sellValue: number;
+  stats: HudStatRow[];
+  busy: 'building' | 'upgrading' | 'jammed' | null;
+  progress: number; // 0–1 for busy
+  /** Screen-space anchor (px) of the tower for the radial/context panel. */
+  screen: { x: number; y: number } | null;
+}
+
+export interface HudWave {
+  index: number; // current wave number, 1-based for display (0 before the first wave)
+  total: number; // 0 = endless
+  inProgress: boolean;
+  /** Seconds until the next wave auto-starts (when not in progress). */
+  countdown: number;
+  enemiesAlive: number;
+  enemiesRemaining: number; // not yet spawned + alive
+  /** Composition of the NEXT wave as far as the Warden's intel knows. */
+  preview: { kind: EnemyKind; count: number; elite?: boolean }[];
+  /** VESTA's read of the next wave / the Chorus's declared intent. */
+  intent: string;
+  canCallEarly: boolean;
+  earlyBonus: number;
+}
+
+export interface HudAbility {
+  kind: AbilityKind;
+  name: string;
+  description: string;
+  hotkey: string;
+  unlocked: boolean;
+  ready: boolean;
+  cooldown: number; // seconds remaining
+  cooldownTotal: number;
+}
+
+export interface CommsEntry {
+  id: number;
+  speaker: Speaker | 'warden';
+  text: string;
+  kind: 'line' | 'taunt' | 'player' | 'system' | 'intel';
+  time: number; // mission seconds
+}
+
+export interface HudAlert {
+  id: number;
+  text: string;
+  level: 'info' | 'warn' | 'danger' | 'good';
+}
+
+export interface HudState {
+  flux: number;
+  /** Flux gained by the last interest tick, and current rate (fraction per tick). */
+  interestRate: number;
+  cores: { total: number; home: number; loose: number; carried: number; lost: number };
+  wave: HudWave;
+  speed: number; // 1,2,4
+  paused: boolean;
+  score: number;
+  timeSec: number;
+  buildMenu: HudTowerOption[];
+  placing: TowerKind | null;
+  selection: HudSelection | null;
+  abilities: HudAbility[];
+  /** Ability currently being aimed, if any. */
+  aiming: AbilityKind | null;
+  comms: CommsEntry[];
+  speaking: Speaker | null;
+  alerts: HudAlert[];
+  /** Advisor is thinking (LLM in flight). */
+  advisorBusy: boolean;
+  /** Push-to-talk active. */
+  listening: boolean;
+  boss: { name: string; hp: number; shield: number } | null; // fractions 0–1
+  checkpointAvailable: boolean;
+  missionName: string;
+  fps: number;
+}
+
+export interface BriefingData {
+  mission: MissionDef;
+  difficulty: DifficultyId;
+  best: MissionResult | null;
+  /** New towers/enemies introduced in this mission. */
+  newTowers: TowerKind[];
+  newEnemies: EnemyKind[];
+}
+
+export interface DebriefData {
+  result: MissionResult;
+  mission: { id: string; name: string };
+  lines: DialogueLine[];
+  /** What the Chorus was thinking each wave (director reasoning). */
+  chorusLog: { wave: number; intent: string; reasoning: string; source: WavePlan['source'] }[];
+  /** New nemesis memory written after this battle, if any. */
+  nemesisNote: string | null;
+  unlocked: { towers: TowerKind[]; abilities: AbilityKind[]; insight: number };
+  nextMissionId: string | null;
+  /** Per tower-kind stats for the after-action table. */
+  towerStats: { kind: TowerKind; built: number; kills: number; damage: number }[];
+}
+
+export interface LoadingState {
+  title: string;
+  subtitle: string;
+  progress: number; // 0–1
+  tip: string;
+  /** ATLAS narration while generating a map. */
+  log: string[];
+}
+
+export interface UiState {
+  screen: Signal<Screen>;
+  /** Overlay on top of a mission. */
+  pauseMenu: Signal<boolean>;
+  hud: Signal<HudState>;
+  profile: Signal<Profile>;
+  settings: Signal<Settings>;
+  ai: Signal<AiStatus>;
+  campaigns: Signal<CampaignDef[]>;
+  briefing: Signal<BriefingData | null>;
+  debrief: Signal<DebriefData | null>;
+  loading: Signal<LoadingState>;
+  tech: Signal<TechDef[]>;
+  mutators: Signal<MutatorDef[]>;
+  /** Nemesis memory lines (title screen / codex flavour). */
+  nemesis: Signal<string[]>;
+  /** 0–1 smoothed voice level of whoever is speaking (portrait visualizers). Updated every frame. */
+  voiceLevel: Signal<number>;
+}
+
+export interface UiCommands {
+  // navigation
+  goto(screen: Screen): void;
+  openBriefing(missionId: string, difficulty: DifficultyId): void;
+  startMission(missionId: string, difficulty: DifficultyId): void;
+  startSkirmish(cfg: SkirmishConfig): void;
+  generateExpansion(prompt: string): void;
+  restartMission(): void;
+  quitToMenu(): void;
+  nextMission(): void;
+  // in-mission
+  selectBuild(kind: TowerKind | null): void;
+  upgradeSelected(): void;
+  sellSelected(): void;
+  setTargeting(mode: TargetingMode): void;
+  deselect(): void;
+  aimAbility(kind: AbilityKind | null): void;
+  setSpeed(speed: number): void;
+  togglePause(): void;
+  setPauseMenu(open: boolean): void;
+  callNextWave(): void;
+  rewindCheckpoint(): void;
+  /** Typed message to VESTA. */
+  askAdvisor(text: string): void;
+  /** Push-to-talk. */
+  talk(start: boolean): void;
+  focusHearth(): void;
+  // meta
+  buyTech(id: string): void;
+  updateSettings(patch: Partial<Settings>): void;
+  resetProfile(): void;
+  /** UI feedback sounds: 'hover' | 'click' | 'back' | 'error' | 'confirm'. */
+  uiSound(id: string): void;
+}
+
+export interface UiBridge {
+  state: UiState;
+  commands: UiCommands;
+}

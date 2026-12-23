@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tools/
+data/
+*.log
+.DS_Store
+.vite/
+tmp/

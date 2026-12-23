@@ -1,0 +1,33 @@
+{
+  "name": "ember-vigil",
+  "version": "0.1.0",
+  "description": "EMBER VIGIL — a 3D core-defense tower defense game with LLM-driven adversary, advisors and map generation.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/start.mjs",
+    "dev:web": "vite",
+    "dev:server": "tsx server/index.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "shot": "node tools/shot.mjs",
+    "models": "node tools/build-models.mjs"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.12.0",
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
