@@ -21,6 +21,9 @@ const HUD_INTERVAL = 0.1;
 const MAX_ALERTS = 5;
 const MAX_COMMS = 60;
 const ALERT_LIFE: Record<HudAlert['level'], number> = { info: 4, good: 4.5, warn: 5, danger: 6.5 };
+/** The HUD shows two alerts: when more are waiting, the older ones leave within this many seconds (danger stays longer). */
+const ALERTS_SHOWN = 2;
+const CROWDED_LIFE: Record<HudAlert['level'], number> = { info: 1.2, good: 1.5, warn: 1.8, danger: 3.5 };
 /** With modules attached, wait this long for their intel before showing the sim's own preview. */
 const INTEL_GRACE = 6;
 
@@ -209,6 +212,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       const a: HudAlert = focus ? { id: nextId++, text, level, focus } : { id: nextId++, text, level };
       alertExpiry.set(a.id, clock + ALERT_LIFE[level]);
       alerts = [...alerts, a].slice(-MAX_ALERTS);
+      if (alerts.length > ALERTS_SHOWN) for (const old of alerts.slice(0, -1)) alertExpiry.set(old.id, Math.min(alertExpiry.get(old.id) ?? 0, clock + CROWDED_LIFE[old.level]));
       dirty = true;
     },
     pushComms(entry) {

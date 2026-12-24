@@ -224,6 +224,8 @@ export const waves: WavePlan[] = [
       { kind: 'wisp', count: 20, interval: 0.6, delay: 42, entrance: 'air1' },
       { kind: 'dart', count: 12, interval: 0.7, delay: 34, entrance: 'A' },
       { kind: 'skitter', count: 24, interval: 0.3, delay: 30, entrance: 'B' },
+      { kind: 'husk', count: 5, interval: 3, delay: 24, entrance: 'A', elite: true, minDifficulty: 'warden', maxDifficulty: 'warden' },
+      { kind: 'husk', count: 2, interval: 5, delay: 24, entrance: 'A', elite: true, minDifficulty: 'veteran' },
     ],
     stratagems: [],
   },

@@ -103,6 +103,7 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'skitter', count: 5, interval: 1, delay: 0, entrance: 'A' },
       { kind: 'thrall', count: 4, interval: 1.8, delay: 6, entrance: 'B' },
+      { kind: 'thrall', count: 5, interval: 1.8, delay: 14, entrance: 'A', minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },
@@ -112,6 +113,7 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'thrall', count: 6, interval: 1.6, delay: 0, entrance: 'A' },
       { kind: 'skitter', count: 9, interval: 0.8, delay: 10, entrance: 'B' },
+      { kind: 'thrall', count: 8, interval: 1.4, delay: 16, entrance: 'B', minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },
@@ -140,7 +142,8 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'husk', count: 4, interval: 3, delay: 0, entrance: 'A' },
       { kind: 'thrall', count: 11, interval: 1.3, delay: 3, entrance: 'B' },
-      { kind: 'burrower', count: 2, interval: 4, delay: 18, entrance: 'A' },
+      { kind: 'burrower', count: 2, interval: 4, delay: 18, entrance: 'A', maxDifficulty: 'veteran' },
+      { kind: 'burrower', count: 1, interval: 1, delay: 20, entrance: 'B', minDifficulty: 'warden', maxDifficulty: 'warden' },
     ],
     stratagems: [],
   },
@@ -192,8 +195,9 @@ export const waves: WavePlan[] = [
       { kind: 'husk', count: 9, interval: 2.2, delay: 0, entrance: 'A' },
       { kind: 'warder', count: 4, interval: 4, delay: 3, entrance: 'A' },
       { kind: 'thrall', count: 16, interval: 1, delay: 4, entrance: 'B' },
-      { kind: 'burrower', count: 3, interval: 3, delay: 22, entrance: 'A' },
-      { kind: 'burrower', count: 2, interval: 3, delay: 30, entrance: 'B' },
+      { kind: 'burrower', count: 3, interval: 3, delay: 22, entrance: 'A', maxDifficulty: 'veteran' },
+      { kind: 'burrower', count: 2, interval: 3, delay: 30, entrance: 'B', maxDifficulty: 'veteran' },
+      { kind: 'burrower', count: 2, interval: 3, delay: 22, entrance: 'A', minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },
@@ -212,7 +216,9 @@ export const waves: WavePlan[] = [
   {
     index: 11, source: 'script', intent: 'One heavy guest and its runners',
     groups: [
-      { kind: 'crusher', count: 1, interval: 6, delay: 0, entrance: 'A' },
+      { kind: 'crusher', count: 1, interval: 6, delay: 0, entrance: 'A', maxDifficulty: 'recruit' },
+      { kind: 'crusher', count: 1, interval: 6, delay: 0, entrance: 'A', elite: true, minDifficulty: 'warden', maxDifficulty: 'veteran' },
+      { kind: 'crusher', count: 1, interval: 6, delay: 0, entrance: 'A', minDifficulty: 'nightmare' },
       { kind: 'mender', count: 2, interval: 4, delay: 4, entrance: 'A' },
       { kind: 'shade', count: 16, interval: 1.3, delay: 14, entrance: 'B' },
       { kind: 'dart', count: 18, interval: 1, delay: 24, entrance: 'B' },
@@ -240,6 +246,7 @@ export const waves: WavePlan[] = [
       { kind: 'warder', count: 4, interval: 4, delay: 6, entrance: 'A' },
       { kind: 'mender', count: 3, interval: 5, delay: 8, entrance: 'A' },
       { kind: 'burrower', count: 3, interval: 2.5, delay: 24, entrance: 'A' },
+      { kind: 'burrower', count: 1, interval: 1, delay: 36, entrance: 'B', elite: true, minDifficulty: 'warden', maxDifficulty: 'veteran' },
       { kind: 'husk', count: 7, interval: 2.4, delay: 26, entrance: 'B' },
       { kind: 'manta', count: 2, interval: 4, delay: 40, entrance: 'air1' },
       { kind: 'wisp', count: 22, interval: 0.6, delay: 46, entrance: 'air1' },

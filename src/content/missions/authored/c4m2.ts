@@ -113,6 +113,7 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'thrall', count: 3, interval: 2.4, delay: 0, entrance: 'A' },
       { kind: 'thrall', count: 3, interval: 2.4, delay: 6, entrance: 'B' },
+      { kind: 'thrall', count: 5, interval: 1.8, delay: 16, entrance: 'A', minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },
@@ -122,6 +123,7 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'skitter', count: 11, interval: 0.8, delay: 0, entrance: 'A' },
       { kind: 'thrall', count: 6, interval: 1.6, delay: 4, entrance: 'B' },
+      { kind: 'thrall', count: 6, interval: 1.4, delay: 16, entrance: 'A', minDifficulty: 'veteran' },
     ],
     stratagems: [],
   },
@@ -161,6 +163,7 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'thrall', count: 9, interval: 1.6, delay: 0, entrance: 'C' },
       { kind: 'skitter', count: 20, interval: 0.7, delay: 10, entrance: 'C' },
+      { kind: 'thrall', count: 8, interval: 1.6, delay: 14, entrance: 'B', minDifficulty: 'nightmare' },
       { kind: 'wisp', count: 7, interval: 1, delay: 26, entrance: 'air1' },
     ],
     stratagems: [],
@@ -192,7 +195,8 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'dart', count: 12, interval: 1.1, delay: 0, entrance: 'A' },
       { kind: 'manta', count: 4, interval: 4, delay: 6, entrance: 'air1' },
-      { kind: 'burrower', count: 2, interval: 4, delay: 12, entrance: 'C' },
+      { kind: 'burrower', count: 2, interval: 4, delay: 12, entrance: 'C', maxDifficulty: 'veteran' },
+      { kind: 'burrower', count: 2, interval: 2, delay: 16, entrance: 'B', minDifficulty: 'warden', maxDifficulty: 'warden' },
       { kind: 'wisp', count: 10, interval: 0.8, delay: 26, entrance: 'air1' },
     ],
     stratagems: [],
@@ -216,7 +220,9 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'brood', count: 4, interval: 5, delay: 0, entrance: 'C' },
       { kind: 'shade', count: 11, interval: 1.6, delay: 6, entrance: 'A' },
-      { kind: 'burrower', count: 2, interval: 5, delay: 16, entrance: 'B' },
+      { kind: 'burrower', count: 2, interval: 5, delay: 16, entrance: 'B', maxDifficulty: 'veteran' },
+      { kind: 'burrower', count: 1, interval: 1, delay: 18, entrance: 'C', elite: true, minDifficulty: 'warden', maxDifficulty: 'warden' },
+      { kind: 'burrower', count: 1, interval: 1, delay: 16, entrance: 'B', minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },
@@ -227,19 +233,20 @@ export const waves: WavePlan[] = [
       { kind: 'crusher', count: 1, interval: 1, delay: 4, entrance: 'A', elite: true },
       { kind: 'thrall', count: 8, interval: 3, delay: 30, entrance: 'B' },
     ],
-    stratagems: [],
+    stratagems: [], lockStratagems: true,
   },
   // 12. The whole line at once: shields, plates and air.
   {
     index: 12, source: 'script', intent: 'Domes, plates and wings',
     groups: [
       { kind: 'warder', count: 5, interval: 4, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 9, interval: 2.4, delay: 2, entrance: 'A' },
+      { kind: 'husk', count: 9, interval: 2.4, delay: 2, entrance: 'A', maxDifficulty: 'veteran' },
+      { kind: 'husk', count: 5, interval: 2.4, delay: 2, entrance: 'A', minDifficulty: 'nightmare' },
       { kind: 'hexer', count: 2, interval: 5, delay: 6, entrance: 'B' },
       { kind: 'manta', count: 4, interval: 4, delay: 14, entrance: 'air1' },
       { kind: 'wisp', count: 16, interval: 0.7, delay: 34, entrance: 'air1' },
     ],
-    stratagems: [],
+    stratagems: [], lockStratagems: true,
   },
   // 13. Short violence: speed from all three gates.
   {
@@ -266,6 +273,6 @@ export const waves: WavePlan[] = [
       { kind: 'husk', count: 8, interval: 2.4, delay: 26, entrance: 'C' },
       { kind: 'thrall', count: 20, interval: 0.9, delay: 42, entrance: 'B' },
     ],
-    stratagems: [],
+    stratagems: [], lockStratagems: true,
   },
 ];

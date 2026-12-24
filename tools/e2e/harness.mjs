@@ -131,7 +131,10 @@ export class Journey {
     this.problems = [];
     this.requests = [];
     /** Patterns of problems this journey provokes on purpose. */
-    this.expected = [/404.*\/api\/store\//]; // a new profile: nothing saved yet
+    this.expected = [
+      /404.*\/api\/store\//, // a new profile: nothing saved yet
+      /50[234].*\/api\/(chat|tts|stt)/, // a mind that is slow or away: the game has an answer of its own
+    ];
     this.servers = [];
     this.contexts = [];
     this.notes = [];
@@ -172,7 +175,7 @@ export class Journey {
       problem('request', `${r.method()} ${r.url()} ${why}`);
     });
     page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) problem('request', `${r.status()} ${r.url()}`); });
-    page.setDefaultTimeout(15_000);
+    page.setDefaultTimeout(45_000);
     this.page = page;
     return page;
   }

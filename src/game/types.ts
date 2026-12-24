@@ -8,7 +8,7 @@ import type {
   DifficultyId, MissionDef, MissionResult, Profile, Settings, Speaker, Vec3,
 } from '../core/types';
 import type { CommsEntry, DebriefData, HudAlert, HudWave, UiCommands, UiState } from '../core/ui';
-import type { Sim, SimEvent, SimSummary } from '../sim';
+import type { Sim, SimEvent, SimSnapshot, SimSummary } from '../sim';
 import type { MissionViewApi } from '../view/types';
 import type { World } from '../world';
 
@@ -107,6 +107,8 @@ export interface MissionHooks {
   onProgress?(stage: string, fraction: number): void;
   /** Modules to attach (the app passes the director and comms modules). */
   modules?: MissionModuleFactory[];
+  /** Go on from here instead of from the first wave (same launch); the session starts paused. */
+  resume?: SimSnapshot;
 }
 
 export interface MissionOutcome {

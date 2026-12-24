@@ -22,6 +22,8 @@ const MAX_REACH = 6;
 const LOOK = 6;
 /** A route that comes this close to an earlier one has joined it. */
 const JOIN = 1.2;
+/** Shorter stretches between two joined ones are not worth a line (points, half a metre each). */
+const MIN_POINTS = 8;
 
 /** Cells from `start` down the distance field, straight on whenever possible. */
 function trace(grid: PlatformGrid, start: number, field: Int32Array): number[] {
@@ -117,33 +119,36 @@ function centre(grid: PlatformGrid, cells: readonly number[], outbound: boolean)
   return { pts, left: rest, half: wide, outbound };
 }
 
-/** Lines of every entrance to the Hearth, then of the Hearth to every exit; a line ends where it joins an earlier one. */
+/**
+ * Lines of every entrance to the Hearth, then of the Hearth to every exit. A lane carries one line: a route is drawn only
+ * where no earlier one runs, so the way in wins over the way out where they share a lane.
+ */
 export function guideLines(grid: PlatformGrid): GuideLine[] {
   const { map, width: w } = grid, lines: GuideLine[] = [];
-  const add = (line: GuideLine, fromEnd: boolean): void => {
-    if (line.pts.length < 4) return;
-    const n = line.pts.length / 2;
-    const near = (i: number): boolean => lines.some((o) => {
-      if (o.outbound !== line.outbound) return false;
+  const add = (line: GuideLine): void => {
+    const n = line.pts.length / 2, earlier = lines.slice();
+    const taken = (i: number): boolean => earlier.some((o) => {
       for (let k = 0; k < o.pts.length; k += 2) if (Math.hypot(o.pts[k] - line.pts[i * 2], o.pts[k + 1] - line.pts[i * 2 + 1]) < JOIN) return true;
       return false;
     });
-    // inbound routes share their end, outbound ones their start
-    let a = 0, b = n;
-    if (fromEnd) { while (a < n && near(a)) a++; if (a) a--; } else { b = 0; while (b < n && !near(b)) b++; if (b < n) b++; }
-    if (b - a < 6) return;
-    lines.push({ pts: line.pts.slice(a * 2, b * 2), left: line.left.slice(a, b), half: line.half.slice(a, b), outbound: line.outbound });
+    for (let a = 0; a < n; a++) {
+      if (taken(a)) continue;
+      let b = a + 1;
+      while (b < n && !taken(b)) b++;
+      if (b - a >= MIN_POINTS) lines.push({ pts: line.pts.slice(a * 2, b * 2), left: line.left.slice(a, b), half: line.half.slice(a, b), outbound: line.outbound });
+      a = b;
+    }
   };
   const inside = (p: { x: number; z: number }): boolean => grid.inside(p.x, p.z) && grid.distHearth[p.z * w + p.x] > 0;
   // the longest route first: the others join it
   const ins = map.entrances.filter(inside).sort((a, b) => grid.distHearth[b.z * w + b.x] - grid.distHearth[a.z * w + a.x]);
-  for (const e of ins) add(centre(grid, trace(grid, e.z * w + e.x, grid.distHearth), false), false);
+  for (const e of ins) add(centre(grid, trace(grid, e.z * w + e.x, grid.distHearth), false));
   map.exits.forEach((x, xi) => {
     if (!inside(x)) return;
     let start = -1; // the Hearth cell this exit is nearest to
     for (const h of grid.hearthCells) if (grid.exitFields[xi][h] >= 0 && (start < 0 || grid.exitFields[xi][h] < grid.exitFields[xi][start])) start = h;
     if (start < 0) start = grid.index(Math.round(map.hearth.x), Math.round(map.hearth.z));
-    if (grid.inside(start % w, (start / w) | 0)) add(centre(grid, trace(grid, start, grid.exitFields[xi]), true), true);
+    if (grid.inside(start % w, (start / w) | 0)) add(centre(grid, trace(grid, start, grid.exitFields[xi]), true));
   });
   return lines;
 }

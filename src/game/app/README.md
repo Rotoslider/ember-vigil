@@ -15,6 +15,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 | `backdrop.ts`, `quiet.ts` | the menu vista: next mission's station with a real, silent, bot-played battle |
 | `warmup.ts` | shader compilation behind the curtain, constant light count, geometry clean-up |
 | `loading.ts`, `narrator.ts`, `curtain.ts` | loading screen feed, menu voices, curtain and last-resort notice |
+| `rescue.ts` | the running battle in sessionStorage when the graphics context is lost; the reloaded page goes on with it |
 | `params.ts`, `rehearsal.ts` | URL parameters; a debrief without playing |
 
 ## Flow
@@ -26,6 +27,9 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 - After victory or defeat the battlefield stays behind the debrief until the player leaves it.
 - `settings`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
 - While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
+
+- **Lost graphics context**: the battle is kept, a notice explains, and the page reloads when the driver is back (or on the button).
+- After the last core mission is won, `nextMission` leads to `credits`, which then plays the ending.
 
 ## Rules
 - **Authored missions**: `src/content/missions/authored/<id>.ts` exporting `map` and `waves` is picked up by file name. An invalid

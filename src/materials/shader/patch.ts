@@ -84,6 +84,9 @@ vec4 evcA = ${row(0)}, evcB = ${row(1)}, evcC = ${row(2)}, evcF = ${row(14)}, ev
 vec3 evcDiffuse = evcA.rgb, evcEmissive = evcB.rgb, evmTint2 = evcC.rgb;
 float evcMetalness = evcA.a, evcRoughness = evcB.a, evcLayer = evcF.a;
 int evcFeature = int(evcC.a + 0.5), evcFlags = int(evcF.z + 0.5);
+#ifdef EVM_FX
+  if (evcG.x > 0.5) evcRoughness /= 0.55; // this version has the clear coat the table makes up for (Composite.row)
+#endif
 ${TABLE_VEC4.map((n, i) => `vec4 ${n} = ${row(3 + i)};`).join('\n')}
 `;
   let s = `${FRAG_SURFACE_A}\n${FRAG_SURFACE_B}`;

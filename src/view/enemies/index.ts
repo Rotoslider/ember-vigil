@@ -33,6 +33,8 @@ export interface EnemyViewQuery extends EnemyQuery {
   onFootfall(cb: FootfallListener): () => void;
   /** Scale a core should be drawn at while this unit carries it (small carriers have small cradles); 1 for unknown ids. */
   carryScale(id: number): number;
+  /** The unit under the pointer (0 = none): its bar always shows, damaged or not. */
+  setFocus(id: number): void;
 }
 export interface EnemySystem extends ViewSystem {
   readonly query: EnemyViewQuery;
@@ -62,6 +64,7 @@ class EnemyViewSystem implements EnemySystem {
   private step: Footfall = { id: 0, kind: 'cantor', x: 0, y: 0, z: 0, strength: 0 };
   private ripples = new Map<number, Float32Array>();
   private domeR = new Map<number, number>();
+  private focus = 0;
   readonly query: EnemyViewQuery;
 
   constructor(private ctx: ViewContext) {
@@ -85,6 +88,7 @@ class EnemyViewSystem implements EnemySystem {
       pick: (ray) => this.pick(ray),
       onFootfall: (cb) => this.onFootfall(cb),
       carryScale: (id) => { const u = this.units.get(id); return u ? (CARRY_SCALE[u.kind] ?? 1) * Math.sqrt(u.baseScale) : 1; },
+      setFocus: (id) => { this.focus = id; },
     };
   }
 
@@ -258,7 +262,7 @@ class EnemyViewSystem implements EnemySystem {
     const dt = Math.min(frame.gameDt, 0.25);
     const stamp = ++this.stamp;
     const enemies = this.ctx.sim.state.enemies;
-    this.overlays.begin(frame.paused ? 0 : frame.dt * Math.min(2, Math.max(1, frame.speed)));
+    this.overlays.begin(frame.paused ? 0 : frame.dt * Math.min(2, Math.max(1, frame.speed)), frame.dt);
 
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
@@ -345,14 +349,15 @@ class EnemyViewSystem implements EnemySystem {
       O.dome(u.x, u.y + ((c.min.y + c.max.y) * 0.5 + u.tune.hover) * u.scale, u.z, rad, clamp(u.shieldHit, 0, 1), 2, u.seed, rip);
     }
     const top = (u.rig.bounds.max.y + u.tune.hover) * u.scale;
-    if (u.barAlpha > 0.02) {
+    const focused = u.id === this.focus && !e.burrowed;
+    if (u.barAlpha > 0.02 || focused) {
       const def = ENEMIES[u.kind];
       let seg = 0;
       for (let k = 0; k < ab.length; k++) { const a = ab[k]; if (a.type === 'bossPhases') seg = a.phases + 1; }
       if (u.boss && seg === 0) seg = 1;
       const w = u.boss ? 6.5 : clamp(def.radius * 1.5, 1.05, 3.2) * (u.elite ? 1.15 : 1);
-      O.bar(u.x, u.y + top + (u.boss ? 0.9 : 0.3), u.z, w, clamp(e.hp / (e.maxHp || 1), 0, 1), e.maxShield > 0 ? clamp(e.shield / e.maxShield, 0, 1) : 0,
-        u.hpLag, u.barAlpha * (1 - u.cloak * 0.5), u.elite, seg, e.maxShield > 0);
+      O.bar(u, u.x, u.y + top + (u.boss ? 0.9 : 0.3), u.z, w, clamp(e.hp / (e.maxHp || 1), 0, 1), e.maxShield > 0 ? clamp(e.shield / e.maxShield, 0, 1) : 0,
+        u.hpLag, (focused ? 1 : u.barAlpha) * (1 - u.cloak * 0.5), u.elite, seg, e.maxShield > 0, def.size === 'small' && !u.elite, u.elite || u.boss || focused);
     }
     if ((u.elite || u.boss) && u.burrowK < 0.5) {
       const alpha = (1 - u.cloak) * clamp(u.spawnT / u.spawnDur, 0, 1);

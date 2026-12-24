@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { simplify, type SimplifyJob } from './simplify';
+export { KEEP_GROUP } from './keep';
 
 export const lodView = {
   x: 0, y: 0, z: 0,

@@ -77,7 +77,8 @@ Details: [server/README.md](server/README.md).
 
 - [docs/DESIGN.md](docs/DESIGN.md): the game. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the
   modules and how to verify work. [docs/ASSET_SPEC.md](docs/ASSET_SPEC.md): the model contract.
-- `npm run typecheck`, `npm test`.
+- `npm run typecheck`, `npm test`. `npm run e2e` plays the whole game in Chrome with a real mouse and keyboard
+  ([docs/QA.md](docs/QA.md)); `npm run e2e -- --only by-hand` runs one journey.
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5).
 - `npx tsx tools/balance/run.ts` plays the game headless with bots and prints win rates.
 - Dev pages (with `npm start -- --dev`): `/dev/mission.html` (battle sandbox), `/dev/world.html`

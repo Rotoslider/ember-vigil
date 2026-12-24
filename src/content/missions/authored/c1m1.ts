@@ -1,17 +1,22 @@
 /**
  * c1m1 First Light: hand-drawn serpentine, 24 x 16, one gate, one exit.
  *
- * The road doubles back twice. The second hairpin wraps a four-pad island: the obvious home for the first Scorch, with
- * Sentry pads between the straights that see both of them. The Hearth stands on a low terrace, and the exit road runs on
- * for 11 cells past pads, so that a carrier can be seen fleeing and shot. The waves are quiet up to wave 5, then come the
- * flood and the column, both at the full budget.
+ * The tutorial: two ground kinds, no stratagems. The road doubles back twice. The second hairpin wraps a four-pad island: the
+ * obvious home for the first Scorch, with Sentry pads between the straights that see both of them. The Hearth stands on a low
+ * terrace, and the exit road runs on for 11 cells past pads, so that a carrier can be seen fleeing and shot. The waves are quiet
+ * up to wave 5, then come the flood and the column.
  *
- * Bot, 12 seeds (wins, cores kept):
- *   recruit novice 12/12 11.0/11 | warden competent 12/12 10.0/10 | veteran competent 12/12 10.0/10
- *   nightmare competent 12/12 8.8/9 | nightmare expert 12/12 9.0/9
- * Easier than the ladder from Warden up. The brief wants a tutorial that four sensible towers hold, and two ground kinds
- * inside the wave budget do not hurt a bot with a dozen towers. (In a draft with richer early waves, a finale at 155% of the
- * budget was still flawless.)
+ * What each difficulty adds:
+ *   Recruit, Warden   the plain script; flawless on purpose
+ *   Veteran           elite Thralls: two after the breather (wave 5), six ahead of the flood, seventeen inside the finale's column.
+ *                     Sentries spend their fire on them while the Skitters run past
+ *   Nightmare         one more elite in the flood, and an elite Skitter pack at the end of the finale
+ * There is no third kind: Darts belong to c1m2 and Husks to c1m3, and VESTA introduces both there.
+ *
+ * Bot, 16 seeds (wins, cores kept):
+ *   recruit novice 16/16 100% | warden competent 16/16 100% | veteran competent 15/16 76%
+ *   nightmare competent 0/16 0% | nightmare expert 13/16 56%
+ * The easy edge of the ladder, as the first mission should be.
  *
  * Every group sets `elite` on purpose: without the field the sim rolls whole groups elite once elites unlock (ELITE.firstWave).
  */
@@ -134,33 +139,38 @@ export const waves: WavePlan[] = [
     source: 'script',
     intent: 'Skitters overtake a Thrall line at the first bend',
   },
-  { // 5. Breather: two tight Thrall knots, made for a Scorch.
+  { // 5. Breather: two tight Thrall knots, made for a Scorch. Veteran meets its first two elites here, at the very end.
     index: 5,
     groups: [
       { kind: 'thrall', count: 8, interval: 0.5, delay: 0, entrance: 'A', elite: false },
       { kind: 'thrall', count: 10, interval: 0.5, delay: 20, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 2, interval: 3, delay: 27, entrance: 'A', elite: true, minDifficulty: 'veteran' },
     ],
     stratagems: [],
     source: 'script',
     intent: 'A tight Thrall knot',
   },
-  { // 6. The flood. Sentries alone run out of barrels, a Scorch at the island does not.
+  { // 6. The flood. Sentries alone run out of barrels, a Scorch at the island does not. From Veteran up elite Thralls soak the first volleys.
     index: 6,
     groups: [
       { kind: 'skitter', count: 40, interval: 0.25, delay: 0, entrance: 'A', elite: false },
       { kind: 'skitter', count: 36, interval: 0.25, delay: 18, entrance: 'A', elite: false },
       { kind: 'skitter', count: 36, interval: 0.25, delay: 18.12, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 6, interval: 1.6, delay: 6, entrance: 'A', elite: true, minDifficulty: 'veteran' },
+      { kind: 'thrall', count: 1, interval: 1.6, delay: 17.2, entrance: 'A', elite: true, minDifficulty: 'nightmare' },
     ],
     stratagems: [],
     source: 'script',
     intent: 'Skitter flood',
   },
-  { // 7. Finale: Thralls two abreast. The Skitters start late and run through the column at the Hearth.
+  { // 7. Finale: Thralls two abreast. The Skitters start late and run through the column at the Hearth. Elites in its middle from Veteran up.
     index: 7,
     groups: [
       { kind: 'thrall', count: 26, interval: 0.5, delay: 0, entrance: 'A', elite: false },
       { kind: 'thrall', count: 26, interval: 0.5, delay: 0.25, entrance: 'A', elite: false },
       { kind: 'skitter', count: 27, interval: 0.25, delay: 22, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 17, interval: 0.85, delay: 14, entrance: 'A', elite: true, minDifficulty: 'veteran' },
+      { kind: 'skitter', count: 34, interval: 0.25, delay: 28, entrance: 'A', elite: true, minDifficulty: 'nightmare' },
     ],
     stratagems: [],
     source: 'script',

@@ -1,16 +1,18 @@
 /**
  * c1m3 Weather Coming: hand-drawn twin lanes, 32 x 22, two gates, one exit.
  *
- * Two lanes pass either side of a two-level plateau. A Lance on its crown reaches both: that is the best ground on the map.
- * The lanes climb to a 5 x 6 open terrace, merge, and leave as one straight trunk that drops to the Hearth under the eastern
- * cliff. The exit road folds back under the trunk, so pads there cover both the way in and the way out.
- * In every early Husk wave the Skitters and Thralls come first: they pay for the answer to the Husk.
+ * The idea: armour needs a different gun. Two lanes pass either side of a two-level plateau. A Lance on its crown reaches both: that
+ * is the best ground on the map. The lanes climb to a 5 x 6 open terrace, merge, and leave as one straight trunk that drops to the
+ * Hearth under the eastern cliff. The exit road folds back under the trunk, so pads there cover both the way in and the way out.
+ * In every early Husk wave the Skitters and Thralls come first: they help pay for the answer to the Husk.
  *
- * Bot, 12 seeds (wins, cores kept):
- *   recruit novice 12/12 10.9/11 | warden competent 12/12 8.6/10 | veteran competent 10/12 4.8/10
- *   nightmare competent 1/12 0.1/9 | nightmare expert 11/12 5.0/9
- * Warden is on target. Veteran wins often enough but keeps 48% of the cores (target about 60%); the Nightmare expert does
- * a little better than its target.
+ * All difficulties play the same script; the differences come from hull, counts and purse alone. The single Husk of wave 2 still
+ * walks out with a core when the player has only Sentries, about every other game on Warden. That is the lesson.
+ *
+ * Bot, 16 seeds (wins, cores kept):
+ *   recruit novice 16/16 99% | warden competent 16/16 92% | veteran competent 15/16 54%
+ *   nightmare competent 2/16 6% | nightmare expert 13/16 43%
+ * Cores are on target in every row; Veteran and the Nightmare expert win about one game in sixteen too often, which is noise.
  *
  * Every group sets `elite` on purpose: without the field the sim rolls whole groups elite once elites unlock (ELITE.firstWave).
  */
@@ -118,15 +120,16 @@ export const waves: WavePlan[] = [
     source: 'script',
     intent: 'Skitters, then Thralls on the north lane',
   },
-  { // 2. Skitters pay for a Lance. Then one Husk, alone on the long lane.
+  { // 2. Skitters and Thralls south, for flux. Then one Husk, alone on the long lane.
     index: 2,
     groups: [
       { kind: 'skitter', count: 28, interval: 0.55, delay: 0, entrance: 'B', elite: false },
-      { kind: 'husk', count: 1, interval: 20, delay: 24, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 8, interval: 1.2, delay: 14, entrance: 'B', elite: false },
+      { kind: 'husk', count: 1, interval: 20, delay: 34, entrance: 'A', elite: false },
     ],
     stratagems: [],
     source: 'script',
-    intent: 'Skitters south, then a single Husk north',
+    intent: 'Skitters and Thralls south, then a single Husk north',
   },
   { // 3. Thralls on one side, Darts on the other: both lanes need something.
     index: 3,

@@ -12,7 +12,9 @@
 | `BuildBar.tsx` | tower cards, abilities, placing/aiming ribbon |
 | `Selection.tsx`, `place.ts` | tower panel beside its tower; placement is a pure function |
 | `Comms.tsx` | portrait, typed subtitle, log, message to VESTA, push-to-talk |
-| `Overlays.tsx` | alerts (those about a core are clickable), danger glow, paused banner, pause menu with confirmations |
+| `Hover.tsx` | card beside the pointer: name, traits and health of an enemy, name and mark of a tower |
+| `Coach.tsx` | first steps, one hint at a time, until the first battle is over |
+| `Overlays.tsx` | alerts (two at most plus a "+n" chip, `visibleAlerts`; those about a core are clickable), danger glow, paused banner, pause menu with confirmations |
 | `keys.ts` | `resolveKey` (pure) → `HudAction` → `runAction(bridge, action)`, shared by keys and buttons |
 | `local.ts` | `useHud(selector)`, two-step confirms, log size |
 | `dev/variants.ts` | extra states on the mock bridge |
@@ -40,7 +42,8 @@
 - `comms` ids must increase: lines newer than the HUD's mount are typed out, older ones appear complete.
 
 ## Limits
-Fits 16:9 up to UI scale 1.2 and 16:10 up to 1.05; larger scales overlap at the top.
+Fits 16:9 up to UI scale 1.2 and 16:10 up to 1.05; larger scales overlap at the top. Below 1200 px wide (4:3 windows) score, time and interest
+leave the top bar; checked down to 1024 × 768.
 
 ## Dev
 `/dev/ui.html?screen=mission&state=…` plus, for extra states (`aim poor max building offscreen endless talk busy long`):

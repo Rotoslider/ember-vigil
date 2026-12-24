@@ -6,7 +6,7 @@ import type { CampaignDef, Medal } from '../../core/types';
 import { Badge, Button, Panel, ScreenShell, StatRow } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, fmtRoman, fmtTime, useBridge } from '../lib';
-import { DIFFICULTY } from '../../data';
+import { DIFFICULTY, insightReward } from '../../data';
 import {
   BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, bestMedal, biomeStyle, menuMemory, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav,
 } from './parts';
@@ -59,6 +59,8 @@ export function Campaign(): VNode {
   usePrimaryKey(() => { cmd.uiSound('confirm'); brief(); }, !!m && open);
   const def = DIFF_LIST.find((d) => d.id === diff) ?? DIFF_LIST[1];
 
+  // the archive opens a moment after the menus do
+  if (!state.campaigns.value.length) return <ScreenShell title="Campaign" onBack={() => cmd.goto('title')}><Panel class="ev-camp__empty" title="Opening the mission archive"><p class="ev-t-body">One moment, Warden.</p></Panel></ScreenShell>;
   if (!c || !c.missions.length) {
     return <ScreenShell title="Campaign" onBack={() => cmd.goto('title')}><Panel class="ev-camp__empty" title="No campaign data"><p class="ev-t-body">The mission archive did not load. Return to the menu and try again.</p></Panel></ScreenShell>;
   }
@@ -124,7 +126,7 @@ export function Campaign(): VNode {
               <div class="ev-camp__facts">
                 {m.waves.length > 0 && <span><Icon name="wave" /><b>{m.waves.length}</b> waves</span>}
                 <span><Icon name="ember" /><b>{Math.max(1, m.map.coreCount + DIFFICULTY[diff].coreDelta)}</b> cores</span>
-                <span><Icon name="insight" /><b>{m.insightReward}</b> Insight</span>
+                <span><Icon name="insight" /><b>{insightReward({ base: m.insightReward, medal: 'gold', difficulty: diff, firstClear: !best?.victory })}</b> Insight for gold</span>
               </div>
               <div class="ev-camp__medals" role="group" aria-label="Difficulty">
                 {DIFFICULTIES.map((d) => (

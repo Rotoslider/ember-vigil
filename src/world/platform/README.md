@@ -19,9 +19,11 @@ Options: `pillarDepth`, `groundHeightAt`, `forceProcedural`, `seed`.
 - `../staticMeshes.ts` LODs for kit pieces, Hearth and gates; merges the Hearth's and gates' static parts per material; replaces all
   static casters by one baked shadow mesh once the simplifier is done (gyro rings keep their own, they turn)
 - `lights.ts` fixed pool of real lamp lights that follows the camera target, plus halos and light-pool decals
-- `guides.ts` animated path chevrons (cyan in, amber out); `overlays.ts` socket lights, bollards, build grid
+- `procLow.ts` low dressing for structure cells beside a path (at most `LOW_MAX`), partly built from the shared crates
+- `centreline.ts` one line per lane for the chevrons; `guides.ts` draws them (cyan in, amber out, bright while the build grid shows); `overlays.ts` socket lights, bollards, build grid
 
 ## Behaviour worth knowing
+- Nothing tall stands beside a path: low pieces next to walkable cells, blocks under 4 m in the second row, `path_light` instead of posts.
 - Pads are raised: `cellToWorld` returns the pad top (0.25 m, or measured from `kit_pad_build.glb`).
 - `showBuildGrid` `occupied` is a set of `cz * width + cx`, merged with cells set by `setCellOccupied`.
 - Off the platform `heightAt` returns the lowest deck level; use `isOnPlatform` first.

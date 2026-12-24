@@ -55,8 +55,11 @@ export interface EvMaterialInfo {
   toFx(): THREE.Material;
   /** Shadow-pass twin for `mesh.customDepthMaterial`; undefined when three's default is right. */
   shadowMaterial(): THREE.Material | undefined;
-  /** The shared many-in-one material that can draw this one, and its row there (see composite.ts); null when none can. */
-  composite(spin?: PartSpin): { material: THREE.Material; row: number } | null;
+  /**
+   * The shared many-in-one material that can draw this one, and its row there (see composite.ts); null when none can.
+   * `fx`: the version with per-instance FX (`hard` family only).
+   */
+  composite(spin?: PartSpin, fx?: boolean): { material: THREE.Material; row: number } | null;
 }
 
 export interface MaterialLibraryUniforms {
@@ -236,11 +239,11 @@ export class MaterialLibrary implements MaterialLibraryApi {
       castShadow: s.castShadow ?? !s.transparent,
       toFx: () => (fx ? mat : this.resolve(name, { ...opts, space, fx: true })),
       shadowMaterial: () => (flags.fx || flags.wind ? (shadow ??= createShadowMaterial(flags, u)) : undefined),
-      composite: (spin) => {
+      composite: (spin, forFx) => {
         const family = fx || s.transparent || space === 'rigid' ? null : compositeFamily(name);
-        if (!family) return null;
+        if (!family || (forFx && family !== 'hard')) return null;
         const c = this.compositeOf(family, u);
-        return { material: c.material, row: c.row(mat, s, space, u, spin) };
+        return { material: forFx ? c.fxMaterial(u) : c.material, row: c.row(mat, s, space, u, spin) };
       },
     };
     mat.userData.ev = info;

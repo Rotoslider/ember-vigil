@@ -15,6 +15,8 @@ const CAPACITY = 640;
 /** Peak radiance of the pool and its size relative to the unit's radius. */
 const STRENGTH = 0.25;
 const SPREAD = 2.0;
+/** Smallest pool on the screen, pixels of a 1080-line picture (radius), and the most metres that may take. */
+const MIN_PX = 23, MIN_MAX = 2.8;
 /** Tower ring: radius (m) and radiance while working / while building, upgrading or jammed. */
 const TOWER_RADIUS = 2.9;
 const TOWER_ON = 0.55, TOWER_OFF = 0.18;
@@ -106,7 +108,9 @@ export class EnemyGlow implements FeedbackPart {
     const { engine, sim, world } = this.ctx;
     const p = this.pos.array as Float32Array, c = this.tint.array as Float32Array;
     // pools grow a little with the camera distance: from the overview a small unit is only a few pixels wide
-    const zoom = clamp(engine.camera.position.distanceTo(engine.cameraRig.target) / 70, 0.85, 1.7);
+    const far = engine.camera.position.distanceTo(engine.cameraRig.target);
+    const zoom = clamp(far / 70, 0.85, 1.7);
+    const least = Math.min(MIN_MAX, (MIN_PX * far * 2) / (1080 * engine.camera.projectionMatrix.elements[5]));
     const a = frame.alpha;
     let n = 0;
     for (const t of sim.state.towers) {
@@ -127,7 +131,7 @@ export class EnemyGlow implements FeedbackPart {
       p[o] = x;
       p[o + 1] = e.flying ? Math.max(world.heightAt(x, z), y - 12) + 0.07 : y + 0.07;
       p[o + 2] = z;
-      p[o + 3] = e.radius * SPREAD * zoom;
+      p[o + 3] = Math.max(e.radius * SPREAD * zoom, least);
       const k = e.elite ? ELITE : e.flying ? AIR : GROUND;
       c[o] = k.r; c[o + 1] = k.g; c[o + 2] = k.b;
       c[o + 3] = STRENGTH * (0.85 + 0.15 * Math.sin(frame.time * 3 + e.id));

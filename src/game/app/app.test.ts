@@ -7,7 +7,7 @@ import { TECH } from '../../data';
 import { validateMap } from '../../mapgen';
 import type { MissionLaunch, MissionOutcome } from '../types';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, nextOpenMission, paceOf } from './campaign';
-import { createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
+import { askedMissions, createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
 import { readParams } from './params';
 import { memoryStore, newProfile, sanitizeProfile, sanitizeSettings } from './persist';
 import { applyOutcome, buyTech, finalDebrief } from './progress';
@@ -183,6 +183,12 @@ describe('skirmish', () => {
 });
 
 describe('expansions', () => {
+  it('hears how many missions are asked for', () => {
+    expect(askedMissions('Four missions on a frozen moon.')).toBe(4);
+    expect(askedMissions('I want 3 short missions, all at night')).toBe(3);
+    expect(askedMissions('A convoy, hunted. Mission control is silent.')).toBeUndefined();
+  });
+
   it('writes, saves and lists a playable campaign without the LLM', async () => {
     const ai = offline();
     const progress: number[] = [];

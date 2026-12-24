@@ -21,16 +21,38 @@ export function alertAction(a: HudAlert | undefined, cores: HudState['cores']): 
   return index < 0 ? null : { do: 'core', index };
 }
 
+/** Alerts on screen at once: the stack stands over the north of the deck. */
+export const MAX_ALERTS_SHOWN = 2;
+
+/**
+ * The alerts to show, oldest first: the newest ones, except that the latest `danger` alert is never pushed out by lesser
+ * ones. `more` counts the rest.
+ */
+export function visibleAlerts(items: readonly HudAlert[], max = MAX_ALERTS_SHOWN): { shown: HudAlert[]; more: number } {
+  const shown = items.slice(-max);
+  if (!shown.some((a) => a.level === 'danger')) {
+    const urgent = items.findLast((a) => a.level === 'danger');
+    if (urgent && shown.length) shown[0] = urgent;
+  }
+  return { shown, more: items.length - shown.length };
+}
+
 export function Alerts(): VNode {
   const items = useHud((h) => h.alerts);
   const bridge = useBridge();
   const cores = useHud((h) => h.cores);
   const action = (id: number | string): HudAction | null => alertAction(items.find((a) => a.id === id), cores);
-  return <AlertStack items={items} max={4} class="ev-hud__alert-stack" canPick={(a) => action(a.id) !== null}
-    onPick={(a) => { const act = action(a.id); if (act) runAction(bridge, act); }} pickLabel="Look" />;
+  const { shown, more } = visibleAlerts(items);
+  return (
+    <div class="ev-h-alerts">
+      <AlertStack items={shown} max={MAX_ALERTS_SHOWN} canPick={(a) => action(a.id) !== null}
+        onPick={(a) => { const act = action(a.id); if (act) runAction(bridge, act); }} pickLabel="Look" />
+      {more > 0 && <span class="ev-h-alerts__more ev-t-num" title={`${more} more`}>+{more}</span>}
+    </div>
+  );
 }
 
-/** Red breathing glow at the screen edges while cores are being carried off, and a hard flash when one is lost. */
+/** Red breathing glow at the screen edges while cores are being carried off, and a short pulse of it when one is lost. */
 export function DangerGlow(): VNode {
   const c = useHud((h) => ({ carried: h.cores.carried, lost: h.cores.lost, home: h.cores.home, total: h.cores.total }));
   const prev = useRef(c.lost);

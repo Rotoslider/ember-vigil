@@ -32,6 +32,8 @@ import { randomSeed, readParams } from './params';
 import { PROFILE_KEY, SETTINGS_KEY, createSaver, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, withTimeout } from './persist';
 import { applyOutcome, buyTech, finalDebrief } from './progress';
 import { calmEngine, silentAudio } from './quiet';
+import { keepBattle, takeBattle } from './rescue';
+import type { RescuedBattle } from './rescue';
 import { rehearse } from './rehearsal';
 import { resolveSkirmish } from './skirmish';
 import { IDLE_EXPANSION, createUiState } from './state';
@@ -69,6 +71,8 @@ interface LaunchRequest {
   /** Where to go if it fails. */
   back: Screen;
   resolve(feed: LoadingFeed): Promise<MissionLaunch> | MissionLaunch;
+  /** A battle to go on with, instead of starting it. */
+  resume?: RescuedBattle['snap'];
 }
 
 /** The director and comms modules, or whichever of them exists. */
@@ -86,6 +90,7 @@ async function loadModules(): Promise<MissionModuleFactory[]> {
 
 export async function startApp(): Promise<void> {
   const params = readParams(location.search);
+  const rescued = takeBattle();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
   const curtain = createCurtain(uiRoot);
@@ -278,7 +283,7 @@ export async function startApp(): Promise<void> {
         engine.postfx.setDof(GAME_DOF);
         try {
           const made = await createMissionSession(services, def, {
-            modules,
+            modules, resume: req.resume,
             onProgress: (text, f) => {
               if (my !== flow) return;
               feed.set({ subtitle: text });
@@ -357,6 +362,13 @@ export async function startApp(): Promise<void> {
           clearInterval(creep);
         }
       },
+    });
+  }
+
+  function resumeBattle({ launch: def, snap }: RescuedBattle): Promise<void> {
+    return launch({
+      title: def.mission.name, subtitle: 'Finding the battle again', biome: def.mission.map.biome, share: 0.03, back: 'title',
+      resolve: () => def, resume: snap,
     });
   }
 
@@ -509,7 +521,7 @@ export async function startApp(): Promise<void> {
     talk: toSession('talk'), focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'), focusPoint,
   };
   const bridge: UiBridge = { state, commands };
-  if (params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = params.mission || params.skirmish ? 'loading' : 'title';
+  if (rescued || params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = rescued || params.mission || params.skirmish ? 'loading' : 'title';
   mountUi(uiRoot, bridge);
 
   // ─────────────────────────────────────────────── services
@@ -560,12 +572,17 @@ export async function startApp(): Promise<void> {
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    const fighting = live() && lastLaunch && session?.runtime.sim.state.outcome === 'playing';
+    const kept = fighting && lastLaunch && session ? keepBattle({ launch: lastLaunch, snap: session.runtime.sim.snapshot() }) : false;
     if (live()) session?.commands.setPauseMenu(true);
     engine.stop();
     profileSaver.flush();
     settingsSaver.flush();
-    showNotice('Display link lost', 'The graphics driver dropped the connection. Your profile is safe; a battle in progress is not. Reload to continue.');
+    showNotice('Display link lost', kept ? 'The graphics driver dropped the connection. Your profile and this battle are safe. Reload to go on where you were.'
+      : `The graphics driver dropped the connection. Your profile is safe${fighting ? '; the battle in progress is not' : ''}. Reload to continue.`);
   });
+  // The driver is back, but what was on the card is gone: loading the page again is the only way to have all of it.
+  canvas.addEventListener('webglcontextrestored', () => setTimeout(() => location.reload(), 1200));
   document.addEventListener('visibilitychange', () => {
     const hidden = document.hidden;
     if (hidden && !params.background && live() && state.screen.peek() === 'mission') session?.commands.setPauseMenu(true);
@@ -620,7 +637,9 @@ export async function startApp(): Promise<void> {
 
   // ─────────────────────────────────────────────── first screen
   const quick = params.mission ? findMission(state.campaigns.peek(), params.mission) : null;
-  if (quick) {
+  if (rescued) {
+    await resumeBattle(rescued);
+  } else if (quick) {
     await launch(missionRequest(quick, params.difficulty)); // a direct link skips the unlock rules
   } else if (params.skirmish) {
     startSkirmish(params.skirmish);

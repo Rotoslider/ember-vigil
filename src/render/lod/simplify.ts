@@ -1,4 +1,5 @@
 /** Index-buffer simplification (runs in the LOD worker; falls back to the main thread). */
+import { KEEP_GROUP } from './keep';
 import { MeshoptSimplifier } from './meshopt_simplifier.js';
 
 export interface SimplifyJob {
@@ -10,7 +11,7 @@ export interface SimplifyJob {
   detail: Float32Array | null;
   detailSize: number;
   detailWeight: number;
-  /** Vertex groups that move independently (rig bones): simplified one by one so parts never fuse. */
+  /** Vertex groups that move independently (rig bones): simplified one by one so parts never fuse (see keep.ts). */
   group: Float32Array | null;
   index: Uint32Array;
   /** Largest allowed deviation of the surface per level, metres, ascending. */
@@ -30,7 +31,7 @@ function reduce(job: SimplifyJob, attributes: Float32Array | null, weights: numb
 /** One index list per error; every list references the original vertices. */
 export async function simplify(job: SimplifyJob): Promise<Uint32Array[]> {
   await MeshoptSimplifier.ready;
-  const groups: Uint32Array[] = [];
+  const groups: Uint32Array[] = [], keep: boolean[] = [];
   if (job.group) {
     const byGroup = new Map<number, number[]>();
     for (let i = 0; i < job.index.length; i += 3) {
@@ -39,7 +40,7 @@ export async function simplify(job: SimplifyJob): Promise<Uint32Array[]> {
       if (!list) byGroup.set(g, list = []);
       list.push(job.index[i], job.index[i + 1], job.index[i + 2]);
     }
-    for (const l of byGroup.values()) groups.push(Uint32Array.from(l));
+    for (const [g, l] of byGroup) { groups.push(Uint32Array.from(l)); keep.push(g >= KEEP_GROUP); }
   } else groups.push(job.index);
   // normals and details interleaved, as the simplifier wants them
   const weights: number[] = [];
@@ -54,8 +55,12 @@ export async function simplify(job: SimplifyJob): Promise<Uint32Array[]> {
       if (job.detail) attributes.set(job.detail.subarray(i * ds, i * ds + ds), i * size + 3);
     }
   }
+  const last = [...groups];
   return job.errors.map((error) => {
-    const parts = groups.map((g) => reduce(job, attributes, weights, g, error));
+    const parts = groups.map((g, i) => {
+      const r = reduce(job, attributes, weights, g, error);
+      return last[i] = r.length === 0 && keep[i] ? last[i] : r;
+    });
     const out = new Uint32Array(parts.reduce((n, p) => n + p.length, 0));
     let o = 0;
     for (const p of parts) { out.set(p, o); o += p.length; }

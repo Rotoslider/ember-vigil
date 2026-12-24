@@ -7,7 +7,7 @@ import { enemyIntel, towerIntel } from './intel';
 import { coreIsOut, corePips, resolveKey, runAction, stepSpeed, upgradeState, urgentCore } from './keys';
 import type { HudAction, KeyLike } from './keys';
 import { disarm, sameData } from './local';
-import { alertAction, isCoreAlert } from './Overlays';
+import { alertAction, isCoreAlert, visibleAlerts } from './Overlays';
 import { overlapArea, placePanel } from './place';
 import { waveWindow } from './Wave';
 
@@ -80,6 +80,21 @@ describe('cores', () => {
     expect(alertAction({ id: 1, text: 'Core taken', level: 'warn' }, c)).toEqual({ do: 'core', index: 3 });
     expect(alertAction({ id: 1, text: 'Core returned', level: 'good' }, c)).toBeNull();
     expect(alertAction({ id: 1, text: 'Not enough flux', level: 'warn' }, c)).toBeNull();
+  });
+});
+
+describe('alert stack', () => {
+  const list = (...levels: ('info' | 'warn' | 'danger' | 'good')[]): { id: number; text: string; level: 'info' | 'warn' | 'danger' | 'good' }[] => levels.map((level, id) => ({ id, text: `${id}`, level }));
+  it('shows the two newest and counts the rest', () => {
+    const v = visibleAlerts(list('warn', 'info', 'warn', 'good'));
+    expect(v.shown.map((a) => a.id)).toEqual([2, 3]);
+    expect(v.more).toBe(2);
+    expect(visibleAlerts([])).toEqual({ shown: [], more: 0 });
+    expect(visibleAlerts(list('info')).more).toBe(0);
+  });
+  it('never lets lesser alerts push out the latest danger', () => {
+    expect(visibleAlerts(list('danger', 'danger', 'warn', 'info')).shown.map((a) => a.id)).toEqual([1, 3]);
+    expect(visibleAlerts(list('danger', 'warn', 'danger')).shown.map((a) => a.id)).toEqual([1, 2]);
   });
 });
 

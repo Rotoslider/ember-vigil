@@ -326,6 +326,10 @@ export const FRAG_SURFACE_B = /* glsl */ `
   vec3 evmFilmC = 0.5 + 0.5 * cos(6.2832 * (evmNdV * evmMisc.x + evmFilm * 0.8 + vec3(0.0, 0.33, 0.67)));
   float evmSheen = pow(1.0 - evmNdV, 1.5) * evmMisc.y * evmCoat;
   evmAlbedo = mix(evmAlbedo, evmAlbedo * (0.4 + 1.6 * evmFilmC) + evmFilmC * 0.03, evmSheen);
+#ifdef EVM_FX
+  // the overview: a pale rim cuts units a few pixels tall out of the dark deck; gone up close, where the film does the work
+  evmEmis += vec3(0.62, 0.40, 0.78) * pow(1.0 - evmNdV, 1.6) * evmCav * 0.9 * smoothstep(38.0, 105.0, length(vViewPosition));
+#endif
 }
 #elif EVM_FEATURE == 14
 {

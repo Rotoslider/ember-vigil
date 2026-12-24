@@ -108,8 +108,11 @@ export function casterMaterialFor(side: THREE.Side): THREE.Material {
   return m;
 }
 
-/** Merge rig parts that share a material: positions stay part-local, `aBone` says which matrix moves a vertex. */
-export function mergeParts(parts: readonly { geometry: THREE.BufferGeometry; bone: number }[], colors: boolean): THREE.BufferGeometry {
+/**
+ * Merge rig parts that share a material: positions stay part-local, `aBone` says which matrix moves a vertex. Parts with a
+ * `row` share a composite material (materials/composite.ts): `aEvMat` says which one a vertex is made of.
+ */
+export function mergeParts(parts: readonly { geometry: THREE.BufferGeometry; bone: number; row?: number }[], colors: boolean): THREE.BufferGeometry {
   let nv = 0, ni = 0;
   for (const p of parts) {
     const n = p.geometry.getAttribute('position').count;
@@ -118,15 +121,17 @@ export function mergeParts(parts: readonly { geometry: THREE.BufferGeometry; bon
   }
   const position = new Float32Array(nv * 3), normal = new Float32Array(nv * 3), bone = new Float32Array(nv);
   const color = colors ? new Float32Array(nv * 4) : null;
+  const mat = colors && parts.some((p) => p.row !== undefined) ? new Float32Array(nv) : null;
   const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let v = 0, k = 0;
-  for (const { geometry: g, bone: b } of parts) {
+  for (const { geometry: g, bone: b, row } of parts) {
     const P = g.getAttribute('position'), N = g.getAttribute('normal'), C = g.getAttribute('color');
     for (let i = 0; i < P.count; i++) {
       const o = v + i;
       position[o * 3] = P.getX(i); position[o * 3 + 1] = P.getY(i); position[o * 3 + 2] = P.getZ(i);
       normal[o * 3] = N ? N.getX(i) : 0; normal[o * 3 + 1] = N ? N.getY(i) : 1; normal[o * 3 + 2] = N ? N.getZ(i) : 0;
       bone[o] = b;
+      if (mat) mat[o] = row ?? 0;
       if (!color) continue;
       color[o * 4] = C ? C.getX(i) : 1;     // AO
       color[o * 4 + 1] = C ? C.getY(i) : 0; // wear
@@ -141,6 +146,7 @@ export function mergeParts(parts: readonly { geometry: THREE.BufferGeometry; bon
   out.setAttribute('position', new THREE.BufferAttribute(position, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   if (color) out.setAttribute('color', new THREE.BufferAttribute(color, 4));
+  if (mat) out.setAttribute('aEvMat', new THREE.BufferAttribute(mat, 1));
   out.setAttribute('aBone', new THREE.BufferAttribute(bone, 1));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.computeBoundingSphere();

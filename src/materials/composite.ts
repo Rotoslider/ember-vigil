@@ -10,7 +10,9 @@
  *  - `hard`: painted / metal parts, small lamps, screens. No clear coat (only visible on lamp glass up close).
  *  - `flora`: leaves, moss, bark, glowing caps and the rock they grow on: wind, back-light, both sides, clear coat.
  *
- * Use `mergeComposites(parts)` for models drawn many times or never moved. Not for units with per-object FX.
+ * Use `mergeComposites(parts)` for models drawn many times or never moved. For units with per-object FX ask a material for
+ * `composite(undefined, true)`: the same table behind a second program that has the FX attributes and the clear coat
+ * (towers: src/view/towers/batch.ts merges per bone and keeps recoil, glow gain, dissolve and tint).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -34,7 +36,7 @@ export function compositeFamily(name: string): CompositeFamily | null {
 
 /** Texels per row; the shader reads them by position (see compositeSurface in patch.ts). */
 export const COMPOSITE_COLS = 18;
-const ROWS = 96;
+const ROWS = 192;
 
 /** A part that turns about a fixed axis of the model (a fan, a dish). Slow ones sway to and fro: their shadow is baked. */
 export interface PartSpin { pivot: THREE.Vector3; axis: THREE.Vector3; /** rad/s */ speed: number }
@@ -76,6 +78,7 @@ export class Composite {
   private readonly sets = new Map<TextureSetId, number>();
   private readonly a = new LayerStack(true);
   private readonly b = new LayerStack(false);
+  private readonly shared: UniformMap;
 
   constructor(readonly family: CompositeFamily, private readonly forge: TextureForge, shared: UniformMap) {
     this.table = new THREE.DataTexture(this.data, COMPOSITE_COLS, ROWS, THREE.RGBAFormat, THREE.FloatType);
@@ -83,9 +86,22 @@ export class Composite {
     const flora = family === 'flora';
     this.material = new THREE.MeshPhysicalMaterial({ side: flora ? THREE.DoubleSide : THREE.FrontSide, clearcoat: flora ? 1 : 0, clearcoatRoughness: flora ? 0.3 : 0 });
     this.material.name = `composite_${family}`;
+    this.shared = { ...shared, evmTable: { value: this.table }, evmArrA: this.a.uniform, evmArrB: this.b.uniform };
     patchMaterial(this.material, {
       feature: 'none', world: false, antitile: false, cellvar: false, wind: flora, backlight: flora, fx: false, composite: family,
-    }, { ...shared, evmTable: { value: this.table }, evmArrA: this.a.uniform, evmArrB: this.b.uniform });
+    }, this.shared);
+  }
+
+  private fx: THREE.MeshPhysicalMaterial | null = null;
+  /** The FX-capable twin: same table and textures, per-instance flash / dissolve / tint / cloak / glow. */
+  fxMaterial(u: UniformMap): THREE.MeshPhysicalMaterial {
+    if (this.fx) return this.fx;
+    const m = this.fx = new THREE.MeshPhysicalMaterial({ clearcoat: 1 });
+    m.name = `composite_${this.family}_fx`;
+    patchMaterial(m, {
+      feature: 'none', world: false, antitile: false, cellvar: false, wind: false, backlight: false, fx: true, composite: this.family,
+    }, { ...this.shared, evmTintPalette: u.evmTintPalette, evmDissolveColor: u.evmDissolveColor, evmFlashColor: u.evmFlashColor });
+    return m;
   }
 
   /** Row of a library material, added on first use. */
@@ -124,7 +140,7 @@ export class Composite {
     return n;
   }
 
-  dispose(): void { this.material.dispose(); this.table.dispose(); this.a.dispose(); this.b.dispose(); }
+  dispose(): void { this.material.dispose(); this.fx?.dispose(); this.table.dispose(); this.a.dispose(); this.b.dispose(); }
 }
 
 export interface CompositePart { geometry: THREE.BufferGeometry; material: THREE.Material; spin?: PartSpin }

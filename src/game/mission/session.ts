@@ -10,6 +10,7 @@ import { ABILITIES, ENEMIES, TOWERS } from '../../data';
 import { createSim } from '../../sim';
 import type { SimEvent, SimSnapshot } from '../../sim';
 import { createMissionView } from '../../view';
+import type { EnemyViewQuery } from '../../view/enemies';
 import type { FrameInfo, MissionViewApi } from '../../view/types';
 import { buildWorld, envForMap } from '../../world';
 import type { World } from '../../world';
@@ -254,6 +255,13 @@ export async function createMissionSession(services: Services, launch: MissionLa
     if (checkpoints.length > MAX_CHECKPOINTS) checkpoints.shift();
   }
 
+  /** Continue a battle from another page (see app/rescue.ts). */
+  function resumeFrom(snap: SimSnapshot): void {
+    checkpoints.push({ wave: snap.state.wave.index, time: snap.state.time, snap });
+    restoreTo(checkpoints[0], 'The battle is back. Paused: resume when ready');
+    if (s.wave.index < 0) checkpoints.length = 0; // the first wave has not started: there is nothing to rewind to yet
+  }
+
   function rewind(): void {
     if (ended || disposed) return;
     let cp = checkpoints[checkpoints.length - 1];
@@ -262,6 +270,11 @@ export async function createMissionSession(services: Services, launch: MissionLa
       checkpoints.pop();
       cp = checkpoints[checkpoints.length - 1];
     }
+    // The wave is already coming in at the checkpoint: it is held so that the player can rebuild first.
+    restoreTo(cp, `Rewound to wave ${cp.wave + 1}. Paused: resume when ready`);
+  }
+
+  function restoreTo(cp: Checkpoint, message: string): void {
     try { sim.restore(cp.snap); } catch (e) { console.error('[mission] rewind failed', e); refuse('Checkpoint damaged'); return; }
     acc = 0;
     lastWave = s.wave.index;
@@ -277,9 +290,8 @@ export async function createMissionSession(services: Services, launch: MissionLa
     hud.resync();
     for (const m of modules) guard('resync', () => m.resync());
     input.invalidate();
-    // The wave is already coming in at the checkpoint: hold it so the player can rebuild first.
     userPaused = true;
-    hud.pushAlert(`Rewound to wave ${cp.wave + 1}. Paused: resume when ready`, 'info');
+    hud.pushAlert(message, 'info');
     syncHud();
   }
 
@@ -386,6 +398,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
           if (!hasModules) hud.pushAlert('Core dropped', 'info', 'core');
           break;
         case 'coreLost':
+          lostAt = { x: e.x, y: e.y, z: e.z };
           if (!hasModules) hud.pushAlert(`Core lost, ${e.remaining} left`, 'danger', 'core');
           break;
         case 'enemySpawn':
@@ -409,6 +422,9 @@ export async function createMissionSession(services: Services, launch: MissionLa
     }));
   }
 
+  /** Where the latest core left the map: a defeat is watched there, a victory at the Hearth. */
+  let lostAt: Vec3 | null = null;
+
   async function finish(outcome: 'victory' | 'defeat'): Promise<void> {
     if (ended) return;
     ended = true;
@@ -418,7 +434,9 @@ export async function createMissionSession(services: Services, launch: MissionLa
     ix.aiming = null;
     ui.pauseMenu.value = false;
     rig.setEnabled(false);
-    stopOrbit = rig.orbit({ x: hearth.x, y: hearth.y + 2, z: hearth.z }, { distance: 40, pitchDeg: 24, speedDegPerSec: 5 });
+    stopOrbit = outcome === 'defeat' && lostAt
+      ? rig.orbit({ x: lostAt.x, y: lostAt.y + 1.5, z: lostAt.z }, { distance: 34, pitchDeg: 32, speedDegPerSec: 3 })
+      : rig.orbit({ x: hearth.x, y: hearth.y + 2, z: hearth.z }, { distance: 40, pitchDeg: 24, speedDegPerSec: 5 });
     const summary = sim.summary();
     const ends = modules.map(async (m) => {
       try { await m.onEnd?.({ victory: outcome === 'victory', summary }); } catch (e) { console.error('[mission] module onEnd failed', e); }
@@ -468,6 +486,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
 
     const events = sim.drainEvents();
     input.update(dt);
+    (builtView.ctx.query.enemies as Partial<EnemyViewQuery>).setFocus?.(ended ? 0 : input.hoverEnemyId());
     if (events.length) onEvents(events);
     builtView.frame(events, frame);
     builtWorld.update(dt, elapsed);
@@ -496,6 +515,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       console.error('[mission] module failed to start', e);
     }
   }
+  if (hooks.resume) resumeFrom(hooks.resume);
   syncHud();
   const off = engine.onUpdate(onFrame);
 

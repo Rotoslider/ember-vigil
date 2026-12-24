@@ -47,7 +47,7 @@ class Pool {
 const BAR_VERT = /* glsl */ `
 attribute vec4 iPos;   // xyz, world width
 attribute vec4 iData;  // hp, shield, lagging hp, alpha
-attribute vec4 iKind;  // elite, boss segments, has shield, seed
+attribute vec4 iKind;  // elite, boss segments, has shield, slim (small kinds)
 uniform vec4 uView;    // viewport w,h, _, _
 varying vec2 vUv; varying vec4 vData; varying vec4 vKind; varying vec2 vPx;
 void main() {
@@ -56,8 +56,9 @@ void main() {
   float pxPerM = projectionMatrix[1][1] * uView.y * 0.5 / max(-mv.z, 0.1);
   float boss = step(0.5, iKind.y);
   // constant world size, but never smaller than readable and never huge when zoomed in
-  float wpx = clamp(iPos.w * pxPerM, mix(24.0, 90.0, boss) * uView.y / 1080.0, mix(92.0, 300.0, boss) * uView.y / 1080.0);
-  float hpx = clamp(wpx * mix(0.17, 0.08, boss), 7.0, 20.0 * uView.y / 1080.0);
+  float k = uView.y / 1080.0;
+  float wpx = clamp(iPos.w * pxPerM, mix(mix(24.0, 17.0, iKind.w), 90.0, boss) * k, mix(mix(92.0, 60.0, iKind.w), 300.0, boss) * k);
+  float hpx = clamp(wpx * mix(mix(0.17, 0.12, iKind.w), 0.08, boss), mix(7.0, 4.5 * max(k, 1.0), iKind.w), mix(20.0, 9.0, iKind.w) * k);
   vPx = vec2(wpx, hpx);
   mv.z += min(3.0, -mv.z * 0.3) * 1.0; // pull toward the camera so its own body never hides it
   vec4 c = projectionMatrix * mv;
@@ -78,7 +79,7 @@ void main() {
   if (a <= 0.0) discard;
   float x = (p.x + half2.x - half2.y * 0.4 - 1.5) / (vPx.x - half2.y * 0.8 - 3.0);
   float aa = 1.0 / vPx.x;
-  float inner = clamp(0.5 - (d + 1.5), 0.0, 1.0);
+  float inner = clamp(0.5 - (d + mix(1.5, 1.0, vKind.w)), 0.0, 1.0);
   float split = vKind.z > 0.5 ? 0.66 : 1.0;               // the shield gets the top third
   float yy = vUv.y;
   float hp = vData.x;
@@ -260,6 +261,11 @@ function moundGeometry(): THREE.BufferGeometry {
   return bakeVertexMasks(mergeGeometries(list, false)!, { groundAO: 0.6 });
 }
 
+/** A unit that owns a bar: `barRoom` is how much of it shows (0–1), eased between frames. */
+export interface BarOwner { readonly id: number; barRoom: number }
+/** How quickly a bar gives way to its neighbours or comes back (1/s). */
+const ROOM_RATE = 9;
+
 const MAX_BARS = 700, MAX_DOMES = 160, MAX_SIGILS = 200, MAX_MOUNDS = 48;
 
 export class Overlays {
@@ -278,6 +284,15 @@ export class Overlays {
   private sigilU = { uTime: this.domeU.uTime };
   private size = new THREE.Vector2();
   private m = new THREE.Matrix4();
+  // declutter: owner, rank and screen box of every bar this frame
+  private owners: (BarOwner | null)[] = new Array<BarOwner | null>(MAX_BARS).fill(null);
+  private rank = new Float32Array(MAX_BARS);
+  private box = new Float32Array(MAX_BARS * 4);
+  private order: number[] = [];
+  private placed = new Int32Array(MAX_BARS);
+  private byRank = (a: number, b: number): number => this.rank[b] - this.rank[a];
+  private v = new THREE.Vector3();
+  private dt = 0;
 
   constructor(private engine: EngineApi, materials: MaterialLibraryApi, parent: THREE.Object3D) {
     const quad = new THREE.PlaneGeometry(1, 1);
@@ -311,21 +326,59 @@ export class Overlays {
     parent.add(this.bars.mesh, this.domes.mesh, this.sigils.mesh, this.mounds);
   }
 
-  begin(dt: number): void {
+  begin(dt: number, realDt = dt): void {
     this.domeU.uTime.value += dt;
+    this.dt = realDt;
     this.bars.begin(); this.domes.begin(); this.sigils.begin();
     this.moundN = 0;
     this.domeU.uShellN.value = 0;
   }
 
-  bar(x: number, y: number, z: number, width: number, hp: number, shield: number, lag: number, alpha: number, elite: boolean, segments: number, hasShield: boolean): void {
+  /** `must`: always shown in full (elites, bosses, the unit under the pointer). `slim`: short thin bar of a small kind. */
+  bar(owner: BarOwner, x: number, y: number, z: number, width: number, hp: number, shield: number, lag: number, alpha: number, elite: boolean, segments: number, hasShield: boolean, slim: boolean, must: boolean): void {
     const p = this.bars, i = p.n * 4;
     if (p.n >= p.cap) return;
     const [a, b, c] = p.data;
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = width;
     b[i] = hp; b[i + 1] = shield; b[i + 2] = lag; b[i + 3] = alpha;
-    c[i] = elite ? 1 : 0; c[i + 1] = segments; c[i + 2] = hasShield ? 1 : 0; c[i + 3] = 0;
+    c[i] = elite ? 1 : 0; c[i + 1] = segments; c[i + 2] = hasShield ? 1 : 0; c[i + 3] = slim ? 1 : 0;
+    this.owners[p.n] = owner;
+    // big units first; a bar that is showing keeps its place, or neighbours would take turns
+    this.rank[p.n] = must ? 1e6 + width : width * 4 + (owner.barRoom > 0.5 ? 6 : 0) + ((owner.id * 0.618034) % 1);
     p.n++;
+  }
+
+  /**
+   * A packed group shows a few clear bars instead of a wall of them: the highest rank takes its place on the screen,
+   * whatever would overlap it fades out until there is room.
+   */
+  private declutter(): void {
+    const p = this.bars, n = p.n, [pos, look, kind] = p.data, cam = this.engine.camera, B = this.box, order = this.order;
+    const h = this.size.y, k = h / 1080, py = cam.projectionMatrix.elements[5] * h * 0.5;
+    order.length = n;
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      order[i] = i;
+      const v = this.v.set(pos[o], pos[o + 1], pos[o + 2]).applyMatrix4(cam.matrixWorldInverse), z = Math.max(-v.z, 0.1), slim = kind[o + 3] > 0.5;
+      const w = Math.min((slim ? 60 : 92) * k, Math.max((slim ? 17 : 24) * k, (pos[o + 3] * py) / z));
+      B[o] = (v.x * py) / z; B[o + 1] = (v.y * py) / z; B[o + 2] = w * 0.5; B[o + 3] = Math.max(slim ? 5 : 7, w * 0.17);
+    }
+    order.sort(this.byRank);
+    let m = 0;
+    const ease = 1 - Math.exp(-ROOM_RATE * this.dt);
+    for (let r = 0; r < n; r++) {
+      const i = order[r], o = i * 4, own = this.owners[i]!;
+      let free = true;
+      if (this.rank[i] < 1e6) for (let j = 0; j < m && free; j++) {
+        const q = this.placed[j] * 4;
+        // more air above and below than at the sides: bars stack into a ladder along a path that climbs the screen
+        free = Math.abs(B[o] - B[q]) > B[o + 2] + B[q + 2] + 3 * k || Math.abs(B[o + 1] - B[q + 1]) > (B[o + 3] + B[q + 3]) * 1.5;
+      }
+      if (free) this.placed[m++] = i;
+      own.barRoom += ((free ? 1 : 0) - own.barRoom) * (this.rank[i] >= 1e6 ? 1 : ease);
+      look[o + 3] *= own.barRoom < 0.02 ? 0 : own.barRoom;
+      this.owners[i] = null;
+    }
   }
 
   /** `rip` holds two ripples: direction xyz + age. */
@@ -386,6 +439,7 @@ export class Overlays {
     this.thinBubbles();
     this.engine.renderer.getDrawingBufferSize(this.size);
     this.barU.uView.value.set(this.size.x, this.size.y, 0, 0);
+    this.declutter();
     const d = this.engine.getDepthTexture();
     this.domeU.uDepth.value = d;
     this.domeU.uHasDepth.value = d ? 1 : 0;

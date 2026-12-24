@@ -70,9 +70,11 @@ export class Stakes implements FeedbackPart {
   private coreLost(exitId: string, x: number, y: number, z: number, remaining: number): void {
     const { engine, audio, vfx, world } = this.ctx;
     const last = remaining <= 1;
-    engine.postfx.flash('#ff2030', last ? 0.5 : 0.34, 0.9);
-    engine.postfx.pulse(last ? 1.3 : 0.9);
-    engine.cameraRig.shake(last ? 0.65 : 0.45); // felt wherever the player is looking
+    // The red stays at the edges of the screen: the player has to see the core go, not a colour.
+    engine.postfx.flash('#ff2030', 0.07, 0.3);
+    this.danger = 1;
+    engine.postfx.pulse(last ? 0.8 : 0.9);
+    engine.cameraRig.shake(last ? 0.35 : 0.45); // felt wherever the player is looking
     this.dip = 1; // the base browns out before settling at its new, lower level
     this.world.surge(exitId, 2);
     this.p.set(x, y, z);
@@ -128,21 +130,20 @@ export class Stakes implements FeedbackPart {
     }
   }
 
+  /** The mission turns the camera to the exit where the last core left; the Hearth answers from afar a moment later. */
   private defeat(): void {
     const { vfx, engine, audio, world } = this.ctx;
     this.ended = true;
     this.stopAlarm();
     this.setMusic('defeat');
     const h = world.anchors.hearth.clone();
-    engine.postfx.flash('#ff1828', 0.6, 1.6);
-    engine.postfx.pulse(1.4);
-    engine.cameraRig.shake(0.9);
+    this.danger = 1; // one beat of the red vignette, fading out over the next second or two
     vfx.burst('core_lost', h, { scale: 1.6 });
     this.later.after(0.7, () => {
       audio.sfx('explosion_large', { pos: h, pitch: 0.55, gain: 1.2 });
-      vfx.shockwave(h, 40, { color: COLOR.red, duration: 2.4, distortion: 2.2 });
+      vfx.shockwave(h, 40, { color: COLOR.red, duration: 2.4, distortion: 1 });
       world.impulse(h, 40, 1.6);
-      engine.cameraRig.shake(0.5);
+      engine.cameraRig.shake(0.25);
     });
   }
 

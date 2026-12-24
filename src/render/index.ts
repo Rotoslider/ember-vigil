@@ -11,5 +11,5 @@ export type { DebugView, TonemapMode } from './PostPipeline';
 export type { FrameStats } from './Stats';
 export { ENGINE_UNIFORMS, GLSL_EVG_DECL, GLSL_EV_COMMON, installShaderGlobals } from './globals';
 export { compileForScene } from './warm';
-export { castWithLod, lodView, requestLods, viewDistance, LodSet } from './lod';
+export { castWithLod, KEEP_GROUP, lodView, requestLods, viewDistance, LodSet } from './lod';
 export type { LodOptions } from './lod';

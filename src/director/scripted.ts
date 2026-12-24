@@ -68,7 +68,7 @@ export class AdaptiveDirector implements Director {
       ...body,
       source: 'heuristic',
       taunt: script.taunt ?? chooseTaunt(ctx, profile, body, rng.fork(3)),
-      intent: cleanText(script.intent ? `${script.intent}${joined ? `, joined by ${joined}` : ''}` : describeIntent(body), PLAN_LIMITS.intentChars),
+      intent: cleanText(script.intent ? joined ? `${script.intent.replace(/[.\s]+$/, '')}, joined by ${joined}` : script.intent : describeIntent(body), PLAN_LIMITS.intentChars),
       reasoning: learned ? cleanText(explain(profile, added), PLAN_LIMITS.reasoningChars) : (script.reasoning ?? 'We keep to the score, with small changes.'),
     };
   }

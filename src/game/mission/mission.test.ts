@@ -71,6 +71,20 @@ describe('hud', () => {
     expect(t.signal.value.alerts).toHaveLength(0);
   });
 
+  it('names what the pointer rests on, and forgets old alerts after a rewind', () => {
+    const t = mkHud();
+    t.sim.callNextWave();
+    for (let i = 0; i < 300 && !t.sim.state.enemies.length; i++) t.sim.step();
+    const e = t.sim.state.enemies[0];
+    t.hud.pushAlert('Core lost, 3 left', 'danger');
+    t.hud.sync({ ...idle, hoverEnemyId: e.id });
+    expect(t.signal.value.hover).toMatchObject({ what: 'enemy', name: ENEMIES[e.kind].name, hp: 1 });
+    t.hud.resync();
+    t.hud.sync(idle);
+    expect(t.signal.value.hover).toBeNull();
+    expect(t.signal.value.alerts).toHaveLength(0);
+  });
+
   it('build cards explain the tower, with tech and mutators in the numbers', () => {
     const cards = (tech: string[], mutators: string[]): HudState['buildMenu'] => {
       const hud = signal<HudState>(emptyHud());
@@ -210,5 +224,18 @@ describe('outcome', () => {
     expect(o.result).toMatchObject({ victory: false, medal: 'none' });
     expect(o.debrief.unlocked).toEqual({ towers: [], abilities: [], insight: 0 });
     expect(o.debrief.lines).toEqual([]);
+  });
+});
+
+describe('a battle kept across a reload', () => {
+  it('goes on exactly as it was after a trip through JSON', () => {
+    const a = mkSim();
+    const bot = createAutoplay(a);
+    for (let i = 0; i < 2400; i++) { a.step(); bot.step(); a.drainEvents(); }
+    const b = mkSim();
+    b.restore(JSON.parse(JSON.stringify(a.snapshot())));
+    expect(a.state.towers.length).toBeGreaterThan(0);
+    for (let i = 0; i < 300; i++) { a.step(); b.step(); }
+    expect(b.hash()).toBe(a.hash());
   });
 });

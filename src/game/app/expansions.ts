@@ -56,6 +56,15 @@ function chaptersOf(outline: ExpansionOutline): { chapters: ChapterDef[]; chapte
   return { chapters, chapterOf };
 }
 
+const COUNT_WORDS = ['one', 'two', 'three', 'four', 'five', 'six'];
+/** "Four missions on a frozen moon": how many the wish asks for, if it says so (the writer keeps to 3–5). */
+export function askedMissions(prompt: string): number | undefined {
+  const m = /\b(\d{1,2}|one|two|three|four|five|six)\s+(?:[a-z-]+\s+){0,2}missions?\b/i.exec(prompt);
+  if (!m) return undefined;
+  const word = COUNT_WORDS.indexOf(m[1].toLowerCase());
+  return word >= 0 ? word + 1 : Number(m[1]);
+}
+
 export async function createExpansion(ai: AiClient, prompt: string, hooks: ExpansionHooks): Promise<CampaignDef> {
   const seed = (hashString(prompt) ^ Date.now()) >>> 0; // asking twice gives two different campaigns
   const started = performance.now();
@@ -65,7 +74,7 @@ export async function createExpansion(ai: AiClient, prompt: string, hooks: Expan
   }, 500);
   let outline: ExpansionOutline;
   try {
-    outline = await writeExpansion(ai, prompt, { seed, onLog: hooks.onLog });
+    outline = await writeExpansion(ai, prompt, { seed, missions: askedMissions(prompt), onLog: hooks.onLog });
   } finally {
     clearInterval(creep);
   }

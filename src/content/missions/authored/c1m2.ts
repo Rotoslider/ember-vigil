@@ -1,15 +1,22 @@
 /**
  * c1m2 The Long Grass: hand-drawn open field, 26 x 18, two gates, one exit.
  *
- * A 9 x 8 meadow of open floor, one level up, with one mouth in its south-west corner. Unmazed, the north gate is only 27
- * cells from the Hearth, so the first wall of towers visibly lengthens the walk. The two standing blocks are anchors for that
- * wall. The mouth drops down a ramp into a short gauntlet; the exit road leaves the Hearth northwards, by another way.
+ * The idea: build the road, and do not leave a core lying on it. A 9 x 8 meadow of open floor, one level up, with one mouth in its
+ * south-west corner. Unmazed, the north gate is only 27 cells from the Hearth, so the first wall of towers visibly lengthens the
+ * walk. The two standing blocks are anchors for that wall. The mouth drops down a ramp into a short gauntlet; the exit road leaves
+ * the Hearth northwards, by another way. The finale is the wave that breaks a defence; almost nothing is lost before it.
  *
- * Bot, 12 seeds (wins, cores kept):
- *   recruit novice 12/12 11.0/11 | warden competent 12/12 10.0/10 | veteran competent 10/12 8.3/10
- *   nightmare competent 2/12 1.4/9 | nightmare expert 11/12 4.5/9
- * Nightmare is close to its target (the expert wins a little too often); Warden and Veteran are gentler than the ladder.
- * The finale is the wave that breaks a defence, and it is at the full wave budget.
+ * What each difficulty adds:
+ *   Recruit     the plain script
+ *   Warden      a second file of 18 Thralls beside the east gate's second push in the finale
+ *   Veteran     elite Darts: two behind the wall of wave 8, five in the finale. They cost a core or two each time instead of
+ *               deciding the game, which more Thralls did (instead of the Warden file)
+ *   Nightmare   the same Darts, but a thinner last Thrall group: there the crowd alone already breaks a bad maze
+ *
+ * Bot, 24 seeds (wins, cores kept):
+ *   recruit novice 24/24 100% | warden competent 24/24 96% | veteran competent 20/24 72%
+ *   nightmare competent 8/24 19% | nightmare expert 14/24 47%
+ * Warden is nearly always flawless (one bad game in 24); the Nightmare expert is one win under its band.
  *
  * Every group sets `elite` on purpose: without the field the sim rolls whole groups elite once elites unlock (ELITE.firstWave).
  */
@@ -171,27 +178,31 @@ export const waves: WavePlan[] = [
     source: 'script',
     intent: 'Skitter noise north, the real push east',
   },
-  { // 8. One long Thrall wall split over both gates. The delay makes the halves meet in the meadow.
+  { // 8. One long Thrall wall split over both gates. The delay makes the halves meet in the meadow. Veteran: the first two elite Darts.
     index: 8,
     groups: [
       { kind: 'thrall', count: 28, interval: 0.8, delay: 0, entrance: 'B', elite: false },
       { kind: 'thrall', count: 28, interval: 0.7, delay: 16, entrance: 'A', elite: false },
       { kind: 'dart', count: 7, interval: 0.5, delay: 42, entrance: 'A', elite: false },
+      { kind: 'dart', count: 2, interval: 1.5, delay: 38, entrance: 'A', elite: true, minDifficulty: 'veteran' },
     ],
     stratagems: [],
     source: 'script',
     intent: 'A Thrall wall through both gates',
   },
-  { // 9. Finale: the gates take turns every few seconds and the Skitters catch up at the mouth. Then five Darts.
+  { // 9. Finale: the gates take turns every few seconds and the Skitters catch up at the mouth. Then the Darts, elites first from Veteran up.
     index: 9,
     groups: [
       { kind: 'thrall', count: 18, interval: 0.5, delay: 0, entrance: 'B', elite: false },
       { kind: 'thrall', count: 18, interval: 0.5, delay: 10, entrance: 'A', elite: false },
       { kind: 'thrall', count: 14, interval: 0.5, delay: 14, entrance: 'B', elite: false },
-      { kind: 'thrall', count: 14, interval: 0.5, delay: 24, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 14, interval: 0.5, delay: 24, entrance: 'A', elite: false, maxDifficulty: 'veteran' },
+      { kind: 'thrall', count: 8, interval: 0.8, delay: 24, entrance: 'A', elite: false, minDifficulty: 'nightmare' },
       { kind: 'skitter', count: 24, interval: 0.25, delay: 24, entrance: 'B', elite: false },
       { kind: 'skitter', count: 23, interval: 0.25, delay: 31, entrance: 'A', elite: false },
-      { kind: 'dart', count: 5, interval: 0.5, delay: 42, entrance: 'A', elite: false },
+      { kind: 'thrall', count: 18, interval: 0.5, delay: 14.25, entrance: 'B', elite: false, minDifficulty: 'warden', maxDifficulty: 'warden' },
+      { kind: 'dart', count: 6, interval: 0.5, delay: 42, entrance: 'A', elite: false },
+      { kind: 'dart', count: 5, interval: 0.6, delay: 36, entrance: 'A', elite: true, minDifficulty: 'veteran' },
     ],
     stratagems: [],
     source: 'script',

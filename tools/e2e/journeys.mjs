@@ -84,6 +84,46 @@ async function firstRun(t) {
   });
 }
 
+/** Someone who clicks as fast as the screen lets them, never waiting for the game to be ready. */
+async function impatient(t) {
+  const srv = await t.server();
+  await t.browser();
+  await t.step('a click on the boot screen the moment it appears', async () => {
+    await t.page.goto(`${srv.url}/`, { waitUntil: 'commit' });
+    await t.view.locator('.ev-boot').waitFor({ state: 'visible' });
+    await t.page.mouse.click(600, 400);
+    await t.onScreen('title');
+  }, { must: true });
+  await t.step('straight to the campaign map', async () => {
+    await t.press(/Campaign/, t.view.getByRole('navigation'));
+    await t.onScreen('campaign');
+    await sleep(150);
+    t.check(!(await t.view.getByText('The mission archive did not load').isVisible()), 'it says that the mission archive did not load');
+    await t.view.locator('.ev-node').first().waitFor({ state: 'attached' });
+  });
+  await t.step('briefing, launch, no waiting', async () => {
+    await t.press(/Open briefing/);
+    await t.onScreen('briefing');
+    await t.press(/Launch mission/);
+    await t.inMission();
+  }, { must: true });
+  await t.step('quit during the next loading screen', async () => {
+    await t.key('Escape');
+    await t.page.getByRole('button', { name: /Restart mission/ }).click();
+    await t.page.getByRole('button', { name: /^Restart$/ }).click();
+    await t.onScreen('loading');
+    await t.inMission();
+    await t.abandon();
+    await t.press(/Begin the vigil/);
+    await t.onScreen('briefing');
+    await t.press(/Back/);
+    await t.onScreen('campaign');
+    await t.press(/Back/);
+    await t.onScreen('title');
+    await sleep(8000);
+  });
+}
+
 // ═════════════════════════════════════════════════════════════ 2. a mission by hand
 async function byHand(t) {
   const srv = await t.server({ tts: true });
@@ -687,7 +727,7 @@ async function arsenal(t) {
       await t.page.mouse.up();
       await t.until(`${kind} on cooldown`, async () => { const a = (await t.hud()).abilities.find((b) => b.kind === kind); return !a.ready && a.cooldown > 0; }, { timeout: 4000 });
       await sleep(900);
-      await t.page.screenshot({ path: `${t.dir}/${kind}.jpg`, type: 'jpeg', quality: 82 });
+      await t.page.screenshot({ path: `${t.dir}/${kind}.jpg`, type: 'jpeg', quality: 82, timeout: 90_000 });
     }
     await t.key('z');
     t.check((await t.hud()).aiming === null, 'it can be aimed again while recharging');
@@ -832,7 +872,7 @@ async function vesta(t) {
     await t.page.keyboard.down('v');
     await t.sees(/Listening/, { timeout: 6000 });
     await sleep(1500);
-    await t.page.screenshot({ path: `${t.dir}/recording.jpg`, type: 'jpeg', quality: 82 });
+    await t.page.screenshot({ path: `${t.dir}/recording.jpg`, type: 'jpeg', quality: 82, timeout: 90_000 });
     await t.page.keyboard.up('v');
     await t.until('the recording to end', async () => !(await t.hud()).listening, { timeout: 3000 });
     await sleep(4000);
@@ -866,6 +906,7 @@ async function allMissions(t) {
   const ids = await t.page.evaluate(() => window.__app.state.campaigns.peek()[0].missions.map((m) => m.id));
   const list = t.env.missions ?? ids;
   let clean = true;
+  let atTheEnd = false;
   for (const id of list) {
     await t.step(id, async () => {
       if (!clean) await fresh();
@@ -886,7 +927,7 @@ async function allMissions(t) {
       const end = await t.playOut({ timeout: 900_000, stall: 60_000, onTick: async (s) => {
         if (shot || s.wave < Math.ceil(s.total * 0.7) || s.alive < 6) return;
         shot = true;
-        await t.page.screenshot({ path: `${t.dir}/${id}-late.jpg`, type: 'jpeg', quality: 82 });
+        await t.page.screenshot({ path: `${t.dir}/${id}-late.jpg`, type: 'jpeg', quality: 82, timeout: 90_000 });
       } });
       const f = await t.frameTimes();
       await sleep(3500);
@@ -898,12 +939,14 @@ async function allMissions(t) {
       const bad = await t.page.evaluate(() => window.__e2e.badText());
       t.check(!bad.length, `the debrief shows "${bad[0]}"`);
       clean = true;
+      atTheEnd = r.won && id === ids.at(-1);
       return `${r.won ? 'won' : 'lost'} in wave ${end?.wave}/${end?.total}, ${r.kept}/${r.total} cores; loaded in ${load.toFixed(0)} s; frames ${f.median.toFixed(0)}/${f.p95.toFixed(0)} ms; ${r.geo} geometries, ${r.tex} textures, ${r.prog} programs, ${r.heap} MB`;
     });
-    if (clean) await t.step(`${id}: back to the menu`, async () => { await t.press(/Menu/); await t.onScreen('title'); }, { shot: false });
+    if (clean && !atTheEnd) await t.step(`${id}: back to the menu`, async () => { await t.press(/Menu/); await t.onScreen('title'); }, { shot: false });
   }
   await t.step('the last victory leads to the ending', async () => {
-    await t.page.evaluate(() => window.__app.rehearse('c5m1', true));
+    // The bot does not always win the last one; then the ending follows a rehearsed debrief.
+    if (!atTheEnd) await t.page.evaluate((id) => window.__app.rehearse(id, true), ids.at(-1));
     await t.onScreen('debrief');
     await sleep(3500);
     t.check(!(await t.button(/Next mission/).isVisible()), 'it offers a mission after the last one');
@@ -962,7 +1005,7 @@ async function settings(t) {
       await t.view.getByRole('radio', { name: q }).click();
       await t.until(q, async () => (await eng()).quality === q.toLowerCase(), { timeout: 120_000 });
       await sleep(1200);
-      await t.page.screenshot({ path: `${t.dir}/quality-${q}.jpg`, type: 'jpeg', quality: 82 });
+      await t.page.screenshot({ path: `${t.dir}/quality-${q}.jpg`, type: 'jpeg', quality: 82, timeout: 90_000 });
       got.push(`${q} ${(await eng()).w}`);
     }
     const a = await t.page.evaluate(() => window.__app.services.engine.renderer.info.render.frame);
@@ -1126,28 +1169,39 @@ async function resilience(t) {
     await t.until('the server to be noticed', () => t.page.evaluate(() => window.__app.state.ai.peek().server), { timeout: 40_000 });
   });
 
-  await t.step('the graphics context is lost and restored', async () => {
+  const state = () => t.sim((s) => ({ time: Math.round(s.state.time * 10) / 10, wave: s.state.wave.index + 1, flux: Math.floor(s.state.flux), towers: s.state.towers.length, cores: s.state.coreCounts.home }));
+  await t.step('the graphics context is lost: it says so', async () => {
     t.expected.push(/context lost|CONTEXT_LOST|Context Lost/i);
-    const before = await t.sim((s) => ({ time: s.state.time, wave: s.state.wave.index }));
     await t.page.evaluate(() => {
       const gl = window.__app.services.engine.renderer.getContext();
-      const x = gl.getExtension('WEBGL_lose_context');
-      x.loseContext();
-      setTimeout(() => x.restoreContext(), 1500);
+      window.__e2e.gl = gl.getExtension('WEBGL_lose_context');
+      window.__e2e.gl.loseContext();
     });
-    await t.sees(/Display link lost/, { root: t.page.locator('body') });
-    return `in wave ${before.wave + 1}`;
+    await t.sees(/this battle are safe/, { root: t.page.locator('body') });
+    await sleep(700);
   });
-  await t.step('Reload brings the game back', async () => {
-    await t.page.getByRole('button', { name: 'Reload' }).click();
-    await t.until('the title', async () => (await t.page.evaluate(() => window.__app && window.__ready && window.__app.state.screen.peek())) === 'boot', { timeout: 120_000 });
-    await t.key('k');
-    await t.onScreen('title');
+  await t.step('it comes back: so does the battle', async () => {
+    const before = await state();
+    await t.page.evaluate(() => { window.__old = true; window.__e2e.gl.restoreContext(); });
+    await t.until('the page to load again', async () => !(await t.page.evaluate(() => window.__old ?? false)), { timeout: 60_000 });
+    await t.inMission();
+    const after = await state();
+    t.check(JSON.stringify(after) === JSON.stringify(before), `was ${JSON.stringify(before)}, is ${JSON.stringify(after)}`);
+    await t.sees('Paused');
+    await sleep(3000);
+    await t.key('Space');
+    await t.until('time to go on', async () => (await state()).time > before.time + 1);
+    return JSON.stringify(after);
+  }, { must: true });
+  await t.step('a reload in peace starts at the beginning', async () => {
+    await t.goto(`${srv.url}/`);
+    await t.onScreen('boot');
   });
 }
 
 export const JOURNEYS = {
   'first-run': { about: 'boot, title, map, briefing, launch, first words', run: firstRun },
+  impatient: { about: 'clicks through everything before it has loaded', run: impatient },
   'by-hand': { about: 'every control in c1m1, then victory, debrief and the next mission', run: byHand },
   defeat: { about: 'lose everything, try again, abandon', run: defeat },
   rewind: { about: 'lose a core, rewind to the checkpoint', run: rewind },

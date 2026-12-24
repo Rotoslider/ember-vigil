@@ -111,11 +111,13 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
     return opts.portalCells.has(grid.index(cx, cz));
   };
 
-  /** A walkable cell within one step, diagonals included: whatever stands here can cover the units on it. */
-  const besidePath = (cx: number, cz: number): boolean => {
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (grid.isWalkable(cx + dx, cz + dz)) return true;
+  /** A walkable cell within `reach` steps, diagonals included: whatever stands here can cover the units on it. */
+  const besidePath = (cx: number, cz: number, reach: number): boolean => {
+    for (let dz = -reach; dz <= reach; dz++) for (let dx = -reach; dx <= reach; dx++) if (grid.isWalkable(cx + dx, cz + dz)) return true;
     return false;
   };
+  /** Kinds a cell may carry: low pieces beside a path, blocks under 4 m in the second row, tanks, masts and stacks behind. */
+  const LOW = [6, 7, 8, 9, 10, 11], SECOND_ROW = [0, 2, 3], ALL_TALL = [0, 1, 2, 3, 4, 5];
 
   // ── structure blocks: seeded, never the same block next to itself. Beside a path only the low pieces (kinds 6–11)
   const rng = new Rng(seed ^ 0x51ab10c5);
@@ -171,7 +173,8 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
           const k = blockOf[(cz + dz) * w + cx + dx];
           if (k >= 0) near[k]++;
         }
-        const allowed = (besidePath(cx, cz) ? [6, 7, 8, 9, 10, 11] : [0, 1, 2, 3, 4, 5]).filter((k) => !banned.has(k));
+        const kinds = besidePath(cx, cz, 1) ? LOW : besidePath(cx, cz, 2) ? SECOND_ROW : ALL_TALL;
+        const free = kinds.filter((k) => !banned.has(k)), allowed = free.length ? free : kinds;
         const fewest = Math.min(...allowed.map((k) => near[k]));
         const pick = rng.pick(allowed.filter((k) => near[k] === fewest));
         blockOf[i] = pick;

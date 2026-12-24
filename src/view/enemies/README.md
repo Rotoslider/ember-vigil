@@ -12,6 +12,8 @@ nothing here writes to the sim. Animation uses `frame.gameDt`, so it slows, spee
 
 - `query.carryScale(id)` (on `EnemyViewQuery`): how big to draw a core this unit carries, from `CARRY_SCALE` in `tuning.ts`.
 
+- `query.setFocus(id)`: the unit under the pointer; its bar always shows. The mission session calls it every frame.
+
 ## How it works
 | file | job |
 |---|---|
@@ -23,7 +25,7 @@ nothing here writes to the sim. Animation uses `frame.gameDt`, so it slows, spee
 | `life.ts` | status to tint/glow/cloak, hit flinch, death tumble and dissolve, portal exit |
 | `rigTexture.ts` | re-export of `../shared/rigTexture.ts`, GPU rigid skinning: matrices in a float texture, parts merged per material |
 | `batch.ts` | one InstancedMesh per (kind, material) + one merged shadow caster, stable slots, FX attributes |
-| `overlays.ts` | instanced bars, hex domes and hit bubbles, elite/boss sigils, burrow mounds. Overlapping domes draw as one merged shell with a seam (`mergeShells`), bubbles of a packed group share their light |
+| `overlays.ts` | instanced bars (`declutter`: ranked, overlapping ones fade out), hex domes and hit bubbles, elite/boss sigils, burrow mounds. Overlapping domes draw as one merged shell with a seam (`mergeShells`), bubbles of a packed group share their light |
 
 - **Draw calls.** One InstancedMesh per part and material cost about 1300 extra calls with 300 mixed units, so parts are merged per
   material and skinned from a texture: about 130 calls now. Library materials are not mutated; `RigTexture.material()` makes

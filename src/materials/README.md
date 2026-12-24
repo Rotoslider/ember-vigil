@@ -70,7 +70,7 @@ fx.commit();                                          // once per frame
 sit in a data texture (one row per material), the texture sets in an array texture, and the vertex attribute `aEvMat` picks the row.
 The surface code is the library's own, rewritten by `compositeSurface()` in `shader/patch.ts`: a new `#if EVM_FEATURE` block needs
 its feature listed in `FAMILY_FEATURES` there. Two families: `hard` (paint, metal, lamps, screens) and `flora` (leaves, bark, moss,
-glow caps, dark rock). Glass, ice, snow, basalt, solar cells and everything with per-object FX stay separate draws.
+glow caps, dark rock). Glass, ice, snow, basalt, solar cells stay separate draws. For per-object FX ask a `hard` material for `composite(undefined, true)`: same table, FX attributes and clear coat (towers).
 Parts below a `spin*` node keep turning (`PartSpin`: fans go round, slow parts sway because their shadow is baked).
 Pass `groupAttribute: 'aEvMat'` to `requestLods`, so every material keeps its outline.
 

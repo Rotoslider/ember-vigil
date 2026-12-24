@@ -161,8 +161,12 @@ export class Sky {
     const prevShadowAuto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     r.autoClear = true;
+    // a flash that happens to be on would stay in the ambient light until the next capture and wash the scene out
+    const flash = this.uniforms.uLightning.value;
+    this.uniforms.uLightning.value = 0;
     this.cubeCam.update(r, this.envScene);
     this.envTarget = this.pmrem.fromCubemap(this.cubeRT.texture, this.envTarget);
+    this.uniforms.uLightning.value = flash;
     r.autoClear = prevAuto;
     r.shadowMap.autoUpdate = prevShadowAuto;
     r.setRenderTarget(prevTarget);

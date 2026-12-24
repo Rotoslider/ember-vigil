@@ -93,6 +93,8 @@ export class Unit {
   // health bar
   hpLag = 1;
   barAlpha = 0;
+  /** How much room the bar has on the screen, see Overlays.declutter. */
+  barRoom = 0;
   barHold = 0;
 
   /** World matrices of every rig node (column major, 16 floats each), refreshed by the animator. */

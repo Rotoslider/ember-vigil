@@ -44,11 +44,13 @@ What the caller must know
 - **Alerts**: core taken/dropped/lost and boss alerts come from the comms module; the session raises them only without modules.
   Modules that know a target cast `rt.hud` to `AlertHud` and pass it as the third argument of `pushAlert`.
 - **Environment**: `envEvents` are applied when their 0-based wave starts and recomputed on rewind. The Night Raid mutator is applied here.
+- **Resuming**: `hooks.resume` (a `SimSnapshot`) continues a battle from another page, paused. See `src/game/app/rescue.ts`.
+- **Hover**: `hud.hover` names the enemy or tower under the pointer; cloaked, burrowed and fogged units have no card.
 - **Ending**: 4.5 s slow-motion orbit of the Hearth, in parallel with the modules' `onEnd` (10 s limit).
 
 ## Dev
 `/dev/session.html?mission=sample&diff=warden&speed=4`: real UI, HUD and session on a sample map (params in `src/dev/session.ts`;
-`mock=1` attaches a fake module, `autoplay=1` lets the bot play). `window.__game = { session, sim, view, world }`.
+`mock=1` attaches a fake module, `autoplay=1` lets the bot play). `window.__game = { session, sim, view, world, autoplay(on) }` (`autoplay` hands a running battle to the bot).
 Tests: `npx vitest run src/game/mission`.
 
 Stubbed: `askAdvisor` and `talk` only say that the channel is offline until a module registers them.

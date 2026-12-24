@@ -1,12 +1,14 @@
 /**
  * Instanced rendering of all towers that share a model (kind + mark). The parts of a model are merged per material and
- * posed on the GPU from one RigTexture (matrix and emissive gain per part), so a model costs one draw per material plus
- * one shadow caster, whatever its number of moving parts and of towers. Level of detail follows the nearest tower.
+ * posed on the GPU from one RigTexture (matrix and emissive gain per part). Paint, metal, lamps and screens are one
+ * composite material (materials/composite.ts, FX version), so a model costs one draw for all of them, one per special
+ * material (glass, solar cells, crystal) and one shadow caster, whatever its number of moving parts and of towers. Level of detail
+ * follows the nearest tower.
  */
 import * as THREE from 'three';
 import { LAYERS } from '../../core/engine';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
-import { castWithLod, requestLods, viewDistance, type LodSet } from '../../render';
+import { castWithLod, KEEP_GROUP, requestLods, viewDistance, type LodSet } from '../../render';
 import { casterMaterialFor, mergeParts, type RigTexture } from '../shared/rigTexture';
 import type { RigModel } from './rig';
 
@@ -32,6 +34,11 @@ function dyn(array: Float32Array, size: number): THREE.InstancedBufferAttribute 
 
 /** Emissive parts carry the read of a tower at any distance and never vanish. */
 const glows = (m: THREE.Material): boolean => { const e = (m as THREE.MeshStandardMaterial).emissive; return !!e && e.r + e.g + e.b > 0; };
+
+/** What actually draws a rig part: the composite with the part's row in it, or the FX twin of its own material. */
+function drawnBy(material: THREE.Material): { material: THREE.Material; row?: number } {
+  return (material.userData.ev as EvMaterialInfo | undefined)?.composite?.(undefined, true) ?? { material: toFxMaterial(material) };
+}
 
 interface Merged { geometry: THREE.BufferGeometry; material: THREE.Material; depth: THREE.Material | undefined; lods: LodSet; shadow: boolean }
 
@@ -69,7 +76,7 @@ export class ModelBatch {
   private merge(): Merged[] {
     if (this.merged) return this.merged;
     const M = this.model, index = new Map<number, number>();
-    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; bone: number }[]>();
+    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; bone: number; row?: number; keep: boolean }[]>();
     const casters: { geometry: THREE.BufferGeometry; bone: number }[] = [];
     let depth: THREE.Material | undefined, casterMaterial: THREE.Material | undefined;
     for (const p of M.parts) {
@@ -79,9 +86,9 @@ export class ModelBatch {
         index.set(p.bone, bone);
         this.bones.push({ bone: p.bone, fixed: p.fixed, glow: p.glow });
       }
-      const item = { geometry: p.geometry, bone };
-      const list = byMaterial.get(p.material);
-      if (list) list.push(item); else byMaterial.set(p.material, [item]);
+      const by = drawnBy(p.material), item = { geometry: p.geometry, bone, row: by.row, keep: glows(p.material) };
+      const list = byMaterial.get(by.material);
+      if (list) list.push(item); else byMaterial.set(by.material, [item]);
       const info = p.material.userData.ev as EvMaterialInfo | undefined;
       if (info && !info.castShadow) continue;
       casters.push(item);
@@ -90,10 +97,16 @@ export class ModelBatch {
     const out: Merged[] = [];
     for (const [material, list] of byMaterial) {
       const geometry = mergeParts(list, true);
+      // simplified per bone and material, so nothing fuses; needed only while the request is made
+      const group = new Float32Array(geometry.getAttribute('position').count);
+      let v = 0;
+      for (const p of list) { const n = p.geometry.getAttribute('position').count; group.fill(p.bone * 256 + (p.row ?? 0) + (p.keep ? KEEP_GROUP : 0), v, v + n); v += n; }
+      geometry.setAttribute('aGroup', new THREE.BufferAttribute(group, 1));
       out.push({
-        geometry, material: this.tex.material(toFxMaterial(material)), depth: undefined, shadow: false,
-        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone', vanish: !glows(material) }, `${M.name}:${out.length}`),
+        geometry, material: this.tex.material(material), depth: undefined, shadow: false,
+        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aGroup', vanish: true }, `${M.name}:${out.length}`),
       });
+      geometry.deleteAttribute('aGroup');
     }
     if (casterMaterial) {
       const geometry = mergeParts(casters, false), fx = toFxMaterial(casterMaterial);
@@ -221,7 +234,7 @@ export class ModelBatch {
 export function warmupGroup(models: Iterable<RigModel>, tex: RigTexture): THREE.Group {
   const group = new THREE.Group();
   const geo = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4], ['aBone', 1]] as const) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4], ['aBone', 1], ['aEvMat', 1]] as const) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
   for (const [name, size] of [['aEvFx', 4], ['aRigBase', 1]] as const) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(size), size));
   const seen = new Set<THREE.Material>();
   const add = (material: THREE.Material): void => {
@@ -233,9 +246,8 @@ export function warmupGroup(models: Iterable<RigModel>, tex: RigTexture): THREE.
     group.add(mesh);
   };
   for (const m of models) for (const p of m.parts) {
-    const fx = toFxMaterial(p.material);
-    add(tex.material(fx));
-    const depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial();
+    add(tex.material(drawnBy(p.material).material));
+    const depth = (toFxMaterial(p.material).userData.ev as EvMaterialInfo | undefined)?.shadowMaterial();
     if (depth) add(tex.material(depth));
   }
   return group;

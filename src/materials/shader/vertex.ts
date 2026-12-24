@@ -49,7 +49,7 @@ export const VERT_MAIN = /* glsl */ `
 mat4 evmModel = modelMatrix;
 #ifdef USE_INSTANCING
   evmModel = modelMatrix * instanceMatrix;
-  #if defined( EVM_WORLD ) || defined( EVM_PLACED ) || defined( EVM_MIXED )
+  #if defined( EVM_WORLD ) || defined( EVM_PLACED ) || ( defined( EVM_MIXED ) && ! defined( EVM_FX ) )
     // static scenery: seeded by place, because culled sets reorder their instances
     float evmIid = floor(dot(instanceMatrix[3].xyz, vec3(3.17, 1.31, 7.73)) * 4.0);
   #else

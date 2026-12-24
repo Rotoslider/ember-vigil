@@ -418,7 +418,7 @@ class Engine implements RenderEngine {
     this.keyDir.set(f.keyDir[0], f.keyDir[1], f.keyDir[2]).normalize();
     const sun = this.csm.lights[0];
     sun.color.setRGB(lerp(f.keyColor[0], 0.75, fl * 0.5), lerp(f.keyColor[1], 0.85, fl * 0.5), lerp(f.keyColor[2], 1, fl * 0.5));
-    sun.intensity = f.keyIntensity + fl * 2.4;
+    sun.intensity = f.keyIntensity + fl * 2.8; // lightning is a hard light with shadows; as ambient light it reads as milk
     this.csm.lightSize = look.n.shadowSoft;
     this.csm.maxPenumbra = clamp(look.n.shadowSoft * 55, 0.6, 5);
 
@@ -446,7 +446,7 @@ class Engine implements RenderEngine {
       this.envTimer = 0;
       this.scene.environment = this.sky.updateEnvironment();
     }
-    this.scene.environmentIntensity = look.n.ambient * (1 + fl * 2.2);
+    this.scene.environmentIntensity = look.n.ambient * (1 + fl * 0.3);
   }
 
   private writeCameraGlobals(): void {
