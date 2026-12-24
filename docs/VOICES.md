@@ -78,7 +78,7 @@ afterwards, to -23) with a standard deviation of 0.1 to 0.3 dB. So the cache kee
 
 ## Casting
 
-The cast is in `config/ai.config.json`. Each candidate read the line below plus seven lines from that character's script. The clips are
+The cast for the owner's voice bridge is in his git-ignored `config/ai.local.json`; players choose their own on the AI services screen (`docs/AI_SERVICES.md`). Each candidate read the line below plus seven lines from that character's script. The clips are
 `data/voices/audition/<character>-<voice>-<engine>-<1..8>.wav`; number 1 is the line shown.
 
 | Character | Voice | Engine | Word errors | Words/s | Raw level | Notes |

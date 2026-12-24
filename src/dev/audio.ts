@@ -8,7 +8,6 @@ import { SFX_DEFS, SFX_IDS, analyze, createAudio, renderSfx, spectrogram, type A
 import { masterCalibration, renderMusicOffline, renderVoiceOffline, stressOffline } from '../audio/offline';
 import * as report from '../audio/report';
 
-const TTS_BRIDGE = 'http://192.168.1.20:8004/v1/audio/speech';
 const STATES: MusicState[] = ['silent', 'menu', 'briefing', 'build', 'combat', 'crisis', 'boss', 'victory', 'defeat'];
 const BIOMES = ['verdant', 'glacier', 'dunes', 'caldera', 'orbital'];
 const SPEAKERS: Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
@@ -153,10 +152,8 @@ const lineInput = el('textarea', voiceBox, LINE);
 const voiceStatus = document.createElement('pre');
 /** Bridge directly (needs CORS there), then the game server's proxy, then a synthetic babble so the chain always has input. */
 async function fetchLine(text: string, speaker: Speaker): Promise<{ wav: ArrayBuffer; source: string }> {
-  const attempts: [string, string, unknown][] = [
-    ['game server', '/api/tts', { text, speaker }],
-    ['TTS bridge', TTS_BRIDGE, { input: text, voice: 'sophie' }],
-  ];
+  // Only through the game server: it knows which voice service the player chose, and browsers cannot call one directly.
+  const attempts: [string, string, unknown][] = [['game server', '/api/tts', { text, speaker }]];
   for (const [source, url, body] of attempts) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
