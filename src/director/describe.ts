@@ -33,15 +33,15 @@ export function describePlan(plan: WavePlan): string {
 
 /**
  * What the Warden's intel shows, in order of arrival. accuracy 1 = the truth; lower values blur
- * counts, miss elites and leave whole entries out. The largest entry is always reported, and
- * nothing is ever invented. With `ctx`, the first flyers of a mission are always reported, and in true numbers.
+ * counts and leave whole entries out. The largest entry is always reported, an entry that is shown says
+ * truthfully whether it is elite, and nothing is ever invented. With `ctx`, the first flyers of a mission are always reported, and in true numbers.
  */
 export function previewOf(plan: Pick<WavePlan, 'groups'>, accuracy: number, rng: Rng, ctx?: WaveContext): PreviewEntry[] {
   const first = !!ctx && isFirstFlight(ctx);
   const miss = 1 - clamp01(Number.isFinite(accuracy) ? accuracy : 1);
   const merged = new Map<string, PreviewEntry>();
   for (const g of [...plan.groups].sort((a, b) => a.delay - b.delay)) {
-    const elite = g.elite === true && !(miss > 0 && rng.chance(miss * 0.8));
+    const elite = g.elite === true;
     const key = `${g.kind}:${elite}`;
     const e = merged.get(key);
     if (e) e.count += g.count;

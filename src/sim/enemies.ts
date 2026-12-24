@@ -620,7 +620,8 @@ export function updateEnemies(ctx: Ctx): void {
       if (e.dead) continue;
     }
     // shields
-    const maxShield = e.nativeShield > e.auraShield ? e.nativeShield : e.auraShield;
+    const native = e.carrying > 0 && COMBAT_RULES.bossCarryNoShield > 0 && DEFS[e.kind].size === 'boss' ? 0 : e.nativeShield;
+    const maxShield = native > e.auraShield ? native : e.auraShield;
     if (e.auraShield > 0) {
       if (!e.auraPrimed) {
         if (e.shieldDelay >= regenDelay && e.shield < e.auraShield) e.shield = e.auraShield;
@@ -634,7 +635,7 @@ export function updateEnemies(ctx: Ctx): void {
     }
     e.shieldDelay += DT;
     if (e.shield < maxShield && e.shieldDelay >= regenDelay) {
-      const rate = e.nativeShield > 0 ? DEFS[e.kind].shieldRegen * e.hpScale : e.auraRegen;
+      const rate = native > 0 ? DEFS[e.kind].shieldRegen * e.hpScale : e.auraRegen;
       e.shield = Math.min(maxShield, e.shield + rate * DT);
     }
     // heal + regen
@@ -657,7 +658,10 @@ export function updateEnemies(ctx: Ctx): void {
     }
     if (enrage > 1) e.enraged = true;
     let f = 1 - (e.slow > COMBAT_RULES.maxSlow ? COMBAT_RULES.maxSlow : e.slow);
-    if (e.carrying > 0) f *= COMBAT_RULES.carrierSpeedMult;
+    if (e.carrying > 0) {
+      f *= COMBAT_RULES.carrierSpeedMult;
+      if (DEFS[e.kind].size === 'boss') f *= Math.max(0.25, 1 - COMBAT_RULES.bossCarrySlow * e.carrying);
+    }
     if (e.hasted) f *= e.hasteMult;
     if (e.enraged) f *= enrage > 1 ? enrage : 1;
     if (stunned) f = 0;

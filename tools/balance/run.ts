@@ -8,7 +8,7 @@ import type { DifficultyId, EnemyKind, TowerKind } from '../../src/core/types';
 import { ENEMIES, MUTATORS_BY_ID, TOWERS } from '../../src/data';
 import { BOT_SKILLS } from '../../src/sim/bot';
 import type { BotSkill } from '../../src/sim/bot';
-import { STUDY_MISSIONS, allMissionIds } from './mission';
+import { DIRECTOR_CHOICES, STUDY_MISSIONS, allMissionIds } from './mission';
 import type { DirectorChoice } from './mission';
 import type { Job, RunRecord } from './play';
 import { runJobs } from './pool';
@@ -21,7 +21,9 @@ const HELP = `usage: npx tsx tools/balance/run.ts [options]
                    veteran×competent, nightmare×expert, nightmare×competent
   --seeds n        seeds 1..n (3)          --seed0 n   first seed (1)
   --waves n        wave count (sample / gen only)
-  --director x     script | adaptive | heuristic (default: what the mission says)
+  --director x     mission | script | adaptive | heuristic (default mission: the mission's own mode through the
+                   game's planner, LLM off; the others override it)
+  --llm            ask the live LLM director as the game does (server on :8787, about 5 s a wave; 2 threads)
   --stand-in       ignore authored files, generate map and waves from the brief
   --tech plausible give campaign missions the perks a player would own by then (none)
   --mutators a,b   mutator ids
@@ -30,6 +32,7 @@ const HELP = `usage: npx tsx tools/balance/run.ts [options]
   --tune k=v,..    bot profile overrides, e.g. noise=1.5,mazes=0
   --random-kinds   the bot buys random tower kinds at good sites: unbiased tower statistics
   --detail         per-tower and per-enemy tables       --leaks   leaks per wave
+  --bosses         how each boss ended: hull at the Hearth and at the exit
   --trace          play-by-play log (first job)         --json [file]   full records
   --threads n`;
 
@@ -90,6 +93,31 @@ export function summaryTable(records: RunRecord[]): string {
     ]);
   }
   return table(['mission', 'diff', 'bot', 'wins', 'cores', 'per seed', 'waves', 'spent', 'bank', 'towers', 'upgr', 'early', 'abil', 'time'], rows);
+}
+
+/** Bosses: how many died, where, and how much hull they had left. */
+export function bossTable(records: RunRecord[]): string {
+  const all = records.flatMap((r) => r.bosses.map((b) => ({ ...b, run: `${r.mission} ${r.difficulty} ${r.skill}` })));
+  const pct = (v: number[]): string => (v.length ? `${Math.round(100 * mean(v))}%` : '-');
+  return table(['run', 'boss', 'sent', 'died on the way in', 'reached', 'died on the way out', 'left with cores', 'hull at Hearth', 'hull at exit', 'exit s'],
+    [...groupBy(all, (b) => `${b.run}|${b.kind} w${b.wave + 1}`).values()].map((g) => {
+      const reached = g.filter((b) => b.hearthHull !== null);
+      const out = g.filter((b) => b.end === 'escaped');
+      return [g[0].run, `${ENEMIES[g[0].kind].name} w${g[0].wave + 1}`, g.length, g.filter((b) => b.end === 'killed' && b.hearthHull === null).length, reached.length,
+        reached.filter((b) => b.end === 'killed').length, out.filter((b) => b.cores > 0).length, pct(reached.map((b) => b.hearthHull ?? 0)),
+        pct(out.map((b) => b.endHull)), mean(out.map((b) => b.exitSec)).toFixed(0)];
+    }));
+}
+
+/** What planned the waves, mission by mission. */
+export function directorLine(records: RunRecord[]): string {
+  const by = [...groupBy(records, (r) => r.director)].map(([d, g]) => `${d} (${[...new Set(g.map((r) => r.mission))].join(', ')})`);
+  const llm = records.filter((r) => r.llmMisses);
+  if (!llm.length) return `${by.join('; ')}; LLM off`;
+  const waves = llm.reduce((n, r) => n + Object.values(r.plans).reduce((x, y) => x + (y ?? 0), 0), 0);
+  const why = new Map<string, number>();
+  for (const m of llm.flatMap((r) => r.llmMisses ?? [])) { const k = m.replace(/^w\d+ /, ''); why.set(k, (why.get(k) ?? 0) + 1); }
+  return `${by.join('; ')}; the LLM wrote ${llm.reduce((n, r) => n + (r.plans.llm ?? 0), 0)} of ${waves} waves${why.size ? `, baseline for the rest: ${[...why].map(([k, n]) => `${k} ${n}`).join(', ')}` : ''}`;
 }
 
 /** One row per difficulty × bot over all missions. */
@@ -168,7 +196,7 @@ export function leakTable(records: RunRecord[]): string {
 async function main(): Promise<void> {
   const a = args(process.argv.slice(2));
   if (a.has('help')) { console.log(HELP); return; }
-  const known = new Set(['mission', 'diff', 'skill', 'pairs', 'seeds', 'seed0', 'waves', 'director', 'stand-in', 'tech', 'mutators', 'only', 'ban', 'set', 'tune', 'random-kinds', 'detail', 'leaks', 'trace', 'json', 'threads', 'quiet']);
+  const known = new Set(['mission', 'diff', 'skill', 'pairs', 'seeds', 'seed0', 'waves', 'director', 'llm', 'stand-in', 'tech', 'mutators', 'only', 'ban', 'set', 'tune', 'random-kinds', 'detail', 'leaks', 'bosses', 'trace', 'json', 'threads', 'quiet']);
   for (const k of a.keys()) if (!known.has(k)) throw new Error(`unknown option --${k}\n${HELP}`);
   const missions = (a.get('mission') ?? 'sample').split(',').flatMap((m) => (m === 'campaign' ? allMissionIds() : m === 'study' ? STUDY_MISSIONS : [m]));
   const combos: [DifficultyId, BotSkill][] = a.has('pairs')
@@ -188,14 +216,14 @@ async function main(): Promise<void> {
   const set = numbers('set');
   const tune = numbers('tune');
   const director = a.get('director') as DirectorChoice | undefined;
-  if (director && !['script', 'adaptive', 'heuristic'].includes(director)) throw new Error(`unknown director "${director}"`);
+  if (director && !DIRECTOR_CHOICES.includes(director)) throw new Error(`unknown director "${director}"`);
   const mutators = a.get('mutators')?.split(',').filter(Boolean);
   for (const m of mutators ?? []) if (!MUTATORS_BY_ID[m]) throw new Error(`unknown mutator "${m}"`);
 
   const jobs: Job[] = [];
   for (const mission of missions) for (const [difficulty, skill] of combos) for (let i = 0; i < seeds; i++) {
     jobs.push({
-      mission, difficulty, skill, seed: seed0 + i, set, tune, randomKinds: a.has('random-kinds'), director, mutators, standIn: a.has('stand-in'),
+      mission, difficulty, skill, seed: seed0 + i, set, tune, randomKinds: a.has('random-kinds'), director, llm: a.has('llm'), mutators, standIn: a.has('stand-in'),
       waves: a.get('waves') ? Number(a.get('waves')) : undefined, tech: a.get('tech') === 'plausible' ? 'plausible' : 'none',
       only: a.has('only') ? list<TowerKind>(a.get('only'), TOWER_KINDS, 'tower') : undefined,
       ban: a.has('ban') ? list<TowerKind>(a.get('ban'), TOWER_KINDS, 'tower') : undefined, trace: a.has('trace') && jobs.length === 0,
@@ -203,13 +231,15 @@ async function main(): Promise<void> {
   }
   const t0 = Date.now();
   const tty = process.stderr.isTTY && !a.has('quiet');
-  const records = await runJobs(jobs, a.get('threads') ? Number(a.get('threads')) : undefined, (n) => { if (tty) process.stderr.write(`\r${n}/${jobs.length} runs`); });
+  const records = await runJobs(jobs, a.get('threads') ? Number(a.get('threads')) : a.has('llm') ? 2 : undefined, (n) => { if (tty) process.stderr.write(`\r${n}/${jobs.length} runs`); });
   if (tty) process.stderr.write('\r');
   if (a.has('trace')) console.log(records[0].trace!.join('\n'), '\n');
   if (a.has('json') && !a.get('json')) { console.log(JSON.stringify(records)); return; }
   if (a.get('json')) writeFileSync(a.get('json')!, JSON.stringify(records));
+  console.log(`director: ${directorLine(records)}\n`);
   console.log(summaryTable(records));
   if (missions.length > 1) console.log(`\nall missions\n${ladderTable(records)}`);
+  if (a.has('bosses')) console.log(`\n${bossTable(records)}`);
   if (a.has('leaks')) console.log(`\n${leakTable(records)}`);
   if (a.has('detail')) for (const [k, g] of groupBy(records, (r) => `${r.difficulty} ${r.skill}`)) console.log(`\n${k}\n${towerTable(g)}\n\n${enemyTable(g)}`);
   const stuck = records.filter((r) => !r.finished);

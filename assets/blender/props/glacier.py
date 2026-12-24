@@ -1,13 +1,14 @@
 """Glacier props -> public/models/prop_glacier_*.glb
 Ice spires (faceted shards frozen together), snow-capped rocks, a frozen antenna wreck, an 8 m ice arch."""
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _props_wild_a_kit import *
 
 
-def shard(base, tip, r, seed, sides=6, flat=0.72, waist=0.0, bevel=0.022, shoulders=3, mat='ice'):
+def shard(base, tip, r, seed, sides=6, flat=0.72, waist=0.0, bevel=0.022, shoulders=3, mat='ice', rime=0.0):
     """One ice blade: hull of irregular polygon rings between two points, split by shoulder fractures, thin bevels
     that catch the light.  ``flat`` squashes the section into a blade."""
     rnd = random.Random(seed * 613 + 17)
@@ -52,6 +53,12 @@ def shard(base, tip, r, seed, sides=6, flat=0.72, waist=0.0, bevel=0.022, should
     o['_smooth'] = 16.0
     shade(o, 16)
     assign(o, mat)
+    if rime:                                            # wind-packed snow rides the chiselled ridges
+        o.data.materials.append(mat_of('snow'))
+        for f in o.data.polygons:
+            ln = max((o.data.vertices[a].co - o.data.vertices[c].co).length for a, c in f.edge_keys)
+            if f.area / max(ln, 1e-6) < bevel * 1.9 and (f.center - b).dot(d) / (L * L) > rime:
+                f.material_index = 1
     return o
 
 
@@ -83,7 +90,7 @@ def drift(rx, ry, h, seed, tris=420, z0=-0.16):
 
 def icicle(p, L, r, seed=0):
     p = Vector(p)
-    return pipe([p + Vector((0, 0, 0.12)), p - Vector((0, 0, L * 0.3)), p - Vector((0.02, 0.01, L * 0.7)), p - Vector((0, 0, L))], [r, r * 0.72, r * 0.3, 0.004],
+    return pipe([p + Vector((0, 0, 0.08)), p - Vector((0, 0, L * 0.3)), p - Vector((0.02, 0.01, L * 0.7)), p - Vector((0, 0, L))], [r, r * 0.72, r * 0.3, 0.004],
                 segs=6, smooth=40, mat='ice')
 
 
@@ -109,7 +116,8 @@ def spire(name, v):
     c = SPIRES[v]
     sd = c['seed']
     r = root(name)
-    S = [shard(b, t, rr, sd * 20 + i, sides=n, bevel=0.026 if rr > 0.5 else 0.016) for i, (b, t, rr, n) in enumerate(c['sh'])]
+    rnd0 = random.Random(sd + 1)
+    S = [shard(b, t, rr * 1.15, sd * 20 + i, sides=n, bevel=0.065 if rr > 0.5 else 0.038, rime=rnd0.uniform(0.12, 0.4)) for i, (b, t, rr, n) in enumerate(c['sh'])]
     # flutes welded to the hero blades
     rnd = random.Random(sd)
     for i, (b, t, rr, n) in enumerate(c['sh'][:3]):
@@ -117,7 +125,7 @@ def spire(name, v):
             a = TAU * (k + rnd.uniform(-0.3, 0.3)) / (6, 4, 3)[i]
             off = Vector((math.cos(a), math.sin(a), 0)) * rr * 0.6
             f = rnd.uniform(0.3, 0.86)
-            S.append(shard(Vector(b) + off, Vector(b).lerp(Vector(t), f) + off * 0.75, rr * rnd.uniform(0.36, 0.6), sd * 40 + i * 5 + k, sides=5, bevel=0.016))
+            S.append(shard(Vector(b) + off, Vector(b).lerp(Vector(t), f) + off * 0.75, rr * rnd.uniform(0.36, 0.6), sd * 40 + i * 5 + k, sides=5, bevel=0.026, rime=0.3))
     snowcaps = []
     for i, (x, y, h, rr) in enumerate(c['stubs']):       # snapped-off blades wearing a pillow of snow
         b, t = Vector((x, y, -0.3)), Vector((x * 1.35, y * 1.35, h * 1.5))
@@ -135,13 +143,17 @@ def spire(name, v):
         shade(q, 16)
         S.append(q)
         cc = sum(rim, Vector()) / max(1, len(rim))
-        w = max((p - cc).length for p in rim) * 0.95
+        w = max((p - cc).length for p in rim) * 0.86
         o = ico(1.0, 2)
         displace(o, 0.22, 0.9, sd + i, 2)
-        xform(o, scale=(w, w * 0.8, 0.2 + w * 0.25))
+        xform(o, scale=(w, w * 0.8, 0.07 + w * 0.22))
         o['_smooth'] = 180.0
         assign(shade(o, 180), 'snow')
         snowcaps.append(xform(o, axis=tuple(nn), loc=tuple(cc)))
+    for q in S:                                          # hoar frost: heavier towards the tips, some blades stay clear
+        hi = max(v.co.z for v in q.data.vertices)
+        amt = rnd.uniform(0.6, 1.3)
+        paint(q, dirt=lambda c, hi=hi, amt=amt: min(1.0, amt * (0.25 + sstep(0.35, 1.0, c.z / hi) * 1.1 + 0.35 * fbm(c, 0.9, sd, 2))))
     ice = join(S)
     P = [snowcaps, ice, drift(*c['drift'], sd), pebbles(6, c['drift'][1] * 0.75, c['drift'][0] * 1.05, (0.14, 0.42), sd, 'ice', z=0.02)]
     part('spire', P, parent=r)
@@ -166,25 +178,10 @@ def snow_rock(name, v):
     erode(o, 0.045, 1.1, sd, strata=0.06, strata_h=0.34, dip=(-0.22, 0.12))
     erode(o, 0.012, 0.25, sd + 1)
     floor_cut(o, -0.25)
-    snow = cover(o, 'snow', thick=0.19, start=0.45, full=0.72, patch=0.14, patch_scale=1.2, seed=sd, tris=c['snow'], zmin=0.0, relax=14, lump=0.3, lump_scale=0.8,
+    snow = cover(o, 'snow', thick=0.19, start=0.34, full=0.62, patch=0.14, patch_scale=1.2, seed=sd, tris=c['snow'], zmin=0.0, relax=14, lump=0.3, lump_scale=0.8,
                  sink=0.06)
-    tree = bvh(o)
-    ice = []
-    rnd = random.Random(sd)
-    for i in range(26):                                 # icicles where the snow hangs over a wall
-        a = rnd.uniform(0, TAU)
-        d = Vector((math.cos(a), math.sin(a), 0))
-        z = rnd.uniform(0.55, 1.5)
-        p, n, _, _ = tree.ray_cast(d * 4 + Vector((0, 0, z)), -d)
-        if p is None or n.z > 0.35 or len(ice) >= 9:
-            continue
-        up, un = drop(tree, p.x - d.x * 0.05, p.y - d.y * 0.05)
-        if up is None or up.z < 0.5:
-            continue
-        L = rnd.uniform(0.18, 0.45)
-        ice.append(icicle(up + d * 0.07 - Vector((0, 0, 0.0)), min(L, up.z * 0.7), rnd.uniform(0.028, 0.05)))
     reduce(o, c['tris'], 32, 'rock_dark')
-    P = [o, snow, ice, xform(drift(1.25, 0.8, 0.3, sd, tris=200), loc=(0.6, -0.75, 0)), pebbles(4, 1.3, 1.75, (0.16, 0.36), sd, 'rock_dark', z=0.02)]
+    P = [o, snow, pebbles(4, 1.3, 1.75, (0.16, 0.36), sd, 'rock_dark', z=0.02)]
     part('boulder', P, parent=r)
     return r
 
@@ -341,25 +338,26 @@ def ice_arch(name):
     rnd = random.Random(21)
     R, H = 4.6, 7.3
     ch = []
-    N = 15
+    N = 21
 
     def spine(t):
         a = math.pi * (1 - t)
         return Vector((math.cos(a) * R * (1 + 0.1 * math.sin(a)) + 0.5 * math.sin(t * 4), 0.55 * math.sin(t * 5 + 0.6), math.sin(a) ** 0.8 * (H - 0.75) - 0.1))
     for i in range(N):
-        t = i / (N - 1)
+        f = i / (N - 1)                                  # denser towards the feet, where the spine runs fastest
+        t = 0.5 + 0.5 * math.copysign(abs(2 * f - 1) ** 0.72, 2 * f - 1)
         w = abs(2 * t - 1)
-        s = (1.55 + 1.35 * w ** 1.7) * rnd.uniform(0.9, 1.12)
+        s = (1.75 + 1.55 * w ** 1.5) * rnd.uniform(0.9, 1.12)
         tan = (spine(min(1, t + 0.03)) - spine(max(0, t - 0.03)))
         ang = math.degrees(math.atan2(tan.z, tan.x))
-        ch.append(chunk(spine(t), (2.0, s * 1.05, s), 300 + i, points=15, rot=(rnd.uniform(-14, 14), -ang + rnd.uniform(-10, 10), rnd.uniform(-12, 12)), boxy=0.6))
+        ch.append(chunk(spine(t), (2.7, s * 1.1, s), 300 + i, points=15, rot=(rnd.uniform(-14, 14), -ang + rnd.uniform(-10, 10), rnd.uniform(-12, 12)), boxy=0.6))
     for sx in (-1, 1):                                   # buttress blocks at the feet
         for k in range(4):
             a = rnd.uniform(0, TAU)
             ch.append(chunk((sx * R + math.cos(a) * 1.3, math.sin(a) * 1.15, rnd.uniform(0.0, 0.5)), (rnd.uniform(1.2, 1.9), rnd.uniform(1.1, 1.6), rnd.uniform(1.0, 2.4)),
                             340 + k + sx * 7, points=13, rot=(rnd.uniform(-15, 15), rnd.uniform(-15, 15), rnd.uniform(0, 90)), boxy=0.6))
     o = fuse(ch, 0.1)
-    erode(o, 0.1, 1.6, 5, strata=0.09, strata_h=0.62, dip=(0.2, 0.1))
+    erode(o, 0.1, 1.6, 5, strata=0.06, strata_h=0.8, dip=(0.2, 0.1))
     erode(o, 0.02, 0.4, 6)
     floor_cut(o, -0.3)
     snow = cover(o, 'snow', thick=0.34, start=0.5, full=0.8, patch=0.12, patch_scale=1.8, seed=4, tris=1500, zmin=0.2, relax=14, lump=0.35, lump_scale=1.1, sink=0.1)
@@ -377,6 +375,7 @@ def ice_arch(name):
         L = rnd.uniform(0.4, 1.0) + 1.3 * max(0, rnd.random() - 0.65) * 2
         P.append(icicle(p, L, 0.05 + 0.06 * L, i))
     reduce(o, 3000, 24, 'ice')
+    paint(o, dirt=lambda c: 0.45 + 0.5 * fbm(c, 1.6, 7, 3) + 0.25 * sstep(2.0, 7.0, c.z))
     P += [o, xform(drift(2.3, 1.9, 0.5, 41, tris=300), loc=(-R, 0, 0)), xform(drift(2.3, 1.9, 0.5, 42, tris=300), loc=(R, 0, 0))]
     P.append(pebbles(8, 1.2, 4.0, (0.25, 0.75), 9, 'ice', z=0.04))
     part('arch', P, parent=r)
@@ -398,4 +397,7 @@ if __name__ == '__main__':
     for name, (fn, kw) in MODELS.items():
         if wants(name):
             reset_scene(seed=1)
-            finish(fn(name), name, kind='prop', **kw)
+            res = finish(fn(name), name, kind='prop', **kw)
+            if name == 'prop_glacier_arch' and res['glb']:
+                # src/world/terrain/biomes.ts looks this one up as prop_glacier_ice_arch
+                shutil.copyfile(res['glb'], os.path.join(os.path.dirname(res['glb']), 'prop_glacier_ice_arch.glb'))

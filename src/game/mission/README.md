@@ -41,7 +41,8 @@ What the caller must know
   Rewinding again within 3 mission seconds goes one checkpoint further back.
 - **Intel**: `setPreview`/`setIntent` hold until the next `waveStart`. The sim's own preview is shown when there are no modules,
   or if modules publish nothing for 6 s.
-- **Alerts**: core taken/lost and boss alerts come from the comms module; the session raises them only without modules.
+- **Alerts**: core taken/dropped/lost and boss alerts come from the comms module; the session raises them only without modules.
+  Modules that know a target cast `rt.hud` to `AlertHud` and pass it as the third argument of `pushAlert`.
 - **Environment**: `envEvents` are applied when their 0-based wave starts and recomputed on rewind. The Night Raid mutator is applied here.
 - **Ending**: 4.5 s slow-motion orbit of the Hearth, in parallel with the modules' `onEnd` (10 s limit).
 

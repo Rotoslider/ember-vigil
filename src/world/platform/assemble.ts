@@ -168,7 +168,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         lastBlock = pick;
         const rot = rng.int(0, 3) * (Math.PI / 2);
         b.add(BLOCK_PIECES[pick], x, y, z, rot, 0.86 + 0.14 * r2);
-        if (pick === 5 && !(kit.pieces.get('block_f')?.fromGlb ?? false)) {
+        if (pick === 5) { // the modelled vent stack has its mouths where VENT_STACK_TOPS says, like the stand-in
           for (const t of VENT_STACK_TOPS) vents.push(v.set(t[0], t[1], t[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(new THREE.Vector3(x, y, z)).clone());
         }
       }

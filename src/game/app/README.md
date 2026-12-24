@@ -9,7 +9,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 | `app.ts` | boot order, the stage, navigation, launching, every `UiCommand`, `window.__app` |
 | `campaign.ts` | core campaign from scripts: authored map + waves, else generated; unlock rules; briefing data |
 | `skirmish.ts` | `SkirmishConfig` → `MissionLaunch` |
-| `expansions.ts` | ATLAS outline → maps → waves → `CampaignDef`; store `expansions/<id>` |
+| `expansions.ts` | ATLAS outline → maps → waves → `CampaignDef`; store `expansions/<id>`, and `expansion-job` for the one being written |
 | `progress.ts` | what a result does to the profile, tech purchases (pure) |
 | `persist.ts` | profile and settings: defaults, sanitizing, migrations, debounced saving, in-memory store |
 | `backdrop.ts`, `quiet.ts` | the menu vista: next mission's station with a real, silent, bot-played battle |

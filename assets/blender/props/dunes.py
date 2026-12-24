@@ -281,4 +281,5 @@ if __name__ == '__main__':
         if wants(name):
             reset_scene(seed=1)
             thin = 'coral' in name or 'rib' in name
-            ship(fn(), name, wear=(8, 30) if 'coral' in name else (3, 16) if thin else (0.8, 6.0), cavity=(2, 12) if thin else (0.8, 6.0))
+            ship(fn(), name, wear=(8, 30) if 'coral' in name else (3, 16) if thin else (0.8, 6.0), cavity=(2, 12) if thin else (0.8, 6.0),
+                 dirt_max=0.45 if thin else 1.0, ao_min=0.3 if thin else 0.0)

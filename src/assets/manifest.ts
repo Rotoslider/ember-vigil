@@ -19,15 +19,15 @@ export const EXPECTED_MODELS: Record<ModelGroup, readonly string[]> = {
     'edge_corner_in', 'railing', 'ramp', 'pillar', 'underside', 'block_a', 'block_b', 'block_c', 'block_d', 'block_e',
     'block_f', 'light_post',
   ].map((n) => `kit_${n}`),
-  // ASSET_SPEC leaves the exact prop spelling to the artists; these are the first names the terrain module tries.
+  // The names the artists shipped (src/world/terrain/biomes.ts accepts these among its spellings).
   props: [
-    ['verdant_glowcap_tree', 2], ['verdant_fern_cluster', 1], ['verdant_vine_arch', 1], ['verdant_spore_pod', 1], ['verdant_mossy_rock', 3],
-    ['glacier_ice_spire', 3], ['glacier_snow_rock', 3], ['glacier_frozen_antenna_wreck', 1], ['glacier_ice_arch', 1],
-    ['dunes_mesa_rock', 3], ['dunes_rib_bone_arch', 1], ['dunes_dry_coral_tree', 2], ['dunes_wind_carved_pillar', 1],
-    ['caldera_basalt_column_cluster', 3], ['caldera_lava_vent', 1], ['caldera_slag_heap', 1], ['caldera_obsidian_shard', 2],
-    ['orbital_solar_array', 1], ['orbital_hull_module', 2], ['orbital_antenna_boom', 1], ['orbital_asteroid', 3], ['orbital_docking_clamp', 1],
-    ['shared_crashed_dropship', 1], ['shared_comms_dish', 1], ['shared_cargo_crate', 2], ['shared_barrel_cluster', 1],
-  ].flatMap(([n, c]) => numbered(`prop_${n as string}`, c as number)),
+    'verdant_tree_a', 'verdant_tree_b', 'verdant_fern', 'verdant_vine_arch', 'verdant_spore_pod', 'verdant_rock_a', 'verdant_rock_b', 'verdant_rock_c',
+    'glacier_spire_a', 'glacier_spire_b', 'glacier_spire_c', 'glacier_rock_a', 'glacier_rock_b', 'glacier_rock_c', 'glacier_wreck', 'glacier_ice_arch',
+    'dunes_mesa_a', 'dunes_mesa_b', 'dunes_mesa_c', 'dunes_rib_arch', 'dunes_coral_a', 'dunes_coral_b', 'dunes_pillar',
+    'caldera_basalt_a', 'caldera_basalt_b', 'caldera_basalt_c', 'caldera_vent', 'caldera_slag', 'caldera_shard_a', 'caldera_shard_b',
+    'orbital_solar', 'orbital_hull_module_a', 'orbital_hull_module_b', 'orbital_boom', 'orbital_asteroid_a', 'orbital_asteroid_b', 'orbital_asteroid_c', 'orbital_clamp',
+    'shared_dropship', 'shared_dish', 'shared_crate_a', 'shared_crate_b', 'shared_barrels',
+  ].map((n) => `prop_${n}`),
 };
 
 export function expectedModels(groups?: readonly ModelGroup[]): string[] {

@@ -1,18 +1,19 @@
 /**
  * Plans one wave ahead. A deterministic plan goes into the sim at once, so the game never waits; the
- * LLM's plan replaces it if it arrives before the wave is close. Plans survive a rewind.
+ * LLM's plan replaces it if it arrives before the wave is close. Plans survive a rewind. What either may do to
+ * an authored wave is decided in src/director/contract.ts. tools/balance runs this very class.
  */
 import { LlmDirector } from '../../ai';
 import type { AiClient } from '../../core/ai';
 import type { Director, MissionDef, WaveContext, WavePlan } from '../../core/types';
-import { ENEMIES } from '../../data';
-import { AdaptiveDirector, HeuristicDirector, ScriptedDirector } from '../../director';
+import { HeuristicDirector, baselinePlan, missionContext } from '../../director';
+import type { MissionRules } from '../../director';
 import type { Sim } from '../../sim';
 
 export interface PlannerOptions {
   sim: Sim;
   ai: AiClient;
-  mission: Pick<MissionDef, 'directorMode' | 'map'>;
+  mission: MissionRules & Pick<MissionDef, 'map'>;
   /** Settings.aiDirector, read for every wave. */
   useLlm(): boolean;
   /** Nemesis lines for this context. */
@@ -33,15 +34,11 @@ export const CUTOFF_SEC = 1.5;
 
 interface Job { wave: number; ctx: WaveContext; baseline: WavePlan; abort: AbortController; timer: ReturnType<typeof setTimeout> }
 
-const bossGroups = (p: WavePlan): WavePlan['groups'] => p.groups.filter((g) => ENEMIES[g.kind].size === 'boss');
-
 export class WavePlanner {
   private job: Job | null = null;
   private readonly plans = new Map<number, { plan: WavePlan; ctx: WaveContext }>();
   private baseline: WavePlan | null = null;
   private readonly llm: LlmDirector;
-  private readonly script = new ScriptedDirector();
-  private readonly adaptive = new AdaptiveDirector();
   private readonly heuristic = new HeuristicDirector();
   private disposed = false;
 
@@ -74,7 +71,6 @@ export class WavePlanner {
 
     const full: WaveContext = { ...sim.getWaveContext(wave), mapSize: { width: mission.map.width, height: mission.map.height } };
     try { full.memory = this.o.recall?.(full) ?? []; } catch { full.memory = []; }
-    const ctx = this.contextFor(full);
     const base = this.clean(this.baselineFor(full));
     sim.setWavePlan(base);
     if (mission.directorMode === 'script' || !this.o.useLlm()) { this.accept(wave, base, full); return; }
@@ -84,7 +80,7 @@ export class WavePlanner {
     const job: Job = { wave, ctx: full, baseline: base, abort, timer: setTimeout(() => this.settle(job), this.o.deadlineMs ?? 16_000) };
     this.job = job;
     this.baseline = base;
-    this.llm.plan(ctx, abort.signal).then(
+    this.llm.plan(missionContext(full, mission, 'llm'), abort.signal).then(
       (plan) => {
         if (this.job !== job) return; // late, or a different timeline
         this.finish(job);
@@ -131,21 +127,12 @@ export class WavePlanner {
   }
 
   private baselineFor(ctx: WaveContext): WavePlan {
-    const mode = this.o.mission.directorMode;
-    const director = mode === 'script' ? this.script : mode === 'unbound' && !(ctx.scripted && bossGroups(ctx.scripted).length) ? this.heuristic : this.adaptive;
     try {
-      return director.plan(ctx);
+      return baselinePlan(ctx, this.o.mission);
     } catch (e) {
       console.warn('[director] baseline failed, using the simulation\'s own plan', e);
       return this.o.sim.getWavePlan(ctx.waveIndex) ?? ctx.scripted ?? { index: ctx.waveIndex, groups: [], stratagems: [], source: 'heuristic' };
     }
-  }
-
-  /** 'unbound' hides the authored wave from the model, except for its bosses. */
-  private contextFor(ctx: WaveContext): WaveContext {
-    if (this.o.mission.directorMode !== 'unbound' || !ctx.scripted) return ctx;
-    const groups = bossGroups(ctx.scripted);
-    return { ...ctx, scripted: groups.length ? { ...ctx.scripted, groups, stratagems: [] } : undefined };
   }
 
   private clean(plan: WavePlan): WavePlan {

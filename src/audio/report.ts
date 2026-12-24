@@ -149,7 +149,7 @@ export async function measureSfx(id: string): Promise<{ row: SfxRow; channels: F
         duration: r3(dur), attack: 0, tail: 0, centroid: Math.round(sp.centroid), bands: sp.bands.map(r3), harshHz: Math.round(sp.harshHz), harshShare: r3(sp.harshShare), harshProm: r1(sp.harshProminence),
         dc: dcOf(mid), startJump: 0, endJump: 0, crest: r1(toDb(pk) - rmsDb(mid)), flags: [],
       };
-      if (after > -60) row.flags.push('sounds after stop');
+      if (after > (d.verb === 'cathedral' ? -42 : -60)) row.flags.push('sounds after stop');
       flag(row);
       return { row, channels: ch };
     }
@@ -322,8 +322,9 @@ export async function replay(log: BattleLog, o: ReplayOpts = {}): Promise<Replay
     music?.scheduleUntil(0.4);
     for (let k = 1; k * 0.05 < seconds; k++) {
       g.at(k * 0.05, () => {
-        glue.push(r1(g.mixer.glue.reduction));
-        limiter.push(r1(g.mixer.limiter.reduction));
+        // Chrome's compressor starts fully closed and opens within a fraction of a second: not a reading
+        if (k > 12) glue.push(r1(g.mixer.glue.reduction));
+        if (k > 12) limiter.push(r1(g.mixer.limiter.reduction));
         maxVoices = Math.max(maxVoices, g.player.activeOneShots);
         if (k % 2 === 0) {
           g.player.update();
@@ -669,3 +670,29 @@ export function wavBase64(ch: readonly Float32Array[]): string {
 }
 
 export const reportIds = (): string[] => [...SFX_IDS];
+
+// ───────────────────────────────────────────── settings sliders and game speed
+export interface VolumeRow { slider: number; master: number; sfx: number; music: number; voice: number }
+/** Loudness of a steady signal on each bus against the slider position (dB relative to the slider at 1). */
+export async function measureVolumes(): Promise<VolumeRow[]> {
+  const steps = [0, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
+  const level = async (bus: 'master' | 'sfx' | 'music' | 'voice', v: number): Promise<number> => {
+    const ctx = new OfflineAudioContext(2, SR * 1.5, SR);
+    const mixer = createMixer(ctx);
+    mixer.setVolumes({ master: 1, sfx: 1, music: 1, voice: 1, [bus]: v });
+    const o = ctx.createOscillator();
+    o.frequency.value = 440;
+    const g = ctx.createGain();
+    g.gain.value = 0.02; // below every threshold, so only the taper shows
+    o.connect(g).connect(bus === 'music' ? mixer.musicIn : bus === 'voice' ? mixer.voiceIn : mixer.worldIn);
+    o.start();
+    const b = await ctx.startRendering();
+    return rmsDb(slice([b.getChannelData(0), b.getChannelData(1)], 1, 1.5));
+  };
+  const ref = { master: await level('master', 1), sfx: await level('sfx', 1), music: await level('music', 1), voice: await level('voice', 1) };
+  const rows: VolumeRow[] = [];
+  for (const v of steps) {
+    rows.push({ slider: v, master: r1((await level('master', v)) - ref.master), sfx: r1((await level('sfx', v)) - ref.sfx), music: r1((await level('music', v)) - ref.music), voice: r1((await level('voice', v)) - ref.voice) });
+  }
+  return rows;
+}

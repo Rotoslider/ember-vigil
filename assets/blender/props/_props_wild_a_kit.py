@@ -341,6 +341,7 @@ def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, ple
         und = 0.05 * H * fbm((math.cos(a) * u * 2, math.sin(a) * u * 2, seed), 0.8, seed, 2) * u
         return Vector((r * math.cos(a), r * math.sin(a), z + ple + und))
 
+    out_extra = []
     us = [0.0, .22, .45, .64, .8, .92, 1.0] if lean else [0.0, .16, .32, .47, .62, .75, .86, .94, 1.0]
     verts, faces = [tuple(W(prof(0.0, 0)))], []
     for u in us[1:]:
@@ -359,28 +360,74 @@ def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, ple
         for k in range(segs):
             a, b = 1 + j * segs + k, 1 + j * segs + (k + 1) % segs
             faces.append((a, a + segs, b + segs, b))
+    if crown:                       # everything well under the cuticle is hidden: start the dome at ring 3
+        keep = 2 if lean else 4
+        verts = verts[1 + (keep - 1) * segs:]
+        off = 1 + (keep - 1) * segs
+        faces = [tuple(i - off for i in f) for f in faces if min(f) >= off]
     dome = mesh_object('cap', verts, faces)
     dome['_smooth'] = 75.0
     shade(dome, 75)
     assign(dome, top)
-    if crown:                       # dark leathery skin; a ragged translucent margin shows along the pleats
-        dome.data.materials.append(mat_of(crown))
-        for f in dome.data.polygons:
-            j = 0 if f.index < segs else 1 + (f.index - segs) // segs
-            k = f.index % segs
-            u = us[min(j, len(us) - 1)]
-            a = TAU * (k + 0.5) / segs
-            if u < margin - 0.16 * max(0, math.cos(pleats * a)) - 0.12 * math.sin(a * 3 + ph):
-                f.material_index = 1
-        paint(dome, dirt=1.0, ao=0.6)
+    if crown:                       # dark leathery cuticle: its own skin, torn into scallops above the margin
+        paint(dome, ao=0.42)
+
+        def edge(a):
+            return margin - 0.1 * abs(math.sin(pleats * a / 2)) - 0.07 * math.sin(a * 3 + ph) - 0.04 * math.sin(a * 7 + ph * 3)
+
+        def skin(q, a, lift):
+            p = prof(q, a)
+            e = 0.03
+            n = (prof(q + e, a) - prof(q - e, a)).cross(prof(q, a + e) - prof(q, a - e))
+            n = n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
+            return p + (n if n.z > 0 else -n) * lift
+        fr = [0.0, 0.3, 0.7, 1.0] if lean else [0.0, 0.2, 0.42, 0.64, 0.84, 0.96, 1.0]
+        lift = 0.035 * min(1.0, R / 1.5) + 0.01
+        cv, cf = [tuple(W(prof(0.0, 0) + Vector((0, 0, lift))))], []
+        for f in fr[1:]:
+            for k in range(segs):
+                a = TAU * k / segs
+                cv.append(tuple(W(skin(f * edge(a), a, -0.02 if f == 1.0 else lift))))
+        for k in range(segs):
+            cf.append((0, 1 + k, 1 + (k + 1) % segs))
+        for j in range(len(fr) - 2):
+            for k in range(segs):
+                a, b = 1 + j * segs + k, 1 + j * segs + (k + 1) % segs
+                cf.append((a, a + segs, b + segs, b))
+        cr = mesh_object('crown', cv, cf)
+        cr['_smooth'] = 75.0
+        shade(cr, 75)
+        assign(cr, crown)
+        paint(cr, dirt=1.0, ao=0.6)
+        out_extra.append(cr)
+        nv = lobes * 2 if not lean else lobes          # sap veins running down the crown
+        vv, vf = [], []
+        for i in range(nv):
+            a0 = TAU * (i + rnd.uniform(-0.25, 0.25)) / nv
+            wob = rnd.uniform(0, 6)
+            row = [(0.2 + 0.72 * q / 8) * edge(a0) for q in range(9)]
+            base = len(vv)
+            for q, u in enumerate(row):
+                a = a0 + 0.055 * math.sin(q * 0.8 + wob)
+                hw = 0.016 * R ** 0.5 * math.sin(math.pi * (0.12 + 0.8 * q / 8)) / max(0.1, R * u)
+                vv += [tuple(W(skin(u, a - hw, lift + 0.004))), tuple(W(skin(u, a, lift + 0.018))), tuple(W(skin(u, a + hw, lift + 0.004)))]
+            for q in range(8):
+                for w in (0, 1):
+                    k = base + q * 3 + w
+                    vf.append((k, k + 3, k + 4, k + 1))
+        ve = mesh_object('veins', vv, vf)
+        ve['_smooth'] = 180.0
+        shade(ve, 180)
+        assign(ve, 'bio_glow')
+        out_extra.append(ve)
     if rim:
         slot = len(dome.data.materials)
-        k0 = segs + (len(us) - 2) * segs
+        k0 = len(dome.data.polygons) - len(lip) * segs
         dome.data.materials.append(mat_of(rim))
         for f in dome.data.polygons:
             if f.index >= k0:
                 f.material_index = slot
-    out = [dome]
+    out = [dome] + out_extra
 
     # underside: gill blades as one zig-zag skin (glowing), from lip to stem
     g = gills * 2
@@ -405,7 +452,7 @@ def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, ple
     # raised spots hugging the dome
     sp = []
     for i in range(spots):
-        u = math.sqrt(rnd.uniform(0.02, 0.86))
+        u = math.sqrt(rnd.uniform(0.01, 0.8))
         a = i * 2.39996 + rnd.uniform(-0.5, 0.5)
         e = 0.02
         p = prof(u, a)
@@ -416,7 +463,8 @@ def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, ple
         r = rnd.uniform(*spot_r) * (1.35 - u * 0.75) * R / 2
         s1 = tu.normalized()
         s2 = n.cross(s1)
-        k8 = 8 if r > 0.12 else 6
+        p = p + n * (lift * 0.9 if crown and u < edge(a) else 0.0)
+        k8 = 10 if r > 0.16 else 8 if r > 0.08 else 6
         vv = [W(p + n * r * 0.42)]
         for q in range(k8):
             c = TAU * q / k8

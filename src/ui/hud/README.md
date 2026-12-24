@@ -28,9 +28,9 @@
   not bind them again (Esc in particular). Nothing fires while typing or while a modal is open.
 
 ## For the game layer
-- **Core pips and core alerts** call `focusCore`. HudState has only counts, so the HUD does not know which core a pip is: it offers every index,
-  the clicked one last (`coreFocusOrder` in `keys.ts`). That works both with sim indices (today) and with HUD order (home, loose, carried, lost).
-  With several cores out, a pip may show another core that is out. A single call will do once the session maps HUD order to cores.
+- **Core pips** call `focusCore(index)` once, with the index in HUD order (home, loose, carried, lost); the session finds the core.
+- **Alerts**: `HudAlert.focus` decides where a click leads: `'core'` → `focusCore` of the first carried (else loose) pip, a point → `focusPoint`.
+  Only alerts without `focus` fall back to looking for the word "core" (`alertAction` in `Overlays.tsx`).
 - Bars use `wave.waveSize` and `wave.countdownTotal` when present, else the largest value seen so far.
 - `hud` may be replaced as often as you like; components re-render only when their slice changes in content.
 - `selection.screen` is CSS px relative to the UI root. The panel follows it every frame; `null` docks it at the right.

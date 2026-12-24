@@ -1,16 +1,18 @@
 /**
  * LlmDirector: the Chorus, thinking. WaveContext -> battlefield report -> LLM -> legal WavePlan.
  *
- * The model plans the ideas; arithmetic is ours. validateWavePlan() trims overspending, topUp()
- * spends what the model left over, and bosses of an authored wave are kept outside the model's reach.
+ * Two jobs. With an authored wave in the context (missionContext() of src/director) the model re-spends a part of
+ * it: validateAdaptation() puts its counter-picks into the wave under the same limits as AdaptiveDirector.
+ * Without one it composes the wave: validateWavePlan() trims overspending, topUp() spends what it left over.
+ * Either way arithmetic is ours and bosses of an authored wave are outside the model's reach.
  * Every failure ends in the fallback director; plan() never rejects.
  */
 import type { AiClient, ChatResult } from '../core/ai';
 import type { Director, EnemyKind, SpawnGroup, TowerReport, WaveContext, WavePlan } from '../core/types';
 import { CELL, ENEMY_KINDS } from '../core/types';
 import {
-  HeuristicDirector, PLAN_LIMITS, analyzeDefense, groupCost, maxWaveDuration, pickTaunt, planCost, totalEnemies,
-  usableStratagems, validateWavePlan,
+  FIRST_FLIGHT_CAP, HeuristicDirector, PLAN_LIMITS, analyzeDefense, groupCost, isFirstFlight, maxAddedStratagems, maxWaveDuration, pickTaunt, planCost, respendPurse,
+  totalEnemies, usableStratagems, validateAdaptation, validateWavePlan,
 } from '../director';
 import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, towerCanTarget, unitThreat } from '../data';
 import { PERSONAS, SPEECH_RULES, WORLD_PRIMER } from './personas';
@@ -149,36 +151,52 @@ function lastWaveLines(ctx: WaveContext): string[] {
   return out.length ? out : ['no fighting yet'];
 }
 
-/** What the model may use: legal kinds of this wave, minus bosses the authored wave controls. */
+const isBossKind = (k: EnemyKind): boolean => ENEMIES[k]?.size === 'boss';
+
+/** An authored wave stands: the model re-spends a part of it. Otherwise it composes the wave (around authored bosses). */
+export const adapts = (ctx: WaveContext): boolean => !!ctx.scripted?.groups.some((g) => !isBossKind(g.kind));
+
+/** What the model may use: legal kinds of this wave and the threat it may spend on them. Bosses are the author's. */
 function offer(ctx: WaveContext): { kinds: EnemyKind[]; locked: SpawnGroup[]; budget: number } {
   const authored = ctx.scripted?.groups ?? [];
-  const known = new Set<EnemyKind>([...availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies), ...authored.map((g) => g.kind)]);
-  const locked = authored.filter((g) => ENEMIES[g.kind]?.size === 'boss');
-  const budget = ctx.budget - locked.reduce((s, g) => s + groupCost(g), 0);
+  const known = new Set<EnemyKind>(ctx.roster ?? [...availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies), ...authored.map((g) => g.kind)]);
+  const locked = authored.filter((g) => isBossKind(g.kind));
+  const adapt = adapts(ctx);
+  const budget = adapt ? respendPurse(ctx, authored) : ctx.budget - locked.reduce((s, g) => s + groupCost(g), 0);
   const kinds = ctx.allowedEnemies.filter(
     (k) =>
-      known.has(k) && !(ctx.scripted && ENEMIES[k].size === 'boss') && unitThreat(k) <= budget
+      known.has(k) && !((ctx.scripted || adapt) && isBossKind(k)) && unitThreat(k) <= budget
       && (ENEMIES[k].flying ? ctx.airLanes.length > 0 : ctx.entrances.length > 0),
   );
   return { kinds, locked, budget };
 }
 
+/** Stratagems the model may still pay for, next to the authored ones. */
+function tricks(ctx: WaveContext): { kinds: ReturnType<typeof usableStratagems>; budget: number } {
+  const own = ctx.scripted?.stratagems ?? [];
+  const budget = ctx.scripted?.lockStratagems ? 0 : ctx.stratagemBudget - planCost({ groups: [], stratagems: own }).stratagem;
+  const kinds = usableStratagems(ctx).filter((k) =>
+    STRATAGEMS[k].cost <= budget && !own.some((s) => s.kind === k) && (k !== 'tower_hex' || ctx.towers.length));
+  return { kinds, budget: Math.max(0, budget) };
+}
+
 /** The user message. Exported for the probe and tests. */
 export function buildDirectorPrompt(ctx: WaveContext, recentTaunts: readonly string[] = []): string {
   const { kinds, locked, budget } = offer(ctx);
+  const adapt = adapts(ctx);
   const lanes = ctx.entrances.map((e) =>
     `gate ${e.id}: ${compass(e.x - ctx.hearth.x, e.z - ctx.hearth.z)} of the Hearth, cell ${Math.round(e.x)},${Math.round(e.z)}, road of ${Math.round(e.pathLength)} cells`);
   const road = ctx.entrances.length ? ctx.entrances.reduce((s, e) => s + e.pathLength, 0) / ctx.entrances.length : 30;
   const profile = analyzeDefense(ctx);
   const ranked = [...kinds].sort((a, b) => profile.weakness[b] - profile.weakness[a]);
   const n = Math.max(1, Math.min(4, Math.floor(ranked.length / 2)));
-  const strat = usableStratagems(ctx).filter((k) => STRATAGEMS[k].cost <= ctx.stratagemBudget && (k !== 'tower_hex' || ctx.towers.length));
+  const { kinds: strat, budget: stratBudget } = tricks(ctx);
   const total = ctx.waveCount > 0 && ctx.waveCount < 1000 ? ` of ${ctx.waveCount}` : ' (endless)';
   const c = ctx.cores;
   const seconds = maxWaveDuration(ctx.waveIndex);
   const sections: string[] = [
     `WAVE ${ctx.waveIndex + 1}${total} on ${ctx.mapName} (${ctx.biome}).`,
-    `BUDGET: ${Math.floor(budget)} threat for units, ${Math.floor(ctx.stratagemBudget)} for stratagems. Last spawn within ${seconds} s.`,
+    `BUDGET: ${Math.floor(budget)} threat for ${adapt ? 'counter-picks' : 'units'}, ${Math.floor(stratBudget)} for stratagems${adapt ? ` (at most ${maxAddedStratagems(ctx)})` : ''}. Last spawn within ${seconds} s.`,
     `MAP\n${[...lanes, ...(ctx.airLanes.length ? [`air lanes (flyers only): ${ctx.airLanes.join(', ')}`] : ['no air lanes']), `Hearth at cell ${ctx.hearth.x},${ctx.hearth.z}`].join('\n')}`,
     `WARDEN'S CORES: ${c.home} at the Hearth, ${c.loose + c.carried} adrift, ${c.lost} already ours, of ${c.total}. Warden's bank: ${Math.round(ctx.playerFlux)} flux.`,
     `WARDEN'S TOWERS\n${towerLines(ctx).join('\n')}`,
@@ -189,10 +207,11 @@ export function buildDirectorPrompt(ctx: WaveContext, recentTaunts: readonly str
     sections.push(`SIMULATION: against these towers the hardest of ours to kill are ${ranked.slice(0, n).join(', ')}; the easiest are ${ranked.slice(-n).reverse().join(', ')}.`);
   }
   if (ctx.memory.length) sections.push(`WE REMEMBER THIS WARDEN\n${ctx.memory.slice(0, 5).map((m) => `- ${plain(m, 240)}`).join('\n')}`);
+  const wings = isFirstFlight(ctx) && kinds.some((k) => ENEMIES[k].flying) ? FIRST_FLIGHT_CAP[ctx.difficulty] : 0;
   sections.push(
-    `UNITS (cost each; how many the whole budget buys; walk time to the Hearth)\n${kinds
+    !kinds.length ? 'UNITS: the budget buys none this wave, use "groups": [].' : `UNITS (cost each; how many the whole budget buys; walk time to the Hearth)\n${kinds
       .map((k) => `${k}: ${ENEMIES[k].threat}; ${Math.max(1, Math.floor(budget / ENEMIES[k].threat))}; ${walkSeconds(k, road)} s; ${ROLE[k]}`)
-      .join('\n')}`,
+      .join('\n')}${wings ? `\nThe Warden has never met a flyer: at most ${wings} in the whole wave.` : ''}`,
   );
   if (ctx.waveIndex >= ELITE.firstWave) sections.push(`"elite": true makes a group much tougher at ${ELITE.threatMult}x its cost.`);
   sections.push(
@@ -200,17 +219,26 @@ export function buildDirectorPrompt(ctx: WaveContext, recentTaunts: readonly str
       ? `STRATAGEMS (cost)\n${strat.map((k) => `${k}: ${STRATAGEMS[k].cost}; ${STRATAGEMS[k].description} ${STRATAGEM_HINT[k] ?? ''}`).join('\n')}`
       : 'STRATAGEMS: none available this wave, use [].',
   );
-  if (ctx.scripted?.groups.length) {
+  const own = ctx.scripted;
+  if (own && adapt) {
+    const fixed = own.stratagems.map((s) => `${STRATAGEMS[s.kind].name} at ${Math.round(s.time)}s`);
     sections.push(
-      `THE WAVE AS COMPOSED BEFOREHAND: ${ctx.scripted.groups.filter((g) => !locked.includes(g)).map((g) => `${g.count} ${g.kind} at ${g.entrance} from ${Math.round(g.delay)}s`).join('; ') || 'boss only'}. ` +
-        `Keep its main idea recognisable and change what this Warden has earned.${locked.length ? ` ${locked.map((g) => ENEMIES[g.kind].name).join(' and ')} (boss) also comes; it is already paid for, do not list it. Support it.` : ''}`,
+      `THE COMPOSED WAVE (it plays anyway): ${own.groups.map((g) => `${g.count} ${g.elite ? 'elite ' : ''}${g.kind} at ${g.entrance} from ${Math.round(g.delay)}s`).join('; ')}${fixed.length ? `. With ${fixed.join(', ')}` : ''}.\n`
+        + `You may take ${Math.floor(budget)} threat out of it and spend exactly that on your counter-picks, from the UNITS above only. The rest stays as composed.`
+        + (locked.length ? ` ${locked.map((g) => ENEMIES[g.kind].name).join(' and ')} (boss) comes too: do not list it, support it.` : ''),
     );
+  } else if (locked.length) {
+    sections.push(`${locked.map((g) => ENEMIES[g.kind].name).join(' and ')} (boss) also comes; it is already paid for, do not list it. Support it.`);
   }
   if (recentTaunts.length) sections.push(`TAUNTS ALREADY USED (say something new, with a different opening)\n${recentTaunts.map((t) => `- ${t}`).join('\n')}`);
   sections.push(CUNNING[ctx.difficulty] ?? CUNNING.warden);
   return sections.join('\n\n');
 }
 
+const TAUNT_RULES = `THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It never mentions cells or distances. It may hint at the plan but never lists units or numbers of what is coming.
+${SPEECH_RULES}`;
+
+/** The model writes the whole wave. */
 const SYSTEM = `${WORLD_PRIMER}
 You are the mind of the Chorus, planning its next attack to win: steal cores.
 
@@ -231,8 +259,31 @@ Reply with one JSON object, keys in this order:
  "taunt": "what the Cantor says to the Warden"}
 interval = seconds between units of a group; delay = seconds until its first unit. Leave out stratagem fields that are not needed.
 
-THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It never mentions cells or distances. It may hint at the plan but never lists units or numbers of what is coming.
-${SPEECH_RULES}`;
+${TAUNT_RULES}`;
+
+/** The wave is written; the model bends a part of it against this Warden. */
+const SYSTEM_ADAPT = `${WORLD_PRIMER}
+You are the mind of the Chorus. The next attack is already composed; you bend a part of it against this Warden to steal cores.
+
+${PERSONAS.cantor.name}: ${PERSONAS.cantor.bible}
+
+HOW TO ADAPT
+1. Read what killed us and what got through. Find what these towers cannot answer: wrong damage type, no anti-air, one unguarded gate, a tight cluster, slow guns.
+2. Choose one to three groups of counter-picks that exploit it. Divide the counter-pick budget between them with "share", a percentage; the shares add up to 100. The game turns shares into unit counts, so do not count units.
+3. In "thin" name the unit kinds of the composed wave that this defence handles best. They pay for your groups.
+4. Time your groups to help the composed ones: arrive together, or just behind while the guns are busy. Healers and shields travel with the group they serve (same entrance, similar delay).
+5. Flyers use an air lane id as entrance, everything else uses a gate id. Use only the listed units and stratagems. Stratagems are paid from their own budget: list the most important first and stop when their costs reach it.
+
+Reply with one JSON object, keys in this order:
+{"reasoning": "2 short sentences in our voice (we): what we saw, and why these units answer it",
+ "thin": ["unit id"],
+ "groups": [{"kind": "unit id", "share": 100, "interval": 0.8, "delay": 0, "entrance": "gate or air lane id", "elite": false}],
+ "stratagems": [{"kind": "stratagem id", "time": 20, "entrance": "id if needed", "cell": {"x": 0, "z": 0}, "towerId": 0}],
+ "intent": "label of the whole attack, at most 8 words",
+ "taunt": "what the Cantor says to the Warden"}
+interval = seconds between units of a group; delay = seconds until its first unit. Leave out stratagem fields that are not needed.
+
+${TAUNT_RULES}`;
 
 /**
  * Models divide a budget well and multiply badly, so they give each group a `share` and the counts are
@@ -329,11 +380,18 @@ export class LlmDirector implements Director {
 
     try {
       const { kinds, locked, budget } = offer(ctx);
-      if (!kinds.length || budget < Math.min(...kinds.map((k) => ENEMIES[k].threat))) return await giveUp('no budget');
+      const adapt = adapts(ctx);
+      if (!kinds.length && !(adapt && tricks(ctx).kinds.length)) return await giveUp('no budget');
       if (!(await this.client.status()).llm) return await giveUp('offline');
       const reply = await this.ask(ctx, signal);
       if (!reply) return await giveUp(signal?.aborted ? 'aborted' : 'timeout');
       const raw = reply.json ?? reply.text;
+      if (adapt) {
+        const { plan, issues, ok } = validateAdaptation(sharesToCounts(raw, budget), ctx);
+        if (!ok) return await giveUp('unusable', issues, raw);
+        const taunt = finishTaunt(isObject(raw) ? raw.taunt : undefined, ctx, this.recent);
+        return finish({ ...plan, taunt, intent: plan.intent ?? ctx.scripted?.intent ?? `${totalEnemies(plan)} voices, ${plan.groups.length} parts` }, { ok: true, issues, raw });
+      }
       const inner: WaveContext = { ...ctx, budget, allowedEnemies: kinds };
       const { plan, issues, ok } = validateWavePlan(sharesToCounts(raw, budget), inner);
       if (!ok) return await giveUp('unusable', issues, raw);
@@ -344,6 +402,7 @@ export class LlmDirector implements Director {
         ...full,
         source: 'llm',
         groups: [...full.groups, ...locked.map((g) => ({ ...g }))].sort((a, b) => a.delay - b.delay),
+        stratagems: [...(ctx.scripted?.stratagems ?? []).map((s) => ({ ...s })), ...full.stratagems].sort((a, b) => a.time - b.time),
         taunt: finishTaunt(fields.taunt ?? plan.taunt, ctx, this.recent),
       };
       out.intent ??= `${totalEnemies(out)} voices, ${out.groups.length} parts`;
@@ -356,7 +415,7 @@ export class LlmDirector implements Director {
   private ask(ctx: WaveContext, signal?: AbortSignal): Promise<ChatResult | null> {
     const req = {
       messages: [
-        { role: 'system' as const, content: SYSTEM },
+        { role: 'system' as const, content: adapts(ctx) ? SYSTEM_ADAPT : SYSTEM },
         { role: 'user' as const, content: buildDirectorPrompt(ctx, this.recent.slice(-4)) },
       ],
       json: true,

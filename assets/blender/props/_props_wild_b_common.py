@@ -180,10 +180,11 @@ def boulders(n, ring, size, seed, mat, tris=90, z=-0.08, spread=(0, 360)):
 
 # ------------------------------------------------------------------ finish
 
-def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500, 12000), ao=None, soot=0.0, worn=1.0, **kw):
+def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500, 12000), ao=None, soot=0.0, worn=1.0, dirt_max=1.0, ao_min=0.0, **kw):
     """lib.finish with wear / cavity thresholds for metre-sized rocks (the lib defaults are tuned for hard-surface
     bevels) and masks averaged over each vertex so they do not break up into single triangles.  `soot` = minimum cavity dirt
-    (patchy) on everything but the lava - volcanic rock is burnt black; `worn` scales the edge wear."""
+    (patchy) on everything but the lava - volcanic rock is burnt black; `worn` scales the edge wear;
+    `dirt_max` / `ao_min` clamp the masks (big faces whose corners are buried would otherwise go black)."""
     def bake(objs, ground=True, **_):
         _bake(objs, ground=ground, wear=wear, cavity=cavity, ao_distance=ao)
         for o in objs:
@@ -199,12 +200,21 @@ def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500
                 co = np.empty(len(me.vertices) * 3)
                 me.vertices.foreach_get('co', co)
                 x, y, z = co.reshape(-1, 3).T
-                burnt = np.clip(soot * (1 + 0.45 * noise3(x * 0.9, y * 0.9, z * 0.9, 77)), 0, 1)
+                burnt = np.clip(soot * (1 + 0.45 * noise3(x * 0.9, y * 0.9, z * 0.9, 77)) + 0.5 * soot * sstep(0.9, 0.1, z), 0, 1)
                 col[:, 2] = np.maximum(col[:, 2], burnt[lv])
+            col[:, 0] = np.maximum(col[:, 0], ao_min)
             col[:, 1] *= worn
+            col[:, 2] = np.minimum(col[:, 2], dirt_max)
             for c in (1, 2) if relax else ():
                 col[:, c] = (np.bincount(lv, col[:, c], len(me.vertices)) / cnt)[lv]
             att.data.foreach_set('color', col.ravel())
             me.update()
+    for o in [c for c in root.children_recursive if c.type == 'MESH']:
+        bm = bmesh.new()                    # booleans and decimation leave a few slivers
+        bm.from_mesh(o.data)
+        bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.validate()
     _pipeline.bake_vertex_colors = bake
     return finish(root, name, kind='prop', budget=budget, **kw)

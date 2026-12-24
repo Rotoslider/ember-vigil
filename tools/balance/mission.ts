@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ABILITY_KINDS, BIOMES, ENEMY_KINDS, TOWER_KINDS } from '../../src/core/types';
-import type { AbilityKind, BiomeId, EnemyKind, MapDef, TowerKind, WavePlan } from '../../src/core/types';
+import type { AbilityKind, BiomeId, EnemyKind, MapDef, MissionDef, StratagemKind, TowerKind, WavePlan } from '../../src/core/types';
 import { hashString } from '../../src/core/util';
 import { MISSION_SCRIPTS, MISSION_SCRIPTS_BY_ID } from '../../src/content';
 import { TECH } from '../../src/data';
@@ -12,7 +12,9 @@ import type { Pace } from '../../src/director';
 import { ARCHETYPES, MAP_SIZE_NAMES, generateMap } from '../../src/mapgen';
 import type { Archetype, MapSize } from '../../src/mapgen';
 
-export type DirectorChoice = 'script' | 'adaptive' | 'heuristic';
+/** 'mission' = what the game plays: the mission's own directorMode through the game's planner. The others override it. */
+export const DIRECTOR_CHOICES = ['mission', 'script', 'adaptive', 'heuristic'] as const;
+export type DirectorChoice = (typeof DIRECTOR_CHOICES)[number];
 
 export interface BalanceMission {
   id: string;
@@ -25,7 +27,8 @@ export interface BalanceMission {
   allowedAbilities: AbilityKind[];
   allowedEnemies: EnemyKind[];
   mutators: string[];
-  director: DirectorChoice;
+  directorMode: MissionDef['directorMode'];
+  bannedStratagems: StratagemKind[];
   /** 'authored', 'stand-in' (generated from the brief) or 'skirmish'. */
   source: 'authored' | 'stand-in' | 'skirmish';
 }
@@ -36,7 +39,7 @@ function skirmish(id: string, map: MapDef, waveCount: number, seed: number): Bal
   const enemies = map.airLanes?.length ? [...ENEMY_KINDS] : ENEMY_KINDS.filter((k) => k !== 'wisp' && k !== 'manta' && k !== 'seraph');
   return {
     id, map, waveCount, startFlux: 450, interWaveTime: 25, allowedTowers: [...TOWER_KINDS], allowedAbilities: [...ABILITY_KINDS],
-    allowedEnemies: enemies, mutators: [], director: 'adaptive', source: 'skirmish',
+    allowedEnemies: enemies, mutators: [], directorMode: 'adaptive', bannedStratagems: [], source: 'skirmish',
     waves: generateScriptedWaves({
       waveCount, difficulty: 'warden', allowedEnemies: enemies, entrances: map.entrances.map((e) => e.id),
       airLanes: (map.airLanes ?? []).map((l) => l.id), seed,
@@ -87,7 +90,7 @@ export async function loadMission(spec: string, opts: { waves?: number; standIn?
     id: spec, map, waves, waveCount: waves.length, startFlux: script.startFlux, interWaveTime: script.interWaveTime,
     allowedTowers: script.allowedTowers, allowedAbilities: script.allowedAbilities, allowedEnemies: script.allowedEnemies,
     mutators: script.mutators ?? [], source,
-    director: script.directorMode === 'script' ? 'script' : script.directorMode === 'adaptive' ? 'adaptive' : 'heuristic',
+    directorMode: script.directorMode, bannedStratagems: script.bannedStratagems ?? [],
   };
 }
 /** Broad reference set for balance work: the sample map and two generated maps of every archetype. */

@@ -1,8 +1,10 @@
 /** One mission, one difficulty, one skill, one seed → one record. Pure and deterministic. */
-import type { DifficultyId, Director, EnemyKind, MapDef, TowerKind, WavePlan } from '../../src/core/types';
+import type { DifficultyId, EnemyKind, MapDef, TowerKind, WavePlan } from '../../src/core/types';
 import { ELITE, ENEMIES, TOWERS } from '../../src/data';
 import * as DATA from '../../src/data';
-import { AdaptiveDirector, HeuristicDirector } from '../../src/director';
+import { createAiClient } from '../../src/ai';
+import { HeuristicDirector } from '../../src/director';
+import { WavePlanner } from '../../src/game/comms/planner';
 import { createSim } from '../../src/sim';
 import { createBot } from '../../src/sim/bot';
 import type { BotSkill, SkillProfile } from '../../src/sim/bot';
@@ -19,7 +21,10 @@ export interface Job {
   /** Restrict / remove tower kinds. */
   only?: TowerKind[];
   ban?: TowerKind[];
+  /** Default 'mission'. */
   director?: DirectorChoice;
+  /** Ask the live LLM director for every wave, as the game does with the setting on. */
+  llm?: boolean;
   tech?: 'none' | 'plausible';
   mutators?: string[];
   /** Data-table overrides for what-if runs: "TOWERS.rail.levels.0.cost" → 280. */
@@ -35,6 +40,19 @@ export interface Job {
 
 export interface WaveRow { wave: number; units: number; reached: number; lost: number; seconds: number; flux: number; towers: number }
 
+/** One boss: how it left the field, and what it had left (hull and shield, 0 to 1) when it touched the Hearth and at the end. */
+export interface BossRow {
+  kind: EnemyKind;
+  wave: number;
+  /** Null: it never got there. */
+  hearthHull: number | null;
+  endHull: number;
+  cores: number;
+  /** Seconds from leaving the Hearth to the end. */
+  exitSec: number;
+  end: 'killed' | 'escaped' | 'alive';
+}
+
 export interface RunRecord {
   mission: string;
   source: string;
@@ -43,6 +61,12 @@ export interface RunRecord {
   seed: number;
   favour?: TowerKind;
   push?: EnemyKind;
+  /** What planned the waves: 'adaptive', 'script', 'unbound', 'heuristic', with '+llm' when the LLM was asked. */
+  director: string;
+  /** Waves that ran, by WavePlan.source. */
+  plans: Partial<Record<WavePlan['source'], number>>;
+  /** Why the LLM's plan was not used, when it was not. */
+  llmMisses?: string[];
   victory: boolean;
   /** False when the run hit the time cap without an outcome. */
   finished: boolean;
@@ -70,9 +94,13 @@ export interface RunRecord {
   damageBy: Partial<Record<TowerKind, number>>;
   enemies: Partial<Record<EnemyKind, { spawned: number; reached: number; escapedWithCore: number }>>;
   waves: WaveRow[];
+  bosses: BossRow[];
   ms: number;
   trace?: string[];
 }
+
+/** The real game server; it is only contacted with Job.llm. */
+const LLM_SERVER = 'http://127.0.0.1:8787/api';
 
 /** 90 minutes of mission time: nothing sane takes longer. */
 const MAX_TICKS = 90 * 60 * 30;
@@ -126,18 +154,36 @@ export async function play(job: Job): Promise<RunRecord> {
     scriptedWaves: m.waves.slice(0, m.waveCount).map((w) => (job.push ? pushKind(w, job.push, m.map) : w)), missionId: m.id,
   });
   const bot = createBot(sim, { skill: job.skill, seed: job.seed * 7919 + 13, tune: job.tune, randomKinds: job.randomKinds, favour: job.favour });
-  const which = job.push ? 'script' : job.director ?? m.director;
-  const director: Director | null = which === 'adaptive' ? new AdaptiveDirector() : which === 'heuristic' ? new HeuristicDirector() : null;
+  const choice = job.push ? 'script' : job.director ?? 'mission';
+  const mode = choice === 'mission' || choice === 'heuristic' ? m.directorMode : choice;
+  const llm = !!job.llm && choice !== 'heuristic' && mode !== 'script';
+  const heuristic = choice === 'heuristic' ? new HeuristicDirector() : null;
+  // The game's own planner: same contexts, same contract, same moment (one wave ahead, when the wave before it starts).
+  let settled: (() => void) | null = null;
+  const misses: string[] = [];
+  const planner = new WavePlanner({
+    sim, ai: createAiClient(LLM_SERVER), mission: { directorMode: mode, map: m.map, waves: m.waves, bannedStratagems: m.bannedStratagems },
+    useLlm: () => llm,
+    onPlan: (plan) => {
+      if (llm && plan.source !== 'llm') misses.push(`w${plan.index + 1} ${planner.trace?.waveIndex === plan.index ? planner.trace.reason : 'deadline'}`);
+      settled?.();
+    },
+    onLast: () => settled?.(),
+  });
   const s = sim.state;
   const trace: string[] = [];
   const say = (line: string): void => { if (job.trace) trace.push(`${s.time.toFixed(1).padStart(7)}  ${line}`); };
-  const planNext = (): void => {
+  const plans: RunRecord['plans'] = {};
+  const planNext = async (): Promise<void> => {
     const next = s.wave.index + 1;
-    if (!director || next >= m.waveCount) return;
-    // adaptive missions are planned one wave ahead, like the game does
-    sim.setWavePlan(director.plan(sim.getWaveContext(next)) as WavePlan);
+    if (next >= m.waveCount) return;
+    if (heuristic) { sim.setWavePlan(heuristic.plan(sim.getWaveContext(next))); return; }
+    // The mission stands still while the LLM thinks: in the game it does so during the wave before.
+    const done = llm ? new Promise<void>((resolve) => { settled = resolve; }) : null;
+    planner.next();
+    await done;
   };
-  planNext();
+  await planNext();
 
   const spentBy: Partial<Record<TowerKind, number>> = {};
   const fluxWaves: Partial<Record<TowerKind, number>> = {};
@@ -160,9 +206,25 @@ export async function play(job: Job): Promise<RunRecord> {
     return n;
   };
 
+  const bosses = new Map<number, BossRow & { left: number }>();
+  const watchBosses = (): void => {
+    for (const e of s.enemies) {
+      if (ENEMIES[e.kind].size !== 'boss') continue;
+      let b = bosses.get(e.id);
+      if (!b) bosses.set(e.id, (b = { kind: e.kind, wave: e.wave, hearthHull: null, endHull: 1, cores: 0, exitSec: 0, end: 'alive', left: -1 }));
+      b.endHull = Math.max(0, e.hp / e.maxHp);
+      if (e.mode === 'advance') continue;
+      if (b.hearthHull === null) b.hearthHull = b.endHull;
+      if (e.mode === 'flee' && b.left < 0) b.left = s.time;
+      b.cores = e.carrying;
+      if (b.left >= 0) b.exitSec = s.time - b.left;
+    }
+  };
+
   for (let i = 0; i < MAX_TICKS && s.outcome === 'playing'; i++) {
     bot.act();
     sim.step();
+    watchBosses();
     for (const e of sim.drainEvents()) {
       switch (e.type) {
         case 'towerBuilt': spentBy[e.kind] = (spentBy[e.kind] ?? 0) + e.cost; say(`build ${TOWERS[e.kind].name} at ${e.cx},${e.cz} (${e.cost}), ${Math.round(s.flux)} left`); break;
@@ -170,21 +232,27 @@ export async function play(job: Job): Promise<RunRecord> {
         case 'towerSold': say(`sell ${TOWERS[e.kind].name}`); break;
         case 'abilityUsed': say(`ability ${e.kind}`); break;
         case 'coreGrabbed': say(`core ${e.coreId} grabbed from ${e.from}`); break;
+        case 'enemyDeath': { const b = bosses.get(e.id); if (b) { b.end = 'killed'; b.endHull = 0; say(`BOSS DOWN: ${e.kind}`); } break; }
+        case 'enemyExit': { const b = bosses.get(e.id); if (b) { b.end = 'escaped'; say(`boss ${e.kind} left with ${e.carrying} cores, ${Math.round(100 * b.endHull)}% hull`); } break; }
         case 'coreLost': lost++; say(`CORE LOST, ${e.remaining} left`); break;
-        case 'waveStart': waveStart = s.time; units = e.units; say(`== wave ${e.wave + 1}: ${e.units} units${e.early ? ' (called early)' : ''}: ${(sim.getWavePlan(e.wave)?.groups ?? []).map((g) => `${g.count}${g.elite ? '*' : ''} ${g.kind}`).join(', ')}`); break;
+        case 'waveStart':
+          plans[e.source] = (plans[e.source] ?? 0) + 1;
+          waveStart = s.time; units = e.units; say(`== wave ${e.wave + 1}: ${e.units} units${e.early ? ' (called early)' : ''}: ${(sim.getWavePlan(e.wave)?.groups ?? []).map((g) => `${g.count}${g.elite ? '*' : ''} ${g.kind}`).join(', ')}${(sim.getWavePlan(e.wave)?.stratagems ?? []).map((u) => ` +${u.kind}`).join('')} [${e.source}]`);
+          await planNext();
+          break;
         case 'waveClear': {
           const now = reachedNow();
           reached = now - reachedTotal;
           reachedTotal = now;
           say(`-- wave ${e.wave + 1} clear, ${reached} reached the Hearth, ${s.coreCounts.lost} cores lost so far, ${Math.round(s.flux)} flux, ${s.towers.length} towers`);
           close();
-          planNext();
           break;
         }
         default:
       }
     }
   }
+  planner.dispose();
   if (s.outcome !== 'victory' && s.wave.inProgress) { reached = reachedNow() - reachedTotal; close(); }
 
   const builtBy: Partial<Record<TowerKind, number>> = {};
@@ -205,11 +273,13 @@ export async function play(job: Job): Promise<RunRecord> {
   const sum = sim.summary();
   return {
     mission: m.id, source: m.source, difficulty: job.difficulty, skill: job.skill, seed: job.seed, favour: job.favour?.kind, push: job.push?.kind,
+    director: `${heuristic ? 'heuristic' : mode}${llm ? '+llm' : ''}`, plans, llmMisses: llm ? misses : undefined,
     victory: sum.victory, finished: s.outcome !== 'playing', coresKept: sum.coresKept, coresTotal: sum.coresTotal, wavesCleared: sum.wavesCleared, waveCount: m.waveCount,
     timeSec: Math.round(sum.timeSec), score: sum.score, banked: Math.round(s.flux), earned: Math.round(s.stats.fluxEarned), spent: Math.round(s.stats.fluxSpent),
     towers: s.towers.length, upgrades: bot.stats.upgrades, sells: bot.stats.sells, earlyCalls: bot.stats.earlyCalls,
     abilities: bot.stats.abilities.orbital_lance + bot.stats.abilities.overclock + bot.stats.abilities.recall_pulse,
     mazeGain: Math.round(bot.stats.mazeGain), kills: sum.kills, spentBy, builtBy, fluxWaves, killsBy, damageBy, enemies, waves: rows,
+    bosses: [...bosses.values()].map(({ left: _left, ...b }) => ({ ...b, exitSec: Math.round(10 * b.exitSec) / 10 })),
     ms: Math.round(performance.now() - t0), trace: job.trace ? trace : undefined,
   };
 }

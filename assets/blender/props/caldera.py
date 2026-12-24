@@ -305,7 +305,7 @@ def shard(v):
     def mound(x, y, z):
         q = np.sqrt((x / (1.35 if v == 'a' else 1.75)) ** 2 + (y / 1.2) ** 2)
         return (z - 0.42 * (1 - q * q) - 0.12 * noise3(x * 1.8, y * 1.8, z, 5)) * .8
-    foot = sculpt((-2.1, -1.7, -.3), (2.1, 1.7, .9), .05, mound, lambda x, y, z, d: d - .16 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[2] - .5) + .10 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[0] - .4), tris=420, mat='rock_dark', angle=30, name='foot')
+    foot = sculpt((-2.1, -1.7, -.3), (2.1, 1.7, .9), .05, mound, lambda x, y, z, d: d - .16 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[2] - .5) + .10 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[0] - .4), tris=420, mat='basalt', angle=30, name='foot')
     part('shards', glass, parent=r)
     part('foot', foot, parent=r)
     return r
@@ -323,6 +323,6 @@ if __name__ == '__main__':
             if 'basalt' in name:
                 ship(fn(), name, wear=(2.5, 12.0), cavity=(3, 14), relax=False, soot=0.22, worn=0.6)
             elif 'shard' in name:
-                ship(fn(), name, wear=(8, 40), cavity=(4, 20), relax=False, soot=0.45, worn=0.7)
+                ship(fn(), name, wear=(8, 40), cavity=(4, 20), relax=False, soot=0.62, worn=0.4)
             else:
-                ship(fn(), name, wear=(4, 20), cavity=(1.5, 9.0), soot=0.6, worn=0.5)
+                ship(fn(), name, wear=(4, 20), cavity=(1.5, 9.0), soot=0.64, worn=0.5)

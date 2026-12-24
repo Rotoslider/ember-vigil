@@ -5,7 +5,7 @@ import type { BiomePreset, PropRule } from './types';
 /** Shared landmarks/clutter — only placed when the GLB exists (no procedural stand-in). */
 const SHARED_PROPS: PropRule[] = [
   { id: 'dropship', glb: ['prop_shared_crashed_dropship', 'prop_shared_dropship', 'prop_crashed_dropship', 'landmark_crashed_dropship'], fallback: 'none', variants: 1, count: 1, scale: [1, 1], range: [26, 70], maxSlope: 0.2, cluster: 0, sink: 0.04, align: 0.7 },
-  { id: 'dish', glb: ['prop_shared_comms_dish', 'prop_comms_dish', 'landmark_comms_dish'], fallback: 'none', variants: 1, count: 1, scale: [1, 1], range: [30, 80], maxSlope: 0.15, cluster: 0, align: 0.2 },
+  { id: 'dish', glb: ['prop_shared_comms_dish', 'prop_shared_dish', 'prop_comms_dish', 'landmark_comms_dish'], fallback: 'none', variants: 1, count: 1, scale: [1, 1], range: [30, 80], maxSlope: 0.15, cluster: 0, align: 0.2 },
   { id: 'crate', glb: ['prop_shared_cargo_crate', 'prop_cargo_crate', 'prop_shared_crate'], fallback: 'none', variants: 2, count: 22, scale: [0.9, 1.1], range: [4, 40], maxSlope: 0.18, cluster: 0.9, align: 0.9 },
   { id: 'barrels', glb: ['prop_shared_barrel_cluster', 'prop_barrel_cluster', 'prop_shared_barrels'], fallback: 'none', variants: 1, count: 12, scale: [0.9, 1.1], range: [4, 36], maxSlope: 0.18, cluster: 0.9, align: 0.9 },
 ];
@@ -46,7 +46,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
       { id: 'spire', glb: ['prop_glacier_ice_spire', 'prop_glacier_spire'], fallback: 'icespire', variants: 3, count: 300, scale: [0.5, 2.6], range: [4, 480], maxSlope: 0.5, cluster: 0.8, sink: 0.12, align: 0.2 },
       { id: 'rock', glb: ['prop_glacier_snow_rock', 'prop_glacier_rock'], fallback: 'rock', variants: 3, count: 460, scale: [0.4, 2.6], range: [0, 520], maxSlope: 0.75, cluster: 0.65, sink: 0.3, align: 0.5 },
       { id: 'wreck', glb: ['prop_glacier_frozen_antenna_wreck', 'prop_glacier_antenna_wreck', 'prop_glacier_wreck'], fallback: 'wreck', variants: 1, count: 2, scale: [1, 1.2], range: [16, 60], maxSlope: 0.2, cluster: 0, sink: 0.06, align: 0.8 },
-      { id: 'arch', glb: ['prop_glacier_ice_arch'], fallback: 'icearch', variants: 1, count: 6, scale: [0.9, 1.8], range: [20, 220], maxSlope: 0.25, cluster: 0.2, sink: 0.05 },
+      { id: 'arch', glb: ['prop_glacier_ice_arch', 'prop_glacier_arch'], fallback: 'icearch', variants: 1, count: 6, scale: [0.9, 1.8], range: [20, 220], maxSlope: 0.25, cluster: 0.2, sink: 0.05 },
       ...SHARED_PROPS,
     ],
     cover: [
@@ -86,7 +86,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     palette: { rock: '#1d1c1f', rockAlt: '#2e2a29', soil: '#39302c', cover: '#393538', coverAlt: '#232024', accent: '#5a2214', glow: '#ff5a10', liquidShallow: '#ff9a2a', liquidDeep: '#c41e00', mist: '#6a4034' },
     water: 'lava', liquidDrop: 7.9, basinDepth: 6.2,
     props: [
-      { id: 'columns', glb: ['prop_caldera_basalt_column_cluster', 'prop_caldera_basalt_columns', 'prop_caldera_basalt_column', 'prop_caldera_columns'], fallback: 'basalt', variants: 3, count: 520, scale: [0.5, 2.4], range: [1, 480], maxSlope: 0.6, cluster: 0.8, sink: 0.18, align: 0.1 },
+      { id: 'columns', glb: ['prop_caldera_basalt_column_cluster', 'prop_caldera_basalt_columns', 'prop_caldera_basalt_column', 'prop_caldera_columns', 'prop_caldera_basalt'], fallback: 'basalt', variants: 3, count: 520, scale: [0.5, 2.4], range: [1, 480], maxSlope: 0.6, cluster: 0.8, sink: 0.18, align: 0.1 },
       { id: 'vent', glb: ['prop_caldera_lava_vent', 'prop_caldera_vent'], fallback: 'lavavent', variants: 1, count: 30, scale: [0.8, 1.9], range: [8, 280], maxSlope: 0.25, cluster: 0.4, sink: 0.06, shore: 'avoid' },
       { id: 'slag', glb: ['prop_caldera_slag_heap', 'prop_caldera_slag'], fallback: 'slag', variants: 2, count: 200, scale: [0.6, 2.2], range: [0, 420], maxSlope: 0.5, cluster: 0.6, sink: 0.2, align: 0.6 },
       { id: 'shard', glb: ['prop_caldera_obsidian_shard', 'prop_caldera_obsidian', 'prop_caldera_shard'], fallback: 'obsidian', variants: 2, count: 380, scale: [0.5, 2.2], range: [1, 400], maxSlope: 0.6, cluster: 0.85, sink: 0.1, align: 0.2 },

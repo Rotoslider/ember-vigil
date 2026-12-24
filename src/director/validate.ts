@@ -34,7 +34,7 @@ const first = (o: Obj, keys: readonly string[]): unknown => {
   return undefined;
 };
 
-function enumOf<T extends string>(v: unknown, all: readonly T[]): T | undefined {
+export function enumOf<T extends string>(v: unknown, all: readonly T[]): T | undefined {
   if (typeof v !== 'string' || v.length > 40) return undefined;
   const s = v.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return all.find((k) => k === s) ?? all.find((k) => `${k}s` === s || `${k}es` === s);
