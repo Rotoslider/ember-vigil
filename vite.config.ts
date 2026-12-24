@@ -1,11 +1,35 @@
+import { readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
 
+/** `virtual:models`: the names of the models in public/models, so that the game never has to ask for one that is not there. */
+function modelNames(): Plugin {
+  const id = '\0virtual:models';
+  return {
+    name: 'model-names',
+    resolveId: (source) => (source === 'virtual:models' ? id : null),
+    load(source) {
+      if (source !== id) return null;
+      let files: string[] = [];
+      try { files = readdirSync(`${root}/public/models`); } catch { /* no models yet: everything uses its stand-in */ }
+      return `export default ${JSON.stringify(files.filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort())};`;
+    },
+    configureServer({ watcher, moduleGraph }) {
+      const forget = (file: string): void => {
+        const m = file.endsWith('.glb') ? moduleGraph.getModuleById(id) : undefined;
+        if (m) moduleGraph.invalidateModule(m);
+      };
+      watcher.on('add', forget).on('unlink', forget);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [preact()],
+  plugins: [preact(), modelNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

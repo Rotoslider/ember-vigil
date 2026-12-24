@@ -83,6 +83,8 @@ export class SfxPlayer {
   // game speed
   private speedRate = 1;
   private paused = false;
+  /** The battle is over but its scene still stands behind the debrief: tower and creature loops stay silent. */
+  private hushed = false;
   /** Counters for the dev page / tests. */
   readonly stats = { played: 0, dropped: 0, stolen: 0, culled: 0 };
 
@@ -406,7 +408,8 @@ export class SfxPlayer {
     let real = 0;
     for (const lv of ranked) {
       const n = perId.get(lv.def.id) ?? 0;
-      const audible = lv.level >= INAUDIBLE && !(this.paused && lv.def.timeScaled);
+      const frozen = (this.paused && lv.def.timeScaled) || (this.hushed && (lv.def.cat === 'tower' || lv.def.cat === 'chorus'));
+      const audible = lv.level >= INAUDIBLE && !frozen;
       const wantReal = audible && n < lv.def.max && real < MAX_LOOP_VOICES;
       if (wantReal) {
         perId.set(lv.def.id, n + 1);
@@ -423,7 +426,7 @@ export class SfxPlayer {
           lv.send?.gain.setTargetAtTime(Math.min(1, lv.def.send * sp.wet), t, 0.1);
         }
       } else if (lv.src) {
-        this.silence(lv, this.paused ? 0.35 : 0.2);
+        this.silence(lv, this.hushed ? 1.2 : this.paused ? 0.35 : 0.2);
       }
     }
   }
@@ -440,7 +443,15 @@ export class SfxPlayer {
     this.update();
   }
 
+  /** Victory / defeat: fade out what towers and creatures were still doing when the simulation stopped. */
+  hushBattle(on: boolean): void {
+    if (this.hushed === on) return;
+    this.hushed = on;
+    this.update();
+  }
+
   stopAll(fade = 0.1): void {
+    this.hushed = false;
     for (const v of this.shots.slice()) this.steal(v);
     for (const lv of this.loops.slice()) {
       lv.stopped = true;

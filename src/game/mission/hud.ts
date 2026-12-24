@@ -5,7 +5,7 @@
  */
 import type { AbilityKind, Speaker, TowerKind } from '../../core/types';
 import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
-import type { CommsEntry, HudAbility, HudAlert, HudSelection, HudStatRow, HudState, HudTowerOption, HudWave } from '../../core/ui';
+import type { CommsEntry, HudAbility, HudAlert, HudHover, HudSelection, HudStatRow, HudState, HudTowerOption, HudWave } from '../../core/ui';
 import { ABILITIES, ENEMIES, TOWERS } from '../../data';
 import type { Sim } from '../../sim';
 import type { HudController, MissionLaunch, Services } from '../types';
@@ -32,6 +32,9 @@ export interface HudInputs {
   aiming: AbilityKind | null;
   selectedTowerId: number;
   checkpointAvailable: boolean;
+  /** Enemy or tower under the pointer, 0 = none. */
+  hoverEnemyId: number;
+  hoverTowerId: number;
   /** Screen anchor of the selected tower (px), or null when off-screen. */
   anchor: { x: number; y: number } | null;
 }
@@ -150,6 +153,25 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
     return { name: `${ENEMIES[best.kind].name}${load}`, hp: Math.max(0, best.hp / best.maxHp), shield: best.maxShield > 0 ? Math.max(0, best.shield / best.maxShield) : 0 };
   }
 
+  /** Rounded to whole percents, and the old object is kept while nothing changed. */
+  function hover(prev: HudHover | null, input: HudInputs): HudHover | null {
+    const frac = (v: number, max: number): number | null => (max > 0 ? Math.ceil(Math.max(0, v / max) * 100) / 100 : null);
+    let next: HudHover | null = null;
+    const e = input.hoverEnemyId ? s.enemies.find((k) => k.id === input.hoverEnemyId) : undefined;
+    const t = !e && input.hoverTowerId && input.hoverTowerId !== input.selectedTowerId ? sim.towerStats(input.hoverTowerId) : null;
+    if (e) {
+      const def = ENEMIES[e.kind];
+      next = {
+        what: 'enemy', kind: e.kind, id: e.id, name: def.name, note: def.description, elite: e.elite,
+        hp: frac(e.hp, e.maxHp), shield: frac(e.shield, e.maxShield), carrying: e.carrying,
+      };
+    } else if (t) {
+      const doing = t.state === 'active' ? '' : t.state === 'building' ? ', under construction' : t.state === 'upgrading' ? ', upgrading' : ', jammed';
+      next = { what: 'tower', kind: t.kind, id: t.id, name: t.name, note: `Mk ${'I'.repeat(t.level + 1)}${doing}`, elite: false, hp: null, shield: null, carrying: 0 };
+    }
+    return prev && next && same(prev, next) ? prev : next;
+  }
+
   function wave(prev: HudWave): HudWave {
     const w = s.wave;
     const useSim = !hasModules || sinceWave > INTEL_GRACE;
@@ -171,7 +193,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       flux: Math.floor(s.flux), interestRate: s.interestRate, cores: same(prev.cores, cores) ? prev.cores : cores,
       wave: wave(prev.wave), speed: input.speed, paused: input.paused, score: s.score, timeSec: s.time,
       buildMenu: buildMenu(prev.buildMenu), placing: input.placing, selection: selection(input), abilities: abilities(prev.abilities),
-      aiming: input.aiming, comms, speaking, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
+      aiming: input.aiming, hover: hover(prev.hover ?? null, input), comms, speaking, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
       missionName: launch.mission.name, fps: Math.round(fps),
     };
   }
@@ -205,7 +227,11 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       previewAge = Infinity;
       dirty = true;
     },
-    resync() { hud.waveStarted(); },
+    resync() {
+      alerts = []; // they are about a battle that has not happened
+      alertExpiry.clear();
+      hud.waveStarted();
+    },
     update(dt, input) {
       clock += dt;
       sinceSync += dt;

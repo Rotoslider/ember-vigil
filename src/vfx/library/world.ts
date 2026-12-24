@@ -153,15 +153,15 @@ export const WORLD: Record<string, EffectDef> = {
   portal_idle: {
     color: COL.magenta, radius: 3,
     emitters: [
-      { p: T.SWIRL_T, tint: true, rate: 5, life: [1.6, 2.4], size: [6, 8], onGround: true, spin: 1.6, y: 0.05 },
-      { p: T.GROUND_GLOW_T, tint: true, rate: 2, life: 1.4, size: [7, 8.5], onGround: true, alpha: 0.3 },
+      { p: T.SWIRL_T, tint: true, rate: 5, life: [1.6, 2.4], size: [6, 8], onGround: true, spin: 1.6, y: 0.05, alpha: 0.6 },
+      { p: T.GROUND_GLOW_T, tint: true, rate: 2, life: 1.4, size: [7, 8.5], onGround: true, alpha: 0.2 },
       { p: T.MOTE_RISE_T, tint: true, rate: 20, shape: 'disc', rad: [0.3, 2.8], up: [0.8, 3], life: [0.9, 1.8], size: [0.06, 0.12], onGround: true, y: [0, 0.5] },
       { p: T.SHARD_T, tint: true, rate: 2.5, shape: 'disc', rad: [0.5, 2.4], up: [3, 6], cone: [0, 20], speed: [0, 1], life: [0.9, 1.4], size: [0.1, 0.2], onGround: true, spin: 6 },
       { p: T.HAZE_V, rate: 6, shape: 'disc', rad: [0, 2.5], y: [0.3, 1], life: [1.8, 2.8], size: [3, 4.5], alpha: 0.5 },
       { p: T.FLARE_T, tint: true, rate: 4, shape: 'disc', rad: [0.3, 2.6], y: [0.3, 2.5], life: [0.15, 0.35], size: [0.5, 1.2] },
     ],
     bolts: [{ mode: 'orbit', every: 0.5, rad: [1, 2.6], len: [1, 2.4], y: 0.8, color: 'tint', width: 0.035, life: 0.16 }],
-    lights: [{ color: 'tint', intensity: 90, radius: 11, life: 0, y: 1.5, flicker: 0.35 }],
+    lights: [{ color: 'tint', intensity: 40, radius: 11, life: 0, y: 2.2, flicker: 0.35 }],
   },
   hearth_idle: {
     color: COL.amber, radius: 3,
@@ -217,7 +217,7 @@ export const WORLD: Record<string, EffectDef> = {
     ],
     rings: [{ radius: 7, life: 0.4, color: 'tint', distortion: 1.2 }],
     decals: [{ id: 'scorch', size: 2.8, life: 45 }],
-    lights: [{ color: 'tint', intensity: 1300, radius: 60, life: 0.35, y: 3 }, { color: 'tint', intensity: 900, radius: 40, life: 0.2, y: 8, delay: 0.09 }],
+    lights: [{ color: 'tint', intensity: 1300, radius: 60, life: 0.35, y: 9 }, { color: 'tint', intensity: 900, radius: 40, life: 0.2, y: 14, delay: 0.09 }],
     flash: ['#dfeaff', 0.16, 0.14], shake: 0.25, duration: 0.12,
   },
   ember_spark: {

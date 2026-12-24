@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+/**
+ * Plays the game from the first click to the credits, with a real mouse and keyboard, in Chrome on the real GPU.
+ *
+ *   npm run e2e                         every journey
+ *   npm run e2e -- --only first-run     one journey (or several, comma-separated); --list names them
+ *
+ *   --out <dir>      where screenshots, stores and report.json go (default: <system temp>/ember-vigil-e2e)
+ *   --no-build       use the build of the last run again
+ *   --headed         watch it
+ *   --missions c1m1,c4m3   limit the journey "all-missions"
+ *   --verbose        print console output as it happens
+ *
+ * It builds the game into <out>/dist and starts its own game servers on free ports with empty stores, so a real
+ * profile is never touched and nothing else has to run. Exit code 1 when a step failed. See docs/QA.md.
+ */
+import os from 'node:os';
+import path from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { register } from 'tsx/esm/api';
+
+register(); // the game server is TypeScript
+const { Journey, StepFailed, buildGame, launchChrome } = await import('./e2e/harness.mjs');
+const { JOURNEYS } = await import('./e2e/journeys.mjs');
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const value = (name) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
+
+if (flag('list')) {
+  for (const [name, j] of Object.entries(JOURNEYS)) console.log(`${name.padEnd(14)} ${j.about}`);
+  process.exit(0);
+}
+const only = value('only')?.split(',');
+const unknown = only?.filter((n) => !JOURNEYS[n]);
+if (unknown?.length) { console.error(`no such journey: ${unknown.join(', ')}. Try --list`); process.exit(2); }
+const names = only ?? Object.keys(JOURNEYS);
+
+const out = path.resolve(value('out') ?? path.join(os.tmpdir(), 'ember-vigil-e2e'));
+const dist = path.join(out, 'dist');
+mkdirSync(out, { recursive: true });
+const started = Date.now();
+if (!flag('no-build') || !existsSync(path.join(dist, 'index.html'))) {
+  console.log('Building the game');
+  await buildGame(dist);
+  console.log(`  ${((Date.now() - started) / 1000).toFixed(0)} s`);
+}
+
+const report = [];
+for (const name of names) {
+  // One browser per journey: a crash in one cannot take the next one down.
+  const browser = await launchChrome(flag('headed'));
+  const j = new Journey(name, { browser, dist, out, verbose: flag('verbose'), missions: value('missions')?.split(',') });
+  const t0 = Date.now();
+  console.log(`\n${name}: ${JOURNEYS[name].about}`);
+  let aborted = null;
+  try { await JOURNEYS[name].run(j); } catch (e) {
+    aborted = e instanceof StepFailed ? `stopped after "${e.message}"` : String(e.stack ?? e);
+    if (!(e instanceof StepFailed)) j.steps.push({ n: '!!', name: 'the journey itself', ok: false, error: aborted.slice(0, 600), detail: '', sec: 0 });
+    console.log(`       ${aborted}`);
+  }
+  await j.finish();
+  await browser.close().catch(() => undefined);
+  report.push({ name, sec: (Date.now() - t0) / 1000, aborted, steps: j.steps, notes: j.notes, problems: j.unexpected() });
+  writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
+}
+
+console.log('\n──────────────────────────────────────────────');
+let failed = 0;
+for (const r of report) {
+  const bad = r.steps.filter((s) => !s.ok);
+  failed += bad.length + (r.aborted && !bad.length ? 1 : 0);
+  console.log(`${bad.length || r.aborted ? 'FAIL' : ' ok '} ${r.name.padEnd(14)} ${String(r.steps.length - bad.length).padStart(3)} passed ${String(bad.length).padStart(3)} failed  ${(r.sec / 60).toFixed(1)} min${r.aborted ? '  (did not reach the end)' : ''}`);
+  for (const s of bad) console.log(`       ${s.n} ${s.name}: ${s.error}`);
+}
+console.log(`${((Date.now() - started) / 60000).toFixed(1)} min in all. Screenshots and report.json in ${out}`);
+process.exit(failed ? 1 : 0);

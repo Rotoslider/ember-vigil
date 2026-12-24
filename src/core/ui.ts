@@ -92,6 +92,21 @@ export interface CommsEntry {
   time: number; // mission seconds
 }
 
+/** What the pointer rests on in the field, for a small card beside it. */
+export interface HudHover {
+  what: 'enemy' | 'tower';
+  kind: EnemyKind | TowerKind;
+  id: number;
+  name: string;
+  /** Enemy: one line about it. Tower: its mark, and what it is busy with. */
+  note: string;
+  elite: boolean;
+  /** Fractions 0–1; null when it has none. */
+  hp: number | null;
+  shield: number | null;
+  carrying: number;
+}
+
 export interface HudAlert {
   id: number;
   text: string;
@@ -120,6 +135,8 @@ export interface HudState {
   comms: CommsEntry[];
   speaking: Speaker | null;
   alerts: HudAlert[];
+  /** Enemy or tower under the pointer, if any. */
+  hover?: HudHover | null;
   /** Advisor is thinking (LLM in flight). */
   advisorBusy: boolean;
   /** Push-to-talk active. */

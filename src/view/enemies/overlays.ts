@@ -200,11 +200,12 @@ void main() {
   float bubble = step(1.5, vLook.z);
   float a = fres * 0.36 + edge * (0.05 + 0.34 * fres) + tw * 0.035 * fade + sweep * (0.05 + edge * 0.3) + touch * 0.35;
   a = mix(a, fres * 0.5 + edge * 0.3, bubble);
-  a += rip * (0.20 + edge * 0.8);
+  // under steady fire the shell is always rippling: the wave runs along the lattice, the cells stay clear
+  a += min(rip, 1.2) * (0.05 + edge * 0.6);
   a = a * keep + mg.y * 0.16 * (0.4 + fres);
   a *= gl_FrontFacing ? 1.0 : 0.45;
   vec3 tint = vLook.z < 0.5 ? vec3(0.42, 0.28, 1.0) : vLook.z < 1.5 ? vec3(1.0, 0.34, 0.80) : vec3(0.30, 0.62, 1.0);
-  vec3 col = mix(tint, vec3(0.75, 0.88, 1.0), clamp(rip * 0.5 + touch * 0.25 + edge * 0.15, 0.0, 0.85));
+  vec3 col = mix(tint, vec3(0.75, 0.88, 1.0), clamp(min(rip, 1.2) * 0.32 + touch * 0.25 + edge * 0.15, 0.0, 0.85));
   a *= vLook.x;
   gl_FragColor = vec4(col * a * 1.15, a * 0.16); // premultiplied: mostly additive, slightly occluding
 }`;

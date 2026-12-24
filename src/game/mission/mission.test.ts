@@ -29,7 +29,7 @@ const mkSim = (over: Partial<Parameters<typeof createSim>[0]> = {}) => createSim
 const profile: Profile = {
   version: 1, name: 'W', best: {}, unlockedTowers: ['sentry', 'rail'], unlockedAbilities: [], completedMissions: [], insight: 0, tech: [], codex: [], stats: {}, skirmishHistory: [],
 };
-const idle: HudInputs = { speed: 1, paused: false, placing: null, aiming: null, selectedTowerId: 0, checkpointAvailable: false, anchor: null };
+const idle: HudInputs = { speed: 1, paused: false, placing: null, aiming: null, selectedTowerId: 0, hoverEnemyId: 0, hoverTowerId: 0, checkpointAvailable: false, anchor: null };
 
 function mkHud(hasModules = false) {
   const hud = signal<HudState>(emptyHud());

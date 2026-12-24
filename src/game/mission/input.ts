@@ -37,6 +37,8 @@ export interface InputActions {
 export interface MissionInput {
   /** Refresh hover state from the last pointer position (the camera may have moved). */
   update(dt: number): void;
+  /** Enemy under the pointer (0 = none): nothing is being placed or aimed, and the player can see it. */
+  hoverEnemyId(): number;
   /** Forget cached checks (after build/sell/rewind). */
   invalidate(): void;
   dispose(): void;
@@ -62,6 +64,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
   let checkAge = 0;
   let pickAge = 0;
   let cursor = '';
+  let enemyId = 0;
 
   function setCursor(c: string): void {
     if (c !== cursor) canvas.style.cursor = cursor = c;
@@ -73,6 +76,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
   }
 
   function clearHover(): void {
+    enemyId = 0;
     ix.hoverCell = null;
     ix.hoverPoint = null;
     ix.hoverTowerId = 0;
@@ -114,7 +118,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
     ix.aimDir = ix.aiming === 'orbital_lance' && hit ? nearestPathDir(paths(), hit.point.x, hit.point.z, pathDir) : null;
 
     if (ix.placing) {
-      ix.hoverTowerId = 0;
+      ix.hoverTowerId = enemyId = 0;
       checkAge += dt;
       const key = hit ? `${ix.placing}:${hit.cx}:${hit.cz}:${sim.state.towers.length}` : '';
       // the check walks the flow field: redo it on change, otherwise a few times a second (flux, enemies move)
@@ -130,13 +134,16 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
       ix.placeOk = false;
       ix.placeReason = null;
       if (ix.aiming) {
-        ix.hoverTowerId = 0;
+        ix.hoverTowerId = enemyId = 0;
         setCursor('crosshair');
       } else {
         pickAge += dt;
         if (pointer.moved || pickAge > 0.12) {
           pointer.moved = false;
           pickAge = 0;
+          enemyId = view.ctx.query.enemies.pick(r);
+          const e = enemyId ? sim.state.enemies.find((k) => k.id === enemyId) : undefined;
+          if (!e || e.cloaked || e.burrowed || !e.visible) enemyId = 0; // no card for what the player cannot see
           ix.hoverTowerId = view.pickTower(r) || (hit ? sim.towerAt(hit.cx, hit.cz) : 0);
         }
         setCursor(ix.hoverTowerId ? 'pointer' : '');
@@ -279,6 +286,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
       if (aimDrag && ix.aiming !== 'orbital_lance') aimDrag = null;
       hover(dt);
     },
+    hoverEnemyId: () => enemyId,
     invalidate,
     dispose() {
       canvas.removeEventListener('pointerdown', onDown);

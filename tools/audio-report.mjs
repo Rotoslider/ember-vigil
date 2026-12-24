@@ -338,6 +338,23 @@ SECTIONS.runtime = async ([labPage]) => {
     out.session = { before, quit, after: await live(page) };
     await page.close();
   }
+
+  step('  loops behind the debrief after a lost mission');
+  {
+    const page = await open('/dev/session.html?flux=100&speed=4&waves=0&diff=nightmare&ui=0&quality=low', { init });
+    const loops = () => page.evaluate(() => window.__dev.session.runtime.view.ctx.audio.debug());
+    let last = {};
+    for (let i = 0; i < 240 && !(await page.evaluate(() => window.__dev.outcome !== null)); i++) {
+      last = await loops();
+      await page.evaluate(() => window.__dev.commands.callNextWave?.());
+      await sleep(1000);
+    }
+    const outcome = await page.evaluate(() => window.__dev.outcome?.reason ?? null);
+    await sleep(5000);
+    const after = await loops();
+    out.ended = { outcome, before: last.loopsReal, after: after.loopsReal, ids: after.loopIds, sounding: (await live(page)).loops };
+    await page.close();
+  }
   return out;
 };
 
@@ -405,6 +422,8 @@ function checks(r) {
     add('Loops after the mission is torn down', '0', `${q.after.loops} (was ${q.before.loops})`, q.after.loops === 0);
     const TOWER_LOOPS = ['scorch_loop', 'lance_loop', 'stasis_loop', 'arc_charge_loop', 'drone_loop'];
     const tl = TOWER_LOOPS.reduce((n, id) => n + (s.afterIds?.[id] ?? 0), 0);
+    const e = r.runtime.ended;
+    if (e) add('Loops sounding behind the debrief (lost mission)', 'ambience and Hearth only', `${e.after} (${e.before} in the fight)`, e.outcome === 'defeat' && e.after <= 3);
     add('Tower loops 4 s after selling every tower', '0', `${tl} (${s.after} loops of enemies, cores and ambience go on)`, tl === 0);
     const v0 = r.runtime.volumes[0], v5 = r.runtime.volumes.find((x) => x.slider === 0.5);
     add('Volume sliders', '0 silent, 0.5 about -12 dB', `${v0.master <= -90 ? 'silent' : f1(v0.master)}, ${f1(v5.master)} dB`, v0.master <= -90 && Math.abs(v5.master + 12) < 2);
@@ -454,7 +473,8 @@ function writeMd(r) {
     const { autoplay: a, sell: s, session: q } = r.runtime;
     p(`- First gesture: context ${a.before.state.join('/')} with its clock at ${a.before.clock.map((c) => c.toFixed(2)).join('/')} s before a click, ${a.after.state.join('/')} after it.`,
       `- Selling ${s.sold} towers: ${s.before} loops before, ${s.after} after (${s.towersLeft} towers left${s.afterIds ? `: ${Object.entries(s.afterIds).map(([k, n]) => `${k} x${n}`).join(', ')}` : ''}), ${s.disposed} after the view is disposed.`, `- Paused: ${s.paused} loops keep sounding behind the low-pass (time-driven ones stop).`,
-      `- Session: ${q.before.loops} looping sources in the fight, ${q.quit.loops} after quitting, ${q.after.loops} after the session is disposed.`);
+      `- Session: ${q.before.loops} looping sources in the fight, ${q.quit.loops} after quitting, ${q.after.loops} after the session is disposed.`,
+      ...(r.runtime.ended ? [`- Lost mission: ${r.runtime.ended.before} loops sounding just before the end, ${r.runtime.ended.after} behind the debrief 5 s later.`] : []));
   }
   if (r.sfx) p('## Every sound alone', 'Through the default mix (camera 100 m away, sound in the centre). One-shots: loudest 400 ms in LUFS; loops: integrated. Attack is the time to the loudest 5 ms, tail the time from there to -40 dB. Shares are percent of the power.', '',
     table(['Sound', 'Kind', 'Before LUFS', 'LUFS', 'Spread', 'Peak dBFS', 'True peak', 'Length s', 'Attack s', 'Tail s', 'Centre Hz', '<120', '120-2k', '2-8k', '>8k', 'DC', 'Flags'],

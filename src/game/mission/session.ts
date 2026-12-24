@@ -118,19 +118,22 @@ export async function createMissionSession(services: Services, launch: MissionLa
   const chorusLog: DebriefData['chorusLog'] = [];
   const hasModules = !!hooks.modules?.length;
   const hud = createMissionHud(services, launch, sim, hasModules);
-  const auto = new URLSearchParams(location.search).get('autoplay') === '1' ? createAutoplay(sim) : null;
+  /** The bot: from the start with `?autoplay=1`, or handed the controls later through `__game.autoplay`. */
+  let auto = new URLSearchParams(location.search).get('autoplay') === '1' ? createAutoplay(sim) : null;
 
   // menus, settings and the loading screen all freeze the battle
   const uncovered = (): boolean => ui.screen.peek() === 'mission' && !ui.pauseMenu.peek();
   const isPaused = (): boolean => userPaused || !uncovered();
 
-  const hudInputs: HudInputs = { speed, paused: false, placing: null, aiming: null, selectedTowerId: 0, checkpointAvailable: false, anchor: null };
+  const hudInputs: HudInputs = { speed, paused: false, placing: null, aiming: null, selectedTowerId: 0, hoverEnemyId: 0, hoverTowerId: 0, checkpointAvailable: false, anchor: null };
   function fillHud(): HudInputs {
     hudInputs.speed = speed;
     hudInputs.paused = userPaused || ui.pauseMenu.peek();
     hudInputs.placing = ix.placing;
     hudInputs.aiming = ix.aiming;
     hudInputs.selectedTowerId = ix.selectedTowerId;
+    hudInputs.hoverEnemyId = input.hoverEnemyId();
+    hudInputs.hoverTowerId = ix.hoverTowerId;
     hudInputs.checkpointAvailable = checkpoints.length > 0 && !ended;
     hudInputs.anchor = ix.selectedTowerId ? builtView.towerScreenPos(ix.selectedTowerId) : null;
     return hudInputs;
@@ -529,7 +532,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       if (window.__game?.session === session) delete window.__game;
     },
   };
-  window.__game = { session, sim, view, world };
+  window.__game = { session, sim, view, world, autoplay: (on: boolean) => { auto = on ? createAutoplay(sim) : null; } };
   progress('Ready', 1);
   return session;
 }

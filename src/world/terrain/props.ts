@@ -5,6 +5,7 @@
  * with the creep channel) and powered survey beacons around the deck.
  */
 import * as THREE from 'three';
+import modelNames from 'virtual:models';
 import type { WorldBuildContext } from '../../core/engine';
 import { CELL, type MapDef } from '../../core/types';
 import { Rng } from '../../core/util';
@@ -22,15 +23,7 @@ import type { BiomePreset, PropRule } from './types';
 
 const SUFFIXES = ['', '_a', '_b', '_c', '_1', '_2', '_3', '_01', '_02', '_03'];
 
-/** True when `/models/<name>.glb` exists (HEAD; the dev server answers unknown paths with HTML). */
-export async function glbExists(name: string): Promise<boolean> {
-  try {
-    const r = await fetch(`/models/${name}.glb`, { method: 'HEAD' });
-    return r.ok && !(r.headers.get('content-type') ?? '').includes('text/html');
-  } catch {
-    return false;
-  }
-}
+const MODELS = new Set(modelNames);
 
 export interface PropVariant {
   /** Sub-meshes sharing one instance transform. */
@@ -63,13 +56,7 @@ export function variantFromObject(obj: THREE.Object3D): PropVariant {
 export async function resolveVariants(
   rule: PropRule, ctx: WorldBuildContext, pal: PropPalette, seed: number, mat: THREE.Material, matFoliage: THREE.Material,
 ): Promise<PropVariant[]> {
-  const names: string[] = [];
-  for (const base of rule.glb) for (const s of SUFFIXES) names.push(base + s);
-  const found: string[] = [];
-  if (names.length) {
-    const ok = await Promise.all(names.map(glbExists));
-    names.forEach((n, i) => { if (ok[i] && found.length < Math.max(3, rule.variants)) found.push(n); });
-  }
+  const found = rule.glb.flatMap((base) => SUFFIXES.map((s) => base + s)).filter((n) => MODELS.has(n)).slice(0, Math.max(3, rule.variants));
   if (found.length) {
     const objs = await Promise.all(found.map((n) => ctx.assets.load(n)));
     const vs = objs.filter((o) => !o.userData.placeholder).map(variantFromObject).filter((v) => v.parts.length > 0);

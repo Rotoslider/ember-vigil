@@ -61,7 +61,7 @@ function ModalBody(p: ModalProps & { state: string }): VNode {
   }, []);
   return (
     <div class={cx('ev-modal-layer', `ev-modal-layer--${p.scrim ?? 'blur'}`)} data-state={p.state}>
-      <div class="ev-modal__scrim ev-hit" onClick={() => { if (p.onClose) { play('back'); p.onClose(); } }} />
+      <div class="ev-modal__scrim ev-hit" onClick={() => { if (p.open && p.onClose) { play('back'); p.onClose(); } }} />
       <Panel
         elRef={box}
         variant="solid"

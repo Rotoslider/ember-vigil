@@ -4,6 +4,7 @@ import type { HudAbility, HudTowerOption } from '../../core/ui';
 import { Keycap, KeyHint, Panel, RadialMeter, Tooltip, TooltipCard } from '../components';
 import { AbilityIcon, DamageIcon, Icon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge } from '../lib';
+import { Coach } from './Coach';
 import { towerIntel } from './intel';
 import { runAction } from './keys';
 import { useHud } from './local';
@@ -103,6 +104,7 @@ export function BuildBar(): VNode {
   return (
     <div class="ev-h-build" data-hud-block="">
       <PausedBanner />
+      <Coach />
       <ModeRibbon />
       <Panel variant="glass" cut="lg" corners="top" pad="none" class="ev-h-build__panel" reveal={3}>
         <div class="ev-h-build__row">

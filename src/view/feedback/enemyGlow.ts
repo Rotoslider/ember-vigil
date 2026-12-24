@@ -13,7 +13,7 @@ import type { FeedbackPart } from './shared';
 
 const CAPACITY = 640;
 /** Peak radiance of the pool and its size relative to the unit's radius. */
-const STRENGTH = 0.2;
+const STRENGTH = 0.25;
 const SPREAD = 2.0;
 /** Tower ring: radius (m) and radiance while working / while building, upgrading or jammed. */
 const TOWER_RADIUS = 2.9;

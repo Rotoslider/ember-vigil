@@ -111,7 +111,7 @@ const KINDS: Record<Exclude<WeatherKind, 'none'>, KindParams> = {
   ash: { count: 14000, vel: [0, -1.2, 0], windK: 3.2, size: [0.07, 0.19, 0, 0], stretch: 0, turb: 1.0, bigFrac: 0, flicker: 0.5, glowFrac: 0.14,
     color: [0.16, 0.15, 0.15, 0.85], bigColor: [0, 0, 0, 0], glowColor: [5.0, 1.6, 0.3, 1.0], add: 0.0, sprite: [8, 4, 0, 3], box: [110, 40, 110], splash: false },
   dust: { count: 9000, vel: [3, -0.2, 0], windK: 16, size: [0.04, 0.09, 4, 11], stretch: 0.035, turb: 0.5, bigFrac: 0.1, flicker: 0, glowFrac: 0,
-    color: [0.85, 0.7, 0.48, 0.5], bigColor: [0.72, 0.6, 0.45, 0.038], glowColor: [0, 0, 0, 0], add: 0.2, sprite: [6, 1, 24, 0.15], box: [120, 26, 120], splash: false },
+    color: [0.85, 0.7, 0.48, 0.5], bigColor: [0.78, 0.53, 0.32, 0.024], glowColor: [0, 0, 0, 0], add: 0.2, sprite: [6, 1, 24, 0.15], box: [120, 26, 120], splash: false },
   embers: { count: 6000, vel: [0, 1.7, 0], windK: 3.5, size: [0.05, 0.12, 0, 0], stretch: 0, turb: 1.5, bigFrac: 0, flicker: 0.6, glowFrac: 1,
     color: [4, 1.2, 0.2, 1], bigColor: [0, 0, 0, 0], glowColor: [5.5, 1.7, 0.3, 1.0], add: 1, sprite: [1, 1, 0, 0], box: [110, 36, 110], splash: false },
   spores: { count: 9000, vel: [0, -0.22, 0], windK: 1.6, size: [0.08, 0.24, 0, 0], stretch: 0, turb: 1.3, bigFrac: 0, flicker: 0.55, glowFrac: 0.35,

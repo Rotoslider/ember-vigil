@@ -13,6 +13,7 @@ import { useEffect } from 'preact/hooks';
 import { eventKey, isTextTarget, useBridge } from '../lib';
 import { BuildBar } from './BuildBar';
 import { Comms } from './Comms';
+import { HoverCard } from './Hover';
 import { resolveKey, runAction } from './keys';
 import { disarm, useHud } from './local';
 import { Alerts, DangerGlow, PauseMenu } from './Overlays';
@@ -90,6 +91,7 @@ export function Hud(): VNode {
         <BuildBar />
       </div>
       <Selection />
+      <HoverCard />
       <PauseMenu />
     </div>
   );

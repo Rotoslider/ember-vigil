@@ -69,7 +69,8 @@ const CONFIRM: Record<Exclude<Confirm, null>, { title: string; text: string; go:
 
 export function PauseMenu(): VNode {
   const { state, commands: cmd } = useBridge();
-  const open = state.pauseMenu.value;
+  // Behind Settings the menu stays open for the way back, but the fading HUD must not keep its scrim over that screen.
+  const open = state.pauseMenu.value && state.screen.value === 'mission';
   const [ask, setAsk] = useState<Confirm>(null);
   useEffect(() => {
     if (!open) setAsk(null);

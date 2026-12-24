@@ -36,7 +36,9 @@ export function Debrief(): VNode {
   const d = state.debrief.value;
   useSpatialNav();
   const canNext = !!d?.result.victory && !!d.nextMissionId;
-  usePrimaryKey(() => { cmd.uiSound('confirm'); if (canNext) cmd.nextMission(); else cmd.restartMission(); }, !!d);
+  const finale = !!d?.result.victory && !d.nextMissionId && state.campaigns.value.find((c) => c.origin === 'core')?.missions.at(-1)?.id === d.mission.id;
+  const onward = canNext || finale;
+  usePrimaryKey(() => { cmd.uiSound('confirm'); if (onward) cmd.nextMission(); else cmd.restartMission(); }, !!d);
   if (!d) return <ScreenShell title="Debrief" onBack={cmd.quitToMenu} backLabel="Menu" />;
   const r = d.result;
   const win = r.victory;
@@ -52,8 +54,8 @@ export function Debrief(): VNode {
       title={<span class="ev-debrief__title">{win ? (perfect ? 'Every light holds' : 'The Ember holds') : 'The Hearth is dark'}</span>}
       aside={<div class="ev-row ev-gap-3"><Badge size="lg" tone={DIFF_TONE[r.difficulty]}>{diffName(r.difficulty)}</Badge><Badge size="lg" tone="steel" icon={<Icon name="clock" />}>{fmtTime(r.timeSec)}</Badge></div>}
       actions={<>
-        <Button variant={canNext ? 'secondary' : 'primary'} tone={canNext ? undefined : win ? 'amber' : 'red'} size="lg" icon={<Icon name="restart" />} keycap={canNext ? undefined : 'Enter'} onClick={cmd.restartMission}>{win ? 'Play again' : 'Try again'}</Button>
-        {canNext && <Button variant="primary" tone="amber" size="lg" keycap="Enter" iconRight={<Icon name="forward" />} onClick={cmd.nextMission}>Next mission</Button>}
+        <Button variant={onward ? 'secondary' : 'primary'} tone={onward ? undefined : win ? 'amber' : 'red'} size="lg" icon={<Icon name="restart" />} keycap={onward ? undefined : 'Enter'} onClick={cmd.restartMission}>{win ? 'Play again' : 'Try again'}</Button>
+        {onward && <Button variant="primary" tone="amber" size="lg" keycap="Enter" iconRight={<Icon name="forward" />} onClick={cmd.nextMission}>{finale ? 'To the ending' : 'Next mission'}</Button>}
       </>}>
       {win ? <EmberField count={60} burst={260} burstDelay={1.05} ox={0.155} oy={0.29} />
         : <EmberField count={34} color="120,120,130" hot="170,150,150" />}

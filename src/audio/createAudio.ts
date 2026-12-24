@@ -88,6 +88,8 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
     music: {
       setState(s: MusicState) {
         music.setState(s);
+        if (s === 'victory' || s === 'defeat') player.hushBattle(true);
+        else if (s !== 'menu' && s !== 'briefing' && s !== 'silent') player.hushBattle(false);
       },
       setIntensity(v: number) {
         music.setIntensity(v);

@@ -1,0 +1,1156 @@
+/** The journeys of tools/e2e.mjs. docs/QA.md says what each one is for. */
+import { sleep } from './harness.mjs';
+
+const CLOSE_TO = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// ═════════════════════════════════════════════════════════════ shared pieces
+/** From a cold start through the title and the briefing into a mission, with clicks only. */
+async function titleToMission(t, url, { difficulty } = {}) {
+  await t.goto(url);
+  await t.page.mouse.click(960, 540); // the boot screen goes on at any click
+  await t.onScreen('title');
+  await t.press(/Campaign/, t.view.getByRole('navigation'));
+  await t.onScreen('campaign');
+  if (difficulty) await t.press(difficulty);
+  await t.press(/Open briefing/);
+  await t.onScreen('briefing');
+  await t.press(/Launch mission/);
+  await t.inMission();
+}
+
+// ═════════════════════════════════════════════════════════════ 1. first run
+async function firstRun(t) {
+  const srv = await t.server({ tts: true });
+  await t.browser();
+  await t.step('boot screen', async () => {
+    await t.goto(`${srv.url}/`);
+    await t.onScreen('boot');
+    await t.sees(/self-test/);
+    await t.sees('Press any key', { timeout: 8000 });
+  }, { must: true });
+  await t.step('a key leads to the title', async () => {
+    await t.key('k');
+    await t.onScreen('title');
+    await t.sees('Begin the vigil');
+    await sleep(2500);
+  }, { must: true });
+  await t.step('campaign map: only the first mission is open', async () => {
+    await t.press(/Campaign/, t.view.getByRole('navigation'));
+    await t.onScreen('campaign');
+    const nodes = await t.view.locator('.ev-node').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    t.check(nodes.length === 13, `${nodes.length} missions on the map`);
+    t.check(nodes[0].endsWith('open') && nodes.slice(1).every((n) => n.endsWith('locked')), nodes.join('; '));
+    await sleep(1200);
+  }, { must: true });
+  await t.step('a locked mission says what opens it', async () => {
+    await t.view.locator('.ev-node__gem').nth(1).click();
+    await t.sees(/^Win .* first$/);
+    t.check(await t.button(/Open briefing/).getAttribute('aria-disabled') === 'true', 'the briefing of a locked mission can be opened');
+  });
+  await t.step('choose a difficulty and open the briefing', async () => {
+    await t.view.locator('.ev-node__gem').first().click();
+    await t.press(/Recruit/);
+    await t.press(/Warden/);
+    await t.press(/Open briefing/);
+    await t.onScreen('briefing');
+  }, { must: true });
+  await t.step('the briefing types and a voice is requested', async () => {
+    const text = t.view.locator('.ev-brief__text');
+    await t.until('text in the briefing', async () => ((await text.innerText()).trim().length > 5), { timeout: 12_000 });
+    t.check(t.requests.some((r) => r.url.endsWith('/api/tts')), 'no speech was requested');
+    await sleep(1500);
+  });
+  await t.step('Space skips through the lines', async () => {
+    const lines = await t.page.evaluate(() => window.__app.state.briefing.peek().mission.briefing.map((l) => l.text));
+    for (let i = 0; i < lines.length * 2 + 2; i++) { await t.key('Space'); await sleep(150); }
+    await t.until('the last line', async () => (await t.view.locator('.ev-brief__text').innerText()).includes(lines.at(-1).slice(0, 30)));
+    await t.sees(`${lines.length} of ${lines.length}`);
+  });
+  await t.step('launch: the loading screen', async () => {
+    await t.press(/Launch mission/);
+    await t.onScreen('loading');
+    await sleep(900);
+  }, { must: true });
+  await t.step('the mission starts', async () => { await t.inMission(); await sleep(4500); }, { must: true });
+  await t.step('VESTA explains what to do', async () => {
+    const said = await t.until('a line in the comms panel', async () => {
+      const h = await t.hud();
+      return h.comms.filter((c) => c.speaker === 'vesta').map((c) => c.text).join(' | ');
+    }, { timeout: 25_000 });
+    await t.until('the line on the screen', async () => (await t.view.locator('.ev-h-comms__line').innerText()).length > 10);
+    const h = await t.hud();
+    t.check(h.wave.index === 0 && h.wave.countdown > 0, 'the first wave does not count down');
+    return said.slice(0, 90);
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 2. a mission by hand
+async function byHand(t) {
+  const srv = await t.server({ tts: true });
+  await t.browser();
+  await t.step('from the title into the first mission', async () => {
+    await titleToMission(t, `${srv.url}/?seed=11`, { difficulty: /Warden/ });
+    await sleep(2500);
+    await t.cameraAtRest();
+  }, { must: true });
+
+  const flux = async () => (await t.hud()).flux;
+  let tower = null;
+  await t.step('1 picks the Sentry; the ghost follows the pointer', async () => {
+    await t.key('1');
+    await t.sees('Placing');
+    const [pad] = await t.cells('B', 'sentry');
+    t.check(pad, 'no reachable pad');
+    await t.pointAt(pad);
+    const ix = await t.page.evaluate(() => { const i = window.__game.view.interaction; return { placing: i.placing, ok: i.placeOk, cell: i.hoverCell }; });
+    t.check(ix.placing === 'sentry' && ix.ok && ix.cell?.cx === pad.cx && ix.cell?.cz === pad.cz, JSON.stringify(ix));
+    tower = pad;
+    await sleep(400);
+  }, { must: true });
+  await t.step('a click builds it and the flux drops', async () => {
+    const before = await flux();
+    await t.page.mouse.click(tower.x, tower.y);
+    await t.until('a tower', async () => (await t.sim((s) => s.state.towers.length)) === 1);
+    const cost = (await t.hud()).buildMenu.find((b) => b.kind === 'sentry').cost;
+    await t.until('less flux', async () => (await flux()) <= before - cost + 1);
+    await t.until('the counter on the screen', async () => CLOSE_TO(Number((await t.view.locator('.ev-h-flux__num .ev-t-num').first().innerText()).replace(/\D/g, '')), await flux(), 3));
+    return `${before} → ${await flux()}`;
+  }, { must: true });
+  await t.step('an illegal cell is refused with a reason', async () => {
+    await t.key('1');
+    const [road] = await t.cells('=');
+    await t.pointAt(road);
+    await sleep(500);
+    await t.page.mouse.click(road.x, road.y);
+    await t.sees('Cannot build there');
+    t.check((await t.sim((s) => s.state.towers.length)) === 1, 'it was built');
+    await sleep(300);
+  });
+  await t.step('Esc cancels placing without opening the menu', async () => {
+    await t.key('Escape');
+    const h = await t.hud();
+    t.check(h.placing === null, 'still placing');
+    t.check(!(await t.page.evaluate(() => window.__app.state.pauseMenu.peek())), 'the pause menu opened');
+  });
+  await t.step('a click on the tower opens its panel', async () => {
+    await t.until('the tower to be finished', async () => (await t.sim((s) => s.state.towers[0].state)) !== 'building', { timeout: 20_000 });
+    const p = await t.page.evaluate((c) => window.__e2e.cellPoint(c.cx, c.cz), tower);
+    await t.pointAt({ x: p.x, y: p.y - 6 });
+    await t.page.mouse.click(p.x, p.y - 6);
+    await t.sees('Sentry', { root: t.view.locator('.ev-h-sel') });
+    await sleep(700);
+  }, { must: true });
+  await t.step('U upgrades', async () => {
+    const before = await flux();
+    await t.key('u');
+    await t.sees('Upgrading', { root: t.view.locator('.ev-h-sel') });
+    t.check((await flux()) < before, 'the upgrade was free');
+    await t.until('Mk II', async () => (await t.hud()).selection?.level === 1 && !(await t.hud()).selection?.busy, { timeout: 25_000 });
+    await t.sees(/Mk II/i, { root: t.view.locator('.ev-h-sel') });
+  });
+  await t.step('T changes the targeting', async () => {
+    const label = t.view.locator('.ev-h-sel__target .ev-t-label b');
+    const before = await label.innerText();
+    await t.key('t');
+    await t.until('another target', async () => (await label.innerText()) !== before);
+    return `${before} → ${await label.innerText()}`;
+  });
+  await t.step('X sells and refunds', async () => {
+    const before = await flux();
+    await t.key('x');
+    await t.until('no tower', async () => (await t.sim((s) => s.state.towers.length)) === 0);
+    t.check((await flux()) > before, 'nothing was refunded');
+    await t.view.locator('.ev-h-sel').waitFor({ state: 'detached', timeout: 3000 });
+  });
+  await t.step('Space pauses and resumes', async () => {
+    await t.key('Space');
+    await t.sees('Paused');
+    const a = (await t.sim((s) => s.state.time));
+    await sleep(900);
+    t.check((await t.sim((s) => s.state.time)) === a, 'time went on');
+    await t.key('Space');
+    await t.until('time to go on', async () => (await t.sim((s) => s.state.time)) > a);
+  });
+  await t.step('] and [ change the speed', async () => {
+    const seen = [];
+    for (const k of [']', ']', '[', '[']) { await t.key(k); await sleep(120); seen.push((await t.hud()).speed); }
+    t.check(seen.join() === '2,4,2,1', seen.join());
+  });
+  await t.step('build three Sentries with Shift held', async () => {
+    await t.key('1');
+    await t.page.keyboard.down('Shift');
+    for (let i = 0; i < 3; i++) {
+      const [pad] = await t.cells('B', 'sentry');
+      t.check(pad, 'no pad left');
+      await t.pointAt(pad);
+      await t.page.mouse.click(pad.x, pad.y);
+      await sleep(150);
+    }
+    await t.page.keyboard.up('Shift');
+    await t.key('Escape');
+    const n = await t.sim((s) => s.state.towers.length);
+    t.check(n >= 3, `${n} towers`);
+  });
+  await t.step('N calls the wave', async () => {
+    await t.key('n');
+    await t.until('wave 1', async () => { const w = (await t.hud()).wave; return w.index === 1 && w.inProgress; });
+    await t.sees(/hostiles? left/);
+  }, { must: true });
+  await t.step('pan, rotate and zoom', async () => {
+    const hold = async (k, ms = 450) => { const a = await t.camera(); await t.page.keyboard.down(k); await sleep(ms); await t.page.keyboard.up(k); await sleep(350); return [a, await t.camera()]; };
+    for (const k of ['w', 's', 'a', 'd', 'ArrowUp']) {
+      const [a, b] = await hold(k);
+      t.check(Math.hypot(a.tx - b.tx, a.tz - b.tz) > 0.5, `${k} does not pan`);
+    }
+    for (const k of ['q', 'e']) { const [a, b] = await hold(k); t.check(Math.abs(a.yaw - b.yaw) > 0.03, `${k} does not rotate`); }
+    let a = await t.camera();
+    await t.page.mouse.move(960, 520);
+    await t.page.mouse.wheel(0, -500);
+    await sleep(600);
+    let b = await t.camera();
+    t.check(b.dist < a.dist - 1, 'the wheel does not zoom in');
+    await t.page.mouse.wheel(0, 700);
+    await sleep(600);
+    a = await t.camera();
+    for (const button of ['middle', 'right']) {
+      await t.page.mouse.move(960, 520);
+      await t.page.mouse.down({ button });
+      await t.page.mouse.move(1100, 560, { steps: 6 });
+      await t.page.mouse.up({ button });
+      await sleep(500);
+      b = await t.camera();
+      t.check(button === 'middle' ? Math.hypot(a.tx - b.tx, a.tz - b.tz) > 0.5 : Math.abs(a.yaw - b.yaw) > 0.03, `${button}-drag does nothing`);
+      a = b;
+    }
+    await t.key('h');
+    await t.cameraAtRest();
+  });
+  await t.step('pointing at a tower shows its reach', async () => {
+    const at = await t.page.evaluate(() => { const s = window.__game.sim.state.towers.find((w) => w.state !== 'building') ?? window.__game.sim.state.towers[0]; return { ...window.__e2e.cellPoint(s.cx, s.cz), id: s.id }; });
+    await t.pointAt({ x: at.x, y: at.y - 6 });
+    await t.until('hover', async () => (await t.page.evaluate(() => window.__game.view.interaction.hoverTowerId)) === at.id, { timeout: 4000 });
+    await sleep(500);
+  });
+  await t.step('tooltips: build card, next wave, abilities', async () => {
+    const tip = t.page.locator('.ev-tooltip').filter({ visible: true }).first();
+    for (const sel of ['[data-hud="tower:sentry"]', '.ev-h-unit', '.ev-h-abil', '.ev-h-flux']) {
+      const el = t.view.locator(sel).first();
+      if (!(await el.count())) continue;
+      await el.hover();
+      await tip.waitFor({ state: 'visible', timeout: 3000 }).catch(() => { throw new Error(`no tooltip on ${sel}`); });
+      t.check((await tip.innerText()).length > 8, `an empty tooltip on ${sel}`);
+      await sleep(350);
+    }
+  });
+  await t.step('pointing at an enemy says what it is', async () => {
+    await t.until('an enemy under the pointer', async () => {
+      const at = await t.page.evaluate(() => {
+        for (const e of window.__game.sim.state.enemies) {
+          const p = window.__e2e.project(e.x, e.y + 0.8, e.z);
+          if (window.__e2e.free(p)) return p;
+        }
+        return null;
+      });
+      if (!at) return false;
+      await t.page.mouse.move(at.x, at.y);
+      await sleep(250);
+      return t.view.locator('.ev-h-foe').isVisible();
+    }, { timeout: 40_000, every: 50 });
+    return (await t.view.locator('.ev-h-foe').innerText()).replace(/\s+/g, ' ');
+  });
+  await t.step('abilities fire', async () => {
+    const list = (await t.hud()).abilities.filter((a) => a.unlocked);
+    const done = [];
+    for (const a of list) {
+      await t.key(a.hotkey.toLowerCase());
+      if (a.kind === 'recall_pulse') { // nothing loose: refused, and it says so
+        await t.sees('No loose cores to recall');
+        done.push(`${a.name} refused`);
+        continue;
+      }
+      await t.sees('Aiming');
+      await t.page.mouse.move(900, 480);
+      await t.page.mouse.down();
+      await t.page.mouse.move(980, 500, { steps: 4 });
+      await t.page.mouse.up();
+      await t.until(`${a.name} on cooldown`, async () => !(await t.hud()).abilities.find((b) => b.kind === a.kind).ready);
+      done.push(a.name);
+    }
+    return done.join(', ') || 'none unlocked in this mission';
+  });
+  await t.step('the pause menu, a volume and the quality', async () => {
+    await t.key('Escape');
+    if (await t.page.evaluate(() => !window.__app.state.pauseMenu.peek())) await t.key('Escape'); // the first one deselected
+    const menu = t.page.getByRole('dialog');
+    await t.sees('Vigil suspended', { root: menu });
+    await menu.getByRole('button', { name: /Settings/ }).click();
+    await t.onScreen('settings');
+    const before = await t.page.evaluate(() => window.__app.state.settings.peek());
+    const music = t.view.getByRole('slider', { name: 'Music' });
+    const box = await music.boundingBox();
+    await t.page.mouse.click(box.x + box.width * 0.25, box.y + box.height / 2);
+    await t.view.getByRole('radio', { name: 'Medium' }).click();
+    const after = await t.page.evaluate(() => window.__app.state.settings.peek());
+    t.check(after.volumeMusic !== before.volumeMusic, 'the slider did not move');
+    t.check(after.quality === 'medium', `quality is ${after.quality}`);
+    await t.until('the new tier', async () => (await t.page.evaluate(() => window.__app.services.engine.quality)) === 'medium', { timeout: 90_000 });
+  });
+  await t.step('back in the battle, resumed', async () => {
+    await t.press(/Back/);
+    await t.onScreen('mission');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Resume/ }).click();
+    const a = await t.sim((s) => s.state.time);
+    await t.until('time to go on', async () => (await t.sim((s) => s.state.time)) > a + 0.5);
+    t.check((await t.sim((s) => s.state.towers.length)) >= 3, 'towers are missing');
+    await sleep(800);
+  }, { must: true });
+  await t.step('a click on a stolen core looks at it', async () => {
+    await t.page.evaluate(() => { for (const w of [...window.__game.sim.state.towers]) window.__game.sim.sell(w.id); }); // let them have one
+    await t.key(']'); await t.key(']');
+    await t.until('a core to be taken', async () => { const c = (await t.hud()).cores; return c.carried + c.loose > 0; }, { timeout: 120_000 });
+    await t.key('Space');
+    const before = await t.camera();
+    await t.view.locator('.ev-h-pipbtn').first().click();
+    await sleep(900);
+    const after = await t.camera();
+    const core = await t.sim((s) => { const c = s.state.cores.find((k) => k.state !== 'home' && k.state !== 'lost'); return { x: c.x, z: c.z }; });
+    t.check(Math.hypot(after.tx - core.x, after.tz - core.z) < Math.max(12, Math.hypot(before.tx - core.x, before.tz - core.z) * 0.5), 'the camera did not go there');
+    await t.key('Space');
+  });
+  await t.step('the bot plays on at 4× to victory', async () => {
+    await t.bot();
+    const end = await t.playOut({ timeout: 600_000 });
+    t.check((await t.page.evaluate(() => window.__app.state.debrief.peek().result.victory)), `lost in wave ${end?.wave}`);
+    return `${end?.wave} waves`;
+  }, { must: true, shot: false });
+  await t.step('the debrief', async () => {
+    await t.onScreen('debrief');
+    await t.sees(/The Ember holds|Every light holds/);
+    await t.sees('Hardware report');
+    await t.until('a spoken line', async () => (await t.view.locator('.ev-debrief__line .ev-t-body').innerText()).length > 10, { timeout: 15_000 });
+    t.check(t.requests.some((r) => r.url.endsWith('/api/tts')), 'no speech was requested');
+    await sleep(3000);
+    const d = await t.page.evaluate(() => window.__app.state.debrief.peek());
+    t.check(d.unlocked.insight > 0, 'no Insight');
+    t.check(d.nextMissionId === 'c1m2', `next is ${d.nextMissionId}`);
+    return `${d.result.medal}, ${d.result.score} points, +${d.unlocked.insight} Insight`;
+  });
+  await t.step('Next mission leads to the second briefing', async () => {
+    await t.press(/Next mission/);
+    await t.onScreen('briefing');
+    await t.sees(await t.page.evaluate(() => window.__app.state.campaigns.peek()[0].missions[1].name));
+    await sleep(1500);
+  });
+  await t.step('the map shows it open and the Insight is banked', async () => {
+    await t.press(/Back/);
+    await t.onScreen('campaign');
+    const nodes = await t.view.locator('.ev-node').evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute('aria-label')));
+    t.check(nodes[0].endsWith('done') && nodes[1].endsWith('open') && nodes[2].endsWith('locked'), nodes.join('; '));
+    await sleep(900);
+    const insight = await t.page.evaluate(() => window.__app.state.profile.peek().insight);
+    t.check(insight > 0, 'no Insight in the profile');
+    return `${insight} Insight`;
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 3. defeat
+async function defeat(t) {
+  const srv = await t.server();
+  await t.browser();
+  let start = null;
+  await t.step('into the mission', async () => {
+    await titleToMission(t, `${srv.url}/?seed=5`);
+    start = await t.hud();
+  }, { must: true });
+  await t.step('without a tower every core goes, at 4×', async () => {
+    await t.key(']'); await t.key(']');
+    const end = await t.playOut({ timeout: 600_000, onTick: async (s) => { if (s.countdown > 3 && s.alive === 0 && s.outcome === 'playing') await t.key('n'); } });
+    t.check(!(await t.page.evaluate(() => window.__app.state.debrief.peek().result.victory)), 'it was won');
+    return `in wave ${end?.wave}`;
+  }, { must: true, shot: false });
+  await t.step('the defeat screen', async () => {
+    await t.onScreen('debrief');
+    await t.sees('The Hearth is dark');
+    await t.sees('Nothing was built. The Chorus found this considerate.');
+    t.check(!(await t.button(/Next mission/).isVisible()), 'it offers the next mission');
+    await sleep(2500);
+  });
+  await t.step('Try again starts clean', async () => {
+    await t.press(/Try again/);
+    await t.onScreen('loading');
+    await t.inMission();
+    await sleep(500);
+    const h = await t.hud();
+    t.check(h.flux === start.flux || Math.abs(h.flux - start.flux) < 5, `flux ${h.flux}, was ${start.flux}`);
+    t.check(h.cores.home === start.cores.total && h.cores.lost === 0, `cores ${JSON.stringify(h.cores)}`);
+    t.check(h.wave.index === 0 && h.score === 0 && !h.checkpointAvailable, `wave ${h.wave.index}, score ${h.score}`);
+    t.check(h.speed === 1 && !h.paused, `speed ${h.speed}, paused ${h.paused}`);
+    await sleep(2500);
+  }, { must: true });
+  await t.step('abandon from the pause menu', async () => {
+    await t.key('Escape');
+    await t.page.getByRole('button', { name: /Abandon mission/ }).click();
+    await t.sees('Abandon this Hearth?');
+    await t.page.getByRole('button', { name: /^Abandon$/ }).click();
+    await t.onScreen('title');
+    await sleep(6000);
+    await t.sees('Begin the vigil');
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 4. rewind
+async function rewind(t) {
+  const srv = await t.server();
+  await t.browser();
+  let cp = null;
+  const now = () => t.sim((s) => ({ flux: Math.round(s.state.flux), towers: s.state.towers.map((w) => `${w.kind}@${w.cx},${w.cz}:${w.level}`).sort().join(' '), cores: { ...s.state.coreCounts }, wave: s.state.wave.index, time: s.state.time }));
+  await t.step('into the mission, two towers', async () => {
+    await titleToMission(t, `${srv.url}/?seed=5`);
+    await sleep(2500);
+    await t.cameraAtRest();
+    for (let i = 0; i < 2; i++) {
+      await t.key('1');
+      const [pad] = await t.cells('B', 'sentry');
+      await t.pointAt(pad);
+      await t.page.mouse.click(pad.x, pad.y);
+      await sleep(200);
+    }
+    t.check((await now()).towers.split(' ').length === 2, 'towers were not built');
+  }, { must: true });
+  await t.step('a wave starts, a tower is sold, a core is lost', async () => {
+    await t.key('n');
+    await t.until('wave 1', async () => (await t.hud()).wave.inProgress);
+    cp = await now();
+    await t.page.evaluate(() => { for (const w of [...window.__game.sim.state.towers]) window.__game.sim.sell(w.id); });
+    await t.key(']'); await t.key(']');
+    await t.until('a lost core', async () => {
+      const h = await t.hud();
+      if (h.cores.lost > 0) return true;
+      if (h.wave.canCallEarly && !h.wave.inProgress) { await t.key('n'); await t.until('the wave', async () => (await t.hud()).wave.inProgress); cp = await now(); }
+      return false;
+    }, { timeout: 240_000 });
+  }, { must: true });
+  await t.step('R asks, R again rewinds', async () => {
+    await t.key('r');
+    await t.sees('Press again to rewind');
+    t.check((await t.hud()).cores.lost > 0, 'one press was enough');
+    await t.key('r');
+    await t.until('the rewind', async () => (await now()).time <= cp.time + 0.2, { timeout: 5000 });
+    await t.sees(/Rewound to wave/);
+    const b = await now();
+    t.check(JSON.stringify(b.cores) === JSON.stringify(cp.cores), `cores ${JSON.stringify(b.cores)}, were ${JSON.stringify(cp.cores)}`);
+    t.check(b.wave === cp.wave && Math.abs(b.flux - cp.flux) <= 2 && b.towers === cp.towers, `now ${JSON.stringify(b)}, was ${JSON.stringify(cp)}`);
+    t.check((await t.hud()).paused, 'not paused');
+    await sleep(600);
+    return `wave ${b.wave + 1}, ${b.flux} flux, ${b.cores.home} cores home`;
+  }, { must: true });
+  await t.step('and the battle goes on', async () => {
+    await t.key('Space');
+    await t.until('time', async () => (await now()).time > cp.time + 3, { timeout: 15_000 });
+    await t.until('enemies', async () => (await t.sim((s) => s.state.enemies.length)) > 0, { timeout: 30_000 });
+    await t.sees(/hostiles? left/);
+    await t.bot();
+    await t.until('the next wave', async () => (await t.hud()).wave.index > cp.wave + 1, { timeout: 240_000 });
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 5. tech
+async function tech(t) {
+  const srv = await t.server();
+  // A Warden who has won the first mission twice over.
+  await fetch(`${srv.url}/api/store/profile`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: { version: 1, name: 'Tester', completedMissions: ['c1m1'], insight: 8 } }) });
+  await t.browser();
+  const card = async () => {
+    const b = (await t.hud()).buildMenu.find((k) => k.kind === 'sentry');
+    const shown = Number((await t.view.locator('[data-hud="tower:sentry"] .ev-h-card__cost').innerText()).replace(/\D/g, ''));
+    return { shown, damage: b.stats.find((r) => r.label === 'Damage')?.value, refund: 0 };
+  };
+  let before = null;
+  await t.step('a mission before any research', async () => {
+    await titleToMission(t, `${srv.url}/`);
+    before = await card();
+    await t.abandon();
+    return `Sentry ${before.shown} flux, ${before.damage} damage`;
+  }, { must: true });
+  await t.step('research two perks', async () => {
+    await t.press(/Tech/, t.view.getByRole('navigation'));
+    await t.onScreen('tech');
+    await sleep(700);
+    for (const name of [/Prefab/i, /Sentry Doctrine/i]) {
+      await t.view.locator('.ev-tnode').filter({ hasText: name }).click();
+      await t.press(/Research for/);
+      await t.until('it to be researched', async () => (await t.view.locator('.ev-tnode').filter({ hasText: name }).getAttribute('aria-label')).endsWith('owned'));
+      await sleep(400);
+    }
+    const p = await t.page.evaluate(() => window.__app.state.profile.peek());
+    t.check(p.insight === 0 && p.tech.length === 2, JSON.stringify({ insight: p.insight, tech: p.tech }));
+  }, { must: true });
+  await t.step('too little Insight for the next one', async () => {
+    await t.view.locator('.ev-tnode').filter({ hasText: /Ember Tithe/i }).click();
+    await t.sees(/more Insight/);
+  });
+  await t.step('it survives a reload', async () => {
+    await sleep(800);
+    await t.goto(`${srv.url}/`);
+    await t.key('k');
+    await t.onScreen('title');
+    const p = await t.page.evaluate(() => window.__app.state.profile.peek());
+    t.check(p.tech.length === 2 && p.insight === 0 && p.completedMissions.includes('c1m1'), JSON.stringify(p));
+  }, { must: true });
+  await t.step('the build card shows the effect', async () => {
+    await t.press(/Campaign/, t.view.getByRole('navigation'));
+    await t.onScreen('campaign');
+    await t.view.locator('.ev-node__gem').first().click();
+    await t.press(/Open briefing/);
+    await t.onScreen('briefing');
+    await t.press(/Launch mission/);
+    await t.inMission();
+    const now = await card();
+    t.check(now.shown < before.shown && Number(now.damage) > Number(before.damage), `${JSON.stringify(before)} → ${JSON.stringify(now)}`);
+    return `Sentry ${before.shown} → ${now.shown} flux, ${before.damage} → ${now.damage} damage`;
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 6. skirmish
+async function skirmish(t) {
+  const srv = await t.server({ llm: true });
+  await t.browser();
+  const setups = [
+    { name: 'a small glacier from a seed', source: 'Roll a seed', seed: 4242, biome: 'Glacier', size: 'Small', mutators: ['Iron Chorus', 'Rich Veins'] },
+    { name: 'large caldera, unbound', source: 'Roll a seed', seed: 90210, biome: 'Caldera', size: 'Large', mutators: ['Night Raid', 'Swift Tide', 'Tower Tax'], unbound: true },
+    { name: 'dunes drawn by ATLAS', source: 'Ask ATLAS', wish: 'Wide open ground to maze, two gates', biome: 'Dunes', size: 'Medium', mutators: ['No Refunds'] },
+  ];
+  await t.step('title', async () => { await t.goto(`${srv.url}/`); await t.key('k'); await t.onScreen('title'); }, { must: true });
+  const maps = [];
+  for (const s of setups) {
+    await t.step(`set up: ${s.name}`, async () => {
+      await t.press(/Skirmish/, t.view.getByRole('navigation'));
+      await t.onScreen('skirmish');
+      await sleep(600);
+      await t.press(s.source);
+      if (s.seed) await t.view.getByRole('textbox', { name: 'Seed' }).fill(String(s.seed));
+      if (s.wish) await t.view.getByRole('textbox', { name: 'Wish for ATLAS' }).fill(s.wish);
+      await t.press(s.biome, t.view.getByRole('group', { name: 'Biome' }));
+      await t.view.getByRole('radio', { name: s.size }).click();
+      const clear = t.view.getByRole('button', { name: /^Clear \d/ });
+      if (await clear.isVisible()) await clear.click();
+      for (const m of s.mutators) await t.press(m);
+      await t.press(s.unbound ? /Chorus Unbound/ : /^Adaptive/);
+      await sleep(300);
+    }, { must: true });
+    await t.step(`launch: ${s.name}`, async () => {
+      await t.press(/^Launch/);
+      await t.inMission();
+      await sleep(3000);
+      const m = await t.sim((sim) => ({ biome: sim.options.map.biome, w: sim.options.map.width, h: sim.options.map.height, gates: sim.options.map.entrances.length, name: sim.options.map.name, mut: sim.options.mutators, cells: sim.options.map.cells.join('') }));
+      t.check(m.biome === { Glacier: 'glacier', Caldera: 'caldera', Dunes: 'dunes' }[s.biome], `the biome is ${m.biome}`);
+      t.check(m.mut.length === s.mutators.length, `mutators ${m.mut}`);
+      t.check(!maps.includes(m.cells), 'the same map as before');
+      maps.push(m.cells);
+      return `${m.name}, ${m.w} × ${m.h}, ${m.gates} gates`;
+    }, { must: true });
+    await t.step(`three waves: ${s.name}`, async () => {
+      await t.key(']'); await t.key(']');
+      await t.bot();
+      await t.until('wave 3 to pass', async () => {
+        if ((await t.page.evaluate(() => window.__app.state.screen.peek())) === 'debrief') return true;
+        const h = await t.hud();
+        return h.wave.index > 3;
+      }, { timeout: 300_000, every: 500 });
+      const bad = await t.page.evaluate(() => window.__e2e.badText());
+      t.check(!bad.length, bad[0]);
+      return `wave ${(await t.hud()).wave.index}`;
+    });
+    await t.step(`leave: ${s.name}`, async () => {
+      if ((await t.page.evaluate(() => window.__app.state.screen.peek())) === 'debrief') { await t.press(/Menu/); await t.onScreen('title'); } else await t.abandon();
+    }, { must: true, shot: false });
+  }
+}
+
+async function endless(t) {
+  const srv = await t.server();
+  await t.browser();
+  await t.step('an endless skirmish at 8×', async () => {
+    await t.goto(`${srv.url}/?save=0&unlock=all&speed=8`);
+    await t.key('k');
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await t.press('Roll a seed');
+    await t.view.getByRole('textbox', { name: 'Seed' }).fill('777');
+    await t.press('Verdant', t.view.getByRole('group', { name: 'Biome' }));
+    await t.press(/Recruit/);
+    await t.press('Rich Veins');
+    await t.view.getByRole('switch', { name: 'Endless' }).click();
+    await t.sees(/endless/);
+    await t.press(/^Launch/);
+    await t.inMission();
+    t.check((await t.hud()).wave.total === 0, 'it has a last wave');
+    await t.sees('/∞');
+    await t.bot();
+  }, { must: true });
+  await t.step('waves keep coming past the 24th', async () => {
+    const table = [];
+    let from = 0;
+    await t.frameTimes();
+    await t.playOut({
+      timeout: 1_500_000,
+      onTick: async (s) => {
+        // The bot is no champion: this is about the waves, so it never runs out of money or cores.
+        await t.page.evaluate(() => { const g = window.__game.sim.state; g.flux = Math.max(g.flux, 3000); for (const c of g.cores) if (c.state === 'lost') c.state = 'home'; });
+        if (s.wave >= from + 5) {
+          const f = await t.frameTimes();
+          const n = await t.sim((sim) => ({ e: sim.state.enemies.length, w: sim.state.towers.length }));
+          table.push(`to wave ${s.wave}: ${f.median.toFixed(0)}/${f.p95.toFixed(0)} ms (${n.e} enemies, ${n.w} towers)`);
+          console.log(`       ${table.at(-1)}`);
+          from = s.wave;
+        }
+        if (s.wave >= 25) throw new Error('enough');
+      },
+    }).catch((e) => { if (e.message !== 'enough') throw e; });
+    t.check(table.length >= 4, `it ended early: ${table.join('; ')}`);
+    t.note(`endless, frame time median/p95: ${table.join('; ')}`);
+    const f = table.map((x) => Number(/: (\d+)\//.exec(x)[1]));
+    t.check(f.at(-1) < Math.max(60, f[0] * 3), 'frame time runs away');
+  });
+  await t.step('leaving counts as a run', async () => {
+    await t.abandon();
+    const runs = await t.page.evaluate(() => window.__app.state.profile.peek().skirmishHistory.length);
+    t.check(runs === 1, `${runs} runs in the history`);
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ the whole arsenal
+async function arsenal(t) {
+  const srv = await t.server();
+  await t.browser();
+  await t.step('a skirmish with everything unlocked', async () => {
+    await t.goto(`${srv.url}/?save=0&unlock=all`);
+    await t.key('k');
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await t.press('Roll a seed');
+    await t.view.getByRole('textbox', { name: 'Seed' }).fill('1234');
+    await t.press('Orbital', t.view.getByRole('group', { name: 'Biome' }));
+    await t.press(/^Launch/);
+    await t.inMission();
+    await sleep(2500);
+    await t.cameraAtRest();
+    await t.page.evaluate(() => { window.__game.sim.state.flux = 9000; }); // enough for one of each
+    await sleep(300);
+  }, { must: true });
+  await t.step('every tower key builds its tower', async () => {
+    const menu = (await t.hud()).buildMenu;
+    t.check(menu.length === 11 && menu.every((b) => b.unlocked), 'something is locked');
+    for (const b of menu) {
+      await t.key(b.hotkey);
+      await t.until(`placing ${b.name}`, async () => (await t.hud()).placing === b.kind, { timeout: 3000 });
+      const [c] = await t.cells('B', b.kind);
+      t.check(c, `no pad for ${b.name}`);
+      await t.pointAt(c);
+      await t.page.mouse.click(c.x, c.y);
+      await t.until(`${b.name} on the field`, () => t.sim((s, k) => s.state.towers.some((w) => w.kind === k), b.kind), { timeout: 4000 });
+    }
+  });
+  await t.step('a wall cannot seal the road', async () => {
+    // Shift-drag paints; whatever would close the route has to be refused, and enemies must still have a way.
+    await t.key('1');
+    const open = await t.cells('o', 'sentry');
+    if (!open.length) return 'no open floor on this map';
+    await t.page.keyboard.down('Shift');
+    let sealed = 0;
+    for (const c of open.slice(0, 24)) {
+      await t.page.mouse.move(c.x, c.y);
+      await sleep(40);
+      const why = await t.sim((s, k) => s.canBuild('sentry', k.cx, k.cz).reason, c);
+      if (why === 'would block the path') sealed++;
+      await t.page.mouse.click(c.x, c.y);
+    }
+    await t.page.keyboard.up('Shift');
+    await t.key('Escape');
+    const ways = await t.sim((s) => s.options.map.entrances.map((e) => s.pathPreview(e.id).length));
+    t.check(ways.every((n) => n > 1), `a gate has no road left: ${ways}`);
+    return `${await t.sim((s) => s.state.towers.length)} towers, ${sealed} refused`;
+  });
+  await t.step('Orbital Lance and Overclock are aimed and fire', async () => {
+    await t.key('n');
+    await t.until('enemies', async () => (await t.sim((s) => s.state.enemies.length)) > 2, { timeout: 40_000 });
+    const [road] = await t.cells('=');
+    for (const [k, kind] of [['z', 'orbital_lance'], ['c', 'overclock']]) {
+      await t.key(k);
+      await t.sees('Aiming');
+      await t.pointAt(road);
+      await sleep(400);
+      await t.page.mouse.down();
+      await t.page.mouse.move(road.x + 60, road.y + 25, { steps: 4 });
+      await t.page.mouse.up();
+      await t.until(`${kind} on cooldown`, async () => { const a = (await t.hud()).abilities.find((b) => b.kind === kind); return !a.ready && a.cooldown > 0; }, { timeout: 4000 });
+      await sleep(900);
+      await t.page.screenshot({ path: `${t.dir}/${kind}.jpg`, type: 'jpeg', quality: 82 });
+    }
+    await t.key('z');
+    t.check((await t.hud()).aiming === null, 'it can be aimed again while recharging');
+  });
+  await t.step('Recall Pulse brings loose cores home', async () => {
+    await t.key('b');
+    await t.sees('No loose cores to recall');
+    await t.page.evaluate(() => { for (const w of [...window.__game.sim.state.towers]) window.__game.sim.sell(w.id); });
+    await t.key(']'); await t.key(']');
+    await t.until('a core to be carried', async () => (await t.hud()).cores.carried > 0, { timeout: 240_000 });
+    await t.key('[');
+    // Shoot the carrier for the player: only the recall is being tried here.
+    await t.until('a loose core', async () => {
+      await t.page.evaluate(() => { for (const e of window.__game.sim.state.enemies) if (e.carrying) e.hp = 0.01; });
+      const [c] = await t.page.evaluate(() => window.__game.sim.state.enemies.filter((e) => e.carrying).map((e) => ({ ...window.__e2e.project(e.x, e.y, e.z), wx: e.x, wz: e.z })));
+      if (c) await t.page.evaluate((e) => { window.__game.sim.build('scorch', Math.floor(e.wx / 4), Math.floor(e.wz / 4)); window.__game.sim.useAbility('orbital_lance', e.wx, e.wz, 1, 0); }, c);
+      return (await t.hud()).cores.loose > 0;
+    }, { timeout: 200_000, every: 400 });
+    await t.key('b');
+    await t.until('the recharge', async () => !(await t.hud()).abilities.find((a) => a.kind === 'recall_pulse').ready, { timeout: 4000 });
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 7. expansions
+async function expansions(t) {
+  const srv = await t.server({ llm: true });
+  await t.browser();
+  const desk = async () => { await t.key('k'); await t.onScreen('title'); await t.press(/Expansions/, t.view.getByRole('navigation')); await t.onScreen('expansions'); };
+  await t.step('commission a campaign', async () => {
+    await t.goto(`${srv.url}/`);
+    await desk();
+    await t.until('ATLAS to be there', () => t.page.evaluate(() => window.__app.state.ai.peek().llm), { timeout: 20_000 });
+    await t.view.getByRole('textbox', { name: 'Campaign idea' }).fill('Two short missions: a dead Hearth under the ice that starts answering. Small maps, few waves.');
+    await t.press(/^Commission/);
+    await t.sees('Writing');
+    await sleep(6000);
+  }, { must: true });
+  await t.step('it is written', async () => {
+    const t0 = Date.now();
+    await t.until('the campaign', async () => {
+      const e = await t.page.evaluate(() => ({ e: window.__app.state.expansion.peek(), n: window.__app.state.campaigns.peek().length }));
+      if (e.e.status === 'failed') return `failed: ${e.e.error}`;
+      return e.n > 1 ? 'done' : false;
+    }, { timeout: 900_000, every: 1000 }).then((r) => t.check(r === 'done', r));
+    const c = await t.page.evaluate(() => { const k = window.__app.state.campaigns.peek().at(-1); return { name: k.name, missions: k.missions.map((m) => `${m.name} (${m.waves.length})`) }; });
+    await t.sees(c.name);
+    await sleep(1000);
+    return `${c.name}: ${c.missions.join(', ')}, ${((Date.now() - t0) / 1000).toFixed(0)} s`;
+  }, { must: true });
+  await t.step('open its first mission', async () => {
+    await t.view.locator('.ev-exp__mission').first().click();
+    await t.onScreen('briefing');
+    await sleep(1500);
+    await t.press(/Launch mission/);
+    await t.inMission();
+    await sleep(2500);
+  }, { must: true });
+  await t.step('play two waves', async () => {
+    await t.key(']'); await t.key(']');
+    await t.bot();
+    await t.until('two waves', async () => (await t.page.evaluate(() => window.__app.state.screen.peek())) === 'debrief' || (await t.hud()).wave.index > 2, { timeout: 300_000, every: 500 });
+  });
+  await t.step('it is still there after a reload', async () => {
+    const name = await t.page.evaluate(() => window.__app.state.campaigns.peek().at(-1).name);
+    await t.goto(`${srv.url}/`);
+    await desk();
+    await t.sees(name);
+  });
+
+  const off = await t.server({ llm: false });
+  await t.step('without a language model the desk says so', async () => {
+    await t.goto(`${off.url}/`);
+    await desk();
+    await t.sees(/I cannot write without the language model/);
+    t.check(await t.button(/^Commission/).getAttribute('aria-disabled') === 'true', 'the button is live');
+  });
+  await t.step('and ATLAS skirmishes fall back to a survey', async () => {
+    await t.press(/Back/);
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await t.sees('Offline. The surveyor will stand in.');
+    await t.press('Ask ATLAS');
+    await t.press(/^Launch/);
+    await t.inMission();
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 8. talking to VESTA
+async function vesta(t) {
+  const srv = await t.server({ ai: true });
+  await t.browser();
+  const say = async (text) => {
+    await t.key('Enter');
+    await t.page.keyboard.type(text, { delay: 12 });
+    await t.key('Enter');
+  };
+  /** What is said after the player's own line `text`. */
+  const reply = (text, timeout) => t.until('an answer', async () => {
+    const c = (await t.hud()).comms;
+    const at = c.findLastIndex((l) => l.kind === 'player' && l.text === text);
+    const busy = (await t.hud()).advisorBusy;
+    const said = at < 0 ? [] : c.slice(at + 1).filter((l) => l.speaker === 'vesta' || l.speaker === 'rook' || l.speaker === 'system');
+    return !busy && said.length ? said.map((l) => `${l.speaker}: ${l.text}`).join(' | ') : false;
+  }, { timeout });
+  const ask = async (text, timeout = 40_000) => { await say(text); const r = await reply(text, timeout); await sleep(700); return r; };
+  await t.step('into the mission', async () => { await titleToMission(t, `${srv.url}/?seed=3`); await sleep(1500); }, { must: true });
+  await t.step('typing does not trigger hotkeys', async () => {
+    await t.key('Enter');
+    await t.page.keyboard.type('1 2 n x r');
+    const h = await t.hud();
+    t.check(h.placing === null && !h.wave.inProgress, 'the game reacted to the text');
+    await t.key('Escape');
+    t.check(!(await t.page.evaluate(() => window.__app.state.pauseMenu.peek())), 'Esc in the text field opened the menu');
+    await t.page.evaluate(() => document.activeElement.blur());
+    const field = t.view.getByRole('textbox', { name: 'Message VESTA' });
+    await field.fill('');
+    await t.page.evaluate(() => document.activeElement.blur());
+  });
+  await t.step('a question gets an answer', () => ask('What should I build first, and why?'));
+  await t.step('a build order is carried out', async () => {
+    const n = await t.sim((s) => s.state.towers.length);
+    const said = await ask('Put a sentry near the gate');
+    const now = await t.sim((s) => s.state.towers.length);
+    t.check(now > n || /could not|cannot|not done/i.test(said), `nothing was built, and she said: ${said}`);
+    return `${now - n} built. ${said}`;
+  });
+  await t.step('an impossible order is refused politely', async () => {
+    const n = await t.sim((s) => s.state.towers.length);
+    const said = await ask('Build a rail tower at the Hearth');
+    t.check((await t.sim((s) => s.state.towers.length)) === n, 'a tower that is locked was built');
+    return said;
+  });
+  await t.step('holding V records, releasing it sends', async () => {
+    await t.page.keyboard.down('v');
+    await t.sees(/Listening/, { timeout: 6000 });
+    await sleep(1500);
+    await t.page.screenshot({ path: `${t.dir}/recording.jpg`, type: 'jpeg', quality: 82 });
+    await t.page.keyboard.up('v');
+    await t.until('the recording to end', async () => !(await t.hud()).listening, { timeout: 3000 });
+    await sleep(4000);
+  });
+  const off = await t.server();
+  await t.step('without a mind the prepared lines answer', async () => {
+    await titleToMission(t, `${off.url}/?seed=3`);
+    await sleep(1000);
+    const a = await ask('What should I build first?', 15_000);
+    const n = await t.sim((s) => s.state.towers.length);
+    const b = await ask('build a sentry', 15_000);
+    t.check((await t.sim((s) => s.state.towers.length)) > n, `the order was not understood: ${b}`);
+    await t.sees(/Local AI offline/);
+    return `${a} || ${b}`;
+  });
+  await t.step('V without speech recognition does no harm', async () => {
+    await t.page.keyboard.down('v');
+    await sleep(500);
+    await t.page.keyboard.up('v');
+    t.check(!(await t.hud()).listening, 'listening');
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 9. every mission
+async function allMissions(t) {
+  const srv = await t.server();
+  await t.browser();
+  const url = `${srv.url}/?save=0&unlock=all&autoplay=1&speed=8&seed=21`;
+  const fresh = async () => { await t.goto(url); await t.key('k'); await t.onScreen('title'); };
+  await t.step('title, everything open', fresh, { must: true });
+  const ids = await t.page.evaluate(() => window.__app.state.campaigns.peek()[0].missions.map((m) => m.id));
+  const list = t.env.missions ?? ids;
+  let clean = true;
+  for (const id of list) {
+    await t.step(id, async () => {
+      if (!clean) await fresh();
+      clean = false;
+      const at = ids.indexOf(id);
+      await t.press(/Campaign/, t.view.getByRole('navigation'));
+      await t.onScreen('campaign');
+      await t.view.locator('.ev-node__gem').nth(at).click();
+      await t.press(/Warden/);
+      await t.press(/Open briefing/);
+      await t.onScreen('briefing');
+      await t.press(/Launch mission/);
+      const t0 = Date.now();
+      await t.inMission();
+      const load = (Date.now() - t0) / 1000;
+      await t.frameTimes();
+      let shot = false;
+      const end = await t.playOut({ timeout: 900_000, stall: 60_000, onTick: async (s) => {
+        if (shot || s.wave < Math.ceil(s.total * 0.7) || s.alive < 6) return;
+        shot = true;
+        await t.page.screenshot({ path: `${t.dir}/${id}-late.jpg`, type: 'jpeg', quality: 82 });
+      } });
+      const f = await t.frameTimes();
+      await sleep(3500);
+      const r = await t.page.evaluate(() => {
+        const d = window.__app.state.debrief.peek().result;
+        const i = window.__app.services.engine.renderer.info;
+        return { won: d.victory, kept: d.coresKept, total: d.coresTotal, geo: i.memory.geometries, tex: i.memory.textures, prog: i.programs.length, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6) };
+      });
+      const bad = await t.page.evaluate(() => window.__e2e.badText());
+      t.check(!bad.length, `the debrief shows "${bad[0]}"`);
+      clean = true;
+      return `${r.won ? 'won' : 'lost'} in wave ${end?.wave}/${end?.total}, ${r.kept}/${r.total} cores; loaded in ${load.toFixed(0)} s; frames ${f.median.toFixed(0)}/${f.p95.toFixed(0)} ms; ${r.geo} geometries, ${r.tex} textures, ${r.prog} programs, ${r.heap} MB`;
+    });
+    if (clean) await t.step(`${id}: back to the menu`, async () => { await t.press(/Menu/); await t.onScreen('title'); }, { shot: false });
+  }
+  await t.step('the last victory leads to the ending', async () => {
+    await t.page.evaluate(() => window.__app.rehearse('c5m1', true));
+    await t.onScreen('debrief');
+    await sleep(3500);
+    t.check(!(await t.button(/Next mission/).isVisible()), 'it offers a mission after the last one');
+    await t.press(/ending|credits/i);
+    await t.onScreen('credits');
+    await sleep(3000);
+  });
+  await t.step('and back to the title', async () => {
+    await t.press(/Back|Menu/);
+    await t.onScreen('title');
+  });
+}
+
+// ═════════════════════════════════════════════════════════════ 10. settings and resilience
+async function settings(t) {
+  const srv = await t.server({ tts: true });
+  await t.browser();
+  const S = () => t.page.evaluate(() => window.__app.state.settings.peek());
+  const eng = () => t.page.evaluate(() => { const e = window.__app.services.engine; return { quality: e.quality, w: e.renderer.domElement.width, shake: e.rig.shakeScale, lights: e.scene.children.length }; });
+  const open = async () => { await t.press(/Settings/, t.view.getByRole('navigation')); await t.onScreen('settings'); await sleep(500); };
+  const drag = async (name, f) => {
+    const b = await t.view.getByRole('slider', { name, exact: true }).boundingBox();
+    await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await t.page.mouse.down();
+    await t.page.mouse.move(b.x + b.width * f, b.y + b.height / 2, { steps: 5 });
+    await t.page.mouse.up();
+    await sleep(150);
+  };
+  const loud = async () => { let m = 0; for (let i = 0; i < 6; i++) { m = Math.max(m, (await t.page.evaluate(() => window.__e2e.loudness().rms))); await sleep(400); } return m; };
+  await t.step('title', async () => { await t.goto(`${srv.url}/`); await t.key('k'); await t.onScreen('title'); await sleep(3000); }, { must: true });
+  await t.step('master volume silences everything', async () => {
+    await open();
+    const before = await loud();
+    await drag('Master', 0);
+    await sleep(700);
+    const off = await loud();
+    t.check(before > 1e-4, `the menu is silent (${before})`);
+    t.check(off < 1e-5, `still ${off} after muting`);
+    await drag('Master', 0.6);
+    return `${before.toFixed(4)} → ${off.toFixed(5)}`;
+  });
+  await t.step('music, effects and voices each have a slider', async () => {
+    await drag('Music', 0);
+    await sleep(900);
+    const quiet = await loud();
+    await drag('Music', 0.4); await drag('Effects', 0.3); await drag('Voices', 0.35);
+    await sleep(900);
+    const on = await loud();
+    t.check(on > quiet * 2, `music 0 → ${quiet}, music 40% → ${on}`);
+    const s = await S();
+    t.check(CLOSE_TO(s.volumeMusic, 0.4, 0.03) && CLOSE_TO(s.volumeSfx, 0.3, 0.03) && CLOSE_TO(s.volumeVoice, 0.35, 0.03), JSON.stringify(s));
+  });
+  await t.step('quality and resolution change the picture', async () => {
+    const got = [];
+    for (const q of ['Low', 'Medium', 'Ultra', 'High']) {
+      await t.view.getByRole('radio', { name: q }).click();
+      await t.until(q, async () => (await eng()).quality === q.toLowerCase(), { timeout: 120_000 });
+      await sleep(1200);
+      await t.page.screenshot({ path: `${t.dir}/quality-${q}.jpg`, type: 'jpeg', quality: 82 });
+      got.push(`${q} ${(await eng()).w}`);
+    }
+    const a = await t.page.evaluate(() => window.__app.services.engine.renderer.info.render.frame);
+    await t.until('the picture to move again', async () => (await t.page.evaluate(() => window.__app.services.engine.renderer.info.render.frame)) > a, { timeout: 90_000 });
+    await drag('Resolution scale', 0.1);
+    await sleep(1500);
+    t.check((await S()).resolutionScale < 0.8, `scale is ${(await S()).resolutionScale}`);
+    return got.join(', ');
+  });
+  const toggles = ['Colour-blind mode', 'Pan at screen edges', 'Damage numbers', 'Performance readout', 'Subtitles', 'The Chorus thinks', 'VESTA and ROOK answer', 'Spoken voices'];
+  let wanted = null;
+  await t.step('every switch flips', async () => {
+    const before = await S();
+    for (const name of toggles) await t.view.getByRole('switch', { name }).click();
+    await drag('Shake', 0.2);
+    wanted = await S();
+    const same = Object.keys(before).filter((k) => typeof before[k] === 'boolean' && before[k] === wanted[k]);
+    t.check(!same.length, `did not change: ${same}`);
+    t.check(CLOSE_TO((await eng()).shake, 0.2, 0.05), `shake is ${(await eng()).shake}`);
+    await sleep(900);
+  });
+  await t.step('all of it survives a reload', async () => {
+    await t.goto(`${srv.url}/`);
+    const now = await S();
+    const lost = Object.keys(wanted).filter((k) => now[k] !== wanted[k]);
+    t.check(!lost.length, `changed: ${lost.map((k) => `${k} ${wanted[k]} → ${now[k]}`)}`);
+    t.check((await eng()).quality === wanted.quality, `quality is ${(await eng()).quality}`);
+  }, { must: true });
+  await t.step('they act in a mission', async () => {
+    await t.key('k');
+    await t.onScreen('title');
+    const asked = t.requests.filter((r) => r.url.endsWith('/api/tts')).length;
+    await t.press(/Begin the vigil/);
+    await t.onScreen('briefing');
+    await sleep(1500);
+    await t.press(/Launch mission/);
+    await t.inMission();
+    await sleep(4000);
+    t.check(await t.view.locator('.ev-hud__fps').isVisible(), 'no performance readout');
+    t.check((await t.view.locator('.ev-h-comms__line').innerText()).match(/Channel open|Voice transmission/), 'there are subtitles');
+    t.check(t.requests.filter((r) => r.url.endsWith('/api/tts')).length === asked, 'speech was requested although voices are off');
+    const a = await t.camera();
+    await t.page.mouse.move(1919, 500);
+    await sleep(900);
+    const b = await t.camera();
+    t.check(Math.hypot(a.tx - b.tx, a.tz - b.tz) > 1, 'the screen edge does not pan');
+    await t.page.mouse.move(960, 500);
+  });
+  await t.step('defaults come back from the pause menu', async () => {
+    await t.key('Escape');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Settings/ }).click();
+    await t.onScreen('settings');
+    await t.press(/Restore defaults/);
+    await sleep(1500);
+    const s = await S();
+    t.check(s.subtitles && s.aiVoices && !s.showFps, JSON.stringify(s));
+    await t.press(/Back/);
+    await t.onScreen('mission');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Resume/ }).click();
+  });
+}
+
+/** Panels of the HUD that lie on top of each other or hang off the window. */
+const OVERLAPS = () => {
+  const names = ['.ev-hud__tl', '.ev-hud__res', '.ev-hud__ctl', '.ev-hud__rewind', '.ev-h-comms', '.ev-h-build__panel', '.ev-h-coach', '.ev-h-mode', '.ev-h-sel__pos', '.ev-h-boss'];
+  const box = names.map((n) => ({ n, r: document.querySelector(`.ev-screen:not([data-phase="leave"]) ${n}`)?.getBoundingClientRect() })).filter((b) => b.r && b.r.width > 0);
+  const out = [];
+  for (const [i, a] of box.entries()) {
+    if (a.r.left < -2 || a.r.top < -2 || a.r.right > innerWidth + 2 || a.r.bottom > innerHeight + 2) out.push(`${a.n} hangs off the window`);
+    for (const b of box.slice(i + 1)) {
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (w > 4 && h > 4) out.push(`${a.n} and ${b.n} overlap by ${Math.round(w)} × ${Math.round(h)}`);
+    }
+  }
+  for (const el of document.querySelectorAll('.ev-h-card, .ev-h-abil')) {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!el.contains(top)) { out.push(`${el.dataset.hud} cannot be clicked`); }
+  }
+  return out;
+};
+
+async function resilience(t) {
+  let srv = await t.server();
+  await t.browser({ width: 1280, height: 720 });
+  await t.step('a mission in a 1280 × 720 window', async () => {
+    await t.goto(`${srv.url}/?seed=9`);
+    await t.page.mouse.click(600, 300);
+    await t.onScreen('title');
+    await t.press(/Begin the vigil/);
+    await t.onScreen('briefing');
+    await t.press(/Launch mission/);
+    await t.inMission();
+    await sleep(3500);
+    await t.bot();
+    await t.key('n');
+    await t.until('a tower', async () => (await t.sim((s) => s.state.towers.length)) > 1, { timeout: 30_000 });
+    await t.key('Space');
+  }, { must: true });
+  for (const [w, h] of [[1280, 720], [3840, 2160], [2560, 1080], [1024, 768]]) {
+    await t.step(`the HUD at ${w} × ${h}`, async () => {
+      await t.page.setViewportSize({ width: w, height: h });
+      await sleep(1800);
+      const p = await t.page.evaluate(() => { for (const s of window.__game.sim.state.towers) { const q = window.__e2e.cellPoint(s.cx, s.cz); if (window.__e2e.free(q)) return q; } return null; });
+      t.check(p, 'no tower can be reached with the pointer');
+      await t.page.mouse.move(p.x, p.y - 3);
+      await sleep(250);
+      await t.page.mouse.click(p.x, p.y - 3);
+      await t.until('the tower panel', async () => (await t.hud()).selection !== null, { timeout: 4000 });
+      await sleep(900);
+      const bad = await t.page.evaluate(OVERLAPS);
+      const size = await t.page.evaluate(() => { const c = window.__app.services.engine.canvas; return c.clientWidth === innerWidth && c.clientHeight === innerHeight; });
+      t.check(size, 'the picture does not fill the window');
+      t.check(!bad.length, bad.join('; '));
+    });
+    await t.key('Escape');
+  }
+  await t.page.setViewportSize({ width: 1920, height: 1080 });
+  await sleep(1000);
+  await t.key('Space');
+
+  await t.step('hidden for 30 s: nothing jumps, nothing piles up', async () => {
+    const a = await t.sim((s) => s.state.time);
+    const cdp = await t.page.context().newCDPSession(t.page);
+    const hide = (on) => t.page.evaluate((v) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, on);
+    await hide(true);
+    await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+    await sleep(30_000);
+    await cdp.send('Page.setWebLifecycleState', { state: 'active' });
+    await hide(false);
+    await sleep(700);
+    const peak = await t.page.evaluate(() => window.__e2e.loudness().peak);
+    const b = await t.sim((s) => s.state.time);
+    t.check(b - a < 3, `the battle went on for ${(b - a).toFixed(1)} s`);
+    t.check(peak < 0.98, `a burst of sound (${peak})`);
+    await t.sees('Vigil suspended');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Resume/ }).click();
+    await t.until('time to go on', async () => (await t.sim((s) => s.state.time)) > b + 0.5);
+    return `${(b - a).toFixed(1)} s passed in the battle`;
+  });
+
+  await t.step('the game server stops: the battle goes on', async () => {
+    t.expected.push(/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|Failed to fetch/);
+    await srv.close();
+    const w = (await t.hud()).wave.index;
+    await t.key(']'); await t.key(']');
+    await t.until('another wave', async () => (await t.hud()).wave.index > w, { timeout: 240_000, every: 500 });
+    await t.key('Enter');
+    await t.page.keyboard.type('What should I build?');
+    await t.key('Enter');
+    await t.until('an answer', async () => { const c = (await t.hud()).comms; const i = c.findLastIndex((l) => l.kind === 'player'); return c.slice(i + 1).some((l) => l.speaker === 'vesta' || l.speaker === 'rook'); }, { timeout: 30_000 });
+    await t.until('the notice', () => t.page.evaluate(() => !window.__app.state.ai.peek().server), { timeout: 40_000 });
+    await sleep(500);
+  });
+  await t.step('it comes back', async () => {
+    srv = await t.server({ port: srv.port, dataDir: srv.dataDir });
+    await t.until('the server to be noticed', () => t.page.evaluate(() => window.__app.state.ai.peek().server), { timeout: 40_000 });
+  });
+
+  await t.step('the graphics context is lost and restored', async () => {
+    t.expected.push(/context lost|CONTEXT_LOST|Context Lost/i);
+    const before = await t.sim((s) => ({ time: s.state.time, wave: s.state.wave.index }));
+    await t.page.evaluate(() => {
+      const gl = window.__app.services.engine.renderer.getContext();
+      const x = gl.getExtension('WEBGL_lose_context');
+      x.loseContext();
+      setTimeout(() => x.restoreContext(), 1500);
+    });
+    await t.sees(/Display link lost/, { root: t.page.locator('body') });
+    return `in wave ${before.wave + 1}`;
+  });
+  await t.step('Reload brings the game back', async () => {
+    await t.page.getByRole('button', { name: 'Reload' }).click();
+    await t.until('the title', async () => (await t.page.evaluate(() => window.__app && window.__ready && window.__app.state.screen.peek())) === 'boot', { timeout: 120_000 });
+    await t.key('k');
+    await t.onScreen('title');
+  });
+}
+
+export const JOURNEYS = {
+  'first-run': { about: 'boot, title, map, briefing, launch, first words', run: firstRun },
+  'by-hand': { about: 'every control in c1m1, then victory, debrief and the next mission', run: byHand },
+  defeat: { about: 'lose everything, try again, abandon', run: defeat },
+  rewind: { about: 'lose a core, rewind to the checkpoint', run: rewind },
+  tech: { about: 'research, see it on the build card, reload', run: tech },
+  skirmish: { about: 'three maps, biomes and sets of mutators, one drawn by ATLAS', run: skirmish },
+  arsenal: { about: 'all eleven towers, walls, and the three abilities', run: arsenal },
+  endless: { about: 'an endless run at 8× past wave 24, with frame times', run: endless },
+  expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions },
+  vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta },
+  settings: { about: 'every option acts and survives a reload', run: settings },
+  resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },
+  'all-missions': { about: 'all 13 missions to their end, then the ending', run: allMissions },
+};

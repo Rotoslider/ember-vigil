@@ -18,3 +18,27 @@
 - open: verdant ultra is at the 6 M line and 50-100 calls over 700 since the prop GLBs landed (each has 4-8 materials: joining materials in
   the GLBs is the lever); high and medium sit above their triangle targets; JS is above 6 ms because of three's submission cost per draw.
 - next: timings on an idle machine; far cascades every second frame; props of one variant could share draws across their three detail bands.
+
+## Visual polish pass (materials/composite.ts, overlays.ts, enemyGlow.ts, vfx library, mission/camera.ts)
+- done: overlapping shield domes merge into one shell (enemies/overlays.ts `mergeShells`); ripples run along the lattice; bubbles and
+  ground pools of a packed group share their light; bursts on one spot dim each other (`VfxSystem.crowd`). The solid pink disc was
+  the hexers' jam pulse plus oversized ground glows (`SHOCK_T`, `GROUND_GLOW_T`), not the enemy pools.
+- done: explosions, flames, beams, rings and lightning retuned so that a blast clips for about two frames up close.
+- done: `lamp_warm`, `moss`, `fungus`, bluer `solar_cell`; asteroids use the `rigid` projection (their pattern used to swim while they
+  tumbled); object-space patterns on scaled scenery keep their size in metres.
+- done: opening shot keeps gates and Hearth clear of the HUD (mission/camera.ts `PANELS`; framing.test.ts checks all 13 maps). When the
+  HUD layout changes, `PANELS` has to follow.
+- done: generator fans turn, the comms dish sways (both in the vertex shader, no extra shadow work). The dropship has no moving nodes.
+- draw calls, `node tools/perf.mjs`, ultra 2560x1440, ~137 enemies, 31 towers (triangles in millions):
+
+  | biome | calls before | calls after | triangles before | triangles after |
+  |---|---|---|---|---|
+  | verdant | 787 | 686 | 6.11 | 5.97 |
+  | glacier | 738 | 674 | 4.13 | 3.99 |
+  | dunes | 717 | 642 | 4.62 | 4.46 |
+  | caldera | 715 | 657 | 4.55 | 4.41 |
+  | orbital | 588 | 502 | 3.62 | 3.38 |
+
+- GPU time before / after was within the noise of the shared machine; not measured on an idle one.
+- next: towers are the largest block left (166 calls): the same composite with per-object FX would cut them to about 40; the Hearth and
+  portals (41 calls) could join their materials too. Verdant is close to the 6 M triangle line (peak frames reach 6.07 M).

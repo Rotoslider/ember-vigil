@@ -52,13 +52,20 @@ export class WorldFx implements FeedbackPart {
     const w = world as typeof world & { platform?: { isOnPlatform?(x: number, z: number): boolean }; terrain?: { heightAt?(x: number, z: number): number } };
     const groundAt = (x: number, z: number): number => (w.platform?.isOnPlatform?.(x, z) === false ? w.terrain?.heightAt?.(x, z) : undefined) ?? world.heightAt(x, z);
     (vfx as { setGroundSampler?(fn: (x: number, z: number) => number): void }).setGroundSampler?.(groundAt);
+    // the gates stand a little outside the deck: half a step inwards, or their ground glow lies on the terrain far below
+    const inside = (a: THREE.Vector3, gate: { x: number; z: number } | undefined): THREE.Vector3 => {
+      if (!gate) return a.clone();
+      const dx = (gate.x + 0.5) * CELL - a.x, dz = (gate.z + 0.5) * CELL - a.z, l = Math.hypot(dx, dz) || 1;
+      return new THREE.Vector3(a.x + (dx / l) * 0.5, a.y, a.z + (dz / l) * 0.5);
+    };
+    const { entrances, exits } = sim.options.map;
     for (const [id, a] of Object.entries(world.anchors.entrances)) {
-      const pos = a.clone();
+      const pos = inside(a, entrances.find((g) => g.id === id));
       this.portals.set(id, { fx: vfx.loop('portal_idle', pos), pos, surge: 0 });
     }
     for (const [id, a] of Object.entries(world.anchors.exits)) {
       if (this.portals.has(id)) continue;
-      const pos = a.clone();
+      const pos = inside(a, exits.find((g) => g.id === id));
       this.portals.set(id, { fx: vfx.loop('portal_idle', pos, { color: '#ff6a4a' }), pos, surge: 0 });
     }
     this.hearth = vfx.loop('hearth_idle', world.anchors.hearth);

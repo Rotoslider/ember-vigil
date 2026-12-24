@@ -199,7 +199,7 @@ void main(){
     float ticks = step(0.5, fract(an*0.159*24.0 + uTime*0.05))*exp(-pow((r - 0.74)/0.03, 2.0))*0.45;
     float fill = smoothstep(0.9, 0.0, r)*0.07;
     float pulse = 0.8 + 0.2*sin(uTime*3.0 + seed*10.0);
-    glow = vCol.rgb*(ring*2.4 + inner + ticks + fill)*pulse;
+    glow = vCol.rgb*(ring*1.3 + inner*0.7 + ticks*0.7 + fill*0.5)*pulse;
     a = 0.0;
   }
   float fade = vP.w*vCol.a*ground;

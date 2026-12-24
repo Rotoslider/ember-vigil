@@ -39,7 +39,7 @@ export function explosion(R: number, opts: { carriers?: number; crater?: boolean
     }] : undefined,
     rings: [{ radius: R * 3.4, life: 0.42, color: 0xffd2a0, distortion: 1 }],
     decals: [{ id: opts.crater ? 'crater' : 'scorch', size: R * (opts.crater ? 1.9 : 1.6), life: 45 }],
-    lights: [{ color: 'tint', intensity: 300 * Math.pow(R, 1.45), radius: 6 + R * 7, life: 0.45, y: R * 0.6 }],
+    lights: [{ color: 'tint', intensity: 230 * Math.pow(R, 1.35), radius: 6 + R * 7, life: 0.45, y: R * 0.6 }],
     shake: opts.shake, pulse: opts.pulse,
   };
 }

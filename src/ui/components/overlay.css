@@ -36,6 +36,7 @@
 .ev-modal > .ev-panel__body { overflow: auto; scrollbar-width: none; font-size: var(--fs-md); color: var(--text-dim); line-height: 1.5; }
 .ev-modal > .ev-panel__foot { justify-content: flex-end; }
 @keyframes ev-modal-in { from { transform: translate3d(0, 0.75rem, 0) scale(0.97); } }
+.ev-root .ev-modal-layer[data-state='exit'], .ev-root .ev-modal-layer[data-state='exit'] * { pointer-events: none; }
 .ev-modal-layer[data-state='exit'] > .ev-modal__scrim { animation: ev-fade-out 200ms var(--ease-in) both; }
 .ev-modal-layer[data-state='exit'] > .ev-modal { animation: ev-modal-out 200ms var(--ease-in) both; }
 .ev-modal-layer[data-state='exit'] > .ev-modal > * { animation: ev-fade-out 180ms var(--ease-in) both; }

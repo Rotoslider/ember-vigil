@@ -398,6 +398,7 @@ export async function startApp(): Promise<void> {
   function nextMission(): void {
     const d = state.debrief.peek();
     if (d?.nextMissionId) openBriefing(d.nextMissionId, d.result.difficulty);
+    else if (d?.result.victory && core()?.missions.at(-1)?.id === d.mission.id) goMenu('credits'); // the last verse: they know what to show
     else goMenu(lastLaunch?.mode === 'expansion' ? 'expansions' : 'campaign');
   }
 

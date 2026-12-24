@@ -17,10 +17,10 @@ export const COL = {
 // ───────────────────────────────────────────── fire
 export const FIRE: ParticleTypeDef = {
   sprite: 'flame', layer: 'front',
-  ramp: [[0, 0xffdf9c, 3.4, 0.95], [0.08, 0xffc05c, 2.3, 1], [0.3, 0xff9430, 1.7, 0.97], [0.52, 0xf06a18, 1.15, 0.9], [0.72, 0x7a3014, 0.6, 0.72], [0.86, 0x2c1a12, 0.5, 0.45], [1, 0x16110f, 0.3, 0]],
-  add: [[0, 0.5], [0.12, 0.28], [0.5, 0.18], [0.8, 0.05], [1, 0]],
+  ramp: [[0, 0xffd890, 2.6, 0.95], [0.08, 0xffb450, 1.7, 1], [0.3, 0xff8c2a, 1.35, 0.97], [0.52, 0xf06a18, 1.15, 0.9], [0.72, 0x7a3014, 0.6, 0.72], [0.86, 0x2c1a12, 0.5, 0.45], [1, 0x16110f, 0.3, 0]],
+  add: [[0, 0.4], [0.12, 0.18], [0.5, 0.14], [0.8, 0.05], [1, 0]],
   size: [[0, 0.4], [0.18, 0.95], [1, 1.55]],
-  drag: 2.6, gravity: -2.6, turb: [0.5, 0.11, 0.6], hot: 0.7, detail: 0.9, body: 0.8, soft: 0.8, wind: 0.4,
+  drag: 2.6, gravity: -2.6, turb: [0.5, 0.11, 0.6], hot: 0.5, detail: 0.95, body: 0.8, soft: 0.8, wind: 0.4,
 };
 /** Fast streamers thrown out of a blast. */
 export const FIRE_FAST: ParticleTypeDef = {
@@ -188,14 +188,14 @@ export const STREAK_T: ParticleTypeDef = {
 /** Camera-facing expanding ring. */
 export const RING_T: ParticleTypeDef = {
   sprite: 'ring', layer: 'front',
-  ramp: [[0, W, 5, 0.9], [0.4, W, 2.2, 0.6], [1, W, 0.7, 0]], size: [[0, 0.12], [0.35, 0.72], [1, 1]],
+  ramp: [[0, W, 3, 0.9], [0.4, W, 1.6, 0.6], [1, W, 0.5, 0]], size: [[0, 0.12], [0.35, 0.72], [1, 1]],
 };
 /** Ground-hugging expanding ring. */
 export const GRING_T: ParticleTypeDef = { ...RING_T, facing: 'ground' };
 /** Ground ring that contracts (targeting / implosion). */
 export const GRING_IN_T: ParticleTypeDef = {
   sprite: 'ring', layer: 'front', facing: 'ground',
-  ramp: [[0, W, 1, 0], [0.3, W, 3.5, 0.8], [0.9, W, 7, 1], [1, W, 7, 0]], size: [[0, 1], [1, 0.08]],
+  ramp: [[0, W, 1, 0], [0.3, W, 1.8, 0.8], [0.9, W, 3.2, 1], [1, W, 3.2, 0]], size: [[0, 1], [1, 0.08]],
 };
 export const SHOCK_T: ParticleTypeDef = {
   sprite: 'shock', layer: 'front', facing: 'ground',

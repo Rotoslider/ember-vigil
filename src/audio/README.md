@@ -22,6 +22,8 @@ Things to know:
 - UI-category ids (including `build_place`, `sell`, `orbital_strike`) are never panned, ducked or pause-filtered.
 - `music.setState('victory' | 'defeat')` already plays a composed stinger. Use `victory_sting` / `defeat_sting` only when
   music is not driving that moment, or both will sound.
+- `music.setState('victory' | 'defeat')` also fades out tower and creature loops (the sim is frozen behind the debrief). They may
+  sound again when a battle state is set or after `stopAllSfx()`.
 - One loop per enemy is fine: loops are virtualised (24 real voices, per-id caps, loudest and most important win).
 - The listener is the point on the ground the camera looks at, not the camera itself; zooming out widens and lowers the field.
 - `await audio.whenReady()` waits for the whole bank. It renders in a Worker, takes seconds, and UI sounds come first.

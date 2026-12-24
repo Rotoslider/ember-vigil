@@ -6,3 +6,13 @@
 .ev-cred dt { text-align: right; font: 600 1.125rem/1.4 var(--font-display); letter-spacing: 0.03em; color: var(--text); }
 .ev-cred dd { margin: 0; text-align: left; font: 400 1.125rem/1.4 var(--font-ui); color: var(--text-dim); }
 .ev-cred__legal { font: 400 1rem/1.5 var(--font-ui); color: var(--text-mute); }
+
+/* the ending: thirteen lamps on one line, lit from the first Hearth to the last */
+.ev-cred__lamps { position: relative; display: flex; justify-content: space-between; width: min(96rem, 100%); margin: 0 0 var(--sp-4); padding: 0; list-style: none; }
+.ev-cred__lamps::before { content: ''; position: absolute; left: 3.5rem; right: 3.5rem; top: 1.25rem; height: var(--hair); background: linear-gradient(90deg, transparent, var(--amber-300) 4%, var(--amber-300) 96%, transparent); transform-origin: left; animation: ev-lamps-line 6.4s 0.5s linear backwards; }
+@keyframes ev-lamps-line { from { transform: scaleX(0); } }
+.ev-cred__lamps li { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.ev-cred__lamps li > i { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: radial-gradient(circle, #fff 0 12%, var(--amber-200) 22%, var(--amber-500) 42%, transparent 70%); box-shadow: 0 0 1.75rem color-mix(in srgb, var(--bio) 55%, var(--amber-400)); animation: ev-lamp-lit 900ms calc(500ms + var(--i) * 480ms) var(--ease-out) backwards; }
+@keyframes ev-lamp-lit { 0% { transform: scale(0.18); opacity: 0.25; } 45% { transform: scale(1.7); opacity: 1; } }
+.ev-cred__lamps li > span { max-width: 7rem; font: 600 0.8125rem/1.2 var(--font-label); color: var(--text-dim); text-wrap: balance; animation: ev-fade-in 700ms calc(700ms + var(--i) * 480ms) var(--ease-out) backwards; }
+.ev-cred__song { font: 600 2.125rem/1.25 var(--font-display); letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 1.5rem rgba(255, 170, 70, 0.55); animation: ev-fade-in 1600ms 7s var(--ease-out) backwards; }
