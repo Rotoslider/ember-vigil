@@ -628,11 +628,11 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
   lightning(from: Vec3, to: Vec3, opts?: { color?: string; width?: number; branches?: number; duration?: number }): void {
     const c = this.rgb(opts?.color ?? '#9fdcff');
     const dur = opts?.duration ?? 0.32;
-    this.boltSys.strike(this.time, from.x, from.y, from.z, to.x, to.y, to.z, c[0], c[1], c[2], opts?.width ?? 0.11, opts?.branches ?? 3, dur);
+    this.boltSys.strike(this.time, from.x, from.y, from.z, to.x, to.y, to.z, c[0], c[1], c[2], opts?.width ?? 0.16, opts?.branches ?? 3, dur);
     const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     this.lights.flash(to.x, to.y + 0.5, to.z, c[0], c[1], c[2], 260 + len * 14, 10 + len * 0.5, dur * 1.5);
     const hit = this.fx.get('_bolt_hit'), src = this.fx.get('_bolt_src');
-    const s = Math.min(2.5, 0.7 + len * 0.03) * ((opts?.width ?? 0.11) / 0.11);
+    const s = Math.min(2.5, 0.7 + len * 0.03) * ((opts?.width ?? 0.16) / 0.16);
     if (hit) this.fire(hit, to.x, to.y, to.z, undefined, s, undefined, c[0], c[1], c[2]);
     if (src) this.fire(src, from.x, from.y, from.z, undefined, s, undefined, c[0], c[1], c[2]);
   }
@@ -690,7 +690,12 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     e.renderer.getDrawingBufferSize(this.v2);
     sh.uViewH.value = this.v2.y;
     const fog = e.scene.fog;
-    if (fog && (fog as THREE.FogExp2).isFogExp2) { sh.uFogColor.value.copy(fog.color); sh.uFogDensity.value = (fog as THREE.FogExp2).density; }
+    if (fog && (fog as THREE.FogExp2).isFogExp2) {
+      sh.uFogColor.value.copy(fog.color);
+      // the engine integrates height fog (falloff ≈ 0.02/m): thin it by the camera height so distant smoke matches the scene
+      const t = Math.max(0, e.camera.position.y) * 0.02;
+      sh.uFogDensity.value = (fog as THREE.FogExp2).density * (t > 1e-3 ? (1 - Math.exp(-t)) / t : 1);
+    }
     else sh.uFogDensity.value = 0;
     const depth = e.getDepthTexture();
     if (sh.uDepthTex.value !== depth) {

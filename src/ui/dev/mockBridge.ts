@@ -572,7 +572,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     alert,
     dispose() {
       if (interval) clearInterval(interval);
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
       for (const t of timeouts) clearTimeout(t);
       timeouts.clear();
     },

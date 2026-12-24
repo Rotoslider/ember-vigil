@@ -38,9 +38,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ev-root *, .ev-root *::before, .ev-root *::after { box-sizing: border-box; }
-.ev-root :where(h1, h2, h3, h4, p, ul, ol, figure) { margin: 0; padding: 0; }
-.ev-root :where(ul, ol) { list-style: none; }
-.ev-root :where(button, input, textarea, select) {
+:where(.ev-root) :where(h1, h2, h3, h4, p, ul, ol, figure) { margin: 0; padding: 0; }
+:where(.ev-root) :where(ul, ol) { list-style: none; }
+:where(.ev-root) :where(button, input, textarea, select) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
@@ -53,9 +53,9 @@
   -webkit-appearance: none;
   border-radius: 0;
 }
-.ev-root :where(button) { cursor: pointer; }
-.ev-root :where(svg) { display: block; flex: none; }
-.ev-root :where(canvas) { display: block; }
+:where(.ev-root) :where(button) { cursor: pointer; }
+:where(.ev-root) :where(svg) { display: block; flex: none; }
+:where(.ev-root) :where(canvas) { display: block; }
 .ev-root ::selection { background: color-mix(in srgb, var(--tone) 45%, transparent); color: #fff; }
 .ev-root :focus-visible { outline: var(--hair) solid var(--tone-hi); outline-offset: 0.1875rem; }
 
@@ -132,7 +132,7 @@
      --cb-filter : backdrop-filter of the fill (glass)
    `.ev-cut-fill` / `.ev-cut-frame` are the same shapes as stand-alone classes for extra layers
    (they read the --cut-* of their PARENT element). */
-.ev-cb { position: relative; isolation: isolate; }
+:where(.ev-cb) { position: relative; isolation: isolate; } /* zero specificity: components may position themselves */
 .ev-cb::before, .ev-cb::after, .ev-cut-fill, .ev-cut-frame {
   --cut-tl: inherit; --cut-tr: inherit; --cut-br: inherit; --cut-bl: inherit; --edge-w: inherit;
   --cb-bg: inherit; --cb-edge: inherit; --cb-filter: inherit;

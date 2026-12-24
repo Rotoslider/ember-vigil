@@ -68,6 +68,14 @@ export interface Sim {
   hash(): number;
 }
 
+const INTERNALS = new WeakMap<Sim, Ctx>();
+/** Test/bench hook: the internal context of a sim. Not part of the public surface (not exported from index). */
+export function internalsOf(sim: Sim): Ctx {
+  const ctx = INTERNALS.get(sim);
+  if (!ctx) throw new Error('not a sim created by createSim');
+  return ctx;
+}
+
 function freshPrivate(): SimPrivate {
   return {
     nextEnemyId: 1, nextTowerId: 1, nextProjectileId: 1, nextDroneId: 1, nextZoneId: 1,
@@ -297,5 +305,6 @@ export function createSim(opts: SimOptions): Sim {
     },
     hash: () => hashData(ctx.priv, hashData(state, ctx.rng.state)),
   };
+  INTERNALS.set(sim, ctx);
   return sim;
 }

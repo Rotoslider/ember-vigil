@@ -116,7 +116,7 @@ function fly(d: DroneState, x: number, y: number, z: number, speed: number): num
   const dx = x - d.x;
   const dy = y - d.y;
   const dz = z - d.z;
-  const dist = Math.hypot(dx, dy, dz);
+  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
   const step = speed * SIM_DT;
   if (dist <= step) {
     d.x = x;
@@ -208,7 +208,7 @@ export function updateDrones(ctx: Ctx): void {
       const alt = prey.flying ? prey.y + 1.6 : g.heightAt(prey.x, prey.z) + RULES.droneAlt;
       const dx = prey.x - d.x;
       const dz = prey.z - d.z;
-      const hd = Math.hypot(dx, dz);
+      const hd = Math.sqrt(dx * dx + dz * dz);
       if (hd > reach * 0.7) {
         // approach to a per-drone offset so a flight of drones does not stack on one point
         const a = d.id * 2.399963;

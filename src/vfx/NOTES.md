@@ -1,6 +1,7 @@
 # vfx — running log
-- done: all sub-systems + library written; MAX_RATE raised 12 -> 20 (orbital_lance has 14 rate emitters).
-- in progress: visual review rounds.
-- next: README, library test.
-- done: fixed ParticleMesh.flush dropping data when update() runs more than once per render; dev page gained __dev.solo/advance (contact sheets).
-- done: round 1/2: fire de-whitened (less additive, orange), softer smoke lighting, crater glow only in cracks, thinner fire trails.
+- DONE: all brief must-haves (particles, beams, lightning, tracers, ribbons, shockwaves, decals, text, weather, lights, all FX ids),
+  library test, README, dev page; five look-and-improve rounds with contact sheets (__dev.solo / __dev.advance).
+- Fixed on resume: MAX_RATE too small for orbital_lance; ParticleMesh.flush lost data when update() ran more than once per render;
+  over-white fire, rock-like smoke normals, lava-bright craters, pink fire tint, ground-ring z-fighting, hard glow/ground cuts, NaN-safe discards.
+- Watch: one all-white capture of impact_kinetic was seen once and never reproduced (12 s soak at 10 bursts/s clean).
+- Ideas if time: decals draped on terrain, shadowed smoke, sorting inside the back layer.

@@ -28,7 +28,7 @@ void main(){
   vec2 h = fract(sin(vec2(dot(iRnd.xy + cyc*0.137, vec2(127.1, 311.7)), dot(iRnd.xy + cyc*0.091, vec2(269.5, 183.3))))*43758.5453);
   vec3 rel = (fract((vec3(h.x, 0.0, h.y)*uBox - uCenter)/uBox + 0.5) - 0.5)*uBox;
   vec3 p = uCenter + rel; p.y = uGround + 0.05;
-  float s = (0.12 + age*0.5)*(0.7 + iRnd.z);
+  float s = (0.07 + age*0.26)*(0.7 + iRnd.z);
   vec3 wp = p + vec3(position.x, 0.0, position.y)*s;
   float edge = 1.0 - smoothstep(0.38, 0.5, max(abs(rel.x/uBox.x), abs(rel.z/uBox.z)));
   vCol = vec4(0.8, 0.9, 1.0, (1.0 - age)*(1.0 - age)*0.28*uAlpha*edge);

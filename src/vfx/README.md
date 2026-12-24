@@ -25,7 +25,7 @@ Extensions over `VfxApi`: `loop()` returns `VfxLoopHandle` (`setDirection`, `set
   curves, bounce, curl noise and lighting in the shader. 3 draw calls: back (smoke), front (fire/sparks), distort.
   Per-type parameters live in a float texture. Additivity is a curve, so fire cools into smoke.
 - `atlas.ts` — 4096² 8×8 atlas (alpha, detail/heat, normal xy; 32-frame flame flipbook), noise texture, 3D curl field.
-- `lines.ts` lightning / ribbons / tracers · `beams.ts` · `ground.ts` shockwaves + decals · `lights.ts` 128 virtual lights
+- `lines.ts` lightning / ribbons / tracers · `beams.ts` · `ground.ts` shockwaves + decals · `lights.ts` 64 virtual lights
   mapped onto 8 real ones (strongest win; count constant so no shader recompiles) · `text.ts` · `weather.ts`.
 - `library/` — `types.ts` is the palette of particle types, `combat|units|world.ts` the effects (declarative
   `EffectDef`, see `defs.ts`). Limits: 20 rate emitters, 4 periodic bolts, 4 loop lights per effect; ids starting `_` are internal.

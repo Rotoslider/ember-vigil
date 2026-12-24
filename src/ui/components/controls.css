@@ -374,3 +374,6 @@
 .ev-field__control > .ev-slider { flex: 1 1 auto; }
 .ev-field--stack { grid-template-columns: 1fr; }
 .ev-field--stack .ev-field__control { justify-content: flex-start; }
+/* small buttons: push the pinned keycap clear of the glyph */
+.ev-iconbtn--sm .ev-iconbtn__key { right: -0.625rem; bottom: -0.625rem; }
+.ev-seg--sm .ev-seg__opt > svg, .ev-seg--sm .ev-seg__opt > .ev-icon { font-size: 1.55em; }

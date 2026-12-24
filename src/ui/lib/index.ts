@@ -10,3 +10,4 @@ export type { HotkeyOptions, PresenceState, PresentItem } from './hooks';
 export { OverlayContext, useOverlayHost, Portal, placeFloating } from './overlay';
 export type { Placement, FloatingPos } from './overlay';
 export { fmtInt, fmtCompact, fmtTime, fmtCountdown, fmtPct, fmtSigned, fmtMark, fmtRoman } from './format';
+export { previousScreen, backTarget } from './nav';

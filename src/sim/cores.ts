@@ -141,7 +141,7 @@ function moveHome(ctx: Ctx, c: CoreState, speed: number): void {
   }
   const dx = tx - c.x;
   const dz = tz - c.z;
-  const d = Math.hypot(dx, dz);
+  const d = Math.sqrt(dx * dx + dz * dz);
   if (final && d <= step + 0.05) {
     c.x = c.homeX;
     c.z = c.homeZ;

@@ -79,7 +79,7 @@ const CAMS: Record<string, { distance: number; yawDeg: number; pitchDeg: number;
   gameplay: { distance: 100, yawDeg: 32, pitchDeg: 52, y: 0 },
   hero: { distance: 88, yawDeg: 205, pitchDeg: 7, y: 5 },
   top: { distance: 170, yawDeg: 0, pitchDeg: 88, y: 0 },
-  wide: { distance: 260, yawDeg: 70, pitchDeg: 20, y: 0 },
+  wide: { distance: 230, yawDeg: 70, pitchDeg: 34, y: 0 },
 };
 if (biome === 'orbital') CAMS.hero = { distance: 105, yawDeg: 40, pitchDeg: 9, y: 4 };
 function cam(name: string): void {

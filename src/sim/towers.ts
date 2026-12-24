@@ -6,7 +6,7 @@ import {
 } from '../data';
 import { addFlux, burnEnemy, damageEnemy, stunEnemy, towerDamageMult } from './combat';
 import type { Ctx } from './ctx';
-import { angleDelta, emit, turnToward } from './ctx';
+import { angleDelta, emit, hyp2, hyp3, turnToward } from './ctx';
 import { removeDronesOf } from './drones';
 import { aimY, spawnProjectile } from './projectiles';
 import { RULES } from './rules';
@@ -245,7 +245,7 @@ function aimAt(t: TowerState, x: number, y: number, z: number, fixedPitch?: numb
   const yaw = Math.atan2(dx, dz);
   const turn = TOWERS[t.kind].turnRate;
   if (turn <= 0) return true;
-  const rawPitch = fixedPitch ?? Math.atan2(y - (t.y + RULES.muzzleHeight), Math.hypot(dx, dz));
+  const rawPitch = fixedPitch ?? Math.atan2(y - (t.y + RULES.muzzleHeight), Math.sqrt(dx * dx + dz * dz));
   const pitch = rawPitch > RULES.maxPitch ? RULES.maxPitch : rawPitch < -0.6 ? -0.6 : rawPitch;
   const step = turn * SIM_DT;
   let ny = turnToward(t.yaw, yaw, step);
@@ -291,7 +291,7 @@ function attackBullet(ctx: Ctx, t: TowerState): void {
     t.muzzle = (t.muzzle + 1) % barrels;
     const sy = t.y + RULES.muzzleHeight;
     const ty = aimY(e);
-    const d = Math.hypot(e.x - t.x, ty - sy, e.z - t.z) || 1;
+    const d = hyp3(e.x - t.x, ty - sy, e.z - t.z) || 1;
     spawnProjectile(ctx, t, {
       kind: 'bullet', sx: t.x, sy, sz: t.z, tx: e.x, ty, tz: e.z,
       vx: ((e.x - t.x) / d) * speed, vy: ((ty - sy) / d) * speed, vz: ((e.z - t.z) / d) * speed,
@@ -412,7 +412,7 @@ function attackPierce(ctx: Ctx, t: TowerState): void {
   t.cooldown = lv.fireInterval / rateOf(ctx, t);
   const dx = e.x - t.x;
   const dz = e.z - t.z;
-  const d = Math.hypot(dx, dz) || 1;
+  const d = Math.sqrt(dx * dx + dz * dz) || 1;
   const ux = dx / d;
   const uz = dz / d;
   const maxPierce = towerParam(t.kind, t.level, 'pierce', 1);
@@ -498,7 +498,7 @@ function attackLob(ctx: Ctx, t: TowerState): void {
   t.cooldown = lv.fireInterval / rateOf(ctx, t);
   const speed = towerParam(t.kind, t.level, 'shellSpeed', 24);
   // lead the target a little (it follows a winding path, so only partially)
-  const d0 = Math.hypot(e.x - t.x, e.z - t.z);
+  const d0 = hyp2(e.x - t.x, e.z - t.z);
   const lead = e.shock > 0 ? 0 : (d0 / speed) * 0.7;
   let tx = e.x + ((e.x - e.px) / SIM_DT) * lead;
   let tz = e.z + ((e.z - e.pz) / SIM_DT) * lead;
@@ -506,7 +506,7 @@ function attackLob(ctx: Ctx, t: TowerState): void {
     tx = e.x;
     tz = e.z;
   }
-  const dist = Math.hypot(tx - t.x, tz - t.z);
+  const dist = hyp2(tx - t.x, tz - t.z);
   const ty = ctx.grid.heightAt(tx, tz);
   const sy = t.y + RULES.muzzleHeight;
   const flight = Math.max(0.3, dist / speed);
@@ -554,12 +554,12 @@ function attackMissile(ctx: Ctx, t: TowerState): void {
     const vx = Math.sin(a) * 0.55;
     const vz = Math.cos(a) * 0.55;
     const vy = 0.84;
-    const l = Math.hypot(vx, vy, vz);
+    const l = Math.sqrt(vx * vx + vy * vy + vz * vz);
     spawnProjectile(ctx, t, {
       kind: 'missile', sx: t.x, sy, sz: t.z, tx: tg.x, ty: aimY(tg), tz: tg.z,
       vx: (vx / l) * speed, vy: (vy / l) * speed, vz: (vz / l) * speed,
       targetId: tg.id, damage: dmg, splash: lv.splash ?? 2.5, speed,
-      flight: Math.hypot(tg.x - t.x, tg.z - t.z) / speed,
+      flight: hyp2(tg.x - t.x, tg.z - t.z) / speed,
     });
     fireEvent(ctx, t, tg.x, aimY(tg), tg.z, tg.id, 1);
   }

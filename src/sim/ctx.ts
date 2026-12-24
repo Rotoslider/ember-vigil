@@ -217,3 +217,7 @@ export function turnToward(a: number, b: number, maxStep: number): number {
   if (d < -maxStep) return a - maxStep;
   return a + d;
 }
+
+/** sqrt-based replacements for Math.hypot (which is several times slower in V8 and sits in hot loops). */
+export const hyp2 = (a: number, b: number): number => Math.sqrt(a * a + b * b);
+export const hyp3 = (a: number, b: number, c: number): number => Math.sqrt(a * a + b * b + c * c);

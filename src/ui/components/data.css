@@ -72,7 +72,8 @@
 .ev-stat__lead { flex: 1 1 auto; min-width: 0.75rem; height: var(--hair); align-self: center; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--steel-400) 30%, transparent) 0 var(--hair), transparent var(--hair) 0.3125rem); transform: translateY(0.25rem); }
 .ev-stat__value { font-family: var(--font-mono); font-weight: 500; font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ev-stat__unit { color: var(--text-mute); margin-left: 0.25em; font-size: 0.85em; }
-.ev-stat__next { display: inline-flex; align-items: center; gap: 0.3125rem; font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); color: var(--green-400); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 0 0.625em color-mix(in srgb, var(--green-400) 55%, transparent); }
+.ev-stat__next { display: inline-flex; align-items: baseline; gap: 0.3125rem; font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); color: var(--green-400); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 0 0.625em color-mix(in srgb, var(--green-400) 55%, transparent); }
+.ev-stat__next > svg, .ev-stat__next > .ev-icon { align-self: center; }
 
 /* ── NumberTicker ───────────────────────────────────────────────────────────────────────────── */
 .ev-ticker { display: inline-block; font-variant-numeric: tabular-nums lining-nums; transition: color 500ms var(--ease-out), text-shadow 500ms var(--ease-out); }

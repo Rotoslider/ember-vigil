@@ -3,7 +3,7 @@ import { SIM_DT } from '../core/types';
 import { TOWERS, towerCanTarget, towerParam } from '../data';
 import { damageEnemy } from './combat';
 import type { Ctx } from './ctx';
-import { emit } from './ctx';
+import { emit, hyp2 } from './ctx';
 import { RULES } from './rules';
 import type { EnemyState, ProjectileKind, ProjectileState, TowerState } from './types';
 
@@ -130,7 +130,7 @@ export function updateProjectiles(ctx: Ctx): void {
         explodeShell(ctx, p);
         p.dead = true;
       } else {
-        const dist = Math.hypot(p.tx - p.sx, p.tz - p.sz);
+        const dist = hyp2(p.tx - p.sx, p.tz - p.sz);
         const apex = Math.min(16, Math.max(4, dist * RULES.shellArc));
         const nx = p.sx + (p.tx - p.sx) * u;
         const ny = p.sy + (p.ty - p.sy) * u + apex * 4 * u * (1 - u);
@@ -157,7 +157,7 @@ export function updateProjectiles(ctx: Ctx): void {
       const dx = p.tx - p.x;
       const dy = p.ty - p.y;
       const dz = p.tz - p.z;
-      const d = Math.hypot(dx, dy, dz);
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const step = p.speed * SIM_DT;
       if (p.kind === 'bullet') {
         if (d <= step + (e ? e.radius * 0.5 : 0)) {
@@ -205,7 +205,7 @@ export function updateProjectiles(ctx: Ctx): void {
             cx += (wx - cx) * f;
             cy += (wy - cy) * f + (dot < -0.98 ? 0.2 : 0);
             cz += (wz - cz) * f;
-            const l = Math.hypot(cx, cy, cz) || 1;
+            const l = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1;
             cx /= l;
             cy /= l;
             cz /= l;

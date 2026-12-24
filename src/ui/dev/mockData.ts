@@ -46,8 +46,8 @@ export const MOCK_ENEMIES: Record<EnemyKind, { name: string; note: string }> = {
 
 export const MOCK_ABILITIES: Record<AbilityKind, { name: string; description: string; hotkey: string; cooldown: number }> = {
   orbital_lance: { name: 'Orbital Lance', description: 'Call a line strike from orbit that burns everything along its path.', hotkey: 'Z', cooldown: 75 },
-  overclock: { name: 'Overclock', description: 'Towers in the area fire 60% faster for 10 seconds.', hotkey: 'X', cooldown: 50 },
-  recall_pulse: { name: 'Recall Pulse', description: 'Every loose Ember core rushes home to the Hearth.', hotkey: 'C', cooldown: 90 },
+  overclock: { name: 'Overclock', description: 'Towers in the area fire 60% faster for 10 seconds.', hotkey: 'C', cooldown: 50 },
+  recall_pulse: { name: 'Recall Pulse', description: 'Every loose Ember core rushes home to the Hearth.', hotkey: 'B', cooldown: 90 },
 };
 
 export const MOCK_AI: AiStatus = {

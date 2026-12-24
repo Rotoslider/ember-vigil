@@ -25,16 +25,16 @@ export const REACTIVE_SURFACE_GLSL = /* glsl */ `
   // ── Chorus creep: violet veined crust
   float cr = rf.z;
   if (cr > 0.004) {
-    float vein = 1.0 - smoothstep(0.0, 0.2, dB.b);
-    float veinFine = 1.0 - smoothstep(0.0, 0.28, dA.b);
-    float crust = smoothstep(0.12, 0.55, cr + (dB.r - 0.5) * 0.3);
+    float vein = pow(1.0 - smoothstep(0.0, 0.17, dB.b), 1.6);
+    float veinFine = 1.0 - smoothstep(0.0, 0.16, dA.b);
+    float crust = smoothstep(0.05, 0.34, cr + (dB.r - 0.5) * 0.3);
     vec3 crustCol = mix(vec3(0.035, 0.016, 0.06), vec3(0.12, 0.05, 0.17), dA.r) + vec3(0.02, 0.05, 0.06) * pow(1.0 - abs(dot(Nw, normalize(cameraPosition - P))), 3.0);
     albedo = mix(albedo, crustCol, crust * 0.96);
     rough = mix(rough, 0.3 + 0.25 * dA.a, crust);
     float pulse = 0.55 + 0.45 * sin(uReactiveTime * 1.9 - (P.x + P.z) * 0.22 + dB.r * 9.0);
     float grow = smoothstep(0.04, 0.45, cr);
-    emis += vec3(0.85, 0.1, 1.0) * (vein * 1.6 + veinFine * 0.5) * grow * pulse;
-    emis += vec3(0.6, 0.12, 0.95) * smoothstep(0.03, 0.14, cr) * (1.0 - smoothstep(0.14, 0.34, cr)) * 0.7;
+    emis += vec3(0.55, 0.03, 0.85) * (vein * 0.85 + veinFine * 0.16) * grow * pulse;
+    emis += vec3(0.4, 0.03, 0.7) * smoothstep(0.03, 0.14, cr) * (1.0 - smoothstep(0.14, 0.34, cr)) * 0.12;
     Nw = normalize(Nw + vec3(dFdx(dB.b), 0.0, dFdy(dB.b)) * crust * 3.0);
   }
   // ── trails: compacted, darker, with a pressed-in rim
@@ -58,7 +58,7 @@ export const REACTIVE_SURFACE_GLSL = /* glsl */ `
     rough = mix(rough, 0.96, burn);
     float flick = 0.62 + 0.38 * sin(uReactiveTime * 8.0 + dB.r * 37.0 + dA.g * 11.0);
     float crackE = 1.0 - smoothstep(0.02, 0.3, dA.b);
-    float speck = smoothstep(0.7, 0.86, dA.a) * smoothstep(0.35, 0.75, dB.r);
+    float speck = 0.45 * smoothstep(0.7, 0.86, dA.a) * smoothstep(0.35, 0.75, dB.r);
     emis += vec3(1.0, 0.3, 0.04) * halo * (0.1 * speck + heat * (0.8 + 2.4 * speck + 1.6 * crackE)) * flick * 3.2;
     emis += vec3(1.0, 0.52, 0.14) * burn * heat * heat * (crackE * 2.6 + 0.25) * flick * 2.4;
   }
@@ -227,8 +227,8 @@ export function createTerrainMaterial(shared: SharedUniforms, biome: BiomeId, tr
 /** Trail tint (rgb multiplier) + rim depth per biome. */
 export function trailParams(biome: BiomeId): THREE.Vector4 {
   switch (biome) {
-    case 'glacier': return new THREE.Vector4(0.62, 0.74, 0.9, 1.6);
-    case 'dunes': return new THREE.Vector4(0.74, 0.68, 0.6, 1.3);
+    case 'glacier': return new THREE.Vector4(0.42, 0.55, 0.78, 2.0);
+    case 'dunes': return new THREE.Vector4(0.52, 0.44, 0.38, 1.7);
     case 'caldera': return new THREE.Vector4(0.62, 0.6, 0.6, 1.0);
     case 'verdant': return new THREE.Vector4(0.6, 0.52, 0.42, 0.8);
     default: return new THREE.Vector4(0.8, 0.8, 0.8, 0.5);

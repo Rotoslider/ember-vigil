@@ -9,6 +9,7 @@ import type { ComponentType, VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Screen, UiBridge } from '../core/ui';
 import { BridgeContext } from './lib/bridge';
+import { previousScreen } from './lib/nav';
 import { OverlayContext } from './lib/overlay';
 import { ScreenFx, Toaster } from './components/Overlays';
 import { Hud } from './hud/Hud';
@@ -26,8 +27,13 @@ interface Layer { id: number; screen: Screen; phase: 'enter' | 'idle' | 'leave' 
 
 function ScreenRouter({ screen }: { screen: Screen }): VNode {
   const seq = useRef(1);
+  const shown = useRef(screen);
   const [layers, setLayers] = useState<Layer[]>(() => [{ id: 0, screen, phase: 'enter' }]);
   useEffect(() => {
+    if (shown.current !== screen) {
+      previousScreen.value = shown.current;
+      shown.current = screen;
+    }
     setLayers((prev) => {
       const cur = prev[prev.length - 1];
       if (cur && cur.screen === screen && cur.phase !== 'leave') return prev;

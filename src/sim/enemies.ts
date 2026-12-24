@@ -5,7 +5,7 @@ import { COMBAT_RULES, CORE_RULES, ELITE, ENEMIES, waveHpScale } from '../data';
 import { damageEnemy, jamTower, resolveEnemyStats } from './combat';
 import { grabAtHearth, loseCores } from './cores';
 import type { Ctx } from './ctx';
-import { emit, perfOf, turnToward } from './ctx';
+import { emit, hyp2, perfOf, turnToward } from './ctx';
 import type { LanePath, Portal } from './grid';
 import { RULES } from './rules';
 import type { EnemyState } from './types';
@@ -34,7 +34,7 @@ function findPortal(ctx: Ctx, id: string): Portal {
     let best = g.entrances[0];
     let bd = Infinity;
     for (const p of g.entrances) {
-      const d = Math.hypot(p.x - lane.xs[0], p.z - lane.zs[0]);
+      const d = hyp2(p.x - lane.xs[0], p.z - lane.zs[0]);
       if (d < bd) {
         bd = d;
         best = p;
@@ -56,7 +56,7 @@ function findLane(ctx: Ctx, id: string): number {
     let best = 0;
     let bd = Infinity;
     lanes.forEach((l, k) => {
-      const d = Math.hypot(p.x - l.xs[0], p.z - l.zs[0]);
+      const d = hyp2(p.x - l.xs[0], p.z - l.zs[0]);
       if (d < bd) {
         bd = d;
         best = k;
@@ -423,7 +423,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
       if (near < 0) return;
       const tx0 = g.centerX(near);
       const tz0 = g.centerZ(near);
-      const d0 = Math.hypot(tx0 - e.x, tz0 - e.z) || 1;
+      const d0 = hyp2(tx0 - e.x, tz0 - e.z) || 1;
       const st = Math.min(d0, speed * SIM_DT);
       e.x += ((tx0 - e.x) / d0) * st;
       e.z += ((tz0 - e.z) / d0) * st;
@@ -460,7 +460,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
   }
   let vx = tx - e.x;
   let vz = tz - e.z;
-  const d = Math.hypot(vx, vz);
+  const d = Math.sqrt(vx * vx + vz * vz);
   if (nxt < 0) {
     e.goalDist = d;
     if (!fleeing) {
@@ -528,7 +528,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
       }
     }
     if (pairs > 0) {
-      const sl = Math.hypot(sx, sz);
+      const sl = Math.sqrt(sx * sx + sz * sz);
       const cap = sl > 1 ? 1 / sl : 1;
       const push = RULES.separation * Math.max(speed, e.speedBase * 0.5);
       mx += sx * cap * push;

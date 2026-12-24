@@ -375,7 +375,9 @@ export async function atlasDesignMap(client: AiClient, cfg: SkirmishConfig, onLo
   plan.exits = hints.exits ?? plan.exits;
   plan.airLanes = hints.airLanes ?? plan.airLanes;
   const archetype = hints.archetype ?? plan.archetype ?? 'serpentine';
+  if (archetype === 'twin_lanes' && !hints.entrances) plan.entrances = Math.max(2, plan.entrances ?? 2) as 2 | 3;
   const params: GenParams = { ...DEFAULT_PARAMS, ...plan.params };
+  if (hints.params.openField) params.openField = Math.max(params.openField, hints.params.openField);
   const name = sanitiseMapName(plan.name, seed, biome);
   const shared = {
     seed, biome, size, archetype, airLanes: plan.airLanes, name, lore: plan.lore, author: 'atlas' as const, mood: plan.mood,
@@ -397,6 +399,9 @@ export async function atlasDesignMap(client: AiClient, cfg: SkirmishConfig, onLo
       if (!v.ok) { why = v.errors[0]; map = repairMap(map); v = validateMap(map); }
       if (!v.ok) continue;
       if (plan.entrances && map.entrances.length !== plan.entrances) { why = 'wrong number of entrances'; continue; }
+      // a drawing that forgot what the map is about loses to the plan
+      const mazeWanted = archetype === 'open_field' || (hints.params.openField ?? 0) > 0;
+      if (mazeWanted && v.stats.mazing.openCells < map.width) { why = 'the sketch has no open floor'; continue; }
       const issues = qualityIssues(v, size, params.pathLength);
       if (!best || issues.length < best.issues) { best = { map, issues: issues.length }; why = issues.join('; '); }
       if (!issues.length) break;

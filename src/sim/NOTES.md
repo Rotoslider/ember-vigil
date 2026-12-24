@@ -18,8 +18,8 @@ Second engineer picked this up after an outage. Brief: docs/briefs/sim.md.
 5. tests (sim.test.ts), bench, README.md
 
 ## Status
-- [ ] 1 towers/projectiles/drones
-- [ ] 2 zones/abilities
-- [ ] 3 waves
-- [ ] 4 sim/index
+- [x] 1 towers/projectiles/drones (written, typechecks, NOT yet exercised by tests)
+- [x] 2 zones/abilities (same)
+- [x] 3 waves (same)
+- [x] 4 sim/index (same; `internalsOf(sim)` in sim.ts is the test hook)
 - [ ] 5 tests/bench/README
