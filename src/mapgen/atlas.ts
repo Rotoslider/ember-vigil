@@ -228,9 +228,9 @@ Sketch rules. The chart has columns 0-${nx - 1} (west to east) and rows 0-${nz -
 - Each entrance is a list of corner way-points. The first is on the chart edge (col 0 or ${nx - 1}, or row 0 or ${nz - 1}); the last is the hearth or a point on another route.
 - Consecutive way-points share a column or a row. Routes that touch become a junction, so keep separate stretches at least one chart line apart and never cross by accident.
 - The hearth is NOT on the chart edge. Each entrance route should walk ${steps}-${Math.round(steps * 1.6)} chart steps in total: fold it back and forth across the whole chart, use the corners. A side entrance that joins another route still needs that many steps to the hearth, so join far upstream.
-- Each exit starts at the hearth (or on a route) and ends on the chart edge at a different spot from every entrance, at least ${size === 'small' ? 3 : 4} steps long, on lines no entrance uses.
+- Each exit starts at the hearth (or on a route) and ends on the chart edge at a different spot from every entrance, at least ${size === 'small' ? 5 : 6} steps long with a bend or two, on lines no entrance uses.
 - fields: 0-2 rectangles given by opposite corners, 2-3 chart lines a side, laid over a stretch of road and away from the hearth, only when the Warden wants open floor.
-Example on a 9x6 chart: "sketch":{"hearth":[4,3],"entrances":[[[0,0],[8,0],[8,2],[2,2],[2,4],[4,4],[4,3]]],"exits":[[[4,3],[6,3],[6,5]]],"fields":[]}. Do not copy the example; invent your own.`;
+Example on a 9x6 chart: "sketch":{"hearth":[4,3],"entrances":[[[0,0],[8,0],[8,2],[2,2],[2,4],[4,4],[4,3]]],"exits":[[[4,3],[6,3],[6,4],[8,4],[8,5]]],"fields":[]}. Do not copy the example; invent your own.`;
   const wish = (cfg.prompt ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
   const flavours = ['asymmetric', 'compact and layered', 'sweeping', 'ominous', 'ceremonial', 'broken and improvised', 'grand', 'claustrophobic'];
   const rng = new Rng((seed ^ hashString('atlas-flavour')) >>> 0);
@@ -293,9 +293,10 @@ function sketchLayout(s: Sketch, size: MapSize, plan: AtlasPlan, stretch: number
     walk = toRim(walk);
     if (walk) walk = join(walk);
     if (!walk || walk.length < 2 || L.portalDistance(walk[0]) < 2) return false;
-    if (kind === 'entrance' && stretch > 0) {
-      // side roads only get a share: they usually join the main road part-way
-      stretchPath(L, walk, L.portals.length ? Math.round(stretch * 0.6) : stretch, rng, (n) => n !== H && !reserve.has(n));
+    if (stretch > 0) {
+      // side roads only get a share: they usually join the main road part-way; ways out are drawn too short to win anything back on
+      const share = kind === 'exit' ? 0.4 : L.portals.length ? 0.6 : 1;
+      stretchPath(L, walk, Math.round(stretch * share), rng, (n) => n !== H && !reserve.has(n));
     }
     L.addWalk(walk);
     return L.addPortal(walk[0], kind);

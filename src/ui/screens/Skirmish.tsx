@@ -1,13 +1,13 @@
-/** Skirmish: describe a world, set the rules, stack mutators, launch. */
+/** Skirmish: today's vigil, a world to survey or to wish for, the rules, mutators, and the code to play it again. */
 import type { VNode } from 'preact';
-import { useState } from 'preact/hooks';
-import { BIOMES } from '../../core/types';
+import { useEffect, useState } from 'preact/hooks';
+import { BIOMES, DIFFICULTIES } from '../../core/types';
 import type { BiomeId, SkirmishConfig } from '../../core/types';
-import { DIFFICULTY_SCORE_MULT } from '../../data';
-import { Badge, Button, Field, IconButton, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, TextInput, Toggle } from '../components';
-import { Icon, MedalIcon } from '../icons';
+import { DIFFICULTY_SCORE_MULT, ENEMIES, challengeCode, dailyChallenge, dailyId, dailyStreak, dayKey, mutatorScoreMult, readChallengeCode } from '../../data';
+import { Badge, Button, Field, IconButton, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, TextInput, Toggle, toast } from '../components';
+import { EnemyIcon, Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
-import { BIOME, DIFF_LIST, DIFF_TONE, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav } from './parts';
+import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav } from './parts';
 import './skirmish.css';
 
 const newSeed = (): number => 100000 + Math.floor(Math.random() * 9899999);
@@ -17,6 +17,78 @@ let memory: SkirmishConfig = { mapSource: 'atlas', seed: newSeed(), biome: 'rand
 const IDEAS = ['A long spiral into the centre', 'Three gates, very little floor', 'Wide open ground to maze', 'High terraces over one road', 'Air lanes from every side'];
 const SIZE_NOTE = { small: 'Tight and quick.', medium: 'Room for a real maze.', large: 'Long lanes, many fronts.' } as const;
 
+const GROUND_TONE = { Gentle: 'green', Fair: 'cyan', Harsh: 'red' } as const;
+
+/** What the seed holds: the map, how hard the ground is, and who is coming. */
+function Forecast({ cfg }: { cfg: SkirmishConfig }): VNode | null {
+  const f = useBridge().state.forecast.value;
+  if (!f?.map || cfg.mapSource === 'atlas') return null;
+  const g = f.ground;
+  const eased = g ? Math.round((1 - g.hull) * 100) : 0;
+  return (
+    <div class="ev-skir__cast">
+      <MapPreview map={f.map} class="ev-skir__map" />
+      <div class="ev-col ev-gap-3 ev-grow">
+        <div class="ev-row ev-gap-2 ev-wrap"><b class="ev-skir__place">{f.map.name}</b>{g && <Badge size="lg" tone={GROUND_TONE[g.label]}>{g.label} ground</Badge>}</div>
+        {g && <p class="ev-t-body-sm">{g.reason}. {eased >= 2 ? `The Chorus is ${eased}% weaker here to keep it fair.` : eased <= -2 ? `The Chorus is ${-eased}% tougher here to keep it fair.` : 'Nothing needs evening out.'}</p>}
+        <p class="ev-t-body-sm"><span class="ev-t-bright">{f.attack}.</span> {f.rhythm}.</p>
+        <div class="ev-skir__kinds" aria-label="Enemies in this skirmish">{f.kinds.map((k) => <span key={k} title={ENEMIES[k].name}><EnemyIcon kind={k} size={1.5} /></span>)}</div>
+      </div>
+    </div>
+  );
+}
+
+/** One battle a day, the same all day long, with rules of its own. */
+function Daily({ onPlay }: { onPlay(cfg: SkirmishConfig): void }): VNode {
+  const { state, commands: cmd } = useBridge();
+  const day = dayKey();
+  const cfg = dailyChallenge(day);
+  const best = state.profile.value.best;
+  const mine = DIFFICULTIES.map((d) => best[`${dailyId(day)}:${d}`]).find((r) => !!r);
+  const streak = dailyStreak(best);
+  const names = state.mutators.value.filter((m) => cfg.mutators.includes(m.id));
+  return (
+    <button type="button" class="ev-daily ev-hit ev-tone-amber" style={cfg.biome === 'random' ? undefined : biomeStyle(cfg.biome)} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('confirm'); onPlay(cfg); }}>
+      <Icon name="clock" size={2} />
+      <span class="ev-grow">
+        <b>Today's vigil</b>
+        <small>{cfg.biome === 'random' ? 'Any world' : BIOME[cfg.biome].name}, {cfg.waves} waves, {names.map((m) => m.name).join(' and ')}</small>
+      </span>
+      <span class="ev-daily__best">
+        {mine ? <><MedalIcon medal={mine.medal} size={1.5} /><b class="ev-t-num">{fmtInt(mine.score)}</b></> : <small>Not played yet</small>}
+        {streak > 0 && <small>{streak} {streak === 1 ? 'day' : 'days'} held in a row</small>}
+      </span>
+      <Icon name="play" size={1.5} />
+    </button>
+  );
+}
+
+/** Copy this setup, or paste somebody's. */
+function Code({ cfg, onLoad }: { cfg: SkirmishConfig; onLoad(cfg: SkirmishConfig): void }): VNode {
+  const { commands: cmd } = useBridge();
+  const [typed, setTyped] = useState<string | null>(null);
+  const code = challengeCode(cfg);
+  const read = (text: string): void => {
+    const found = readChallengeCode(text);
+    setTyped(found ? null : text);
+    if (found) { cmd.uiSound('confirm'); onLoad(found); toast('Challenge loaded', { level: 'good' }); }
+  };
+  const copy = (): void => {
+    if (!code) return;
+    navigator.clipboard?.writeText(code).then(() => toast('Code copied', { level: 'good' }), () => toast('The browser would not copy it', { level: 'warn' }));
+    cmd.uiSound('click');
+  };
+  const bad = typed !== null && typed.replace(/[^0-9a-z]/gi, '').length >= 15;
+  return (
+    <Field stack label="Challenge code" hint={bad ? 'That is not a code' : code ? 'Same code, same battle. Paste one to load it.' : 'Maps by ATLAS have no code. Paste one to load it.'}>
+      <div class="ev-row ev-gap-2">
+        <TextInput class="ev-grow" block mono value={typed ?? code ?? ''} maxLength={40} invalid={bad} aria-label="Challenge code" placeholder="XXXXX-XXXXX-XXXXX" onInput={read} />
+        <Button size="sm" disabled={!code || typed !== null} onClick={copy}>Copy</Button>
+      </div>
+    </Field>
+  );
+}
+
 export function Skirmish(): VNode {
   const { state, commands: cmd } = useBridge();
   const [cfg, setCfg] = useState<SkirmishConfig>(memory);
@@ -25,11 +97,17 @@ export function Skirmish(): VNode {
   const ai = state.ai.value;
   const atlas = cfg.mapSource === 'atlas';
   const muts = state.mutators.value;
-  const mult = muts.filter((m) => cfg.mutators.includes(m.id)).reduce((s, m) => s * m.scoreMult, DIFFICULTY_SCORE_MULT[cfg.difficulty]);
+  const mult = DIFFICULTY_SCORE_MULT[cfg.difficulty] * mutatorScoreMult(cfg.mutators);
+  // the forecast follows the form; a moment's pause keeps typing a seed smooth
+  useEffect(() => {
+    const t = setTimeout(() => cmd.surveySkirmish(cfg), 120);
+    return () => clearTimeout(t);
+  }, [cfg.mapSource, cfg.seed, cfg.biome, cfg.size, cfg.waves]);
   const hist = state.profile.value.skirmishHistory;
   const pick = (biome: BiomeId | 'random') => (): void => { cmd.uiSound('click'); set({ biome }); };
   const dice = (): void => { setRoll((r) => r + 1); set({ seed: newSeed() }); };
   const launch = (): void => cmd.startSkirmish({ ...cfg, prompt: atlas ? cfg.prompt?.trim() || undefined : undefined });
+  const again = (r: SkirmishConfig): void => { cmd.uiSound('confirm'); cmd.startSkirmish(r); };
   const toggle = (id: string): void => { cmd.uiSound('click'); set({ mutators: cfg.mutators.includes(id) ? cfg.mutators.filter((x) => x !== id) : [...cfg.mutators, id] }); };
   const diff = DIFF_LIST.find((d) => d.id === cfg.difficulty) ?? DIFF_LIST[1];
   useSpatialNav();
@@ -48,9 +126,10 @@ export function Skirmish(): VNode {
         <Panel title="World" icon={<Icon name="map" />} reveal={0} tone="green" pad="none">
           <ScrollArea>
             <div class="ev-skir__pad">
+              <Daily onPlay={again} />
               <div class="ev-skir__source">
                 <button type="button" class={cx('ev-choice ev-hit ev-tone-green', atlas && 'is-on')} aria-pressed={atlas} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); set({ mapSource: 'atlas' }); }}>
-                  <Portrait who="atlas" size={3.5} frame={false} level={state.voiceLevel} /><span><b>Ask ATLAS</b><small>{ai.llm ? 'Designs a map around your wish' : 'Offline. The surveyor will stand in.'}</small></span>
+                  <Portrait who="atlas" size={3.5} frame={false} level={state.voiceLevel} /><span><b>Ask ATLAS</b><small>{ai.llm ? 'Designs a map around your wish' : 'Offline. Your wish is read by its keywords.'}</small></span>
                 </button>
                 <button type="button" class={cx('ev-choice ev-hit ev-tone-cyan', !atlas && 'is-on')} aria-pressed={!atlas} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); set({ mapSource: 'procedural' }); }}>
                   <Icon name="dice" size={2.5} /><span><b>Roll a seed</b><small>Same number, same world</small></span>
@@ -77,13 +156,15 @@ export function Skirmish(): VNode {
               <p class="ev-t-body-sm ev-skir__mood">{cfg.biome === 'random' ? 'Wherever the survey lands.' : `${BIOME[cfg.biome].mood}.`}</p>
               <div class="ev-skir__two">
                 <Field stack label="Size" hint={SIZE_NOTE[cfg.size]}><SegmentedControl block value={cfg.size} onChange={(size) => set({ size })} options={[{ value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'large', label: 'Large' }]} /></Field>
-                <Field stack label="Seed" hint="Press R to roll again">
+                <Field stack label="Seed" hint={atlas ? 'The same wish and seed bring the same map' : 'Press R to roll again'}>
                   <div class="ev-row ev-gap-2">
                     <TextInput class="ev-grow" block mono value={String(cfg.seed)} maxLength={9} aria-label="Seed" onInput={(v) => set({ seed: Number(v.replace(/\D/g, '')) || 0 })} />
                     <IconButton icon={<span key={roll} class={roll ? 'ev-skir__dice' : ''}><Icon name="dice" /></span>} label="New seed" onClick={dice} />
                   </div>
                 </Field>
               </div>
+              <Forecast cfg={cfg} />
+              <Code cfg={cfg} onLoad={(c) => { setRoll((n) => n + 1); set({ ...c, prompt: cfg.prompt }); }} />
             </div>
           </ScrollArea>
         </Panel>
@@ -119,7 +200,8 @@ export function Skirmish(): VNode {
                   {hist.slice(0, 4).map((r) => (
                     <div key={r.missionId + r.date} class="ev-skir__run">
                       <MedalIcon medal={r.medal} size={1.5} /><span class={`ev-tone-${DIFF_TONE[r.difficulty]}`}>{diffName(r.difficulty)}</span>
-                      <small>{r.victory ? `${r.wavesCleared} waves` : `Fell on wave ${r.wavesCleared + 1}`}</small><b class="ev-t-num">{fmtInt(r.score)}</b>
+                      <small>{r.missionId.startsWith('daily-') ? 'Vigil: ' : ''}{r.victory ? `${r.wavesCleared} waves` : `Fell on wave ${r.wavesCleared + 1}`}</small><b class="ev-t-num">{fmtInt(r.score)}</b>
+                      {r.skirmish && <Button size="sm" variant="ghost" icon={<Icon name="restart" />} onClick={() => again(r.skirmish as SkirmishConfig)}>Again</Button>}
                     </div>
                   ))}
                 </div>

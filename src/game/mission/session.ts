@@ -70,7 +70,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
     map: mission.map, difficulty: launch.difficulty, seed: launch.seed, startFlux: mission.startFlux, waveCount: launch.waveCount,
     interWaveTime: mission.interWaveTime, allowedTowers: mission.allowedTowers, allowedAbilities: mission.allowedAbilities,
     allowedEnemies: mission.allowedEnemies.length ? mission.allowedEnemies : undefined, mutators: launch.mutators,
-    tech: services.profile().tech, scriptedWaves: mission.waves.length ? mission.waves : undefined, missionId: mission.id,
+    tech: services.profile().tech, effects: launch.effects, scriptedWaves: mission.waves.length ? mission.waves : undefined, missionId: mission.id,
   });
   const s = sim.state;
   const mapEnv: EnvSettings = envForMap(mission.map);
@@ -116,7 +116,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
   let lastWave = s.wave.index;
   const checkpoints: Checkpoint[] = [];
   const modules: MissionModule[] = [];
-  const chorusLog: DebriefData['chorusLog'] = [];
+  const chorusLog: DebriefData['chorusLog'] = hooks.resume ? [...(hooks.resumeLog ?? [])] : [];
   const hasModules = !!hooks.modules?.length;
   const hud = createMissionHud(services, launch, sim, hasModules);
   /** The bot: from the start with `?autoplay=1`, or handed the controls later through `__game.autoplay`. */
@@ -414,12 +414,17 @@ export async function createMissionSession(services: Services, launch: MissionLa
   let resolveFinished: (o: MissionOutcome) => void = () => undefined;
   let settled = false;
   const finished = new Promise<MissionOutcome>((r) => { resolveFinished = r; });
+  const outcomeNow = (reason: MissionOutcome['reason']): MissionOutcome => buildOutcome({
+    reason, launch, sim, profile: services.profile(), campaigns: ui.campaigns.peek(), chorusLog, nemesisNote: runtime.nemesisNote,
+  });
+  /** What onVerdict got. By the time of the debrief the profile contains it, so what is new cannot be worked out again. */
+  let verdict: MissionOutcome | null = null;
   function settle(reason: MissionOutcome['reason']): void {
     if (settled) return;
     settled = true;
-    resolveFinished(buildOutcome({
-      reason, launch, sim, profile: services.profile(), campaigns: ui.campaigns.peek(), chorusLog, nemesisNote: runtime.nemesisNote,
-    }));
+    resolveFinished(verdict?.reason === reason
+      ? { ...verdict, debrief: { ...verdict.debrief, chorusLog: [...chorusLog], nemesisNote: runtime.nemesisNote } }
+      : outcomeNow(reason));
   }
 
   /** Where the latest core left the map: a defeat is watched there, a victory at the Hearth. */
@@ -428,6 +433,8 @@ export async function createMissionSession(services: Services, launch: MissionLa
   async function finish(outcome: 'victory' | 'defeat'): Promise<void> {
     if (ended) return;
     ended = true;
+    verdict = outcomeNow(outcome);
+    try { hooks.onVerdict?.(verdict); } catch (e) { console.error('[mission] onVerdict threw', e); }
     cancelIntro();
     ix.selectedTowerId = 0;
     ix.placing = null;

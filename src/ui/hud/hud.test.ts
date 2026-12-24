@@ -39,6 +39,7 @@ describe('resolveKey', () => {
     expect(resolveKey(key('KeyZ', 'z'), hud)).toEqual({ do: 'ability', kind: 'orbital_lance' });
     expect(resolveKey(key('KeyT', 't'), hud)).toEqual({ do: 'targeting' });
     expect(resolveKey(key('NumpadEnter', 'Enter'), hud)).toEqual({ do: 'comms' });
+    expect(resolveKey(key('Delete', 'Delete'), hud)).toEqual({ do: 'sell' }); // asks twice for a Mk III, like X
   });
   it('slows down with shift+minus, numpad minus or [, and with plain minus when no tower uses it', () => {
     const hud = setup().state.hud.value;

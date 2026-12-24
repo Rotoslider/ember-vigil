@@ -21,6 +21,8 @@ import { createPathCache, nearestPathDir } from './paths';
 const CLICK_SLOP = 6;
 /** World metres of drag before the player's direction replaces the path direction. */
 const AIM_DRAG_MIN = 1.5;
+/** Bit of the right button in `PointerEvent.buttons`. */
+const RIGHT = 2;
 
 export interface InputActions {
   /** Try to build; `keep` = stay in placement mode afterwards. Returns success. */
@@ -183,8 +185,15 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
     }
   }
 
+  // With several buttons down, only the first press and the last release are pointerdown and pointerup: the rest arrive as moves.
   function onMove(e: PointerEvent): void {
     track(e);
+    if (rmb && !(e.buttons & RIGHT)) rmb = null;
+    if (aimDrag && e.buttons & RIGHT) {
+      aimDrag = null;
+      if (act.active()) act.cancel();
+      return;
+    }
     if (!painting) return;
     if (!(e.buttons & 1) || !e.shiftKey || !ix.placing) { painting = false; return; }
     // Shift-drag paints a wall: silently skip cells that refuse
@@ -205,6 +214,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
       }
       return;
     }
+    if (!(e.buttons & RIGHT)) rmb = null;
     if (e.button !== 0) return;
     painting = false;
     if (aimDrag && aimDrag.id === e.pointerId) {
@@ -255,7 +265,7 @@ export function createMissionInput(engine: EngineApi, world: World, sim: Sim, vi
       case 'Escape': c.setPauseMenu(true); break;
       case 'Space': c.togglePause(); break;
       case 'U': c.upgradeSelected(); break;
-      case 'X': case 'Delete': c.sellSelected(); break;
+      case 'X': c.sellSelected(); break;
       case 'N': c.callNextWave(); break;
       case 'H': c.focusHearth(); break;
       case 'T': {

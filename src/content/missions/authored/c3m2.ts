@@ -123,6 +123,7 @@ export const waves: WavePlan[] = [
       { kind: 'thrall', count: 8, interval: 2, delay: 16, entrance: 'A' },
     ],
     stratagems: [],
+    lockStratagems: true,
   },
   {
     index: 3, source: 'script',
@@ -167,6 +168,7 @@ export const waves: WavePlan[] = [
       { kind: 'skitter', count: 20, interval: 0.4, delay: 23, entrance: 'B' },
     ],
     stratagems: [],
+    lockStratagems: true,
   },
   {
     index: 7, source: 'script',
@@ -177,6 +179,7 @@ export const waves: WavePlan[] = [
       { kind: 'dart', count: 12, interval: 0.55, delay: 18, entrance: 'B' },
       { kind: 'shade', count: 6, interval: 1.3, delay: 27, entrance: 'B' },
       { kind: 'manta', count: 2, interval: 1, delay: 24, entrance: 'air1', minDifficulty: 'warden' },
+      { kind: 'wisp', count: 10, interval: 0.25, delay: 28, entrance: 'air1', minDifficulty: 'warden', maxDifficulty: 'veteran' },
     ],
     stratagems: [
       { kind: 'decoy_feint', time: 10, entrance: 'A' },
@@ -241,6 +244,8 @@ export const waves: WavePlan[] = [
       { kind: 'mender', count: 2, interval: 3.5, delay: 5, entrance: 'B' },
       { kind: 'skitter', count: 16, interval: 0.25, delay: 12, entrance: 'A' },
       { kind: 'warder', count: 1, interval: 0.7, delay: 3, entrance: 'B' },
+      { kind: 'wisp', count: 24, interval: 0.15, delay: 24, entrance: 'air1', elite: true, minDifficulty: 'warden', maxDifficulty: 'warden' },
+      { kind: 'wisp', count: 8, interval: 0.2, delay: 24, entrance: 'air1', elite: true, minDifficulty: 'veteran', maxDifficulty: 'veteran' },
     ],
     stratagems: [
       { kind: 'emp_storm', time: 26, cell: { x: 18, z: 10 } },
@@ -278,7 +283,8 @@ export const waves: WavePlan[] = [
       { kind: 'manta', count: 6, interval: 0.9, delay: 23, entrance: 'air2' },
       { kind: 'wisp', count: 22, interval: 0.25, delay: 15, entrance: 'air2' },
       { kind: 'wisp', count: 24, interval: 0.3, delay: 35, entrance: 'air1', elite: false, maxDifficulty: 'recruit' },
-      { kind: 'wisp', count: 36, interval: 0.15, delay: 36, entrance: 'air1', elite: true, minDifficulty: 'warden', maxDifficulty: 'veteran' },
+      { kind: 'wisp', count: 36, interval: 0.15, delay: 36, entrance: 'air1', elite: true, minDifficulty: 'warden', maxDifficulty: 'warden' },
+      { kind: 'wisp', count: 20, interval: 0.15, delay: 36, entrance: 'air1', elite: true, minDifficulty: 'veteran', maxDifficulty: 'veteran' },
       { kind: 'wisp', count: 28, interval: 0.25, delay: 35, entrance: 'air1', minDifficulty: 'nightmare' },
       { kind: 'shade', count: 5, interval: 1, delay: 33, entrance: 'B', elite: true },
       { kind: 'dart', count: 12, interval: 0.45, delay: 30, entrance: 'B' },

@@ -73,6 +73,8 @@ interface Item {
 const MAX_QUEUE = 24;
 /** A live line goes on without its next sentence when that takes longer than this. */
 const NEXT_PART_MS = 6000;
+/** Speech requests under way at once, for lines somebody waits for and for warm-ups. The browser has six connections for everything. */
+const MAX_FETCHES = { urgent: 2, background: 1 };
 /** A shorter opening would be over before the next sentence is ready. */
 const MIN_PART_WORDS = 4;
 
@@ -112,6 +114,9 @@ interface CacheEntry {
   bytes: number;
   /** Asked for as a warm-up and still on its way. */
   waiting: 'background' | 'urgent' | null;
+  /** Lines and warm-ups that want it. When the last one leaves while it is under way, it is cancelled. */
+  users: Set<object>;
+  abort: AbortController;
 }
 
 export class VoiceDirector {
@@ -121,6 +126,7 @@ export class VoiceDirector {
   private voices: boolean;
   private readonly cache = new Map<string, CacheEntry>();
   private cached = 0;
+  private readonly slots = { urgent: { busy: 0, queue: [] as (() => void)[] }, background: { busy: 0, queue: [] as (() => void)[] } };
   private disposed = false;
   private running = false;
 
@@ -155,7 +161,7 @@ export class VoiceDirector {
       }
       const at = this.queue.findIndex((q) => q.priority < priority);
       this.queue.splice(at < 0 ? this.queue.length : at, 0, item);
-      if (this.queue.length > MAX_QUEUE) this.queue.pop()?.resolve('dropped');
+      if (this.queue.length > MAX_QUEUE) this.finish(this.queue.pop()!, 'dropped');
       if (this.queue[0] === item) void this.fetchAll(item); // start early; it may be next
       void this.run();
     });
@@ -164,12 +170,16 @@ export class VoiceDirector {
   /** Several lines in order. A cut or cleared line ends the sequence, so skipping a briefing works. */
   async speakAll(lines: readonly DialogueLine[], opts: SpeakOptions = {}): Promise<SpeakOutcome[]> {
     const out: SpeakOutcome[] = [];
+    let ahead = {};
     for (let i = 0; i < lines.length; i++) {
       const said = this.speak(lines[i], opts);
-      if (lines[i + 1]) void this.fetch(lines[i + 1]);
+      this.release(ahead); // the line itself wants it now
+      ahead = {};
+      if (lines[i + 1]) void this.fetch(lines[i + 1], ahead);
       out.push(await said);
       if (out[i] === 'cut' || out[i] === 'dropped') break;
     }
+    this.release(ahead);
     return out;
   }
 
@@ -180,14 +190,19 @@ export class VoiceDirector {
   async prewarm(lines: readonly DialogueLine[], opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal; urgent?: boolean } = {}): Promise<number> {
     let ready = 0;
     let missed = 0;
+    const user = {};
+    const leave = (): void => this.release(user);
+    opts.signal?.addEventListener('abort', leave);
     for (let i = 0; i < lines.length; i++) {
       if (opts.signal?.aborted || this.disposed || missed >= 3) break; // the service is gone: do not hold up loading
-      if (await this.fetch(lines[i], !opts.urgent)) {
+      if (await this.fetch(lines[i], user, !opts.urgent)) {
         ready++;
         missed = 0;
       } else missed++;
       opts.onProgress?.(i + 1, lines.length);
     }
+    opts.signal?.removeEventListener('abort', leave);
+    leave();
     return ready;
   }
 
@@ -205,6 +220,7 @@ export class VoiceDirector {
   dispose(): void {
     this.disposed = true;
     this.clear();
+    for (const e of this.cache.values()) if (e.waiting) e.abort.abort();
     this.cache.clear();
     this.cached = 0;
   }
@@ -214,7 +230,21 @@ export class VoiceDirector {
   private drop(which: (q: Item) => boolean): void {
     const gone = this.queue.filter(which);
     this.queue = this.queue.filter((q) => !which(q));
-    for (const q of gone) q.resolve('dropped');
+    for (const q of gone) this.finish(q, 'dropped');
+  }
+
+  /** The line is over: speech still on its way for it is not needed any more. */
+  private finish(item: Item, outcome: SpeakOutcome): void {
+    this.release(item);
+    item.resolve(outcome);
+  }
+
+  private release(user: object): void {
+    for (const [key, e] of [...this.cache]) {
+      if (!e.users.delete(user) || e.users.size || !e.waiting) continue;
+      e.abort.abort();
+      this.cache.delete(key);
+    }
   }
 
   private cut(item: Item): void {
@@ -228,7 +258,7 @@ export class VoiceDirector {
     try {
       for (let item = this.queue.shift(); item; item = this.queue.shift()) {
         if (Date.now() > item.expires) {
-          item.resolve('dropped');
+          this.finish(item, 'dropped');
           continue;
         }
         this.current = item;
@@ -239,7 +269,7 @@ export class VoiceDirector {
           outcome = 'subtitled'; // a subscriber or the audio layer threw: carry on with the next line
         }
         this.current = null;
-        item.resolve(outcome);
+        this.finish(item, outcome);
         if (this.queue.length && !item.cut) await sleep(this.opts.gapMs ?? 250);
       }
     } finally {
@@ -282,7 +312,7 @@ export class VoiceDirector {
       if (i + 1 >= parts.length || item.cut) return;
       const cut = new Promise<null>((r) => { ended = () => r(null); });
       const started = Date.now();
-      data = await Promise.race([this.fetch(parts[i + 1]), sleep(NEXT_PART_MS).then(() => null), cut]);
+      data = await Promise.race([this.fetch(parts[i + 1], item), sleep(NEXT_PART_MS).then(() => null), cut]);
       // The rest stays unspoken: leave the words up long enough to be read.
       if (!data && !item.cut) await Promise.race([sleep(Math.max(0, subtitleMs(parts.slice(i + 1).map((p) => p.text).join(' ')) - (Date.now() - started))), cut]);
     }
@@ -303,12 +333,12 @@ export class VoiceDirector {
 
   /** Ask for everything a line needs, in order; resolves with the first part. */
   private fetchAll(item: Item): Promise<ArrayBuffer | null> {
-    const [first] = item.parts.map((p) => this.fetch(p));
+    const [first] = item.parts.map((p) => this.fetch(p, item));
     return first;
   }
 
   /** Speech for a line, from memory if possible. Null without TTS. */
-  private fetch(line: DialogueLine, background = false): Promise<ArrayBuffer | null> {
+  private fetch(line: DialogueLine, user: object, background = false): Promise<ArrayBuffer | null> {
     if (!this.voices || !this.opts.audio) return Promise.resolve(null);
     const key = `${line.speaker}|${line.cue ?? ''}|${line.text}`;
     const hit = this.cache.get(key);
@@ -316,9 +346,13 @@ export class VoiceDirector {
     if (hit && (background || hit.waiting !== 'background')) {
       this.cache.delete(key); // move to the back: least recently used goes first
       this.cache.set(key, hit);
+      hit.users.add(user);
       return hit.data;
     }
-    const entry: CacheEntry = { data: this.synthesize(line, background), bytes: 0, waiting: background ? 'background' : 'urgent' };
+    const abort = new AbortController();
+    const entry: CacheEntry = {
+      data: this.synthesize(line, background, abort.signal), bytes: 0, waiting: background ? 'background' : 'urgent', users: new Set([user]), abort,
+    };
     this.cache.set(key, entry);
     void entry.data.then((d) => {
       entry.waiting = null;
@@ -335,15 +369,24 @@ export class VoiceDirector {
     return entry.data;
   }
 
-  private async synthesize(line: DialogueLine, background: boolean): Promise<ArrayBuffer | null> {
+  private async synthesize(line: DialogueLine, background: boolean, signal: AbortSignal): Promise<ArrayBuffer | null> {
+    const kind = background ? 'background' : 'urgent';
+    const slot = this.slots[kind];
+    if (slot.busy < MAX_FETCHES[kind]) slot.busy++;
+    else await new Promise<void>((go) => slot.queue.push(go)); // whoever is done hands the place over
     try {
       const { client } = this.opts;
-      if (!(await client.status()).tts) return null;
-      const req: SpeechRequest = { text: line.text, speaker: line.speaker, ...(line.cue ? { cue: line.cue } : {}), ...(background ? { background } : {}) };
-      const data = await client.tts(req);
+      if (signal.aborted || !(await client.status()).tts || signal.aborted) return null;
+      const req: SpeechRequest = { text: line.text, speaker: line.speaker, ...(line.cue ? { cue: line.cue } : {}), ...(background ? { background } : {}), signal };
+      const gone = new Promise<null>((r) => signal.addEventListener('abort', () => r(null)));
+      const data = await Promise.race([client.tts(req), gone]);
       return data && data.byteLength > 44 ? data : null;
     } catch {
       return null;
+    } finally {
+      const next = slot.queue.shift();
+      if (next) next();
+      else slot.busy--;
     }
   }
 }

@@ -2,6 +2,7 @@
 import { VOICE_PRIORITY, type AdvisorSituation } from '../../ai';
 import { BARKS, enemySeen, towerBuilt, type BarkSituation } from '../../content';
 import type { DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, TowerKind } from '../../core/types';
+import { ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import { ENEMIES, STRATAGEMS, TOWERS } from '../../data';
 import type { SimEvent } from '../../sim';
 import type { AlertHud } from '../mission';
@@ -77,6 +78,16 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       hub.story(b.lines);
     }
     return beats.length > 0;
+  }
+
+  /** Put into another state before our first frame: the battle began on another page and goes on here (app/rescue.ts). */
+  function resume(): void {
+    begun = true;
+    const { stats } = sim.state;
+    runner.resume(sim.state);
+    for (const k of ENEMY_KINDS) if (stats.byEnemy[k].spawned > 0) known.add(k);
+    for (const k of TOWER_KINDS) if (stats.byTower[k].built > 0) builtKinds.add(k);
+    advisor.reset([...known]);
   }
 
   // ─────────────────────────────────────────────── what happens on the field
@@ -158,16 +169,29 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
 
   // ─────────────────────────────────────────────── the Warden speaks
   let chain: Promise<void> = Promise.resolve();
+  /** Counts rewinds. */
+  let timeline = 0;
 
-  async function converse(text: string): Promise<void> {
+  /** What "this one" and "now" meant when the Warden spoke. The answer comes seconds later. */
+  interface Moment { selected: number; timeline: number }
+  const moment = (): Moment => ({ selected: rt.selectedTowerId(), timeline });
+  let spoken: Moment | null = null;
+
+  async function converse(text: string, at: Moment): Promise<void> {
     if (over || stop.signal.aborted) return;
-    const reply = await advisor.ask(text, digest());
+    const scene = (): ReturnType<typeof digest> => ({ ...digest(), selectedTowerId: at.selected || null });
+    const reply = at.timeline === timeline ? await advisor.ask(text, scene()) : null;
     if (over || stop.signal.aborted) return;
+    if (!reply || at.timeline !== timeline) {
+      // Towers of the abandoned timeline are gone and their ids may be in use again.
+      hud.pushComms({ speaker: 'system', text: `Undone by the rewind: "${text}"`, kind: 'system' });
+      return;
+    }
     let line: DialogueLine = { speaker: reply.speaker, text: reply.text, ...(reply.cue ? { cue: reply.cue } : {}) };
     if (reply.commands.length) {
       const report = executeCommands(reply.commands, {
-        sim, digest: digest(), request: text, commands: rt.commands,
-        selectedTowerId: () => rt.selectedTowerId(), selectTower: (id) => rt.selectTower(id), focusCamera: (p) => rt.focusCamera(p),
+        sim, digest: scene(), request: text, commands: rt.commands,
+        selectedTowerId: () => at.selected, selectTower: (id) => rt.selectTower(id), focusCamera: (p) => rt.focusCamera(p),
       });
       if (report.done.length) hud.pushComms({ speaker: 'system', text: `Order carried out: ${report.done.join('. ')}.`, kind: 'system' });
       if (report.failed.length) {
@@ -179,13 +203,13 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     hub.answer(line);
   }
 
-  function askAdvisor(raw: string): void {
+  function askAdvisor(raw: string, at = moment()): void {
     const text = raw.trim().slice(0, 400);
     if (!text) return;
     hud.pushComms({ speaker: 'warden', text, kind: 'player' });
     if (over) return;
     setBusy(1);
-    chain = chain.then(() => converse(text)).catch((e) => {
+    chain = chain.then(() => converse(text, at)).catch((e) => {
       console.error('[comms] order failed', e);
       hud.pushComms({ speaker: 'system', text: 'The channel broke up. Say again.', kind: 'system' });
     }).finally(() => setBusy(-1));
@@ -197,8 +221,9 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     onListening(on) {
       hud.setListening(on);
       if (on) hub.hush(VOICE_PRIORITY.dialogue); // she stops talking when you start
+      else spoken = moment();
     },
-    onText: askAdvisor,
+    onText: (text) => askAdvisor(text, spoken ?? undefined),
     onError(message) {
       hud.pushAlert(message, 'warn');
       hud.pushComms({ speaker: 'system', text: message, kind: 'system' });
@@ -207,7 +232,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
   });
 
   rt.registerCommands({
-    askAdvisor,
+    askAdvisor: (text) => askAdvisor(text),
     talk(on) {
       if (!on) talk.stop();
       else if (!over) void talk.start();
@@ -246,12 +271,14 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       if (intelAt >= 0 && clock >= intelAt) tellIntel();
     },
     resync() {
+      timeline++;
       // Whatever was being said belongs to the timeline that was undone.
       hub.silence();
       covered.clear();
       intelAt = -1;
       intelTold = -1;
-      notify('rewind');
+      if (begun) notify('rewind');
+      else resume();
     },
     async onEnd() {
       stop.abort();

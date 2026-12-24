@@ -1,11 +1,11 @@
 /** The whole server and the browser client against fake upstream services. */
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAiClient } from '../src/ai/client';
+import { createAiClient, type SpeechRequest } from '../src/ai/client';
 import { createGameServer, type GameServer } from './app';
 import { DEFAULT_CONFIG, type ServerConfig } from './config';
 
@@ -81,6 +81,34 @@ describe('chat', () => {
     expect(seen).toHaveLength(3);
     await post('/chat', { messages, json: true });
     expect(seen).toHaveLength(4);
+  });
+
+  it('does not give up thinking control over one passing 400', async () => {
+    let calls = 0;
+    // A thinking model: without reasoning_effort it uses up its tokens and says nothing.
+    reply = (_q, res, body) => (++calls === 1 ? json(res, 400, { error: 'Model unloaded.' }) : json(res, 200, say(body.includes('reasoning_effort') ? 'ok' : '')));
+    expect((await post('/chat', { messages })).status).toBe(502);
+    for (let i = 0; i < 3; i++) expect((await post('/chat', { messages })).status).toBe(200);
+  });
+
+  it('tries the full request again some time after an unclear 400, but not after a clear one', async () => {
+    const clock = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    for (const [error, tries] of [['Model unloaded.', 1], ["Unrecognized request argument supplied: reasoning_effort", 0]] as const) {
+      clock.mockReturnValue(start);
+      const fresh = await createGameServer(cfg);
+      const ask = (): Promise<Response> => fetch(`${fresh.url}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }) });
+      let first = true;
+      reply = (_q, res) => { if (first) json(res, 400, { error }); else json(res, 200, say('ok')); first = false; };
+      seen = [];
+      await ask();
+      await ask();
+      clock.mockReturnValue(start + 61_000);
+      await ask();
+      expect(seen).toHaveLength(4);
+      expect(seen.slice(2).filter((s) => s.body.includes('reasoning_effort')), error).toHaveLength(tries);
+      await fresh.close();
+    }
   });
 
   it('retries a dropped connection once, but not an HTTP error', async () => {
@@ -185,6 +213,26 @@ describe('tts', () => {
     expect(await readdir(path.join(cfg.dataDir, 'cache', 'tts'))).toHaveLength(1);
   });
 
+  it('drops a queued line when the browser does not want it any more', async () => {
+    let open = (): void => undefined;
+    const held = new Promise<void>((done) => { open = done; });
+    reply = (_q, res) => void held.then(() => wav(res));
+    const client = createAiClient(api());
+    const first = client.tts({ text: 'first', speaker: 'system' });
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    const ctrl = new AbortController();
+    const stale: SpeechRequest = { text: 'stale', speaker: 'system', signal: ctrl.signal };
+    const second = client.tts(stale);
+    await new Promise((r) => setTimeout(r, 100));
+    ctrl.abort();
+    expect(await second).toBeNull();
+    await new Promise((r) => setTimeout(r, 100));
+    open();
+    expect(await first).not.toBeNull();
+    expect((await post('/tts', { text: 'last', speaker: 'system' })).status).toBe(200);
+    expect(seen.map((s) => JSON.parse(s.body).input)).toEqual(['first', 'last']);
+  });
+
   it('answers 503 when both engines fail; the client gives null', async () => {
     reply = (_q, res) => json(res, 500, {});
     expect((await post('/tts', line)).status).toBe(503);
@@ -212,6 +260,95 @@ describe('stt and status', () => {
 });
 
 describe('store', () => {
+  function fakeLocalStorage(): void {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+      key: (i: number) => [...data.keys()][i] ?? null,
+      get length() {
+        return data.size;
+      },
+    });
+  }
+  const onDisk = async (key: string): Promise<unknown> => ((await (await fetch(`${api()}/store/${encodeURIComponent(key)}`)).json()) as { value?: unknown }).value;
+
+  it('does not let a document begun without the server replace the one it has', async () => {
+    const start = createAiClient(api());
+    await start.store.set('profile', [1, 2]);
+    await start.store.set('settings', 'old');
+    const merge = (a: unknown, b: unknown): unknown => [...new Set([...(a as number[]), ...(b as number[])])].sort();
+    const options = { reconcile: { profile: merge } };
+    const { port } = game;
+    await game.close();
+    // Another browser: nothing mirrored. Its reader is told "nothing" and starts afresh.
+    fakeLocalStorage();
+    const { store } = createAiClient(api(), options);
+    expect(await store.get('profile')).toBeNull();
+    expect(await store.set('profile', [3])).toBe(true);
+    expect(await store.set('settings', 'new')).toBe(true);
+    cfg.server.port = port;
+    game = await createGameServer(cfg);
+    await store.list('');
+    expect(await onDisk('profile')).toEqual([1, 2, 3]);
+    // The game still holds its own short version and goes on saving it.
+    await store.set('profile', [3, 4]);
+    expect(await onDisk('profile')).toEqual([1, 2, 3, 4]);
+    // Without a rule for merging, the old document is kept aside.
+    expect(await onDisk('settings')).toBe('new');
+    expect(await onDisk('backup:settings')).toBe('old');
+    // Once read, the document is the reader's to replace; and erasing means erasing.
+    expect(await store.get('profile')).toEqual([1, 2, 3, 4]);
+    await store.set('profile', [9]);
+    expect(await onDisk('profile')).toEqual([9]);
+  });
+
+  it('merges when only the first read failed, and still lets the player erase', async () => {
+    await createAiClient(api()).store.set('profile', [1]);
+    const { port } = game;
+    await game.close();
+    const { store } = createAiClient(api(), { reconcile: { profile: (a, b) => [...(a as number[]), ...(b as number[])] } });
+    expect(await store.get('profile')).toBeNull();
+    cfg.server.port = port;
+    game = await createGameServer(cfg);
+    await store.set('profile', [2]);
+    expect(await onDisk('profile')).toEqual([1, 2]);
+    await store.remove('profile');
+    await store.set('profile', []);
+    expect(await onDisk('profile')).toEqual([]);
+  });
+
+  it('does not lose the copy in the browser when the file on the server is damaged or gone', async () => {
+    fakeLocalStorage();
+    const { store } = createAiClient(api(), { restore: ['profile'] });
+    const file = (key: string): string => path.join(cfg.dataDir, 'store', `${key}.json`);
+    for (const key of ['profile', 'settings']) {
+      await store.set(key, { level: 7 });
+      await writeFile(file(key), '{"level": 7, "na');
+      expect(await store.get(key)).toEqual({ level: 7 });
+      expect(await store.get(key)).toEqual({ level: 7 });
+      await store.set(key, { level: 8 });
+      expect(await onDisk(key)).toEqual({ level: 8 });
+      expect(await readFile(`${file(key)}.damaged`, 'utf8')).toBe('{"level": 7, "na'); // for repair by hand
+      await rm(file(key));
+    }
+    expect(await store.get('profile')).toEqual({ level: 8 });
+    expect(await onDisk('profile')).toEqual({ level: 8 });
+    expect(await store.get('settings')).toBeNull(); // removed elsewhere, as far as anyone can tell
+    // Erased by the player: stays erased.
+    await store.remove('profile');
+    expect(await store.get('profile')).toBeNull();
+    // A browser without a copy starts afresh, and what it saves does arrive.
+    await writeFile(file('profile'), 'x');
+    vi.unstubAllGlobals();
+    fakeLocalStorage();
+    const other = createAiClient(api(), { restore: ['profile'], reconcile: { profile: () => 'merged' } }).store;
+    expect(await other.get('profile')).toBeNull();
+    await other.set('profile', { level: 1 });
+    expect(await onDisk('profile')).toEqual({ level: 1 });
+  });
+
   it('stores, lists and removes documents, even with hostile keys', async () => {
     const { store } = createAiClient(api());
     expect(await store.set('../../evil', { n: 1 })).toBe(true);
@@ -224,16 +361,7 @@ describe('store', () => {
   });
 
   it('keeps changes made offline and sends them when the server is back', async () => {
-    const data = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => void data.set(k, v),
-      removeItem: (k: string) => void data.delete(k),
-      key: (i: number) => [...data.keys()][i] ?? null,
-      get length() {
-        return data.size;
-      },
-    });
+    fakeLocalStorage();
     const client = createAiClient(api());
     await client.store.set('gone', 1);
     await client.store.set('profile', { level: 1 });

@@ -430,7 +430,7 @@ function auraBeacon(ctx: Ctx, t: TowerState): void {
     if (dx * dx + dz * dz > r2) continue;
     if (mark > e.marked) e.marked = mark;
     if (bounty > e.bountyPct) e.bountyPct = bounty;
-    if (e.revealT < COMBAT_RULES.recloakDelay) e.revealT = COMBAT_RULES.recloakDelay;
+    e.revealT = COMBAT_RULES.recloakDelay + DT; // above the delay = lit this tick (see 'cloak' in enemies.ts)
   }
 }
 
@@ -533,9 +533,9 @@ function attackLob(ctx: Ctx, t: TowerState): void {
   const speed = towerParam(t.kind, t.level, 'shellSpeed', 24);
   // lead the target a little (it follows a winding path, so only partially)
   const d0 = hyp2(e.x - t.x, e.z - t.z);
-  const lead = e.shock > 0 ? 0 : (d0 / speed) * 0.7;
-  let tx = e.x + ((e.x - e.px) / DT) * lead;
-  let tz = e.z + ((e.z - e.pz) / DT) * lead;
+  const lead = e.shock > 0 ? 0 : (d0 / speed) * 0.7 * e.speedBase * e.speedFactor; // metres (px = x until enemies move)
+  let tx = e.x + Math.sin(e.heading) * lead;
+  let tz = e.z + Math.cos(e.heading) * lead;
   if (!ctx.grid.passable(ctx.grid.cellAt(tx, tz))) {
     tx = e.x;
     tz = e.z;
@@ -701,10 +701,19 @@ export function updateTowers(ctx: Ctx): void {
       t.progress = 1;
     }
   }
-  // Beacon range buff (strongest wins, Beacons do not buff Beacons)
+  // Beacons, before any tower acts, so build order does not decide who profits: marks, bounty and reveal, then the
+  // range buff (strongest wins, Beacons do not buff Beacons). The marks are cleared here and not at the start of the
+  // tick, so what strikes earlier in it (the Orbital Lance, in updateZones) still finds last tick's.
+  const enemies = s.enemies;
+  for (let i = 0; i < enemies.length; i++) {
+    enemies[i].marked = 0;
+    enemies[i].bountyPct = 0;
+  }
   for (let i = 0; i < towers.length; i++) {
     const b = towers[i];
     if (b.kind !== 'beacon' || b.state !== 'active') continue;
+    b.range = baseRange(ctx, b);
+    auraBeacon(ctx, b);
     const pct = towerParam(b.kind, b.level, 'rangeBuffPct');
     const r = towerParam(b.kind, b.level, 'buffRadius');
     for (let k = 0; k < towers.length; k++) {
@@ -730,8 +739,7 @@ export function updateTowers(ctx: Ctx): void {
       case 'lob': attackLob(ctx, t); break;
       case 'missile': attackMissile(ctx, t); break;
       case 'chain': attackChain(ctx, t); break;
-      case 'support': auraBeacon(ctx, t); break;
-      default: break; // drones: see drones.ts
+      default: break; // support (Beacon): above; drones: see drones.ts
     }
   }
 }

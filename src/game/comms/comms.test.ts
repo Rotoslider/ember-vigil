@@ -184,9 +184,17 @@ describe('orders on a real sim', () => {
     const ids = [sim.build('sentry', 2, 2)!, sim.build('sentry', 3, 2)!, sim.build('lance', 4, 2)!];
     run(sim, 20);
     expect(executeCommands([{ cmd: 'upgrade', which: 'selected' }], deps(sim, '', ids[2])).done[0]).toBe('Lance to Mk II upgrading');
-    expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim)).done[0]).toBe('2 Sentries upgrading');
+    expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim, 'upgrade the sentries')).done[0]).toBe('2 Sentries upgrading');
     expect(executeCommands([{ cmd: 'upgrade', which: 'all' }], deps(sim)).failed).toHaveLength(1); // all busy
     expect(executeCommands([{ cmd: 'upgrade', which: 'selected' }], deps(sim)).failed).toHaveLength(1); // nothing selected
+  });
+
+  it('upgrades one unless the Warden said several', () => {
+    const sim = mkSandbox();
+    for (const x of [2, 3, 4]) sim.build('sentry', x, 2);
+    run(sim, 20);
+    expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim, 'Upgrade the Sentry')).done).toEqual(['Sentry to Mk II upgrading']);
+    expect(sim.state.towers.filter((t) => t.state === 'upgrading')).toHaveLength(1);
   });
 
   it('sells one unless the Warden said several', () => {
@@ -441,6 +449,65 @@ describe('modules', () => {
     await vi.advanceTimersByTimeAsync(9000);
     await ends;
     expect(done).toBe(true);
+  });
+
+  const order = (text: string, commands: unknown[]) => (r: ChatRequest): unknown => (r.json && r.tag === 'advisor' ? { speaker: 'vesta', text, commands } : undefined);
+
+  it('means the tower that was selected when the Warden spoke', async () => {
+    const m = await boot(fakeAi({ delay: 1500, reply: order('Selling it.', [{ cmd: 'sell', which: 'selected' }]) }), mkMission(), mkSandbox());
+    const [bad, good] = [m.sim.build('scorch', 2, 2)!, m.sim.build('sentry', 3, 2)!];
+    let selected = bad;
+    (m.rt as { selectedTowerId: () => number }).selectedTowerId = () => selected;
+    m.rt.commands.askAdvisor('Sell this one');
+    selected = good; // a second later the Warden looks at another one
+    await m.play(3);
+    expect(m.sim.state.towers.map((t) => t.id)).toEqual([good]);
+    m.mods.forEach((x) => x.dispose());
+  });
+
+  it('drops an order that was given before a rewind', async () => {
+    const m = await boot(fakeAi({ delay: 1500, reply: order('Building a Sentry.', [{ cmd: 'build', tower: 'sentry' }]) }), mkMission(), mkSandbox());
+    m.rt.commands.askAdvisor('build a sentry');
+    m.rt.commands.askAdvisor('build another sentry');
+    await m.play(0.5);
+    m.mods.forEach((x) => x.resync());
+    await m.play(5);
+    expect(m.sim.state.towers).toHaveLength(0);
+    expect(m.log.filter((l) => l.text.startsWith('Undone by the rewind'))).toHaveLength(2);
+    expect(m.log.some((l) => l.text === 'Building a Sentry.')).toBe(false);
+    m.rt.commands.askAdvisor('build a sentry');
+    await m.play(3);
+    expect(m.sim.state.towers).toHaveLength(1);
+    m.mods.forEach((x) => x.dispose());
+  });
+
+  it('does not start over in a battle that began on another page', async () => {
+    const dialogue: DialogueBeat[] = [
+      { trigger: { on: 'missionStart' }, lines: say('We are live.'), once: true }, { trigger: { on: 'waveStart', wave: 0 }, lines: say('Wave one.') },
+      { trigger: { on: 'waveClear', wave: 0 }, lines: say('Clear.') }, { trigger: { on: 'firstSeen', kind: 'husk' }, lines: say('A Husk.'), once: true },
+      { trigger: { on: 'firstKill', kind: 'husk' }, lines: say('One down.') }, { trigger: { on: 'towerBuilt', kind: 'sentry' }, lines: say('A Sentry.'), once: true },
+      { trigger: { on: 'towerBuilt', kind: 'rail' }, lines: say('A Rail.'), once: true }, { trigger: { on: 'waveStart', wave: 1 }, lines: say('Wave two.') },
+    ];
+    const mission = mkMission({ dialogue });
+    const before = mkSim({ missionId: mission.id });
+    before.setWavePlan(plan(0, [group('husk', 12)]));
+    for (const [x, z] of [[8, 6], [7, 5]]) before.build('sentry', x, z);
+    before.callNextWave();
+    runUntil(before, () => before.state.stats.byEnemy.husk.killed > 0, 120);
+    expect(before.state.wave).toMatchObject({ index: 0, inProgress: true });
+
+    const m = await boot(fakeAi({ llm: false }), mission);
+    m.sim.restore(before.snapshot());
+    m.mods.forEach((x) => x.resync());
+    await m.play(8);
+    const texts = (): string[] => m.log.map((l) => l.text);
+    for (const old of ['We are live.', 'Wave one.', 'A Husk.', 'One down.', 'A Sentry.']) expect(texts()).not.toContain(old);
+    expect(m.alerts.some((a) => a.startsWith('New contact: Husk'))).toBe(false);
+    // What has not happened yet still gets its lines.
+    m.mods.forEach((x) => x.onEvents([ev({ type: 'towerBuilt', kind: 'rail' }), ev({ type: 'waveClear', wave: 0 }), ev({ type: 'waveStart', wave: 1 })]));
+    await m.play(8);
+    for (const next of ['A Rail.', 'Clear.', 'Wave two.']) expect(texts()).toContain(next);
+    m.mods.forEach((x) => x.dispose());
   });
 
   it('does not claim what did not happen', async () => {

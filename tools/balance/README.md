@@ -17,7 +17,9 @@ npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 8 --json out.jso
 npx tsx tools/balance/run.ts --help
 ```
 
-- **Missions**: `sample`, `gen:<archetype>[:size[:seed]]`, `study`, `campaign`, or a mission id. An id loads
+- **Missions**: `sample`, `gen:<archetype>[:size[:seed]]`, `study`, `campaign`, or a mission id. As the game launches them, with the
+  compensation for the ground: `skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]` (whole arsenal; `skir0:` a new Warden's), `daily:<yyyy-mm-dd>`,
+  `exp:<campaign.json>#<n>` (mission n of an ATLAS campaign). `gen:` and `study` are the older skirmish without it. An id loads
   `src/content/missions/authored/<id>.ts` (`map`, `waves`) when it exists; otherwise a *stand-in* is generated from the
   brief (`--stand-in` forces that). Stand-ins check the roster and pacing, not the level design.
 - **Waves**: exactly the game's. `play.ts` runs the game's own `WavePlanner` (`src/game/comms/planner.ts`) with the LLM off and the
@@ -116,7 +118,7 @@ Per map with the shipped data (wins, cores kept). Generated maps are medium, num
 | ring:4 | 4/4 100% | 4/4 97% | 4/4 78% | 3/4 25% | 4/4 54% |
 | ring:21 | 4/4 92% | 4/4 100% | 4/4 69% | 3/4 39% | 4/4 50% |
 
-The map matters more than one step of difficulty. `crossroads:4` and `serpentine:4` are brutal, `gauntlet_loop:21` and
+(Before the ground was evened out; see `docs/SKIRMISH.md`.) The map matters more than one step of difficulty. `crossroads:4` and `serpentine:4` are brutal, `gauntlet_loop:21` and
 `serpentine:21` are gentle; skirmish generation has no notion of map difficulty yet.
 
 ## recommended-data.patch

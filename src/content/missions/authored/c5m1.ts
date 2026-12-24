@@ -7,15 +7,26 @@
  *   - Close the North Stair (three towers on row 6) and arms A and B must walk the whole wheel, like C.
  *   - Close the rear court (row 23 or 24, four towers) and thieves must climb back up to the northern gate.
  * Steps to the Hearth: A 52, B 66, C 85. Rear dock 14 steps from the Hearth, northern gate 52.
- * Air: air1 north, air3 south-west, air2 the long lap (the Seraph's).
+ * Air: air1 north, air3 south-west, air2 the long lap (the Seraph's). On its way out air2 crosses the hub court and the North
+ * Stair and leaves over the north-west rim: about two minutes for a Seraph with two cores, long enough to shoot it down.
  *
- * Bot results (wins, cores kept):       waves below, 6 seeds     HeuristicDirector (what 'unbound' plays), 3 seeds
- *   recruit    novice                   6/6  62%                 3/3  56%
- *   warden     competent                6/6  83%                 3/3  89%
- *   veteran    competent                6/6  39%                 3/3  67%
- *   nightmare  competent                0/6   0%                 1/3  15%
- *   nightmare  expert                   5/6  39%                 3/3  45%
- * Nearly every core goes to the two bosses (waves 13 and 20) and to waves 15 and 17.
+ * The idea: the whole song once, from the first voice to the last. Three movements with a rest after each (waves 6, 11, 16), a
+ * Seraph in the middle, the Cantor at the end. It should be won, and it should cost something.
+ *
+ * What each difficulty adds (besides hull, speed and counts):
+ *   Recruit, Warden     the two bosses only; a sound defence shoots the Seraph down on its way out.
+ *   Veteran, Nightmare  a second Seraph ahead of the Cantor in the last wave.
+ * The Seraph's own wave is locked: no Air Raid or Relay Runners beside it.
+ *
+ * Bot results: the game's planner, LLM off, no tech        wins    cores kept   seeds
+ *   recruit    novice                                      16/16   91%          16
+ *   warden     competent                                   16/16   93%          16   (4 games lost 3 or 4 cores)
+ *   veteran    competent                                   29/32   52%          32
+ *   nightmare  competent                                    2/16    3%          16
+ *   nightmare  expert                                      19/32   18%          32
+ * With the live LLM writing the waves (3 seeds each): warden 3/3 100%, veteran 3/3 50%.
+ * Where the cores go on Veteran: the Cantor walks out with three (it was never stopped in 32 games); the rest falls to Burrowers (waves 15 and 17)
+ * and to a Seraph that got away (the first in 7 games of 32, the second in 6).
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 

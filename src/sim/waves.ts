@@ -421,8 +421,11 @@ export function updateWaves(ctx: Ctx): void {
   for (let i = 0; i < rt.strats.length; i++) if (rt.strats[i].stage < 2) runStratagem(ctx, rt.strats[i]);
 }
 
-/** End of tick (after dead enemies were removed): counters, wave clear. Returns true when the wave was just cleared. */
-export function finishWaveTick(ctx: Ctx): boolean {
+/**
+ * End of tick (after dead enemies were removed): counters, wave clear. Returns true when the wave was just cleared.
+ * `defeated`: the last core is gone, so only the counters are brought up to date.
+ */
+export function finishWaveTick(ctx: Ctx, defeated = false): boolean {
   const s = ctx.state;
   const w = s.wave;
   const rt = ctx.priv.wave;
@@ -436,7 +439,7 @@ export function finishWaveTick(ctx: Ctx): boolean {
   for (let i = 0; i < rt.extras.length; i++) unspawned += rt.extras[i].left;
   w.remaining = w.alive + unspawned;
   w.total_units = rt.planned;
-  if (w.remaining > 0) return false;
+  if (w.remaining > 0 || defeated) return false;
   // nothing left on the field: bring forward stratagems that still add units, drop the rest
   let more = false;
   for (const st of rt.strats) {

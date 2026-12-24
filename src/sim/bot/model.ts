@@ -118,7 +118,7 @@ export class DefenceModel {
 
   constructor(private readonly sim: Sim, private readonly skill: SkillProfile) {
     const o = sim.options;
-    this.fx = resolveEffects([...mutatorEffects(o.mutators), ...techEffects(o.tech)]);
+    this.fx = resolveEffects([...mutatorEffects(o.mutators), ...techEffects(o.tech), o.effects ?? {}]);
     RATES ??= buildRates();
     const base = RATES;
     const m = skill.matchups;

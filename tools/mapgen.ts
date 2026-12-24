@@ -2,14 +2,18 @@
  * Map generator CLI — review maps as ASCII.
  *   npx tsx tools/mapgen.ts --seed 1 --size medium --archetype spiral [--biome glacier] [--count 20] [--levels]
  *   npx tsx tools/mapgen.ts --sweep 2000            validateMap pass rate over N seeds
+ *   npx tsx tools/mapgen.ts --survey 6              every archetype x size x biome, 6 seeds each: lengths, cover, ground rating
+ *   npx tsx tools/mapgen.ts --expansion "a frozen moon" --json out.json   commission a campaign through the game server
  *   npx tsx tools/mapgen.ts --atlas "two entrances, long spiral" [--count 10] [--quiet]   live LLM (config/ai.config.json)
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { BIOMES, type BiomeId, type MapDef } from '../src/core/types';
 import { atlasDesignMap } from '../src/mapgen/atlas';
+import { createAiClient } from '../src/ai';
+import { createExpansion } from '../src/game/app/expansions';
 import type { AiClient } from '../src/core/ai';
 import {
-  ARCHETYPES, MAP_SIZE_NAMES, coverageMap, generateMapTraced, validateMap, type Archetype, type MapSize,
+  ARCHETYPES, MAP_SIZE_NAMES, coverageMap, generateMapTraced, rateGround, validateMap, type Archetype, type MapSize,
 } from '../src/mapgen/index';
 
 const argv = process.argv.slice(2);
@@ -81,12 +85,63 @@ function directClient(): AiClient {
   };
 }
 
+/** Every archetype on every size and biome: minimum / median / maximum of what decides a game. */
+function survey(seeds: number, first: number): void {
+  const rows: Record<string, Record<string, number[]>> = {};
+  let maps = 0;
+  let bad = 0;
+  let plain = 0;
+  let warnings = 0;
+  for (const size of MAP_SIZE_NAMES) for (const archetype of ARCHETYPES) for (const [b, biome] of BIOMES.entries()) for (let k = 0; k < seeds; k++) {
+    const { map, trace } = generateMapTraced({ seed: first + k * 37 + b * 1000, biome, size, archetype });
+    const v = validateMap(map);
+    const g = rateGround(map);
+    maps++;
+    if (!v.ok) bad++;
+    if (trace.issues.length) plain++;
+    warnings += v.warnings.length;
+    const row = (rows[`${size} ${archetype}`] ??= {});
+    const add = (key: string, n: number): void => void (row[key] ??= []).push(n);
+    for (const e of v.stats.entrances) add('in', e.toHearth);
+    for (const e of v.stats.exits) add('out', e.fromHearth);
+    add('gates', map.entrances.length); add('air', map.airLanes?.length ?? 0); add('covered', v.stats.coverage.coveredPads); add('open', v.stats.cells.open);
+    add('fire in', Math.round(g.facts.fireMean)); add('fire out', g.facts.fireExit); add('harsh %', Math.round(100 * g.score)); add('hull %', Math.round(100 * g.hull));
+  }
+  const keys = Object.keys(Object.values(rows)[0]);
+  console.log(`| map (min/median/max) | ${keys.join(' | ')} |\n|---|${keys.map(() => '---').join('|')}|`);
+  for (const [name, row] of Object.entries(rows)) {
+    console.log(`| ${name} | ${keys.map((k) => { const s = row[k].sort((x, y) => x - y); return `${s[0]}/${s[s.length >> 1]}/${s[s.length - 1]}`; }).join(' | ')} |`);
+  }
+  console.log(`\n${maps} maps, ${bad} invalid, ${warnings} warnings, ${plain} kept although a wish of the generator was not met`);
+  if (bad) process.exitCode = 1;
+}
+
+/** The game's own way to a campaign, through the real server. Only prints and writes a file: nothing is stored in the game. */
+async function commission(wish: string): Promise<void> {
+  const ai = createAiClient(arg('server') ?? 'http://127.0.0.1:8787/api');
+  const calls: string[] = [];
+  const watched: AiClient = { ...ai, chat: async (req) => { const r = await ai.chat(req); calls.push(`${r ? (r.ms / 1000).toFixed(0) : '-'}s${r?.json ? '' : ' (cut off or not JSON)'}`); return r; } };
+  const t0 = Date.now();
+  const campaign = await createExpansion(watched, wish, { onLog: (l) => console.log(`  ${((Date.now() - t0) / 1000).toFixed(0)}s ${l}`), onProgress: () => undefined });
+  console.log(`\n${campaign.name}: ${campaign.blurb}\n${((Date.now() - t0) / 1000).toFixed(0)} s, calls ${calls.join(', ')}`);
+  for (const m of campaign.missions) {
+    const v = validateMap(m.map);
+    console.log(`- ${m.name} (${m.subtitle}): ${m.map.name}, ${m.map.meta?.description}\n  ${v.ok ? 'valid' : v.errors[0]}, ${rateGround(m.map).label.toLowerCase()} ground, ${m.waves.length} waves, twist ${m.mutators?.[0] ?? 'none'}\n  towers ${m.allowedTowers.join(' ')}\n  enemies ${m.allowedEnemies.join(' ')}`);
+    for (const l of m.briefing) console.log(`  ${l.speaker}: ${l.text}`);
+  }
+  const file = arg('json');
+  if (file) { writeFileSync(file, JSON.stringify({ campaign }, null, 1)); console.log(`\nwritten to ${file}; play it with: npx tsx tools/balance/run.ts --mission ${campaign.missions.map((_, i) => `exp:${file}#${i + 1}`).join(',')} --diff warden --skill competent`); }
+}
+
 async function main(): Promise<void> {
   const seed = num('seed') ?? 1;
   const count = num('count') ?? 1;
   const size = oneOf<MapSize>('size', MAP_SIZE_NAMES);
   const biome = oneOf<BiomeId>('biome', BIOMES);
   const archetype = oneOf<Archetype>('archetype', ARCHETYPES);
+
+  if (flag('survey')) { survey(num('survey') ?? 6, seed); return; }
+  if (flag('expansion')) { await commission(arg('expansion') ?? ''); return; }
 
   const sweep = num('sweep');
   if (sweep) {

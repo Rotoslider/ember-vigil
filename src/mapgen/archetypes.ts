@@ -264,7 +264,7 @@ const crossroads: Builder = (c) => {
   if (nu < 6 || nv < 3) return null;
   const L = new MacroLayout(nu, nv);
   const t = nu >= 8 ? rng.int(1, 2) : 1;
-  const ci = clamp(Math.floor((nu - 1) / 2) - rng.int(0, 1), 2, nu - 2 - t);
+  const ci = clamp(Math.floor((nu - 1) / 2) - (c.entrances === 3 ? 1 : rng.int(0, 1)), 2, nu - 2 - t);
   const cj = clamp(Math.floor((nv - 1) / 2) + (nv % 2 === 0 ? rng.int(0, 1) : 0), 1, nv - 2);
   const J = L.idx(ci, cj);
   const H = L.idx(ci + t, cj);
@@ -292,11 +292,24 @@ const crossroads: Builder = (c) => {
     return false;
   };
   let used = 0;
-  for (; used < c.entrances; used++) if (!grow(order[used], 'entrance', armTarget)) return null;
+  // three roads leave no room for a way out afterwards: then it is laid first
+  const exitFirst = exitThrough && c.entrances === 3;
+  const roads = (): boolean => { for (; used < c.entrances; used++) if (!grow(order[used], 'entrance', armTarget)) return false; return true; };
+  if (!exitFirst && !roads()) return null;
   if (exitThrough) {
-    L.addWalk(straight(L, H, east));
-    if (!L.addPortal(east, 'exit', 'E')) return null;
+    // out past the Hearth, winding where the roads have left room: a straight spur would be too short to win anything back on
+    const wound = growBranch(L, rng, {
+      kind: 'exit', targetOk: (n) => n === H, allowed: (n) => L.I(n) > ci + t || (L.I(n) === ci + t && L.J(n) !== cj),
+      startOk: (n) => L.I(n) > ci + t, stretchTo: Math.max(4, Math.round(c.targetNodes * 0.35)), minPortalGap: 1, direct: false,
+    });
+    // boxed in by the roads: carriers turn back along one of them and peel off
+    if (!wound && (exitFirst || !addExit(L, c, 3))) {
+      if (straight(L, H, east).slice(1).some((n) => L.occ[n] !== FREE)) return null;
+      L.addWalk(straight(L, H, east));
+      if (!L.addPortal(east, 'exit', 'E')) return null;
+    }
   }
+  if (exitFirst && !roads()) return null;
   for (; used < 3 && countExits(L) < c.exits; used++) {
     if (!grow(order[used], 'exit', Math.max(3, Math.round(c.targetNodes * 0.45)))) return null;
   }
@@ -511,7 +524,7 @@ const islands: Builder = (c) => {
     else path = bfsPath(L, entry, (n) => n === exitNode, (n) => L.occ[n] === FREE && inBlock(blk)(n), rng);
     if (!path) return null;
     // lattice nodes the carriers' run out needs so that a stolen Ember can still be won back
-    const outNodes = nu >= 9 ? 4 : 3;
+    const outNodes = nu >= 9 ? 6 : 5;
     stretchPath(L, path, last ? perBlock + outNodes : perBlock, rng, inBlock(blk), 0.3);
     L.addWalk(path);
     if (last) {

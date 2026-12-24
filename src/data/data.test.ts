@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   ABILITY_KINDS, DAMAGE_TYPES, DIFFICULTIES, ENEMY_KINDS, STRATAGEM_KINDS, TOWER_KINDS,
 } from '../core/types';
-import type { DamageType } from '../core/types';
+import type { DamageType, SkirmishConfig } from '../core/types';
 import {
   ABILITIES, DIFFICULTY, EFFECT_FAMILIES, EFFECT_KEYS, ELITE, ENEMIES, MUTATORS, STRATAGEMS, TECH, TECH_BRANCHES,
-  TECH_BY_ID, TOWERS, availableEnemies, canBuyTech, computeScore, earlyCallBonus, effectiveTowerCost,
+  TECH_BY_ID, TOWERS, availableEnemies, canBuyTech, challengeCode, computeScore, dailyChallenge, dailyStreak, earlyCallBonus, effectiveTowerCost,
   effectiveTowerDamageMult, enemyPaperThreat, insightReward, interestGain, interestRate, isEffectKey, medalFor,
-  missionInsightBase, mutatorScoreMult, paperModel, parseEffectKey, resolveEffects, resolveHit, sellValue, startFlux,
+  missionInsightBase, mutatorScoreMult, paperModel, parseEffectKey, readChallengeCode, resolveEffects, resolveHit, sellValue, startFlux,
   stratagemBudget, techEffects, tierForWave, timeToKill, towerCanTarget, towerDps, towerDpsPerFlux,
   towerEffectiveDpsPerFlux, towerTotalCost, waveBudget, waveClearBonus, waveHpScale,
 } from './index';
@@ -450,5 +450,33 @@ describe('economy', () => {
     expect(last[0]).toBeLessThan(0.7);
     for (let i = 1; i < last.length; i++) expect(last[i]).toBeGreaterThan(last[i - 1] * 1.2);
     expect(last[3]).toBeLessThan(2);
+  });
+});
+
+describe('challenge codes', () => {
+  const cfg: SkirmishConfig = { mapSource: 'procedural', seed: 0xffffffff, biome: 'orbital', size: 'large', waves: 100, difficulty: 'nightmare', directorMode: 'unbound', mutators: MUTATORS.map((m) => m.id) };
+  it('carry every field, and every mutator has a place in them', () => {
+    const code = challengeCode(cfg)!;
+    expect(code).toMatch(/^[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+    const back = readChallengeCode(code)!;
+    expect({ ...back, mutators: [...back.mutators].sort() }).toEqual({ ...cfg, mutators: [...cfg.mutators].sort() });
+    expect(challengeCode({ ...cfg, mapSource: 'atlas' })).toBeNull();
+  });
+  it('refuse a slip of the finger', () => {
+    const code = challengeCode({ ...cfg, seed: 12345, mutators: [] })!.replace(/-/g, '');
+    let missed = 0;
+    for (let i = 0; i < code.length; i++) if (readChallengeCode(code.slice(0, i) + (code[i] === '7' ? '8' : '7') + code.slice(i + 1))) missed++;
+    expect(missed).toBe(0);
+    expect(readChallengeCode('hello')).toBeNull();
+  });
+  it('the daily vigil changes with the day, and a streak counts back from today', () => {
+    const days = Array.from({ length: 30 }, (_, i) => dailyChallenge(`2027-01-${String(i + 1).padStart(2, '0')}`));
+    expect(new Set(days.map((d) => d.seed)).size).toBe(30);
+    for (const d of days) expect(d.mutators).toHaveLength(2);
+    const held = { victory: true };
+    const best = { 'daily-2026-12-22:warden': held, 'daily-2026-12-23:warden': held, 'daily-2026-12-20:warden': held };
+    expect(dailyStreak(best, new Date(2026, 11, 24, 9))).toBe(2);
+    expect(dailyStreak({ ...best, 'daily-2026-12-24:warden': held }, new Date(2026, 11, 24, 23))).toBe(3);
+    expect(dailyStreak(best, new Date(2026, 11, 26))).toBe(0);
   });
 });

@@ -91,7 +91,7 @@ export function createSim(opts: SimOptions): Sim {
   const map = options.map;
   const grid = new Grid(map);
   const diff = DIFFICULTY[options.difficulty] ?? DIFFICULTY.warden;
-  const fx = resolveEffects([...mutatorEffects(options.mutators ?? []), ...techEffects(options.tech ?? [])]);
+  const fx = resolveEffects([...mutatorEffects(options.mutators ?? []), ...techEffects(options.tech ?? []), options.effects ?? {}]);
   const coreTotal = fx.coreCountSet || Math.max(1, map.coreCount + diff.coreDelta + fx.coreCountAdd);
 
   const state: SimState = {
@@ -209,7 +209,7 @@ export function createSim(opts: SimOptions): Sim {
     state.interestRate = interestRate(diff, cc.home, cc.total, fx.interestMult);
     // outcome
     if (cc.lost >= cc.total) {
-      finishWaveTick(ctx);
+      finishWaveTick(ctx, true);
       endGame('defeat');
       return;
     }

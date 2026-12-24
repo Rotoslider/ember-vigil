@@ -518,7 +518,7 @@ export function TextInput(p: TextInputProps): VNode {
         (e.currentTarget as HTMLElement).blur();
       }
     },
-    onKeyUp: (e: KeyboardEvent) => e.stopPropagation(),
+    // keyup goes through: the camera has to hear that a key pressed before the focus came here was let go
   };
   return (
     <label class={cx('ev-input ev-cb', `ev-tone-${p.tone ?? 'cyan'}`, p.rows && 'ev-input--area', p.mono && 'ev-input--mono', p.size === 'sm' && 'ev-input--sm', p.block && 'ev-input--block', p.invalid && 'is-invalid', p.disabled && 'is-disabled', p.class)}>

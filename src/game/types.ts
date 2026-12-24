@@ -5,7 +5,7 @@
 import type { AiClient } from '../core/ai';
 import type { AssetStoreApi, AudioApi, EngineApi, MaterialLibraryApi, VfxApi } from '../core/engine';
 import type {
-  DifficultyId, MissionDef, MissionResult, Profile, Settings, Speaker, Vec3,
+  DifficultyId, MissionDef, MissionResult, Profile, Settings, SkirmishConfig, Speaker, Vec3,
 } from '../core/types';
 import type { CommsEntry, DebriefData, HudAlert, HudWave, UiCommands, UiState } from '../core/ui';
 import type { Sim, SimEvent, SimSnapshot, SimSummary } from '../sim';
@@ -41,6 +41,10 @@ export interface MissionLaunch {
   mutators: string[];
   /** Number of waves to play (mission.waves.length normally; 0 = endless). */
   waveCount: number;
+  /** Extra sim effects (src/data/effects.ts), e.g. a skirmish's compensation for easy or hard ground. Not scored. */
+  effects?: Record<string, number>;
+  /** Skirmishes: the setup it came from, kept with the result. */
+  skirmish?: SkirmishConfig;
   /** Game speed to start at (1 by default; automation may pass 4). */
   startSpeed?: number;
 }
@@ -109,6 +113,13 @@ export interface MissionHooks {
   modules?: MissionModuleFactory[];
   /** Go on from here instead of from the first wave (same launch); the session starts paused. */
   resume?: SimSnapshot;
+  /** The chorusLog of the resumed battle so far. */
+  resumeLog?: DebriefData['chorusLog'];
+  /**
+   * The battle is decided. Called once, seconds before `finished`, so that the result can be saved before the ending has
+   * played. `finished` then brings the same result with the complete debrief, or 'quit' if the player leaves the ending.
+   */
+  onVerdict?(outcome: MissionOutcome): void;
 }
 
 export interface MissionOutcome {

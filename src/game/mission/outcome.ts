@@ -27,6 +27,7 @@ export function buildOutcome(inp: OutcomeInputs): MissionOutcome {
     score: sum.score, medal: medalFor(victory, sum.coresKept, sum.coresTotal), timeSec: Math.round(sum.timeSec), kills: sum.kills,
     fluxEarned: Math.round(sum.fluxEarned), towersBuilt: sum.towersBuilt, wavesCleared: sum.wavesCleared,
     date: (inp.now ?? new Date()).toISOString(),
+    ...(launch.skirmish ? { skirmish: launch.skirmish } : {}),
   };
   const skirmish = launch.mode === 'skirmish';
   const insight = insightReward({

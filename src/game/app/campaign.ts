@@ -11,6 +11,7 @@ import { generateScriptedWaves } from '../../director';
 import type { Pace } from '../../director';
 import { ARCHETYPES, generateMap, validateMap } from '../../mapgen';
 import type { Archetype } from '../../mapgen';
+import { withoutCalderaFog } from './fog';
 
 export interface AuthoredMission { map?: MapDef; waves?: WavePlan[] }
 
@@ -63,17 +64,6 @@ export function wavesFromBrief(script: MissionScript, map: MapDef): WavePlan[] {
     allowedEnemies: script.allowedEnemies, entrances: map.entrances.map((e) => e.id), airLanes: (map.airLanes ?? []).map((l) => l.id),
     seed: hashString(`${script.id}:waves`), bossWaves: w.bossWaves, pace: paceOf(w.pace),
   });
-}
-
-/** The ashfall sky already multiplies fog: a density on top of it hides the map, so the biome preset decides. */
-export function withoutCalderaFog(m: MissionDef): MissionDef {
-  if (m.map.biome !== 'caldera') return m;
-  const { fogDensity: _fog, ...env } = m.map.env ?? {};
-  return {
-    ...m,
-    map: { ...m.map, env },
-    envEvents: m.envEvents?.map((e) => { const { fogDensity: _f, ...rest } = e.env; return { ...e, env: rest }; }),
-  };
 }
 
 export function buildMission(script: MissionScript, authored?: AuthoredMission): MissionDef {

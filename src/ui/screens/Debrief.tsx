@@ -1,7 +1,7 @@
 /** Debrief: medal ceremony, score, cores, after-action table, and what the Chorus was thinking. */
 import type { VNode } from 'preact';
 import type { DebriefData } from '../../core/ui';
-import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS } from '../../data';
+import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS, challengeCode, dailyStreak } from '../../data';
 import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, TypeText } from '../components';
 import { AbilityIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtTime, useBridge } from '../lib';
@@ -47,6 +47,8 @@ export function Debrief(): VNode {
   const rows = d.towerStats.filter((t) => t.built > 0).sort((a, b) => b.damage - a.damage);
   const max = Math.max(1, ...rows.map((t) => t.damage));
   const sum = Math.max(1, rows.reduce((s, t) => s + t.damage, 0));
+  const code = r.skirmish && !r.skirmish.daily ? challengeCode(r.skirmish) : null;
+  const streak = r.skirmish?.daily && win ? dailyStreak(state.profile.value.best) : 0;
   const unlocks = d.unlocked.towers.length + d.unlocked.abilities.length > 0;
   return (
     <ScreenShell class={cx('ev-debrief', win ? 'is-win' : 'is-loss')} tone={win ? 'amber' : 'red'} veil="heavy" onBack={cmd.quitToMenu} backLabel="Menu"
@@ -54,6 +56,7 @@ export function Debrief(): VNode {
       title={<span class="ev-debrief__title">{win ? (perfect ? 'Every light holds' : 'The Ember holds') : 'The Hearth is dark'}</span>}
       aside={<div class="ev-row ev-gap-3"><Badge size="lg" tone={DIFF_TONE[r.difficulty]}>{diffName(r.difficulty)}</Badge><Badge size="lg" tone="steel" icon={<Icon name="clock" />}>{fmtTime(r.timeSec)}</Badge></div>}
       actions={<>
+        {r.skirmish && <Button variant="secondary" size="lg" icon={<Icon name="skirmish" />} onClick={() => cmd.goto('skirmish')}>New skirmish</Button>}
         <Button variant={onward ? 'secondary' : 'primary'} tone={onward ? undefined : win ? 'amber' : 'red'} size="lg" icon={<Icon name="restart" />} keycap={onward ? undefined : 'Enter'} onClick={cmd.restartMission}>{win ? 'Play again' : 'Try again'}</Button>
         {onward && <Button variant="primary" tone="amber" size="lg" keycap="Enter" iconRight={<Icon name="forward" />} onClick={cmd.nextMission}>{finale ? 'To the ending' : 'Next mission'}</Button>}
       </>}>
@@ -79,6 +82,8 @@ export function Debrief(): VNode {
             <StatRow dense label="Flux earned" value={fmtInt(r.fluxEarned)} />
             <StatRow dense label="Towers raised" value={fmtInt(r.towersBuilt)} />
             <StatRow dense label="Difficulty bonus" value={`×${DIFFICULTY_SCORE_MULT[r.difficulty].toFixed(2)}`} />
+            {code && <StatRow dense label="Challenge code" value={<span class="ev-t-mono">{code}</span>} />}
+            {streak > 0 && <StatRow dense label="Vigils in a row" value={fmtInt(streak)} />}
             <StatRow dense tone="amber" label="Insight gained" icon={<Icon name="insight" />} value={<span class="ev-t-hi">+{d.unlocked.insight}</span>} />
           </Panel>
         </section>

@@ -61,6 +61,13 @@ const round = (v: number, step: number): number => Number((Math.round(v / step) 
 /** Names of the biome's moods (ATLAS picks one by name). */
 export const moodNames = (biome: BiomeId): string[] => (MOODS[biome] ?? MOODS.verdant).map((m) => m.label);
 
+/** The mood of a biome that comes closest to a plain word for the sky; undefined leaves it to the seed. */
+export function moodFor(biome: BiomeId, sky: 'calm' | 'storm' | 'dusk' | 'night' | undefined): string | undefined {
+  const moods = MOODS[biome] ?? MOODS.verdant;
+  const words = { calm: /noon|afternoon|sunlight|clear day/, storm: /storm|blizzard|drift/, dusk: /dusk|terminator/, night: /night/ };
+  return sky && moods.find((m) => words[sky].test(m.label))?.label;
+}
+
 /** An environment without a density leaves the fog to the biome preset. */
 export type MapEnv = Omit<EnvSettings, 'fogDensity'> & Partial<Pick<EnvSettings, 'fogDensity'>>;
 

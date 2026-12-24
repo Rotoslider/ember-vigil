@@ -154,7 +154,7 @@ class Engine implements RenderEngine {
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer = r;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.tier.maxPixelRatio));
+    r.setPixelRatio(this.wantedPixelRatio());
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping; // tone mapping happens in the composite pass
     r.shadowMap.enabled = true;
@@ -191,7 +191,12 @@ class Engine implements RenderEngine {
 
     this.setEnvironment({});
     this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
-    this.onResize = () => this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
+    this.onResize = () => {
+      // Browser zoom and another monitor change the ratio too.
+      const ratio = this.wantedPixelRatio();
+      if (ratio !== r.getPixelRatio()) r.setPixelRatio(ratio);
+      this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
+    };
     window.addEventListener('resize', this.onResize);
   }
 
@@ -243,7 +248,7 @@ class Engine implements RenderEngine {
     this.quality = q;
     this.tier = QUALITY_TIERS[q];
     this.resolutionScale = clamp(resolutionScale, 0.25, 2);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.tier.maxPixelRatio));
+    this.renderer.setPixelRatio(this.wantedPixelRatio());
     this.post.setTier(this.tier);
     this.applyTier();
     this.resize(this.cssW, this.cssH);
@@ -374,6 +379,10 @@ class Engine implements RenderEngine {
   }
 
   // ─────────────────────────────────────────────── internals
+  private wantedPixelRatio(): number {
+    return Math.min(window.devicePixelRatio || 1, this.tier.maxPixelRatio);
+  }
+
   private applyTier(): void {
     const t = this.tier;
     this.csm.configure(t.cascades, t.shadowMapSize, t.shadowBlockerTaps, t.shadowPcfTaps, t.cascadeRatio);

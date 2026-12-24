@@ -28,6 +28,8 @@ export interface SimOptions {
   mutators: string[];
   /** Owned tech perk ids (src/data/tech.ts). */
   tech: string[];
+  /** More effects in the vocabulary of src/data/effects.ts, e.g. a skirmish's compensation for its ground. */
+  effects?: Record<string, number>;
   /** Mission waves. Used for a wave when no plan was supplied with setWavePlan(); counts are scaled
    *  by difficulty.enemyCount × waveBudgetMult and elites are rolled (plans set explicitly are used verbatim). */
   scriptedWaves?: WavePlan[];

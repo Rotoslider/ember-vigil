@@ -1,19 +1,40 @@
 /**
  * ATLAS writes expansions: a typed outline of a 3-5 mission mini-campaign.
  *
- * One call plans the arc, then one short call per mission writes its dialogue. A failed call only
- * costs its own part: the template fills it in. Unlock order, wave counts and flux are ours, so any
- * outline is playable. Maps and waves are not made here; see README.md for how to finish a mission.
+ * One call plans the arc: the story, and for every mission its ground, its attack and its twist, each
+ * from a short list of words that the map and wave generators can carry out. Then one short call per
+ * mission writes its dialogue, from the finished map and waves when `realise` is given. A failed call is
+ * asked once more and then only costs its own part: the template fills it in. Unlock order, wave counts
+ * and flux are ours, so any outline is playable. See README.md for how to finish a mission.
  */
 import type { AiClient } from '../core/ai';
 import type { BiomeId, DialogueBeat, DialogueLine, EnemyKind, MissionDef, Speaker, TowerKind } from '../core/types';
 import { BIOMES, ENEMY_KINDS, TOWER_KINDS } from '../core/types';
 import { Rng, clamp, hashString } from '../core/util';
-import { ENEMIES, TOWERS } from '../data';
-import type { Pace } from '../director';
+import { ENEMIES, MUTATORS_BY_ID, TOWERS } from '../data';
+import { RHYTHMS, THEME_NAMES } from '../director';
+import type { Pace, Rhythm, Theme } from '../director';
+import { ARCHETYPES, ARCHETYPE_INFO, ELEVATION_STYLES, looseJson } from '../mapgen';
+import type { Archetype, ElevationStyle } from '../mapgen';
 import { COUNTERS } from './advisor';
 import { CUE_GUIDE, SPEECH_RULES, WORLD_PRIMER, personaPrompt } from './personas';
 import { clampWords, finite, isObject, oneOf, plain, toLine, type JsonObject } from './text';
+
+export const WEATHERS = ['calm', 'storm', 'dusk', 'night'] as const;
+/** The ground as ATLAS ordered it; the map generator carries it out. */
+export interface GroundPlan {
+  /** 'own': ATLAS draws the road itself (one more call to the model). */
+  shape: Archetype | 'own';
+  gates: 1 | 2 | 3;
+  airLanes: number;
+  /** Open floor to maze on: 0 none, 0.6 some, 1 wide. */
+  floor: number;
+  road: number;
+  elevation: ElevationStyle | 'auto';
+  sky: (typeof WEATHERS)[number] | undefined;
+  /** Name of the place on the map. */
+  place: string;
+}
 
 export interface ExpansionMission {
   /** `${expansion.id}m1`... */
@@ -23,6 +44,12 @@ export interface ExpansionMission {
   biome: BiomeId;
   /** SkirmishConfig.prompt for mapgen's atlasGenerateMap(). */
   mapWish: string;
+  ground: GroundPlan;
+  /** The attack this mission is known for, and how the pressure moves over it. */
+  lead: Theme;
+  rhythm: Rhythm;
+  /** Mutator ids: the mission's twist, at most one. */
+  mutators: string[];
   size: 'small' | 'medium' | 'large';
   waveCount: number;
   pace: Pace;
@@ -34,7 +61,7 @@ export interface ExpansionMission {
   allowedEnemies: EnemyKind[];
   newTowers: TowerKind[];
   newEnemies: EnemyKind[];
-  /** 0-based indices for generateScriptedWaves(); only the finale has one. */
+  /** 0-based indices for generateScriptedWaves(); the finale always has one. */
   bossWaves: number[];
   briefing: DialogueLine[];
   debriefWin: DialogueLine[];
@@ -51,7 +78,12 @@ export interface ExpansionOutline {
   missions: ExpansionMission[];
   /** 'mixed': some missions kept template dialogue. */
   source: 'llm' | 'mixed' | 'template';
+  /** Calls that had to be repeated or whose reply had to be patched up. */
+  repairs: number;
 }
+
+/** What the finished map and waves really hold, in words, so that the dialogue does not have to guess. */
+export interface MissionFacts { ground: string; attack: string }
 
 export interface ExpansionOptions {
   /** 3-5; default: the model decides. */
@@ -62,6 +94,8 @@ export interface ExpansionOptions {
   /** Per LLM call. Default 90 s; the calls may queue behind each other. */
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Called with the plan before any dialogue is written: make the maps and waves, and say what is in them. */
+  realise?: (outline: ExpansionOutline) => Promise<MissionFacts[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -84,7 +118,7 @@ interface Step { towers: TowerKind[]; enemies: EnemyKind[]; newTowers: TowerKind
  * Cumulative, always playable unlocks. The model's wishes move a kind up to two missions earlier or one
  * later; an enemy that needs a particular answer brings that tower with it.
  */
-export function progression(count: number, wishes: readonly { towers: TowerKind[]; enemies: EnemyKind[] }[] = []): Step[] {
+export function progression(count: number, wishes: readonly { towers: TowerKind[]; enemies: EnemyKind[] }[] = [], withheld: readonly TowerKind[] = []): Step[] {
   const place = <T extends string>(steps: readonly (readonly T[])[], wished: (i: number) => readonly T[]): Map<T, number> => {
     const at = new Map<T, number>();
     steps.forEach((kinds, step) => {
@@ -99,7 +133,10 @@ export function progression(count: number, wishes: readonly { towers: TowerKind[
   };
   const towerAt = place(TOWER_STEPS, (i) => wishes[i]?.towers ?? []);
   const enemyAt = place(ENEMY_STEPS, (i) => wishes[i]?.enemies ?? []);
-  for (const [k, needs] of Object.entries(NEEDS) as [EnemyKind, readonly TowerKind[]][]) {
+  for (const k of withheld) towerAt.delete(k);
+  for (const [k, all] of Object.entries(NEEDS) as [EnemyKind, readonly TowerKind[]][]) {
+    const needs = all.filter((t) => !withheld.includes(t));
+    if (!needs.length) { enemyAt.delete(k); continue; } // nothing left that answers it: it stays away
     const at = enemyAt.get(k) ?? 0;
     if (Math.min(...needs.map((t) => towerAt.get(t) ?? 0)) > at) towerAt.set(needs[0], at);
   }
@@ -118,13 +155,13 @@ export function progression(count: number, wishes: readonly { towers: TowerKind[
 // Template
 // ---------------------------------------------------------------------------------------------
 
-interface Arc { name: string; subtitle: string; wish: string; notes: string; brief: string }
+interface Arc { name: string; subtitle: string; wish: string; notes: string; brief: string; ground: Omit<GroundPlan, 'place' | 'sky'>; lead: Theme; rhythm: Rhythm; twist?: string }
 const ARC: readonly Arc[] = [
-  { name: 'First Lamp', subtitle: 'A quiet posting', wish: 'one gate, a winding road with several bends, plenty of pads', notes: 'Small groups, one idea at a time.', brief: 'A small station on the edge of the survey. The Chorus has only just found it.' },
-  { name: 'Two Roads', subtitle: 'They have asked for directions', wish: 'two gates on different sides, roads meeting near the Hearth, one air lane', notes: 'Pressure moves from one gate to the other. The first flyers appear.', brief: 'There are two gates here. They will try both before they choose.' },
-  { name: 'The Open Floor', subtitle: 'Draw your own map', wish: 'a wide open field for mazing, two gates, one air lane', notes: 'Heavier columns that punish a short maze.', brief: 'Most of this platform is bare floor. The road is wherever you decide to leave it.' },
-  { name: 'Deep Choir', subtitle: 'Nobody sings alone', wish: 'a long spiral road around a central Hearth, two gates', notes: 'Layered attacks with support units, and long lulls between them.', brief: 'The hum under this one is lower. I have no measurement that explains why.' },
-  { name: 'Last Verse', subtitle: 'Stay to the end', wish: 'two gates, islands joined by long bridges, one air lane', notes: 'Everything at once, and then the Cantor.', brief: 'They have sent the one that speaks. Everything we have learned goes into this.' },
+  { name: 'First Lamp', subtitle: 'A quiet posting', wish: 'one gate, a winding road with several bends, plenty of pads', notes: 'Small groups, one idea at a time.', brief: 'A small station on the edge of the survey. The Chorus has only just found it.', ground: { shape: 'serpentine', gates: 1, airLanes: 0, floor: 0, road: 1, elevation: 'auto' }, lead: 'swarm', rhythm: 'crescendo' },
+  { name: 'Two Roads', subtitle: 'They have asked for directions', wish: 'two gates on different sides, roads meeting near the Hearth, one air lane', notes: 'Pressure moves from one gate to the other. The first flyers appear.', brief: 'There are two gates here. They will try both before they choose.', ground: { shape: 'crossroads', gates: 2, airLanes: 1, floor: 0, road: 1, elevation: 'auto' }, lead: 'raid', rhythm: 'surges' },
+  { name: 'The Open Floor', subtitle: 'Draw your own map', wish: 'a wide open field for mazing, two gates, one air lane', notes: 'Heavier columns that punish a short maze.', brief: 'Most of this platform is bare floor. The road is wherever you decide to leave it.', ground: { shape: 'open_field', gates: 2, airLanes: 1, floor: 1, road: 1, elevation: 'auto' }, lead: 'column', rhythm: 'surges', twist: 'no_refunds' },
+  { name: 'Deep Choir', subtitle: 'Nobody sings alone', wish: 'a long spiral road around a central Hearth, two gates', notes: 'Layered attacks with support units, and long lulls between them.', brief: 'The hum under this one is lower. I have no measurement that explains why.', ground: { shape: 'spiral', gates: 2, airLanes: 1, floor: 0, road: 1.2, elevation: 'basin' }, lead: 'siege', rhythm: 'twin_peaks', twist: 'night_raid' },
+  { name: 'Last Verse', subtitle: 'Stay to the end', wish: 'two gates, islands joined by long bridges, one air lane', notes: 'Everything at once, and then the Cantor.', brief: 'They have sent the one that speaks. Everything we have learned goes into this.', ground: { shape: 'islands', gates: 2, airLanes: 1, floor: 0, road: 1, elevation: 'auto' }, lead: 'pincer', rhythm: 'surges' },
 ];
 const FIRST_WORDS = ['Quiet', 'Hollow', 'Amber', 'Distant', 'Second', 'Buried', 'Pale', 'Patient'];
 const LAST_WORDS = ['Lanterns', 'Choir', 'Meridian', 'Harbour', 'Orchard', 'Parallel', 'Refrain', 'Watch'];
@@ -159,10 +196,15 @@ function templateTalk(m: Pick<ExpansionMission, 'name' | 'newTowers' | 'newEnemi
   };
 }
 
-function frame(id: string, count: number, i: number, step: Step): Pick<ExpansionMission,
+const LENGTHS = { short: 0.75, normal: 1, long: 1.25 } as const;
+/** The Cantor needs a budget this many waves deep, or an elite stands in for it. */
+const FINALE_WAVES = 16;
+
+function frame(id: string, count: number, i: number, step: Step, length: keyof typeof LENGTHS = 'normal'): Pick<ExpansionMission,
   'id' | 'size' | 'waveCount' | 'pace' | 'directorMode' | 'startFlux' | 'allowedTowers' | 'allowedEnemies' | 'newTowers' | 'newEnemies' | 'bossWaves'> {
   const t = count > 1 ? i / (count - 1) : 1;
-  const waveCount = Math.round(8 + 8 * t);
+  const last = i === count - 1;
+  const waveCount = Math.round(clamp((8 + 8 * t) * LENGTHS[length], last ? FINALE_WAVES : 7, 20));
   return {
     id: `${id}m${i + 1}`,
     size: t < 0.34 ? 'small' : t < 0.9 ? 'medium' : 'large',
@@ -171,7 +213,7 @@ function frame(id: string, count: number, i: number, step: Step): Pick<Expansion
     directorMode: 'adaptive',
     startFlux: Math.round((500 + 250 * t) / 10) * 10,
     allowedTowers: step.towers, allowedEnemies: step.enemies, newTowers: step.newTowers, newEnemies: step.newEnemies,
-    bossWaves: i === count - 1 ? [waveCount - 1] : [],
+    bossWaves: last ? [waveCount - 1] : [],
   };
 }
 
@@ -187,7 +229,7 @@ function wishedBiome(prompt: string): BiomeId | undefined {
 
 /** The deterministic expansion: same prompt and seed, same result. */
 export function templateExpansion(prompt: string, opts: Pick<ExpansionOptions, 'missions' | 'seed'> = {}): ExpansionOutline {
-  const wish = plain(prompt, 300);
+  const wish = plain(prompt, 600);
   const seed = opts.seed ?? hashString(wish || 'ember');
   const rng = new Rng(seed);
   const count = Math.round(clamp(finite(opts.missions) ?? 4, 3, 5));
@@ -201,13 +243,14 @@ export function templateExpansion(prompt: string, opts: Pick<ExpansionOptions, '
     const named = { ...base, name: arc.name, subtitle: arc.subtitle };
     return {
       ...named,
+      ground: { ...arc.ground, sky: undefined, place: '' }, lead: arc.lead, rhythm: arc.rhythm, mutators: arc.twist ? [arc.twist] : [],
       biome: home && (i !== count - 2 || count < 4) ? home : others[i % others.length],
       mapWish: arc.wish, waveNotes: arc.notes,
       ...templateTalk(named, slot, i === count - 1),
     };
   });
   return {
-    id, prompt: wish, missions, source: 'template',
+    id, prompt: wish, missions, source: 'template', repairs: 0,
     name: `The ${rng.pick(FIRST_WORDS)} ${rng.pick(LAST_WORDS)}`,
     blurb: `ATLAS has found ${['three', 'four', 'five'][count - 3]} more Hearths past the edge of the map. Somebody ought to see whether the lights are still on.`,
   };
@@ -220,23 +263,39 @@ export function templateExpansion(prompt: string, opts: Pick<ExpansionOptions, '
 const KINDS = `Tower ids: ${TOWER_KINDS.map((k) => `${k} (${TOWERS[k].role.toLowerCase()})`).join('; ')}.
 Enemy ids: ${ENEMY_KINDS.filter((k) => ENEMIES[k].size !== 'boss').map((k) => `${k} (${ENEMIES[k].description.split('.')[0].toLowerCase()})`).join('; ')}. Boss of the last mission: the Cantor.`;
 
+/** Twists a mission may carry. Left out: the ones that decide a mission alone or that nobody would notice. */
+const TWISTS = ['fog_of_war', 'iron_chorus', 'rich_veins', 'no_refunds', 'swift_tide', 'night_raid', 'tower_tax', 'undying_chorus', 'paragons', 'skeleton_crew', 'heavy_embers'] as const;
+const THEME_GUIDE: Record<Theme, string> = {
+  swarm: 'many small ones', column: 'marching infantry with heavies', siege: 'few, armoured, slow', raid: 'fast thieves', flight: 'through the air', pincer: 'from two gates at once',
+};
+const RHYTHM_GUIDE: Record<Rhythm, string> = { surges: 'peaks and rests', crescendo: 'builds without a break', twin_peaks: 'a great wave in the middle and one at the end', ambush: 'heavy from the first minute' };
+const guide = (g: Record<string, string>): string => Object.entries(g).map(([k, v]) => `${k} (${v})`).join(', ');
+
 const PLAN_SYSTEM = `${WORLD_PRIMER}
 
-You are ATLAS, the survey AI. You write short expansions for this game: a mini-campaign with one story arc, told in few words.
+You are ATLAS, the survey AI. You design short expansions for this game: a mini-campaign with one story arc, told in few words.
 
 SETTING: remote Hearth stations on hostile worlds keep a shield lattice up over the colonies. The Chorus is a hive that sings across subspace and learns from every battle; its mouthpiece is the Cantor, endlessly polite. The Warden's crew: VESTA (tactics, warm and exact), ROOK (engineering, sardonic), ATLAS (survey, curious).
 
 ${KINDS}
 
-Make the arc specific: one odd, concrete mystery or problem that grows from mission to mission and is answered in the last. Each mission needs its own idea about the ground and its own idea about the attack. Names are two to four words, plain and evocative, never "Operation", never "The Last Stand". Take the Warden's wish seriously; where it is vague, be inventive. Earlier, simpler enemies first.
+WORDS YOU BUILD WITH. The game makes exactly what you choose, so choose with care and never twice the same mission.
+shape: ${ARCHETYPES.map((a) => `${a} (${ARCHETYPE_INFO[a].blurb})`).join('; ')}; own (you draw the road yourself, for a place none of these fits; at most one mission).
+attack: ${guide(THEME_GUIDE)}.
+rhythm: ${guide(RHYTHM_GUIDE)}.
+twist: none, ${TWISTS.map((t) => `${t} (${MUTATORS_BY_ID[t].description.split(/[.;—]/)[0].trim().toLowerCase()})`).join(', ')}.
 
-Reply with one JSON object:
-{"name": "expansion name", "blurb": "two sentences for the menu", "missions": [
- {"name": "", "subtitle": "at most 6 words", "biome": "verdant|glacier|dunes|caldera|orbital",
-  "mapWish": "instructions for the map maker: number of gates (1-3), shape (serpentine, spiral, crossroads, twin lanes, open field, islands and bridges, gauntlet loop, ring), open floor, air lanes; at most 25 words",
-  "waveNotes": "how the attacks should feel and develop; at most 25 words",
+The Warden's wish is an order. Whatever it says about worlds, gates, shapes, open floor, enemies, towers to leave out or a boss goes into the fields below, for the mission it speaks of. Where it is vague, be inventive.
+Make the arc specific: one odd, concrete mystery or problem that grows from mission to mission and is answered in the last. Names are two to four words, plain and evocative, never "Operation", never "The Last Stand". Start simple: no twist in the first mission. The last boss is the Cantor.
+
+Reply in English with one JSON object, compact, without line breaks between fields:
+{"name": "expansion name", "blurb": "two sentences for the menu", "withhold": ["tower ids the wish rules out, usually none"], "missions": [
+ {"name": "", "subtitle": "at most 6 words", "story": "what happens here and what is learned; at most 40 words",
+  "biome": "verdant|glacier|dunes|caldera|orbital", "place": "name of the site on the map, 2 to 3 words", "sky": "${WEATHERS.join('|')}",
+  "shape": "", "gates": 1, "airLanes": 0, "floor": "none|some|wide (open floor to maze on)", "road": "short|normal|long", "ground": "flat|citadel|basin|shelf|mesa",
+  "size": "small|medium|large", "length": "short|normal|long", "attack": "", "rhythm": "", "twist": "none",
   "newTowers": ["tower ids first available here"], "newEnemies": ["enemy ids first met here"],
-  "story": "what happens here and what is learned; at most 40 words"}]}
+  "mapWish": "the ground in at most 15 words", "waveNotes": "how the attacks should feel; at most 20 words"}]}
 British spelling. No emoji or markdown.`;
 
 const TALK_SYSTEM = `${WORLD_PRIMER}
@@ -245,13 +304,13 @@ ${personaPrompt('vesta', 'rook', 'atlas', 'cantor')}
 
 You write the dialogue of one mission. Few words, subtext, concrete details; every line moves the story or helps the player. The characters talk to the Warden and to each other. No speeches, no exposition dumps, no cliches. At most 26 words per line.
 Beats are written before the battle is fought. Never claim something happened in it (a core taken, who got through, what did the killing) beyond what the trigger itself guarantees.
-Mention only the towers and enemies listed for this mission.
+Mention only the towers and enemies listed for this mission. What you say about gates, air lanes and waves must match THE GROUND and THE ATTACK exactly.
 ${SPEECH_RULES.replace('Only state facts and numbers that are in the report. Never invent units, places or events.', 'Do not invent game mechanics, towers or enemy types.')}
 ${CUE_GUIDE}
 
-Every line is {"speaker": "vesta|rook|atlas|cantor", "cue": "", "text": ""}. Reply with one JSON object:
+Every line is {"speaker": "vesta|rook|atlas|cantor", "cue": "", "text": ""}. Reply with one JSON object, compact, without line breaks or indentation:
 {"briefing": [3 to 5 lines: the situation, the ground, the new threat or tower],
- "beats": [3 to 5 of {"on": "waveStart|waveClear|firstSeen|firstCoreTaken|coreLost|bossSpawn|victory", "wave": 1, "kind": "enemy id", "lines": [1 to 3 lines]}],
+ "beats": [3 or 4 of {"on": "waveStart|waveClear|firstSeen|firstCoreTaken|coreLost|bossSpawn|victory", "wave": 1, "kind": "enemy id", "lines": [1 to 3 lines]}],
  "debriefWin": [2 to 3 lines: what it meant, a thread to the next mission],
  "debriefLoss": [1 to 2 lines: no blame]}
 "wave" (1-based) only with waveStart and waveClear, "kind" only with firstSeen. The Cantor speaks in at most one beat, never in the briefing.`;
@@ -310,6 +369,27 @@ const title = (v: unknown, words: number, fallback: string): string => {
   return s.length >= 3 ? s : fallback;
 };
 
+/** Without these an attack would be one in name only. */
+const LEAD_KINDS: Record<Theme, readonly EnemyKind[]> = { swarm: ['skitter'], column: ['thrall', 'husk'], siege: ['husk'], raid: ['dart'], flight: ['wisp'], pincer: ['thrall'] };
+const FLOORS: Record<string, number> = { none: 0, some: 0.6, wide: 1 };
+const ROADS: Record<string, number> = { short: 0.8, normal: 1, long: 1.25 };
+
+function readGround(g: JsonObject, t: GroundPlan): GroundPlan {
+  const count = (v: unknown, lo: number, hi: number, or: number): number => { const n = finite(v); return n === undefined ? or : Math.round(clamp(n, lo, hi)); };
+  const shape = oneOf(g.shape, [...ARCHETYPES, 'own'] as const) ?? t.shape;
+  const gates = count(g.gates, 1, 3, t.gates) as 1 | 2 | 3;
+  return {
+    shape,
+    gates: shape === 'crossroads' && gates === 1 ? 2 : gates,
+    airLanes: count(g.airLanes, 0, 3, t.airLanes),
+    floor: Math.max(FLOORS[oneOf(g.floor, Object.keys(FLOORS)) ?? ''] ?? t.floor, shape === 'open_field' ? 0.6 : 0),
+    road: ROADS[oneOf(g.road, Object.keys(ROADS)) ?? ''] ?? t.road,
+    elevation: oneOf(g.ground, ELEVATION_STYLES) ?? t.elevation,
+    sky: oneOf(g.sky, WEATHERS),
+    place: title(g.place, 4, ''),
+  };
+}
+
 /** Repair an arc reply onto the template. Null when there is nothing usable in it. */
 export function readArc(raw: unknown, base: (count: number) => ExpansionOutline, fixed?: number): { outline: ExpansionOutline; stories: string[] } | null {
   if (!isObject(raw) || !Array.isArray(raw.missions)) return null;
@@ -317,16 +397,30 @@ export function readArc(raw: unknown, base: (count: number) => ExpansionOutline,
   if (given.length < 2) return null;
   const count = Math.round(clamp(fixed ?? given.length, 3, 5));
   const start = base(count);
-  const steps = progression(count, given.map((m) => ({ towers: kindsIn(m.newTowers, TOWER_KINDS), enemies: kindsIn(m.newEnemies, ENEMY_KINDS) })));
+  const leads = given.map((m) => oneOf(m.attack, THEME_NAMES));
+  const withheld = kindsIn(raw.withhold, TOWER_KINDS).filter((k) => k !== 'sentry').slice(0, 4);
+  const steps = progression(count, given.map((m, i) => ({
+    towers: kindsIn(m.newTowers, TOWER_KINDS), enemies: [...kindsIn(m.newEnemies, ENEMY_KINDS), ...LEAD_KINDS[leads[i] ?? 'swarm']],
+  })), withheld);
+  const twists = new Set<string>();
   const names = new Set<string>();
   const missions = start.missions.map((t, i): ExpansionMission => {
     const g: JsonObject = given[i] ?? {};
     let name = title(g.name, 6, t.name);
     if (names.has(name.toLowerCase())) name = t.name;
     names.add(name.toLowerCase());
+    const lead = leads[i] ?? t.lead;
+    const ground = readGround(g, t.ground);
+    if (lead === 'flight') ground.airLanes = Math.max(1, ground.airLanes);
+    if (lead === 'pincer') ground.gates = Math.max(2, ground.gates) as 2 | 3;
+    const twist = i > 0 ? oneOf(g.twist, TWISTS) : undefined;
+    const fresh = twist && !twists.has(twist);
+    if (fresh) twists.add(twist);
     const m: ExpansionMission = {
       ...t,
-      ...frame(start.id, count, i, steps[i]),
+      ...frame(start.id, count, i, steps[i], oneOf(g.length, ['short', 'normal', 'long'] as const)),
+      ground, lead, rhythm: oneOf(g.rhythm, RHYTHMS) ?? t.rhythm, mutators: fresh ? [twist] : [],
+      size: oneOf(g.size, ['small', 'medium', 'large'] as const) ?? frame(start.id, count, i, steps[i]).size,
       name,
       subtitle: title(g.subtitle, 8, t.subtitle),
       biome: oneOf(g.biome, BIOMES) ?? t.biome,
@@ -376,45 +470,73 @@ export function applyTalk(m: ExpansionMission, raw: unknown): boolean {
   return briefing.length >= 2 && beats.length > 0;
 }
 
+/** The JSON of a reply, also when the token limit cut it off. */
+const objectOf = (res: { json?: unknown; text: string } | null): unknown => (res ? res.json ?? looseJson(res.text) : null);
+
 /** Write an expansion from the Warden's wish. Always resolves to a complete, playable outline. */
 export async function writeExpansion(client: AiClient, prompt: string, opts: ExpansionOptions = {}): Promise<ExpansionOutline> {
-  const wish = plain(prompt, 300);
+  const wish = plain(prompt, 600);
   const seed = opts.seed ?? hashString(`${wish}:${Date.now()}`);
   const log = (s: string): void => opts.onLog?.(s);
   const base = (count: number): ExpansionOutline => templateExpansion(prompt, { seed, missions: count });
   const timeoutMs = opts.timeoutMs ?? 90_000;
   const want = opts.missions === undefined ? undefined : Math.round(clamp(finite(opts.missions) ?? 4, 3, 5));
+  /** The template, when the model has nothing to say. */
+  const fallBack = async (): Promise<ExpansionOutline> => {
+    const o = base(want ?? 4);
+    await opts.realise?.(o);
+    return o;
+  };
+  let outline: ExpansionOutline | undefined;
   try {
-    if (!(await client.status()).llm) return base(want ?? 4);
+    if (!(await client.status()).llm) return await fallBack();
     log('ATLAS is looking past the edge of the map.');
-    const chat = (system: string, user: string, maxTokens: number): ReturnType<AiClient['chat']> =>
-      client.chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, maxTokens, temperature: 0.85, timeoutMs, tag: 'atlas', signal: opts.signal });
-    const plan = await chat(PLAN_SYSTEM, `The Warden's wish: "${wish || 'surprise me'}".\nWrite ${want ?? 'three to five'} missions.`, 1800);
-    const arc = readArc(plan?.json, base, want);
-    if (!arc) return base(want ?? 4);
-    const { outline, stories } = arc;
-    log(`Found it. I am calling this one "${outline.name}".`);
+    const chat = (system: string, user: string, maxTokens: number, temperature = 0.85): ReturnType<AiClient['chat']> =>
+      client.chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, maxTokens, temperature, timeoutMs, tag: 'atlas', signal: opts.signal });
+    let repairs = 0;
+    let arc: ReturnType<typeof readArc> = null;
+    for (let go = 0; go < 2 && !arc; go++) {
+      if (go) { repairs++; log('That did not hold together. Drawing it again.'); }
+      const plan = await chat(PLAN_SYSTEM, `The Warden's wish: "${wish || 'surprise me'}".\nWrite ${want ?? 'three to five'} missions.`, 2600, go ? 0.5 : 0.85);
+      arc = readArc(objectOf(plan), base, want);
+    }
+    if (!arc) return await fallBack();
+    outline = arc.outline;
+    const o = outline;
+    const { stories } = arc;
+    log(`Found it. I am calling this one "${o.name}".`);
+    const facts = await opts.realise?.(o);
     let written = 0;
-    const summary = outline.missions.map((x, j) => `${j + 1}. ${x.name} (${x.biome}): ${stories[j] || x.waveNotes}`).join('\n');
-    // Every mission sees the whole arc, so they can be written side by side.
-    await Promise.all(outline.missions.map(async (m, i) => {
+    const summary = o.missions.map((x, j) => `${j + 1}. ${x.name} (${x.biome}): ${stories[j] || x.waveNotes}`).join('\n');
+    // Every mission sees the whole arc, so they can be written side by side: two at a time, because the player may be in
+    // a mission meanwhile and the browser has only six connections to the game server.
+    const write = async (m: ExpansionMission, i: number): Promise<void> => {
       const fresh = [
         m.newTowers.length ? `New towers: ${m.newTowers.map((k) => `${TOWERS[k].name} (${TOWERS[k].role.toLowerCase()})`).join(', ')}.` : '',
         m.newEnemies.length ? `New enemies: ${m.newEnemies.map((k) => `${k} = ${ENEMIES[k].name} (${ENEMIES[k].description.split('.')[0]})`).join(', ')}.` : '',
         `Enemies here: ${m.allowedEnemies.map((k) => `${k}${ENEMIES[k].flying ? ' (flies)' : ' (ground)'}`).join(', ')}. Towers here: ${m.allowedTowers.map((k) => `${TOWERS[k].name}${TOWERS[k].damageType && !TOWERS[k].targets.air ? ' (cannot hit flyers)' : ''}`).join(', ')}.`,
         `What beats them: ${m.allowedEnemies.map((k) => `${ENEMIES[k].name}: ${COUNTERS[k].tip}`).join('. ')}.`,
+        ...m.mutators.map((id) => `The twist, which the briefing must mention: ${MUTATORS_BY_ID[id]?.name}. ${MUTATORS_BY_ID[id]?.description}`),
       ].filter(Boolean).join('\n');
-      const talk = await chat(
-        TALK_SYSTEM,
-        `EXPANSION: ${outline.name}. ${outline.blurb}\n${summary}\n\nWRITE MISSION ${i + 1}: ${m.name}, ${m.subtitle}. ${m.waveCount} waves.\nGround: ${m.mapWish}\nAttacks: ${m.waveNotes}\n${fresh}${i === outline.missions.length - 1 ? '\nThis is the finale: the Cantor itself comes in the last wave (use one bossSpawn beat). End the story.' : ''}`,
-        1400,
-      );
-      if (applyTalk(m, talk?.json)) written++;
+      const last = i === o.missions.length - 1;
+      const user = `EXPANSION: ${o.name}. ${o.blurb}\n${summary}\n\nWRITE MISSION ${i + 1}: ${m.name}, ${m.subtitle}. ${m.waveCount} waves.\nTHE GROUND: ${facts?.[i]?.ground ?? m.mapWish}\nTHE ATTACK: ${m.waveNotes} ${facts?.[i]?.attack ?? ''}\n${fresh}${last ? '\nThis is the finale: the Cantor itself comes in the last wave (use one bossSpawn beat). End the story.' : ''}`;
+      for (let go = 0; go < 2; go++) {
+        const talk = await chat(TALK_SYSTEM, user, 1900, go ? 0.6 : 0.85);
+        if (applyTalk(m, objectOf(talk))) { written++; break; }
+        if (!talk) break; // no answer at all: asking again would only make the player wait twice
+        if (!go) repairs++;
+      }
       log(`${m.name}: ${stories[i] || m.waveNotes}`);
-    }));
-    if (written < outline.missions.length) outline.source = 'mixed';
-    return outline;
-  } catch {
+    };
+    const waiting = o.missions.entries();
+    const writer = async (): Promise<void> => { for (const [i, m] of waiting) await write(m, i); };
+    await Promise.all([writer(), writer()]);
+    o.repairs = repairs;
+    if (written < o.missions.length) o.source = 'mixed';
+    return o;
+  } catch (e) {
+    console.warn('[atlas] the expansion fell back to the template', e);
+    if (outline) return { ...outline, source: 'mixed' };
     return base(want ?? 4);
   }
 }

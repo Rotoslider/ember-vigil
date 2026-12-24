@@ -51,3 +51,19 @@
 .ev-skir__run > b { margin-left: auto; font-size: 1.125rem; }
 .ev-skir__sum { display: flex; align-items: baseline; gap: var(--sp-2); margin-right: var(--sp-4); font: 500 1rem/1 var(--font-label); color: var(--text-dim); }
 .ev-skir__sum > b { margin-left: var(--sp-4); font-size: 1.75rem; color: var(--tone-hi); }
+
+/* today's vigil */
+.ev-daily { position: relative; display: flex; align-items: center; gap: var(--sp-4); min-height: 4.5rem; padding: var(--sp-3) var(--sp-4); text-align: left; cursor: pointer; color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 30%, transparent), color-mix(in srgb, var(--bio, var(--tone)) 16%, transparent)); box-shadow: inset 0 0 0 var(--hair) color-mix(in srgb, var(--tone) 38%, transparent); clip-path: polygon(0.625rem 0, 100% 0, 100% calc(100% - 0.625rem), calc(100% - 0.625rem) 100%, 0 100%, 0 0.625rem); transition: background var(--t-fast); }
+.ev-daily:is(:hover, :focus-visible) { background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 48%, transparent), color-mix(in srgb, var(--bio, var(--tone)) 28%, transparent)); outline: none; }
+.ev-daily > svg { flex: none; color: var(--tone-hi); }
+.ev-daily b { display: block; font: 600 1.125rem/1.2 var(--font-display); letter-spacing: 0.05em; }
+.ev-daily small { display: block; margin-top: 0.1875rem; font: 400 var(--fs-md)/1.35 var(--font-ui); color: var(--text-dim); }
+.ev-daily__best { flex: none; display: grid; grid-template-columns: auto auto; align-items: center; justify-items: end; justify-content: end; column-gap: var(--sp-2); text-align: right; }
+.ev-daily__best > small { grid-column: 1 / -1; }
+
+/* what the seed holds */
+.ev-skir__cast { display: flex; gap: var(--sp-5); align-items: center; padding: var(--sp-4); background: rgba(5, 10, 16, 0.42); box-shadow: inset 0 0 0 var(--hair) rgba(168, 185, 199, 0.14); }
+.ev-skir__map { flex: none; width: 15rem; height: 11rem; }
+.ev-skir__place { font: 600 1.25rem/1.2 var(--font-display); letter-spacing: 0.04em; color: var(--text); }
+.ev-skir__kinds { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.ev-skir__kinds > span { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; background: rgba(168, 185, 199, 0.08); }

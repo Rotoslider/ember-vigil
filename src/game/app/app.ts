@@ -8,7 +8,7 @@ import type { AudioApi } from '../../core/engine';
 import type { CampaignDef, DifficultyId, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import type { Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
-import { NemesisMemory, createAiClient } from '../../ai';
+import { NEMESIS_KEY, NemesisMemory, createAiClient, mergeMemories } from '../../ai';
 import { createAssetStore } from '../../assets';
 import { createAudio } from '../../audio';
 import { createMaterialLibrary } from '../../materials';
@@ -16,6 +16,7 @@ import { createEngine } from '../../render';
 import type { RenderEngine } from '../../render';
 import { mountUi } from '../../ui';
 import { createVfx } from '../../vfx';
+import { groundEffects } from '../../mapgen';
 import { createMissionSession } from '../mission';
 import type { MissionCommands, MissionLaunch, MissionModuleFactory, MissionOutcome, MissionSession, Services } from '../types';
 import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
@@ -30,12 +31,12 @@ import { createNarrator } from './narrator';
 import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
 import { PROFILE_KEY, SETTINGS_KEY, createSaver, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, withTimeout } from './persist';
-import { applyOutcome, buyTech, finalDebrief } from './progress';
+import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
 import { calmEngine, silentAudio } from './quiet';
 import { keepBattle, takeBattle } from './rescue';
 import type { RescuedBattle } from './rescue';
 import { rehearse } from './rehearsal';
-import { resolveSkirmish } from './skirmish';
+import { forecast, resolveSkirmish } from './skirmish';
 import { IDLE_EXPANSION, createUiState } from './state';
 import { collectGeometry, createWarmup } from './warmup';
 import type { Warmup } from './warmup';
@@ -72,7 +73,7 @@ interface LaunchRequest {
   back: Screen;
   resolve(feed: LoadingFeed): Promise<MissionLaunch> | MissionLaunch;
   /** A battle to go on with, instead of starting it. */
-  resume?: RescuedBattle['snap'];
+  resume?: RescuedBattle;
 }
 
 /** The director and comms modules, or whichever of them exists. */
@@ -96,7 +97,8 @@ export async function startApp(): Promise<void> {
   const curtain = createCurtain(uiRoot);
 
   // ─────────────────────────────────────────────── AI, storage, UI: the boot screen is up before anything heavy
-  const realAi = createAiClient();
+  // Progress made in a browser that could not reach the saved profile joins it later instead of replacing it.
+  const realAi = createAiClient(undefined, { reconcile: { [PROFILE_KEY]: mergeProfiles, [NEMESIS_KEY]: mergeMemories }, restore: [PROFILE_KEY] });
   const ai: AiClient = params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() };
   const state: UiState = createUiState(newProfile(), { ...DEFAULT_SETTINGS });
   const profileSaver = createSaver<Profile>(ai.store, PROFILE_KEY);
@@ -276,6 +278,7 @@ export async function startApp(): Promise<void> {
       feed.progress(req.share);
 
       let broken: unknown = null;
+      let recorded = false;
       await onStage(async () => {
         if (my !== flow) return;
         await curtain.close();
@@ -283,7 +286,9 @@ export async function startApp(): Promise<void> {
         engine.postfx.setDof(GAME_DOF);
         try {
           const made = await createMissionSession(services, def, {
-            modules, resume: req.resume,
+            modules, resume: req.resume?.snap, resumeLog: req.resume?.chorusLog,
+            // Saved while the ending still plays: the page may be closed before the debrief.
+            onVerdict: (o) => { recorded = true; record(def, o); profileSaver.flush(); },
             onProgress: (text, f) => {
               if (my !== flow) return;
               feed.set({ subtitle: text });
@@ -296,7 +301,7 @@ export async function startApp(): Promise<void> {
           if (my !== flow) { made.dispose(); return; }
           session = made;
           sessionOver = false;
-          void made.finished.then((o) => onFinished(made, def, o));
+          void made.finished.then((o) => onFinished(made, def, o, recorded));
         } catch (e) {
           broken = e;
         }
@@ -336,6 +341,7 @@ export async function startApp(): Promise<void> {
     return {
       mission, difficulty, mode: campaign.origin === 'core' ? 'campaign' : 'expansion', campaignId: campaign.id,
       seed: params.seed ?? randomSeed(), mutators: [...(mission.mutators ?? [])], waveCount: mission.waves.length,
+      effects: campaign.origin === 'atlas' ? groundEffects(mission.map) : undefined,
     };
   }
 
@@ -346,6 +352,10 @@ export async function startApp(): Promise<void> {
       back: campaign.origin === 'core' ? 'campaign' : 'expansions',
       resolve: () => missionLaunch(ref, difficulty),
     };
+  }
+
+  function surveySkirmish(cfg: SkirmishConfig): void {
+    try { state.forecast.value = forecast(cfg, state.profile.peek()); } catch (e) { console.warn('[app] no forecast for this skirmish', e); state.forecast.value = null; }
   }
 
   function startSkirmish(cfg: SkirmishConfig): void {
@@ -365,10 +375,11 @@ export async function startApp(): Promise<void> {
     });
   }
 
-  function resumeBattle({ launch: def, snap }: RescuedBattle): Promise<void> {
+  function resumeBattle(battle: RescuedBattle): Promise<void> {
+    const def = battle.launch;
     return launch({
       title: def.mission.name, subtitle: 'Finding the battle again', biome: def.mission.map.biome, share: 0.03, back: 'title',
-      resolve: () => def, resume: snap,
+      resolve: () => def, resume: battle,
     });
   }
 
@@ -381,15 +392,18 @@ export async function startApp(): Promise<void> {
     });
   }
 
-  function onFinished(s: MissionSession, def: MissionLaunch, outcome: MissionOutcome): void {
-    if (s !== session) return;
-    sessionOver = true;
-    const before = state.profile.peek();
+  function record(def: MissionLaunch, outcome: MissionOutcome): void {
     try {
-      setProfile(applyOutcome(before, def, outcome));
+      setProfile(applyOutcome(state.profile.peek(), def, outcome));
     } catch (e) {
       console.error('[app] the result could not be recorded', e);
     }
+  }
+
+  function onFinished(s: MissionSession, def: MissionLaunch, outcome: MissionOutcome, recorded: boolean): void {
+    if (s !== session) return;
+    sessionOver = true;
+    if (!recorded) record(def, outcome);
     void refreshNemesis();
     if (outcome.reason === 'quit') {
       if (state.screen.peek() === 'mission') goMenu('title');
@@ -452,6 +466,7 @@ export async function startApp(): Promise<void> {
 
   function resetProfile(): void {
     setProfile(newProfile());
+    void ai.store.remove(PROFILE_KEY).catch(() => undefined); // erased on purpose: never merged back
     state.nemesis.value = [];
     void nemesis.clear().catch(() => undefined);
     if (!live()) void showVista();
@@ -504,7 +519,7 @@ export async function startApp(): Promise<void> {
     focusCamera({ x, y: world.heightAt(x, z), z });
   };
   const commands: UiCommands = {
-    goto, openBriefing, startMission, startSkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
+    goto, openBriefing, startMission, startSkirmish, surveySkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
     generateExpansion: (prompt) => void generateExpansion(prompt),
     quitToMenu: () => goMenu('title'),
     buyTech(id) {
@@ -573,7 +588,7 @@ export async function startApp(): Promise<void> {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     const fighting = live() && lastLaunch && session?.runtime.sim.state.outcome === 'playing';
-    const kept = fighting && lastLaunch && session ? keepBattle({ launch: lastLaunch, snap: session.runtime.sim.snapshot() }) : false;
+    const kept = fighting && lastLaunch && session ? keepBattle({ launch: lastLaunch, snap: session.runtime.sim.snapshot(), chorusLog: session.runtime.chorusLog }) : false;
     if (live()) session?.commands.setPauseMenu(true);
     engine.stop();
     profileSaver.flush();

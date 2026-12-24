@@ -4,7 +4,7 @@
  *   1–9 0 -   towers (from hud.buildMenu)      Z C B…   abilities (from hud.abilities)
  *   Esc       cancel aim/placement → deselect → pause menu
  *   Space     pause        + / =  or ]  faster        [  or Shift+-  or Numpad -  slower
- *   U upgrade · X sell (twice for Mk III) · T targeting · N call wave · R rewind (twice) · H Hearth
+ *   U upgrade · X or Del sell (twice for Mk III) · T targeting · N call wave · R rewind (twice) · H Hearth
  *   Enter     focus comms  · V (hold) push to talk · F3 performance readout
  *
  * `-` is the eleventh tower's hotkey, so the plain minus key only slows time when no tower claims it.
@@ -44,7 +44,7 @@ export function keyId(e: KeyLike): string {
 }
 
 const FIXED: Record<string, HudAction> = {
-  u: { do: 'upgrade' }, x: { do: 'sell' }, t: { do: 'targeting' }, n: { do: 'callWave' }, r: { do: 'rewind' }, h: { do: 'hearth' },
+  u: { do: 'upgrade' }, x: { do: 'sell' }, delete: { do: 'sell' }, t: { do: 'targeting' }, n: { do: 'callWave' }, r: { do: 'rewind' }, h: { do: 'hearth' },
   v: { do: 'talk' }, f3: { do: 'fps' },
   '=': { do: 'speed', dir: 1 }, '+': { do: 'speed', dir: 1 }, 'num+': { do: 'speed', dir: 1 }, ']': { do: 'speed', dir: 1 },
   '-': { do: 'speed', dir: -1 }, _: { do: 'speed', dir: -1 }, 'num-': { do: 'speed', dir: -1 }, '[': { do: 'speed', dir: -1 },

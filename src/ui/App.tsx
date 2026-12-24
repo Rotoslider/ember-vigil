@@ -9,6 +9,7 @@ import type { ComponentType, VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Screen, UiBridge } from '../core/ui';
 import { BridgeContext } from './lib/bridge';
+import { HotkeyScopeContext } from './lib/hooks';
 import { previousScreen } from './lib/nav';
 import { OverlayContext } from './lib/overlay';
 import { ScreenFx, Toaster, toast } from './components/Overlays';
@@ -54,7 +55,8 @@ function ScreenRouter({ screen }: { screen: Screen }): VNode {
         const C = ROUTES[l.screen];
         return (
           <div key={l.id} class="ev-screen" data-screen={l.screen} data-phase={l.phase} aria-hidden={l.phase === 'leave' || undefined}>
-            <C />
+            {/* below every scope: a screen that is fading out no longer hears keys */}
+            <HotkeyScopeContext.Provider value={l.phase === 'leave' ? -1 : 0}><C /></HotkeyScopeContext.Provider>
           </div>
         );
       })}

@@ -64,7 +64,7 @@ const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') :
 const byDamage = (s: BattleSummary): BattleSummary['towers'] => [...s.towers].filter((t) => t.built > 0).sort((a, b) => b.damage - a.damage);
 
 /** "Sentries", "Scorches", "Drone Bays". */
-const many = (k: TowerKind): string => `${TOWERS[k].name}s`.replace(/([^aeiou])ys$/, '$1ies').replace(/(ch|sh|x)s$/, '$1es');
+export const many = (k: TowerKind): string => `${TOWERS[k].name}s`.replace(/([^aeiou])ys$/, '$1ies').replace(/(ch|sh|x)s$/, '$1es');
 
 /** Habits worth remembering, most telling first. Facts for the LLM and material for the template. */
 export function readHabits(s: BattleSummary): string[] {
@@ -152,6 +152,33 @@ function readEntry(v: unknown): NemesisEntry | null {
   };
 }
 
+const readEntries = (raw: unknown): NemesisEntry[] =>
+  (isObject(raw) && Array.isArray(raw.entries) ? raw.entries : Array.isArray(raw) ? raw : []).slice(0, 200).map(readEntry).filter((e): e is NemesisEntry => e !== null);
+
+/** One document out of two that grew apart (see StoreOptions.reconcile in client.ts). */
+export function mergeMemories(server: unknown, mine: unknown): { version: number; entries: NemesisEntry[] } {
+  const all = new Map([...readEntries(server), ...readEntries(mine)].map((e) => [`${e.date}|${e.text}`, e]));
+  return { version: 1, entries: prune([...all.values()].sort((a, b) => a.date.localeCompare(b.date)), Date.now()) };
+}
+
+/** Drop the least valuable memories, thinning out a place that has many before others. */
+function prune(list: NemesisEntry[], now: number): NemesisEntry[] {
+  const kept = [...list];
+  const newest = kept[kept.length - 1];
+  while (kept.length > MAX_MEMORIES) {
+    let worst = -1;
+    let low = Infinity;
+    kept.forEach((e, i) => {
+      if (e === newest) return;
+      const crowd = kept.filter((o) => o.missionId === e.missionId).length;
+      const value = e.weight + freshness(e, now) - 0.15 * (crowd - 1);
+      if (value < low) { low = value; worst = i; }
+    });
+    kept.splice(worst, 1);
+  }
+  return kept;
+}
+
 export class NemesisMemory {
   private entries: NemesisEntry[] = [];
   private loading: Promise<void> | null = null;
@@ -160,16 +187,16 @@ export class NemesisMemory {
 
   /** Read the stored memories. Safe to call often; record() and all async methods call it themselves. */
   load(): Promise<void> {
-    this.loading ??= (async () => {
-      try {
-        const raw = await this.client.store.get<unknown>(NEMESIS_KEY);
-        const saved = isObject(raw) && Array.isArray(raw.entries) ? raw.entries : Array.isArray(raw) ? raw : [];
-        this.entries = saved.slice(0, 200).map(readEntry).filter((e): e is NemesisEntry => e !== null);
-      } catch {
-        this.entries = [];
-      }
-    })();
+    this.loading ??= this.read();
     return this.loading;
+  }
+
+  private async read(): Promise<void> {
+    try {
+      this.entries = readEntries(await this.client.store.get<unknown>(NEMESIS_KEY));
+    } catch {
+      // keep what we have
+    }
   }
 
   /** Newest first. Empty until load() has finished. */
@@ -179,8 +206,10 @@ export class NemesisMemory {
 
   /** Write and store the memory of a finished battle. Resolves to the new entry; never rejects. */
   async record(s: BattleSummary, date = new Date()): Promise<NemesisEntry> {
-    await this.load();
     const written = await this.write(s);
+    // Read again: the Warden may have erased the profile, or another instance written, since the mission began.
+    await this.read();
+    this.loading = Promise.resolve();
     const entry: NemesisEntry = {
       text: written ?? heuristicMemory(s),
       date: date.toISOString(),
@@ -189,7 +218,7 @@ export class NemesisMemory {
       weight: weigh(s),
       source: written ? 'llm' : 'heuristic',
     };
-    this.entries = this.prune([...this.entries, entry], date.getTime());
+    this.entries = prune([...this.entries, entry], date.getTime());
     try {
       await this.client.store.set(NEMESIS_KEY, { version: 1, entries: this.entries });
     } catch {
@@ -214,24 +243,6 @@ export class NemesisMemory {
     await this.load();
     this.entries = [];
     await this.client.store.remove(NEMESIS_KEY);
-  }
-
-  /** Drop the least valuable memories, thinning out a place that has many before others. */
-  private prune(list: NemesisEntry[], now: number): NemesisEntry[] {
-    const kept = [...list];
-    const newest = kept[kept.length - 1];
-    while (kept.length > MAX_MEMORIES) {
-      let worst = -1;
-      let low = Infinity;
-      kept.forEach((e, i) => {
-        if (e === newest) return;
-        const crowd = kept.filter((o) => o.missionId === e.missionId).length;
-        const value = e.weight + freshness(e, now) - 0.15 * (crowd - 1);
-        if (value < low) { low = value; worst = i; }
-      });
-      kept.splice(worst, 1);
-    }
-    return kept;
   }
 
   private async write(s: BattleSummary): Promise<string | null> {

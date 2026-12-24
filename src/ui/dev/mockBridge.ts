@@ -15,10 +15,10 @@
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, CommsEntry, DebriefData, ExpansionState, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, UiBridge, UiCommands, UiState,
+  BriefingData, CommsEntry, DebriefData, ExpansionState, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
 } from '../../core/ui';
 import type {
-  AbilityKind, CampaignDef, DifficultyId, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
+  AbilityKind, CampaignDef, DifficultyId, MapDef, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
 } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import {
@@ -258,6 +258,11 @@ function buildLoading(variant: string): LoadingState {
   };
 }
 
+const mockForecast = (map: MapDef | null): SkirmishForecast => ({
+  key: '', map, ground: { label: 'Harsh', score: 0.71, reason: 'A short way out for thieves', hull: 0.88 },
+  kinds: ['skitter', 'thrall', 'dart', 'husk', 'warder', 'wisp', 'shade', 'crusher', 'cantor'], attack: 'Raids for loose cores', rhythm: 'A great wave halfway, another at the end',
+});
+
 export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const variant = opts.variant ?? 'default';
   const campaign = buildCampaign();
@@ -284,6 +289,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     expansion: signal<ExpansionState>(
       variant === 'failed' ? { status: 'failed', progress: 0.4, prompt: 'A frozen moon the Chorus reached first', log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
         : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null, prompt: 'A frozen moon the Chorus reached first' } : { status: 'idle', progress: 0, log: [], error: null }),
+    forecast: signal<SkirmishForecast | null>(mockForecast(campaign.missions[4]?.map ?? null)),
   };
 
   const calls: MockBridge['calls'] = [];
@@ -364,6 +370,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     startSkirmish: (cfg: SkirmishConfig) => {
       startLoading(cfg.mapSource === 'atlas' ? 'Saltglass Reach' : `Survey ${cfg.seed}`, cfg.mapSource === 'atlas' ? 'ATLAS is charting a new world' : 'Procedural survey', cfg.mapSource === 'atlas', () => enterMission('Saltglass Reach'));
     },
+    surveySkirmish: () => { state.forecast.value = mockForecast(campaign.missions[4]?.map ?? null); },
     generateExpansion: (prompt) => {
       const fails = /fail/i.test(prompt); // ask for a failure to see one
       state.expansion.value = { status: 'writing', progress: 0, log: [], error: null, prompt };

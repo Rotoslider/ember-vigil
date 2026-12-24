@@ -61,6 +61,11 @@ const JSON_SCHEMA: Extras = {
 };
 const JSON_OBJECT: Extras = { response_format: { type: 'json_object' } };
 
+/** The backend says that it does not know one of the fields above, and not that it has some other trouble. */
+const FIELD_ERROR = /reasoning|chat_template|enable_thinking|response_format|json_schema|json_object|\b(?:unknown|unsupported|unrecogni[sz]ed|unexpected|extra|additional)\b.{0,20}\b(?:field|param|arg|key|input|propert)/i;
+/** What worked after any other 400 ("Model unloaded.") is tried this long before the full request gets another chance. */
+const RELEARN_MS = 60_000;
+
 /** Optional request fields from most to least demanding; a backend that answers 400 gets the next. */
 function ladder(json: boolean, think: boolean): Extras[] {
   const quiet = think ? {} : NO_THINK;
@@ -97,8 +102,8 @@ export function parseChatParams(body: Record<string, unknown>, defaultTimeout: n
 
 export class LlmService {
   private stats = new Map<string, Stats>();
-  /** First ladder step known to work, per json/think combination. */
-  private learned = new Map<string, number>();
+  /** First ladder step known to work, per json/think combination, and until when to believe it. */
+  private learned = new Map<string, { step: number; until: number }>();
   private autoModel: string | undefined;
 
   constructor(private cfg: ServerConfig['llm']) {}
@@ -152,8 +157,11 @@ export class LlmService {
     if (this.wantsAuto) model = this.autoModel ?? (await this.probe(3000)) ?? '';
     const steps = ladder(p.json, p.think);
     const slot = `${p.json}/${p.think}`;
+    const known = this.learned.get(slot);
+    const from = known && Date.now() < known.until ? known.step : 0;
     let detail = '';
-    for (let i = this.learned.get(slot) ?? 0; i < steps.length; i++) {
+    let sure = true;
+    for (let i = from; i < steps.length; i++) {
       const res = await this.post(
         {
           model,
@@ -167,14 +175,18 @@ export class LlmService {
       );
       if (res.status === 400 || res.status === 422) {
         detail = (await res.text()).slice(0, 300);
+        sure &&= FIELD_ERROR.test(detail);
         continue; // probably an optional field this backend does not know
       }
       if (!res.ok) throw new HttpError(502, `LLM answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
       const completion = (await res.json()) as Completion;
       if (!completion.choices?.length) throw new HttpError(502, `LLM error: ${JSON.stringify(completion.error ?? 'no choices').slice(0, 300)}`);
-      this.learned.set(slot, i);
       const text = stripReasoning(completion.choices[0].message?.content ?? '');
-      if (!text) throw new HttpError(502, 'LLM returned an empty reply');
+      if (!text) {
+        this.learned.delete(slot); // without its fields the model may have spent everything on thinking
+        throw new HttpError(502, 'LLM returned an empty reply');
+      }
+      if (i !== from || !known) this.learned.set(slot, { step: i, until: sure ? Infinity : Date.now() + RELEARN_MS });
       return { completion, text };
     }
     // Not learned: the request itself may be at fault (for example a prompt over the context size).

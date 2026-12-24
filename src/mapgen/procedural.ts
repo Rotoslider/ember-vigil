@@ -5,19 +5,19 @@
  * plateaus + ramps → pads/structure by coverage → air lanes, env, name → validateMap → repairMap →
  * retry with the next sub-seed. Deterministic per options; always returns a map that validates.
  */
-import { BIOMES, type BiomeId, type EnvSettings, type MapDef } from '../core/types';
+import { BIOMES, type BiomeId, type EnvSettings, type MapDef, type Vec2 } from '../core/types';
 import { Rng, clamp, hashString } from '../core/util';
 import { routeLegsGrid, routeUsageGrid } from './analysis';
 import { ARCHETYPES, ARCHETYPE_INFO, BUILDERS, addPlaza, type Archetype, type BuildCtx, type ExitMode } from './archetypes';
 import { dress } from './dressing';
 import { ELEVATION_STYLES, applyElevation, type ElevationStyle } from './elevation';
 import { pickEnv, planAirLanes } from './env';
-import { CH, gridCellRows, gridLevelRows, hasElevation, makeGrid, type Grid } from './grid';
+import { CH, gridCellRows, gridLevelRows, hasElevation, isBuildCode, makeGrid, type Grid } from './grid';
 import type { MacroLayout } from './lattice';
 import { generateMapLore, generateMapName } from './names';
 import { realise } from './realise';
 import { repairMap } from './repair';
-import { lockedOpenCells, mapLimits, validateMap, type ValidationResult } from './validate';
+import { distToPolyline, lockedOpenCells, mapLimits, validateMap, type ValidationResult } from './validate';
 
 export type MapSize = 'small' | 'medium' | 'large';
 export const MAP_SIZE_NAMES = ['small', 'medium', 'large'] as const;
@@ -35,12 +35,14 @@ interface SizeConfig {
   strongpoints: number;
   perches: number;
   cores: number;
+  /** Steps a thief should at least have to run from the Hearth: nothing else decides so much (docs/SKIRMISH.md). */
+  minExit: number;
 }
 
 export const MAP_SIZES: Record<MapSize, SizeConfig> = {
-  small: { width: 22, height: 16, nx: [6, 7], nz: [4, 5], targetCells: 44, maxGap: 4, pads: [26, 42], strongpoints: 3, perches: 2, cores: 6 },
-  medium: { width: 30, height: 22, nx: [7, 9], nz: [5, 6], targetCells: 64, maxGap: 5, pads: [40, 64], strongpoints: 4, perches: 3, cores: 8 },
-  large: { width: 40, height: 28, nx: [9, 11], nz: [6, 8], targetCells: 90, maxGap: 6, pads: [58, 94], strongpoints: 6, perches: 5, cores: 10 },
+  small: { width: 22, height: 16, nx: [6, 7], nz: [4, 5], targetCells: 44, maxGap: 4, pads: [26, 42], strongpoints: 3, perches: 2, cores: 6, minExit: 14 },
+  medium: { width: 30, height: 22, nx: [7, 9], nz: [5, 6], targetCells: 64, maxGap: 5, pads: [40, 64], strongpoints: 4, perches: 3, cores: 8, minExit: 18 },
+  large: { width: 40, height: 28, nx: [9, 11], nz: [6, 8], targetCells: 90, maxGap: 6, pads: [58, 94], strongpoints: 6, perches: 5, cores: 10, minExit: 22 },
 };
 
 /** Tunable knobs shared by all archetypes (every field optional in GenerateMapOptions.params). */
@@ -87,6 +89,8 @@ export interface GenerateMapOptions {
 const ARCHETYPE_WEIGHT: Record<Archetype, number> = {
   serpentine: 1.2, spiral: 1.1, crossroads: 1.1, twin_lanes: 1, open_field: 1, islands: 0.9, gauntlet_loop: 1, ring: 1,
 };
+/** Building cells a flyer must pass on its way in. */
+const MIN_FLAK = 12;
 const PLAZA_ARCHETYPES: readonly Archetype[] = ['serpentine', 'crossroads', 'twin_lanes', 'spiral', 'islands'];
 
 function weighted<T extends string>(rng: Rng, weights: Record<T, number>, keys: readonly T[]): T {
@@ -99,7 +103,7 @@ function weighted<T extends string>(rng: Rng, weights: Record<T, number>, keys: 
 
 function pickEntrances(archetype: Archetype, size: MapSize, rng: Rng): 1 | 2 | 3 {
   const r = rng.next();
-  if (archetype === 'crossroads') return size === 'small' ? (r < 0.75 ? 2 : 1) : r < 0.55 ? 2 : r < 0.85 ? 3 : 1;
+  if (archetype === 'crossroads') return size === 'small' || r < 0.65 ? 2 : 3; // one road does not cross anything
   if (archetype === 'twin_lanes') return r < 0.75 ? 2 : r < 0.9 || size === 'small' ? 1 : 3;
   if (size === 'small') return r < 0.65 ? 1 : 2;
   if (size === 'medium') return r < 0.45 ? 1 : r < 0.9 ? 2 : 3;
@@ -135,6 +139,20 @@ function pickElevation(c: FinishContext, rng: Rng): { style: ElevationStyle; ste
     steps = c.size === 'small' ? (r < 0.7 ? 1 : 2) : c.size === 'medium' ? (r < 0.5 ? 1 : 2) : r < 0.25 ? 1 : r < 0.8 ? 2 : 3;
   }
   return { style, steps: clamp(Math.round(steps), 1, 3) };
+}
+
+/** Air lanes with something to shoot them from: cells to build on within reach of the way in. */
+function lanesOverDeck(g: Grid, plan: () => MapDef['airLanes']): MapDef['airLanes'] {
+  const deck: Vec2[] = [];
+  for (let i = 0; i < g.cells.length; i++) if (isBuildCode(g.cells[i])) deck.push({ x: i % g.w, z: (i / g.w) | 0 });
+  let best = plan();
+  let most = -1;
+  for (let k = 0, lanes = best; k < 6; k++, lanes = plan()) {
+    const reach = Math.min(...(lanes ?? []).map((l) => deck.filter((c) => distToPolyline(c, l.points.slice(0, -1)) <= 4).length));
+    if (reach > most) { most = reach; best = lanes; }
+    if (most >= MIN_FLAK) break;
+  }
+  return best;
 }
 
 /** Turn a finished macro layout into a full MapDef (not yet validated). Null when it will not fit. */
@@ -194,7 +212,7 @@ export function finishLayout(L: MacroLayout, c: FinishContext, rng: Rng): MapDef
     exits: r.exits,
     hearth: r.hearth,
     coreCount: clamp(Math.round(c.coreCount ?? cfg.cores), 1, 24),
-    airLanes: planAirLanes(w, h, r.hearth, r.entrances, clamp(Math.round(lanes), 0, 3), rng),
+    airLanes: lanesOverDeck(g, () => planAirLanes(w, h, r.hearth, r.entrances, clamp(Math.round(lanes), 0, 3), rng)),
     env: { ...envSettings, ...(c.env ?? {}) },
     seed: c.seed >>> 0,
     meta: {
@@ -215,7 +233,7 @@ export function qualityIssues(v: ValidationResult, size: MapSize, pathLength = 1
   const out: string[] = [];
   const s = v.stats;
   if (s.pathLength.min < lim.pathSoftMin) out.push(`short entrance run (${s.pathLength.min})`);
-  if (s.exitLength >= 0 && s.exitLength < lim.exitSoftMin) out.push(`short exit run (${s.exitLength})`);
+  if (s.exitLength >= 0 && s.exitLength < cfg.minExit) out.push(`short exit run (${s.exitLength})`);
   const target = cfg.targetCells * pathLength;
   if (s.pathLength.max < target * 0.62) out.push(`main run ${s.pathLength.max} is well under the ${Math.round(target)} target`);
   if (s.pathLength.max > target * 1.75) out.push(`main run ${s.pathLength.max} is well over the ${Math.round(target)} target`);

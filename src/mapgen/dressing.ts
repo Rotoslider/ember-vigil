@@ -313,5 +313,20 @@ export function dress(g: Grid, ctx: DressContext, o: DressOptions, rng: Rng): Dr
     for (let k = 0; k < 4; k++) if (g.cells[(z + DZ4[k]) * w + x + DX4[k]] !== CH.OUT) closed++;
     if (closed === 4) block(i);
   }
+  // A pad on stilts beyond a bare bridge belongs to nothing: drop whatever does not hang together with the road.
+  const joined = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let i = 0; i < n; i++) if (walk[i]) { joined[i] = 1; stack.push(i); }
+  while (stack.length) {
+    const i = stack.pop() as number;
+    for (let k = 0; k < 8; k++) {
+      const x = (i % w) + DX8[k];
+      const z = ((i / w) | 0) + DZ8[k];
+      if (x < 0 || z < 0 || x >= w || z >= h || joined[z * w + x] || g.cells[z * w + x] === CH.OUT) continue;
+      joined[z * w + x] = 1;
+      stack.push(z * w + x);
+    }
+  }
+  for (let i = 0; i < n; i++) if (g.cells[i] !== CH.OUT && !joined[i]) g.cells[i] = CH.OUT;
   return { pads: have(), strongpointCells: strongCells, perchCells, structure };
 }

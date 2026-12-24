@@ -445,6 +445,8 @@ export interface SkirmishConfig {
   directorMode: 'adaptive' | 'unbound';
   /** Free-text wish passed to ATLAS, e.g. "two entrances, long spiral, lots of open floor". */
   prompt?: string;
+  /** Set for a daily vigil: its day, "2026-12-24". The best score is kept per day. */
+  daily?: string;
 }
 
 // ───────────────────────────────────────────────────────────── profile / persistence
@@ -464,6 +466,8 @@ export interface MissionResult {
   towersBuilt: number;
   wavesCleared: number;
   date: string; // ISO
+  /** Skirmishes: how it was set up, so that it can be played again. */
+  skirmish?: SkirmishConfig;
 }
 
 export interface Profile {

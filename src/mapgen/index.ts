@@ -9,5 +9,6 @@ export {
   type GenerateMapOptions, type GenerationTrace, type GenParams, type MapSize,
 } from './procedural';
 export { generateMapName, generateMapLore, sanitiseMapName, surveyNarration } from './names';
-export { moodNames, BIOME_SKIES, BIOME_WEATHER } from './env';
-export { atlasGenerateMap, atlasDesignMap, readWish, type AtlasResult, type AtlasSource, type WishHints } from './atlas';
+export { moodFor, moodNames, BIOME_SKIES, BIOME_WEATHER } from './env';
+export { atlasGenerateMap, atlasDesignMap, looseJson, readWish, type AtlasResult, type AtlasSource, type WishHints } from './atlas';
+export { groundEffects, groundFacts, rateGround, USUAL_HULL, type GroundFacts, type GroundLabel, type GroundRating } from './rating';

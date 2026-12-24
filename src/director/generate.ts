@@ -16,6 +16,22 @@ import { legalizeGroups } from './sanitize';
 
 export type Pace = 'gentle' | 'standard' | 'brutal';
 
+/** How the pressure of a script moves over its length. */
+export const RHYTHMS = ['surges', 'crescendo', 'twin_peaks', 'ambush'] as const;
+export type Rhythm = (typeof RHYTHMS)[number];
+
+/** Multiplier on a wave's budget. Each averages about 1 over a script, so a rhythm changes the shape and not the sum. */
+function rhythmOf(rhythm: Rhythm, w: number, waveCount: number): number {
+  const t = waveCount > 1 ? w / (waveCount - 1) : 1;
+  if (w === waveCount - 1) return 1.1;
+  switch (rhythm) {
+    case 'surges': return w % 5 === 4 ? 1.1 : w > 0 && w % 5 === 0 ? 0.62 : 1;
+    case 'crescendo': return 0.78 + 0.4 * t;
+    case 'twin_peaks': { const d = Math.abs(t - 0.5) * (waveCount - 1); return d < 1 ? 1.3 : d < 3 && t > 0.5 ? 0.65 : 1; }
+    case 'ambush': return t < 0.3 ? 1.2 : t < 0.45 ? 0.7 : 0.97;
+  }
+}
+
 export interface GenerateOptions {
   waveCount: number;
   /**
@@ -30,12 +46,19 @@ export interface GenerateOptions {
   /** 0-based wave indices. Default: the last wave when a boss is allowed. */
   bossWaves?: number[];
   pace?: Pace;
+  /** Shape of the pressure. Without it the budget curve is used as it is (a surge every fifth wave, hardly any rest). */
+  rhythm?: Rhythm;
+  /** The kind of attack this Chorus prefers: its units come early and its theme comes back again and again. */
+  lead?: Theme;
+  /** Debuts in an order of their own instead of always the same one. Nothing comes earlier than its tier. */
+  shuffle?: boolean;
 }
 
 /** Share of the wave budget a script spends; the budget itself is never exceeded. */
 const PACE: Record<Pace, number> = { gentle: 0.75, standard: 0.9, brutal: 1 };
 
-type Theme = 'swarm' | 'column' | 'siege' | 'raid' | 'flight' | 'pincer';
+export const THEME_NAMES = ['swarm', 'column', 'siege', 'raid', 'flight', 'pincer'] as const;
+export type Theme = (typeof THEME_NAMES)[number];
 const THEMES: Record<Theme, { kinds: readonly EnemyKind[]; label: string }> = {
   swarm: { kinds: ['skitter', 'brood', 'thrall'], label: 'A swarm' },
   column: { kinds: ['thrall', 'husk', 'shade'], label: 'A marching column' },
@@ -58,15 +81,16 @@ export function generateScriptedWaves(opts: GenerateOptions): WavePlan[] {
   const portals = opts.entrances.length ? opts.entrances : ['A'];
   const bossWaves = new Set(opts.bossWaves ?? (bosses.length ? [waveCount - 1] : []));
 
-  const queue = [...fighters].sort((a, b) => ENEMIES[a].tier - ENEMIES[b].tier || unitThreat(a) - unitThreat(b));
+  const order = new Map(fighters.map((k) => [k, ENEMIES[k].tier + (opts.shuffle ? rng.next() * 5 : 0) - (opts.lead && THEMES[opts.lead].kinds.includes(k) ? 4 : 0)]));
+  const queue = [...fighters].sort((a, b) => (opts.shuffle || opts.lead ? (order.get(a) ?? 0) - (order.get(b) ?? 0) : ENEMIES[a].tier - ENEMIES[b].tier) || unitThreat(a) - unitThreat(b));
   const known: EnemyKind[] = [];
   let lastTheme: Theme | undefined;
   const plans: WavePlan[] = [];
 
   for (let w = 0; w < waveCount; w++) {
-    const budget = Math.floor(waveBudget(w, waveCount, opts.difficulty) * pace);
+    const budget = Math.floor(waveBudget(w, waveCount, opts.difficulty) * pace * (opts.rhythm ? rhythmOf(opts.rhythm, w, waveCount) : 1));
     const tier = tierForWave(w, waveCount);
-    const breather = w > 0 && w % 5 === 0 && w < waveCount - 1;
+    const breather = w > 0 && w % 5 === 0 && w < waveCount - 1 && (!opts.rhythm || opts.rhythm === 'surges');
     const surge = w % 5 === 4;
     const bossWave = bossWaves.has(w);
     const span = 0.75 * maxWaveDuration(w);
@@ -75,9 +99,14 @@ export function generateScriptedWaves(opts: GenerateOptions): WavePlan[] {
 
     // One new kind per wave at most, never on a boss wave, and only once a few can be afforded.
     let fresh: EnemyKind | undefined;
-    const next = queue[0];
-    if (next && (known.length === 0 || (!bossWave && ENEMIES[next].tier <= tier + 1e-6 && unitThreat(next) <= 0.6 * budget))) {
-      fresh = queue.shift();
+    const ready = (k: EnemyKind): boolean => ENEMIES[k].tier <= tier + 1e-6 && unitThreat(k) <= 0.6 * budget;
+    // In its own order the first kind may still be out of reach; then the next that is ready goes ahead of it.
+    const at = opts.shuffle || opts.lead ? Math.max(0, queue.findIndex(ready)) : 0;
+    const next = queue[at];
+    // With an order of its own a script also leaves waves without a debut, so that its themes can play.
+    const pause = !!(opts.shuffle || opts.lead) && known.length > 2 && (breather || (w % 5 !== 4 && queue.length < waveCount - w && rng.chance(0.3)));
+    if (next && !pause && (known.length === 0 || (!bossWave && ready(next)))) {
+      fresh = queue.splice(at, 1)[0];
     }
 
     // Lanes: one at first, then the others join.
@@ -125,11 +154,14 @@ export function generateScriptedWaves(opts: GenerateOptions): WavePlan[] {
       const fits = (Object.keys(THEMES) as Theme[]).filter(
         (t) => t !== lastTheme && pool.includes(THEMES[t].kinds[0]) && (t !== 'pincer' || open > 1),
       );
-      const theme: Theme | undefined = fits.length ? rng.pick(fits) : undefined;
+      const favourite = opts.lead && pool.includes(THEMES[opts.lead].kinds[0]) && (opts.lead !== 'pincer' || open > 1) && rng.chance(0.55) ? opts.lead : undefined;
+      const theme: Theme | undefined = favourite ?? (fits.length ? rng.pick(fits) : undefined);
       lastTheme = theme;
       const cast = theme ? THEMES[theme].kinds.filter((k) => pool.includes(k)) : familiar(2);
       if (!cast.length) cast.push(fighters[0]);
       const kinds = breather ? cast.slice(0, 1) : cast.slice(0, 3);
+      // Late in a long game one kind cannot fill a wave any more (40 to a group): a rest, not a walk-over.
+      for (const k of cast.slice(1)) if (breather && kinds.reduce((s, q) => s + 80 * unitThreat(q), 0) < 0.55 * budget) kinds.push(k);
       const support = !breather && known.filter(isSupport).length ? rng.pick(known.filter(isSupport)) : undefined;
       let purse = budget;
       if (support && kinds.some((k) => !isFlyer(k)) && unitThreat(support) <= 0.25 * budget && (surge || rng.chance(0.55))) {

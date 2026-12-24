@@ -4,14 +4,15 @@ import type { CampaignDef, MissionResult, Profile, SkirmishConfig } from '../../
 import { DEFAULT_SETTINGS } from '../../core/types';
 import { MISSION_SCRIPTS, STARTING_CODEX } from '../../content';
 import { TECH } from '../../data';
-import { validateMap } from '../../mapgen';
+import { USUAL_HULL, validateMap } from '../../mapgen';
 import type { MissionLaunch, MissionOutcome } from '../types';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, nextOpenMission, paceOf } from './campaign';
-import { askedMissions, createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
+import { askedMissions, createExpansion, factsOf, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
 import { readParams } from './params';
 import { memoryStore, newProfile, sanitizeProfile, sanitizeSettings } from './persist';
-import { applyOutcome, buyTech, finalDebrief } from './progress';
-import { cleanConfig, resolveSkirmish, skirmishEnemies } from './skirmish';
+import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
+import { challengeCode, dailyChallenge, readChallengeCode } from '../../data';
+import { cleanConfig, forecast, resolveSkirmish, skirmishEnemies } from './skirmish';
 
 const offline = (): AiClient => ({
   status: () => Promise.resolve({ server: false, llm: false, tts: false, stt: false }),
@@ -87,6 +88,17 @@ describe('campaign', () => {
 });
 
 describe('persistence', () => {
+  it('joins progress made without the server to the saved profile, once', () => {
+    const win = (p: Profile, id: string, over: Partial<MissionResult> = {}): Profile => { const { launch, outcome } = played(id, over); return applyOutcome(p, launch, outcome); };
+    const server = win(win(newProfile(), 'c1m1', { score: 500 }), 'c1m2');
+    const mine = win(newProfile(), 'c1m1', { score: 900 });
+    const both = mergeProfiles(server, mine);
+    expect(both.completedMissions).toEqual(['c1m1', 'c1m2']);
+    expect(both.best['c1m1:warden'].score).toBe(900);
+    expect(both.insight).toBe(server.insight);
+    expect(mergeProfiles(both, mine)).toEqual(both);
+    expect(mergeProfiles(server, newProfile())).toEqual(sanitizeProfile(server));
+  });
   it('survives rubbish', () => {
     for (const v of [null, 7, 'x', [], { version: 'a', best: 3, tech: [1, 'nope'], skirmishHistory: [{}, null], insight: NaN }]) {
       expect(sanitizeProfile(v)).toEqual(newProfile());
@@ -182,6 +194,45 @@ describe('skirmish', () => {
   });
 });
 
+describe('playing it again', () => {
+  it('a code brings back the very same battle', async () => {
+    const cfg = cleanConfig({ ...config, biome: 'random', seed: 4_000_000_001 });
+    const again = readChallengeCode(` ${challengeCode(cfg)!.toLowerCase().replace(/-/g, ' ')} `)!;
+    expect(cleanConfig(again)).toEqual(cfg);
+    const [a, b] = await Promise.all([cfg, again].map((c) => resolveSkirmish(c, newProfile(), offline())));
+    expect([b.mission.map, b.mission.waves, b.effects]).toEqual([a.mission.map, a.mission.waves, a.effects]);
+  });
+  it('a day has one vigil, and its best score is kept', async () => {
+    const run = await resolveSkirmish({ ...config, seed: 1, daily: '2026-12-24' }, newProfile(), offline());
+    expect(run.skirmish).toEqual(cleanConfig(dailyChallenge('2026-12-24')));
+    expect(run.mission.id).toBe('daily-2026-12-24');
+    const { outcome } = played('c1m1', { missionId: run.mission.id, score: 500 });
+    let p = applyOutcome(newProfile(), run, outcome);
+    p = applyOutcome(p, run, { ...outcome, result: { ...outcome.result, score: 300 } });
+    expect(p.best['daily-2026-12-24:warden'].score).toBe(500);
+    const kept = sanitizeProfile(JSON.parse(JSON.stringify(p)));
+    expect(kept.skirmishHistory.map((r) => r.skirmish)).toEqual([run.skirmish, run.skirmish]);
+  });
+  it('the forecast shows the battle that will be launched', async () => {
+    const f = forecast(config, newProfile());
+    const run = await resolveSkirmish(config, newProfile(), offline());
+    expect(f.map).toEqual(run.mission.map);
+    expect(f.kinds).toEqual(run.mission.allowedEnemies);
+    expect(f.ground!.hull).toBeCloseTo(run.effects!.enemyHpMult / USUAL_HULL, 1);
+    expect(forecast({ ...config, mapSource: 'atlas' }, newProfile()).map).toBeNull();
+  });
+  it('sends different casts for different seeds, and flyers where there is an air lane', async () => {
+    const casts = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const { mission: m } = await resolveSkirmish({ ...config, seed, waves: 20 }, newProfile(), offline());
+      casts.add(m.allowedEnemies.join());
+      expect(m.waves.at(-1)!.groups.some((g) => g.kind === 'cantor'), `seed ${seed}`).toBe(true);
+      if (m.map.airLanes?.length) expect(m.waves.some((w) => w.groups.some((g) => g.kind === 'wisp' || g.kind === 'manta')), `seed ${seed}`).toBe(true);
+    }
+    expect(casts.size).toBeGreaterThan(5);
+  });
+});
+
 describe('expansions', () => {
   it('hears how many missions are asked for', () => {
     expect(askedMissions('Four missions on a frozen moon.')).toBe(4);
@@ -196,6 +247,11 @@ describe('expansions', () => {
     expect(c.origin).toBe('atlas');
     expect(c.chapters.flatMap((ch) => ch.missions)).toEqual(c.missions.map((m) => m.id));
     for (const m of c.missions) expect(validateMap(m.map).errors).toEqual([]);
+    const last = c.missions.at(-1)!;
+    expect(last.waves.at(-1)!.groups.some((g) => g.kind === 'cantor')).toBe(true);
+    const facts = factsOf({ lead: 'swarm', rhythm: 'surges' }, last.map, last.waves);
+    expect(facts.ground).toContain(last.map.entrances.length === 1 ? 'One gate' : `${last.map.entrances.length} gates`);
+    expect(facts.attack).toContain(`Cantor in wave ${last.waves.length}`);
     expect(progress.at(-1)).toBeCloseTo(1);
     expect(await saveExpansion(ai, c)).toBe(true);
     await ai.store.set('expansions/broken', { campaign: { id: 'x' } });

@@ -2,7 +2,7 @@
  * Executes AdvisorCommands against the sim. The Advisor has checked them against a digest that is a
  * second old, so everything is checked again here, and the report says only what really happened.
  */
-import { placeName, resolveNear, type GameDigest } from '../../ai';
+import { namesSeveral, placeName, resolveNear, type GameDigest } from '../../ai';
 import type { AdvisorCommand } from '../../core/ai';
 import { ABILITY_KINDS, CELL, TOWER_KINDS, type AbilityKind, type TowerKind, type Vec2, type Vec3 } from '../../core/types';
 import { ABILITIES, ENEMIES, TOWERS } from '../../data';
@@ -55,6 +55,11 @@ function execute(c: AdvisorCommand, d: ExecutorDeps): [ok: boolean, text: string
     case 'upgrade': {
       const hits = pick(c, d).filter((t) => t.level < 2 && t.state !== 'building' && t.state !== 'upgrading').sort((a, b) => b.damage - a.damage);
       if (!hits.length) return [false, 'there is nothing to upgrade there'];
+      // "Upgrade the Sentry" means one, the hardest working that we can pay for; the others keep their flux.
+      if (c.which === 'kind' && c.tower && !namesSeveral(d.request, c.tower)) {
+        const one = hits.find((t) => sim.upgrade(t.id));
+        return one ? [true, `${TOWERS[one.kind].name} to ${MARK[one.level + 1]} upgrading`] : [false, 'there is not enough flux for the upgrade'];
+      }
       const did = hits.filter((t) => sim.upgrade(t.id));
       if (!did.length) return [false, 'there is not enough flux for the upgrade'];
       const left = hits.length - did.length;
@@ -63,7 +68,7 @@ function execute(c: AdvisorCommand, d: ExecutorDeps): [ok: boolean, text: string
     case 'sell': {
       let hits = pick(c, d).filter((t) => sim.towerStats(t.id)?.canSell);
       // "Sell the Sentry" with five of them means one: selling cannot be taken back.
-      if (c.which === 'kind' && c.tower && !plural(d.request, c.tower)) hits = hits.sort((a, b) => a.damage - b.damage).slice(0, 1);
+      if (c.which === 'kind' && c.tower && !namesSeveral(d.request, c.tower)) hits = hits.sort((a, b) => a.damage - b.damage).slice(0, 1);
       const names = summary(hits, () => '');
       let refund = 0;
       let n = 0;
@@ -118,13 +123,6 @@ function pick(c: Which, d: ExecutorDeps): TowerState[] {
     case 'kind': return all.filter((t) => t.kind === c.tower);
     case 'selected': return all.filter((t) => t.id === d.selectedTowerId());
   }
-}
-
-/** "every Sentry", "the sentries", "both lances". */
-function plural(request: string, kind: string): boolean {
-  const name = isOneOf(TOWER_KINDS, kind) ? TOWERS[kind].name : kind;
-  const t = request.toLowerCase();
-  return /\b(all|every|both|each)\b/.test(t) || [kind, name.toLowerCase()].some((w) => t.includes(`${w}s`) || t.includes(w.replace(/y$/, 'ies')) && w.endsWith('y'));
 }
 
 function summary(list: readonly TowerState[], each: (t: TowerState) => string): string {

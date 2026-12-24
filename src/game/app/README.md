@@ -8,7 +8,8 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 |---|---|
 | `app.ts` | boot order, the stage, navigation, launching, every `UiCommand`, `window.__app` |
 | `campaign.ts` | core campaign from scripts: authored map + waves, else generated; unlock rules; briefing data |
-| `skirmish.ts` | `SkirmishConfig` → `MissionLaunch` |
+| `skirmish.ts` | `SkirmishConfig` → `MissionLaunch`; `chorusScore` (cast, attack, rhythm of a seed), `forecast` (what the form shows), kept ATLAS maps (store `atlas-maps/…`) |
+| `fog.ts` | the caldera fog rule, for campaign and expansions |
 | `expansions.ts` | ATLAS outline → maps → waves → `CampaignDef`; store `expansions/<id>`, and `expansion-job` for the one being written |
 | `progress.ts` | what a result does to the profile, tech purchases (pure) |
 | `persist.ts` | profile and settings: defaults, sanitizing, migrations, debounced saving, in-memory store |
@@ -24,6 +25,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
   stopped. `flow` is a counter; slow work compares it before every step and throws its result away if the player went elsewhere.
 - Launch: loading screen → resolve the launch (ATLAS may take 15 s) → `createMissionSession` → warm up → 8 frames → mission.
   An error, or 150 s without a result, shows "Deployment aborted" for 3 s and returns to the screen it came from.
+- The result is saved the moment the battle is decided (`onVerdict`), before the ending plays; it is not applied again at the debrief.
 - After victory or defeat the battlefield stays behind the debrief until the player leaves it.
 - `settings`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
 - While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
@@ -37,6 +39,9 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 - **Difficulty** is applied by the sim. Every script here is generated for `warden`.
 - **Skirmish arsenal**: Sentry, Scorch, Lance, Stasis, Mortar, Javelin and Recall Pulse, plus whatever the campaign unlocked. Shades
   and Burrowers stay away until Beacon and Quake are owned. Expansions bring their own lists and unlock nothing elsewhere.
+- **Same seed, same battle**: a surveyed skirmish follows from its config and the Warden's arsenal. Challenge codes and the daily vigil
+  (`src/data/challenge.ts`) rest on that: changing the map or wave generator changes what old codes mean, so raise `VERSION` there.
+- **Generated ground is evened out** by `MissionLaunch.effects` (`groundEffects(map)`), in skirmishes and expansions, never in the campaign.
 - Campaign replays keep the mission's own tower list.
 - Leaving a mission records kills and time but no defeat. An endless run counts as a skirmish however it ends.
 - Unlocks of won missions are applied again on every load, so campaign changes reach old profiles.
@@ -55,4 +60,4 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 `npx vitest run src/game/app`, and
 `node tools/shot.mjs "/?save=0&mission=c1m1&speed=4&autoplay=1" out.png --timeout 90000`.
 
-Not measured: frame rate on an idle machine. Not here: gamepad, daily seed.
+Not measured: frame rate on an idle machine. Not here: gamepad.

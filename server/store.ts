@@ -1,5 +1,5 @@
 /** JSON document store: one file per key under data/store/. */
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { writeAtomic } from './files';
 import { errorText, HttpError } from './http';
@@ -31,7 +31,7 @@ export class JsonStore {
     return run;
   }
 
-  /** undefined when the key does not exist (null is a legal value). */
+  /** undefined when the key does not exist (null is a legal value). A damaged file is reported as such: the browser may hold a good copy. */
   async get(key: string): Promise<unknown> {
     const file = this.file(key);
     let raw: string;
@@ -45,7 +45,8 @@ export class JsonStore {
       return JSON.parse(raw) as unknown;
     } catch (err) {
       console.warn(`[store] ${file} is not valid JSON: ${errorText(err)}`);
-      return undefined;
+      await copyFile(file, `${file}.damaged`).catch(() => undefined); // the next write replaces it; this can be repaired by hand
+      throw new HttpError(422, 'the stored document is damaged');
     }
   }
 

@@ -44,9 +44,11 @@ What the caller must know
 - **Alerts**: core taken/dropped/lost and boss alerts come from the comms module; the session raises them only without modules.
   Modules that know a target cast `rt.hud` to `AlertHud` and pass it as the third argument of `pushAlert`.
 - **Environment**: `envEvents` are applied when their 0-based wave starts and recomputed on rewind. The Night Raid mutator is applied here.
-- **Resuming**: `hooks.resume` (a `SimSnapshot`) continues a battle from another page, paused. See `src/game/app/rescue.ts`.
+- **Resuming**: `hooks.resume` (a `SimSnapshot`, with `resumeLog`) continues a battle from another page, paused. See `src/game/app/rescue.ts`.
+  Modules see it as a `resync()` before their first `update()`.
 - **Hover**: `hud.hover` names the enemy or tower under the pointer; cloaked, burrowed and fogged units have no card.
-- **Ending**: 4.5 s slow-motion orbit of the Hearth, in parallel with the modules' `onEnd` (10 s limit).
+- **Ending**: `hooks.onVerdict` gets the result at once, to be saved; then a 4.5 s slow-motion orbit of the Hearth, in parallel with the
+  modules' `onEnd` (10 s limit); then `finished` brings the same result with the complete debrief.
 
 ## Dev
 `/dev/session.html?mission=sample&diff=warden&speed=4`: real UI, HUD and session on a sample map (params in `src/dev/session.ts`;

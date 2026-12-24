@@ -1,7 +1,9 @@
 /** Title: logotype, main menu, profile summary, AI status, and what the Chorus remembers about you. */
 import type { VNode } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { DIFFICULTIES } from '../../core/types';
 import type { Screen } from '../../core/ui';
+import { dailyId, dayKey } from '../../data';
 import { Badge, KeyHint, NumberTicker, Panel, Portrait } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
@@ -54,6 +56,12 @@ export function Title(): VNode {
   const medals = medalCounts(prof);
   const total = core?.missions.length ?? 0;
   const done = core ? core.missions.filter((m) => prof.completedMissions.includes(m.id)).length : 0;
+  const today = dailyId(dayKey());
+  const vigil = DIFFICULTIES.some((d) => prof.best[`${today}:${d}`]?.victory);
+  const hints: Partial<Record<Screen, string>> = {
+    expansions: job.status === 'writing' ? `ATLAS is writing, ${fmtPct(job.progress)}` : undefined,
+    skirmish: started && !vigil ? "Today's vigil has not been held" : undefined,
+  };
   useSpatialNav();
   const go = (): void => { if (next) cmd.openBriefing(next.id, menuMemory.difficulty); else cmd.goto('campaign'); };
   return (
@@ -76,7 +84,8 @@ export function Title(): VNode {
             onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); cmd.goto(s); }}>
             <Icon name={icon} size={1.375} />
             <span class="ev-menuitem__label">{label}</span>
-            <span class="ev-menuitem__hint">{s === 'expansions' && job.status === 'writing' ? `ATLAS is writing, ${fmtPct(job.progress)}` : hint}</span>
+            {s === 'skirmish' && hints.skirmish && <Badge tone="amber" dot>Today's vigil</Badge>}
+            <span class="ev-menuitem__hint">{hints[s] ?? hint}</span>
           </button>
         ))}
       </nav>

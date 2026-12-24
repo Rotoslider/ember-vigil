@@ -1,4 +1,5 @@
 /** Keyboard / gamepad-style navigation for menu screens. */
+import { useRef } from 'preact/hooks';
 import { isTextTarget, useHotkey } from '../../lib';
 
 type Dir = 'left' | 'right' | 'up' | 'down';
@@ -71,11 +72,16 @@ export function useSpatialNav(): void {
   useHotkey('ArrowDown', go('down'), { repeat: true });
 }
 
+/** Enter does nothing on a screen this young (ms): it is the second tap of the press that led here. */
+const PRIMARY_AFTER = 500;
+
 /** Enter = primary action, unless the keyboard focus is on another control (then Enter activates that). */
 export function usePrimaryKey(fn: () => void, enabled = true): void {
+  const since = useRef(0);
+  since.current ||= performance.now();
   useHotkey('Enter', () => {
     if (keyboardFocused()) return false;
-    fn();
+    if (performance.now() - since.current > PRIMARY_AFTER) fn();
     return true;
   }, { enabled });
 }

@@ -52,7 +52,9 @@ line. An answer's text appears at once and its voice follows. After a scripted b
 cloaked, burrowed and fogged units wait.
 
 **Orders** are checked again against the live sim. The log says what really happened ("Order carried out: ..."); if nothing could be
-done, the character's reply is replaced by the reason. "Sell the Sentry" sells the weakest one; "the Sentries" or "all" sells all.
+done, the character's reply is replaced by the reason. "Sell the Sentry" sells the weakest one and "upgrade the Sentry" upgrades the
+best one we can pay for; "the Sentries" or "all" means all. "This one" is the tower selected when the Warden spoke, not when the answer
+arrives. Whatever was asked before a rewind is dropped.
 Orbital Lance is not fired at an empty field.
 
 **Ending.** `onEnd` waits up to 8.5 s for the last words and then stops the voice, so the debrief can use its own.

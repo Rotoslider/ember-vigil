@@ -149,7 +149,8 @@ export function spawnEnemy(ctx: Ctx, kind: EnemyKind, entranceId: string, o: Spa
     }
     e.cell = g.cellAt(e.x, e.z);
     e.y = g.heightAt(e.x, e.z);
-    const d = e.cell >= 0 ? g.toHearthStatic.dist[e.cell] : Infinity;
+    // the way ahead as this unit will walk it: around the towers, or under them
+    const d = e.cell >= 0 ? (burrowed ? g.toHearthStatic : g.toHearth).dist[e.cell] : Infinity;
     e.startDist = d < Infinity ? Math.max(1, d * CS) : 1;
     e.goalDist = e.startDist;
   }
@@ -195,7 +196,7 @@ export function spawnChildren(ctx: Ctx, parent: EnemyState, kind: EnemyKind, cou
   }
 }
 
-/** Reset the per-tick aura inputs before towers and abilities write them. */
+/** Reset the per-tick aura inputs before towers and abilities write them (Beacon marks: see updateTowers). */
 export function beginEnemyTick(ctx: Ctx): void {
   const enemies = ctx.state.enemies;
   // Warder domes and Mender heals are re-evaluated every RULES.auraTicks ticks and held in between
@@ -206,8 +207,6 @@ export function beginEnemyTick(ctx: Ctx): void {
     e.py = e.y;
     e.pz = e.z;
     e.slow = 0;
-    e.marked = 0;
-    e.bountyPct = 0;
     if (auraTick) {
       e.auraShield = 0;
       e.healRate = 0;
@@ -263,7 +262,7 @@ function enemyAbilities(ctx: Ctx): void {
           break;
         }
         case 'cloak': {
-          let seen = e.carrying > 0 || e.revealT >= COMBAT_RULES.recloakDelay;
+          let seen = e.carrying > 0 || e.revealT > COMBAT_RULES.recloakDelay; // above the delay: a Beacon lit it this tick
           if (!seen) {
             const r2 = a.revealRange * a.revealRange;
             for (let j = 0; j < towers.length; j++) {

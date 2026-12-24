@@ -8,11 +8,11 @@ import { ENEMIES } from '../data';
 import { Advisor, type AdvisorLineMeta } from './advisor';
 import { progression, templateExpansion, writeExpansion } from './atlas';
 import { LlmDirector, TAUNT_MAX_WORDS, buildDirectorPrompt, finishTaunt, sharesToCounts } from './chorus';
-import { extractJson } from './client';
+import { extractJson, type SpeechRequest } from './client';
 import { gateName, resolveNear } from './digest';
 import { CONTEXTS, makeContext, makeDigest, makeSummary } from './fixtures';
-import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory } from './nemesis';
-import { checkCommands, isQuestion, parseOrder, quickOrder } from './orders';
+import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory, mergeMemories } from './nemesis';
+import { checkCommands, describeCommand, isQuestion, parseOrder, quickOrder } from './orders';
 import { cleanCue, clampSentences, toLine, wordCount } from './text';
 import { VOICE_PRIORITY, VoiceDirector, speechParts, subtitleMs, wavMs, type Subtitle } from './voice';
 
@@ -210,6 +210,57 @@ describe('orders', () => {
     expect(run('upgrade the lance')).toEqual([{ cmd: 'upgrade', which: 'kind', tower: 'lance' }]);
     expect(run('fire the recall pulse')).toEqual([{ cmd: 'ability', ability: 'recall_pulse' }]);
   });
+  it('never reads talk about enemies, or a "do not", as a sale', () => {
+    const sel = makeDigest({ selectedTowerId: 3 });
+    const run = (s: string) => checkCommands(isQuestion(s) ? [] : parseOrder(s, sel), sel, s).commands;
+    for (const s of [
+      'Take down that Husk!', 'Get rid of those Wisps', 'Take down the Crusher', 'Get rid of it!', 'Take down that thing with the Lance', 'Scrap that Husk',
+      "Don't sell the Lance", 'Don\u2019t sell the Lance', 'Never sell the Lance', 'Do not, under any circumstances, sell the Lance', "Don't upgrade or sell the Lance",
+      'Do not build any more Sentries', 'Stop building Sentries',
+    ]) expect(run(s), s).toEqual([]);
+    // Nor does a model get to sell on such words.
+    for (const s of ['Take down that Husk!', 'Never sell the Lance']) expect(checkCommands([{ cmd: 'sell', which: 'selected' }], sel, s).commands, s).toEqual([]);
+    expect(run('Sell this one')).toEqual([{ cmd: 'sell', which: 'selected' }]);
+    expect(run('Get rid of the Lance')).toEqual([{ cmd: 'sell', which: 'kind', tower: 'lance' }]);
+    expect(run('The Scorch is useless, sell it')).toEqual([{ cmd: 'sell', which: 'kind', tower: 'scorch' }]);
+    expect(run("Don't sell the Lance, sell the Scorch")).toEqual([{ cmd: 'sell', which: 'kind', tower: 'scorch' }]);
+    for (const s of ['The Scorch does not hit anything, sell it', "We don't need the Scorch, sell it", 'Never mind, sell the Scorch']) expect(run(s), s).toEqual([{ cmd: 'sell', which: 'kind', tower: 'scorch' }]);
+    expect(run("Don't wait, build a Rail now!")).toEqual([{ cmd: 'build', tower: 'rail' }]);
+    expect(run('Upgrade the Lance, not the Sentry')).toEqual([{ cmd: 'upgrade', which: 'kind', tower: 'lance' }]);
+    expect(checkCommands(parseOrder('Sell', sel), sel, 'Sell').refused).toEqual(['I need to know which tower']);
+  });
+  it('tells advice from orders', () => {
+    for (const q of [
+      'Where would you put a Sentry?', 'What would you sell?', 'Which would you upgrade?', 'Hey VESTA, what should I build, a Rail?', 'Shall we build a Rail?',
+      'How would you use the recall pulse?', 'Rook what should I build', 'If we sell the Lance, can we afford a Rail?', 'Build a Rail?', 'Could you tell me whether to sell the Lance',
+      'I have flux to build a Rail. What should I do?',
+    ]) expect(isQuestion(q), q).toBe(true);
+    for (const q of ['Can you build a Rail?', 'VESTA, could you sell the Lance?', 'Quickly, can you build a Rail?', 'Build a Rail, please?', 'Build a Sentry. What else do we need?', 'If you can, build a Rail']) expect(isQuestion(q), q).toBe(false);
+    expect(parseOrder('Build a Sentry. Should we sell the Lance?', d)).toEqual([{ cmd: 'build', tower: 'sentry' }]);
+  });
+  it('lets a sale pay for what is built with it, and does not sell in vain', () => {
+    const both = [{ cmd: 'build', tower: 'rail' }, { cmd: 'sell', which: 'kind', tower: 'lance' }];
+    const said = 'Sell the Lance and build a Rail';
+    const refund = d.towers.find((t) => t.kind === 'lance')!.sellValue!;
+    const rail = d.allowedTowers.find((t) => t.kind === 'rail')!.cost;
+    for (const raw of [both, [...both].reverse(), parseOrder(said, d)]) {
+      expect(checkCommands(raw, makeDigest({ flux: rail - refund }), said).commands).toEqual([{ cmd: 'sell', which: 'kind', tower: 'lance' }, { cmd: 'build', tower: 'rail' }]);
+      const poor = checkCommands(raw, makeDigest({ flux: rail - refund - 1 }), said);
+      expect(poor.commands).toEqual([]);
+      expect(poor.refused[0]).toMatch(/a Rail costs 300 flux and we have \d+ with the sale/);
+    }
+    // One Sentry of two is sold, so only one refund counts.
+    const sentries = d.towers.filter((t) => t.kind === 'sentry');
+    const flux = rail - sentries[0].sellValue! - 1;
+    const sellSentry = [{ cmd: 'sell', which: 'kind', tower: 'sentry' }, { cmd: 'build', tower: 'rail' }];
+    expect(checkCommands(sellSentry, makeDigest({ flux }), 'sell the sentry and build a rail').commands).toEqual([]);
+    expect(checkCommands(sellSentry, makeDigest({ flux }), 'sell the sentries and build a rail').commands).toHaveLength(2);
+  });
+  it('names one tower or several as the Warden did', () => {
+    const up = { cmd: 'upgrade', which: 'kind', tower: 'sentry' } as const;
+    expect(describeCommand(up, d, 'upgrade the sentry')).toBe('Upgrading the Sentry');
+    expect(describeCommand(up, d, 'upgrade the sentries')).toBe('Upgrading the Sentries');
+  });
   it('resolves places', () => {
     expect(gateName(d, 'A')).toBe('the north gate');
     expect(resolveNear('north gate', d)).toEqual({ x: 15, z: 0 });
@@ -299,6 +350,16 @@ describe('Advisor', () => {
     expect(r.commands).toEqual([]);
     expect(r.text).toMatch(/cannot do that.*not available/);
   });
+  it('does not turn a vague "on it" into a sale or advice into a building', async () => {
+    const say = (text: string): Advisor => setup(fakeClient(JSON.stringify({ speaker: 'vesta', text, commands: [] }))).a;
+    const digest = makeDigest({ selectedTowerId: 3 });
+    expect((await say('On it, Warden.').ask('Take down that Husk!', digest)).commands).toEqual([]);
+    expect((await say('On it, Warden.').ask('Sell this one', digest))).toMatchObject({ commands: [], text: expect.stringMatching(/which tower/) as string });
+    expect((await say('Selling the Lance.').ask('Sell this one', digest)).commands).toEqual([{ cmd: 'sell', which: 'selected' }]);
+    expect((await say('Placing it by the east gate would cover the bend.').ask('Where would you put a Sentry?', digest)).commands).toEqual([]);
+    const off = setup(fakeClient(null, { llm: false })).a;
+    for (const q of ['Take down that Husk!', 'What would you sell?', 'Never sell the Lance']) expect((await off.ask(q, digest)).commands, q).toEqual([]);
+  });
   it('answers reflex orders without waiting for the model', async () => {
     const client = fakeClient('{}');
     expect((await setup(client).a.ask('pause', makeDigest())).commands).toEqual([{ cmd: 'pause' }]);
@@ -342,6 +403,28 @@ describe('NemesisMemory', () => {
     expect((client.saved.get(NEMESIS_KEY) as { entries: unknown[] }).entries).toHaveLength(MAX_MEMORIES);
     const top = m.recall(1, { missionId: 'm2' })[0];
     expect(m.all().find((e) => e.text === top)?.missionId).toBe('m2');
+  });
+  it('does not bring back what was erased, or drop what was written, while a mission ran', async () => {
+    const client = fakeClient(null);
+    await new NemesisMemory(client).record(makeSummary({ mapName: 'Old' }));
+    const mission = new NemesisMemory(client);
+    await mission.load();
+    await new NemesisMemory(client).clear();
+    await mission.record(makeSummary({ mapName: 'New' }));
+    const now = new NemesisMemory(client);
+    await now.load();
+    expect(now.all().map((e) => e.mapName)).toEqual(['New']);
+    await mission.record(makeSummary({ mapName: 'Newer' }));
+    expect(mission.all()).toHaveLength(2);
+  });
+  it('merges two documents without doubling anything', async () => {
+    const [a, b] = [fakeClient(null), fakeClient(null)];
+    await new NemesisMemory(a).record(makeSummary({ mapName: 'A' }), new Date('2026-12-01'));
+    await new NemesisMemory(b).record(makeSummary({ mapName: 'B' }), new Date('2026-12-02'));
+    const once = mergeMemories(a.saved.get(NEMESIS_KEY), b.saved.get(NEMESIS_KEY));
+    expect(once.entries.map((e) => e.mapName)).toEqual(['A', 'B']);
+    expect(mergeMemories(once, b.saved.get(NEMESIS_KEY))).toEqual(once);
+    expect(mergeMemories(null, 'x').entries).toEqual([]);
   });
   it('survives a damaged store', async () => {
     const client = fakeClient(null);
@@ -490,6 +573,62 @@ describe('VoiceDirector', () => {
     expect(await done).toBe('voiced');
     expect(tts).toHaveBeenCalledTimes(2);
   });
+  /** A bridge that never answers; counts the requests the browser still holds open. */
+  function hung() {
+    const open = new Set<string>();
+    const tts = (r: SpeechRequest): Promise<ArrayBuffer | null> => {
+      open.add(r.text);
+      r.signal?.addEventListener('abort', () => open.delete(r.text));
+      return new Promise(() => undefined);
+    };
+    return { open, tts: tts as AiClient['tts'] };
+  }
+  it('cancels speech for lines that were cut, dropped or shown in silence', async () => {
+    const { open, tts } = hung();
+    const { v } = setup(tts, 100, { ttsWaitMs: 300 });
+    const silent = v.speak(line('The road is quiet tonight.'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(open.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await silent).toBe('subtitled');
+    expect(open.size).toBe(0);
+    void v.speak(line('The first gate is open now. The second gate is open too.'), { live: true });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(open.size).toBe(2);
+    v.clear();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open.size).toBe(0);
+    const stop = new AbortController();
+    void v.prewarm([line('Later.')], { signal: stop.signal });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open.size).toBe(1);
+    stop.abort();
+    expect(open.size).toBe(0);
+  });
+  it('keeps a request that somebody else still wants', async () => {
+    const { open, tts } = hung();
+    const { v } = setup(tts);
+    void v.prewarm([line('Here.')], { urgent: true });
+    void v.speak(line('Here.'));
+    await vi.advanceTimersByTimeAsync(10);
+    v.clear();
+    await vi.advanceTimersByTimeAsync(10);
+    expect([...open]).toEqual(['Here.']);
+    v.dispose();
+    expect(open.size).toBe(0);
+  });
+  it('never holds more than three connections, however slow the bridge', async () => {
+    const { open, tts } = hung();
+    const { v } = setup(tts);
+    let peak = 0;
+    void v.prewarm([line('Warm one.')]);
+    void v.prewarm([line('Warm two.')]);
+    for (let i = 0; i < 12; i++) {
+      void v.speak(line(`This is the first sentence ${i}. This is the second sentence ${i}. And this is the third one ${i}.`), { live: true, maxWaitMs: 6000 });
+      for (let k = 0; k < 9; k++) { await vi.advanceTimersByTimeAsync(1000); peak = Math.max(peak, open.size); }
+    }
+    expect(peak).toBe(3);
+  });
   it('reads WAV lengths', () => {
     expect(wavMs(wav(500))).toBeCloseTo(500);
     expect(wavMs(new ArrayBuffer(100))).toBeNull();
@@ -535,6 +674,19 @@ describe('ATLAS', () => {
     expect(x.missions[0].dialogue[0].trigger).toEqual({ on: 'waveStart', wave: x.missions[0].waveCount - 1 });
     expect(x.missions[1].allowedEnemies).toContain('burrower');
   });
+  it('leaves connections free for the mission that may be running', async () => {
+    let active = 0;
+    let peak = 0;
+    const client = fakeClient(async (r) => {
+      peak = Math.max(peak, ++active);
+      await tick();
+      active--;
+      return JSON.stringify(r.messages[1].content.includes('WRITE MISSION') ? talk : arc);
+    });
+    playable(await writeExpansion(client, 'ice', { seed: 5, missions: 5 }));
+    expect(client.calls).toHaveLength(6);
+    expect(peak).toBe(2);
+  });
   it('keeps the arc when the dialogue fails', async () => {
     const x = await writeExpansion(fakeClient((r) => (r.messages[1].content.includes('WRITE MISSION') ? null : JSON.stringify(arc))), 'ice', { seed: 5, missions: 4 });
     playable(x);
@@ -548,6 +700,34 @@ describe('ATLAS', () => {
       expect(x).toEqual(templateExpansion('a volcano', { seed: 9, missions: 5 }));
       expect(x.missions[0].biome).toBe('caldera');
     }
+  });
+  it('carries out what the plan orders: ground, attack, twist, and towers left out', async () => {
+    const order = {
+      name: 'Heavy Iron', blurb: 'Guns.', withhold: ['lance', 'arc', 'quake', 'nonsense'],
+      missions: [
+        { name: 'The Throat', shape: 'gauntlet_loop', gates: 1, airLanes: 0, attack: 'column', rhythm: 'ambush', twist: 'swift_tide', newEnemies: ['burrower'] },
+        { name: 'The Slag', shape: 'open_field', gates: 2, floor: 'none', attack: 'flight', airLanes: 0, twist: 'no_refunds', road: 'long' },
+        { name: 'The Ring', shape: 'ring', gates: 9, attack: 'pincer', twist: 'no_refunds', length: 'short' },
+      ],
+    };
+    // cut off by the token limit: what is there still counts
+    const reply = `${JSON.stringify(order).slice(0, -2)}, {"name": "The Fou`;
+    const x = await writeExpansion(fakeClient((r) => (r.messages[1].content.includes('WRITE MISSION') ? JSON.stringify(talk) : reply)), 'guns', { seed: 5, missions: 3 });
+    expect(x.missions.map((m) => [m.ground.shape, m.ground.gates, m.lead, m.mutators])).toEqual([
+      ['gauntlet_loop', 1, 'column', []], ['open_field', 2, 'flight', ['no_refunds']], ['ring', 3, 'pincer', []],
+    ]);
+    expect(x.missions[1].ground).toMatchObject({ airLanes: 1, floor: 0.6, road: 1.25 });
+    for (const m of x.missions) {
+      for (const k of ['lance', 'arc', 'quake'] as const) expect(m.allowedTowers).not.toContain(k);
+      expect(m.allowedEnemies).not.toContain('burrower'); // only the Quake answers it
+    }
+    expect(x.missions[1].allowedEnemies).toContain('wisp');
+    expect(x.missions[2].waveCount).toBeGreaterThanOrEqual(16);
+  });
+  it('asks once more when a reply is useless', async () => {
+    let bad = 2;
+    const x = await writeExpansion(fakeClient((r) => (bad-- > 1 ? 'I would rather not.' : JSON.stringify(r.messages[1].content.includes('WRITE MISSION') ? talk : arc))), 'ice', { seed: 5 });
+    expect(x).toMatchObject({ name: 'Quiet Geometry', source: 'llm', repairs: 1 });
   });
   it('unlocks everything in time for every length', () => {
     for (const n of [3, 4, 5]) {

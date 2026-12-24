@@ -154,6 +154,7 @@ export async function play(job: Job): Promise<RunRecord> {
     map: m.map, difficulty: job.difficulty, seed: job.seed, startFlux: m.startFlux, waveCount: m.waveCount, interWaveTime: m.interWaveTime,
     allowedTowers: towers, allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators: job.mutators ?? m.mutators,
     tech: job.tech === 'plausible' && m.source !== 'skirmish' ? plausibleTech(missionIndex(m.id)) : [],
+    effects: m.effects,
     scriptedWaves: m.waves.slice(0, m.waveCount).map((w) => (job.push ? pushKind(w, job.push, m.map) : w)), missionId: m.id,
   });
   const bot = createBot(sim, { skill: job.skill, seed: job.seed * 7919 + 13, tune: job.tune, randomKinds: job.randomKinds, favour: job.favour });

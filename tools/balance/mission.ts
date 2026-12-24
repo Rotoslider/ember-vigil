@@ -1,16 +1,19 @@
 /** Turns a mission spec string into everything a run needs. */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ABILITY_KINDS, BIOMES, ENEMY_KINDS, TOWER_KINDS } from '../../src/core/types';
-import type { AbilityKind, BiomeId, EnemyKind, MapDef, MissionDef, StratagemKind, TowerKind, WavePlan } from '../../src/core/types';
+import type { AbilityKind, BiomeId, CampaignDef, EnemyKind, MapDef, MissionDef, StratagemKind, TowerKind, WavePlan } from '../../src/core/types';
 import { hashString } from '../../src/core/util';
 import { MISSION_SCRIPTS, MISSION_SCRIPTS_BY_ID } from '../../src/content';
-import { TECH } from '../../src/data';
+import { TECH, dailyChallenge } from '../../src/data';
+import { createAiClient } from '../../src/ai';
 import { SAMPLE_MAP_A } from '../../src/dev/sampleMaps';
 import { generateScriptedWaves } from '../../src/director';
 import type { Pace } from '../../src/director';
-import { ARCHETYPES, MAP_SIZE_NAMES, generateMap } from '../../src/mapgen';
+import { ARCHETYPES, MAP_SIZE_NAMES, generateMap, groundEffects } from '../../src/mapgen';
 import type { Archetype, MapSize } from '../../src/mapgen';
+import { resolveSkirmish, skirmishMission } from '../../src/game/app/skirmish';
+import { newProfile } from '../../src/game/app/persist';
 
 /** 'mission' = what the game plays: the mission's own directorMode through the game's planner. The others override it. */
 export const DIRECTOR_CHOICES = ['mission', 'script', 'adaptive', 'heuristic'] as const;
@@ -29,6 +32,8 @@ export interface BalanceMission {
   mutators: string[];
   directorMode: MissionDef['directorMode'];
   bannedStratagems: StratagemKind[];
+  /** MissionLaunch.effects: what the game does about easy and hard ground. */
+  effects?: Record<string, number>;
   /** 'authored', 'stand-in' (generated from the brief) or 'skirmish'. */
   source: 'authored' | 'stand-in' | 'skirmish';
 }
@@ -48,12 +53,67 @@ function skirmish(id: string, map: MapDef, waveCount: number, seed: number): Bal
 }
 
 /**
+ * A skirmish exactly as the game launches it. `skir` has the whole arsenal, `skir0` what a new Warden owns.
+ * `h0.9` sets the enemy hull instead of the compensation for the ground (h1 = none): for calibrating it.
+ */
+function gameSkirmish(spec: string, waves: number, director: MissionDef['directorMode']): BalanceMission {
+  const [what, arch, size = 'medium', seedText = '1', biomeText = '', hull = ''] = spec.split(':');
+  const seed = Number(seedText) || 1;
+  const biome = (BIOMES as readonly string[]).includes(biomeText) ? (biomeText as BiomeId) : BIOMES[seed % BIOMES.length];
+  const archetype = (ARCHETYPES as readonly string[]).includes(arch) ? (arch as Archetype) : undefined;
+  const map = generateMap({ seed, biome, size: size as MapSize, archetype });
+  const profile = newProfile();
+  if (what === 'skir') { profile.unlockedTowers = [...TOWER_KINDS]; profile.unlockedAbilities = [...ABILITY_KINDS]; }
+  const m = skirmishMission({
+    mapSource: 'procedural', seed, biome, size: size as MapSize, waves, difficulty: 'warden', mutators: [], directorMode: director === 'unbound' ? 'unbound' : 'adaptive',
+  }, map, profile);
+  return {
+    id: spec, map, waves: m.waves, waveCount: waves, startFlux: m.startFlux, interWaveTime: m.interWaveTime, allowedTowers: m.allowedTowers,
+    allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators: [], directorMode: m.directorMode, bannedStratagems: [], source: 'skirmish',
+    effects: hull ? { enemyHpMult: Number(hull.slice(1)) } : groundEffects(map),
+  };
+}
+
+/** Mission n (from 1) of an ATLAS campaign saved as JSON: the store's document, or anything with a `campaign` in it. */
+function expansionMission(spec: string): BalanceMission {
+  const [, file, n = '1'] = /^exp:(.+)#(\d+)$/.exec(spec) ?? [];
+  if (!file) throw new Error(`"${spec}": use exp:<file.json>#<mission>`);
+  const { campaign } = JSON.parse(readFileSync(file, 'utf8')) as { campaign: CampaignDef };
+  const m = campaign.missions[Number(n) - 1];
+  if (!m) throw new Error(`${file} has ${campaign.missions.length} missions`);
+  return {
+    id: `${campaign.name}#${n} ${m.name}`, map: m.map, waves: m.waves, waveCount: m.waves.length, startFlux: m.startFlux, interWaveTime: m.interWaveTime,
+    allowedTowers: m.allowedTowers, allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators: m.mutators ?? [],
+    directorMode: m.directorMode, bannedStratagems: m.bannedStratagems ?? [], source: 'skirmish', effects: groundEffects(m.map),
+  };
+}
+
+/** The daily vigil of a date, with its mutators, for a Warden with the whole arsenal. */
+async function vigil(day: string): Promise<BalanceMission> {
+  const cfg = dailyChallenge(day);
+  const profile = newProfile();
+  profile.unlockedTowers = [...TOWER_KINDS];
+  profile.unlockedAbilities = [...ABILITY_KINDS];
+  const { mission: m, mutators, effects, waveCount } = await resolveSkirmish(cfg, profile, createAiClient('http://127.0.0.1:1/api'));
+  return {
+    id: `daily:${day}`, map: m.map, waves: m.waves, waveCount, startFlux: m.startFlux, interWaveTime: m.interWaveTime, allowedTowers: m.allowedTowers,
+    allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators, directorMode: m.directorMode, bannedStratagems: [], source: 'skirmish', effects,
+  };
+}
+
+/**
+ * daily:<yyyy-mm-dd>          that day's vigil
+ * exp:<file.json>#<n>         mission n of a saved ATLAS campaign, as the game launches it
+ * skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]   a skirmish as the game launches it (skir0: a new Warden's arsenal)
  * sample                      the dev sample map, 20 waves
  * gen:<archetype>[:size[:seed]]  a generated skirmish
  * c1m1 … c5m1                 authored file when present, otherwise a map and waves generated from the brief
  */
 export async function loadMission(spec: string, opts: { waves?: number; standIn?: boolean } = {}): Promise<BalanceMission> {
   if (spec === 'sample') return skirmish('sample', SAMPLE_MAP_A, opts.waves ?? 20, 1337);
+  if (spec.startsWith('daily:')) return vigil(spec.slice(6));
+  if (spec.startsWith('exp:')) return expansionMission(spec);
+  if (/^skir0?:/.test(spec)) return gameSkirmish(spec, opts.waves ?? 20, 'adaptive');
   if (spec.startsWith('gen:')) {
     const [, arch, size = 'medium', seedText = '1'] = spec.split(':');
     if (!(ARCHETYPES as readonly string[]).includes(arch)) throw new Error(`unknown archetype "${arch}" (${ARCHETYPES.join(', ')})`);

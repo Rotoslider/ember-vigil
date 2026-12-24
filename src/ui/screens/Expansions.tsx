@@ -50,7 +50,7 @@ export function Expansions(): VNode {
           <ScrollArea><div class="ev-exp__desk">
             <div class="ev-row ev-gap-5">
               <Portrait who="atlas" size={9} level={state.voiceLevel} />
-              <p class="ev-exp__say">{writing ? 'Writing. I have found somewhere interesting. You may leave the desk if you like.' : !ai.llm ? 'I cannot write without the language model. Start it, and I will be here.' : job.status === 'failed' ? 'I lost the thread. The idea was good. Give it to me again, or a different one.' : 'Tell me where, and what goes wrong there. I will find the world, draw the ground and write the rest.'}</p>
+              <p class="ev-exp__say">{writing ? 'Writing. I have found somewhere interesting. You may leave the desk if you like.' : !ai.llm ? list.length ? 'I cannot write without the language model. What I have already written still plays. Start the model, and I will be here.' : 'I cannot write without the language model. Start it, and I will be here. Until then a skirmish needs nobody but you: a new world for every seed, and one vigil a day.' : job.status === 'failed' ? 'I lost the thread. The idea was good. Give it to me again, or a different one.' : 'Tell me where, and what goes wrong there. I will find the world, draw the ground and write the rest.'}</p>
             </div>
             {writing ? (
               <div class="ev-col ev-gap-4">

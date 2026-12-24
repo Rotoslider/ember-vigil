@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../core/types';
 import type { StratagemUse, TowerKind } from '../core/types';
-import { ENEMIES, TOWERS } from '../data';
+import { COMBAT_RULES, ENEMIES, TOWERS } from '../data';
 import { damageEnemy } from './combat';
 import { internalsOf } from './sim';
 import { buildReady, group, has, mkSandbox, place, plan, run, runUntil, spawn } from './testkit';
@@ -158,6 +158,24 @@ describe('every tower kind does its job', () => {
     expect(duel('mortar', 0, 'skitter', 10).tower.damage).toBeGreaterThan(0);
   });
 
+  it('mortar: leads a walking target, aims straight at one that stands', () => {
+    const aim = (still: boolean) => {
+      const sim = mkSandbox();
+      buildReady(sim, 'mortar', 16, 12);
+      const e = spawn(sim, 'skitter', 'B');
+      place(sim, e, 22, still ? 9 : 4); // walks down the long B straight (+z) into range
+      e.hp = e.maxHp = 1e6;
+      if (still) e.speedBase = 0;
+      const ev = runUntil(sim, (x) => has(x, 'projectileSpawn'), 5);
+      const shell = of(ev, 'projectileSpawn')[0];
+      return { ahead: shell.tz - e.pz, flight: shell.flight };
+    };
+    expect(aim(true).ahead).toBeCloseTo(0, 6);
+    const { ahead, flight } = aim(false);
+    expect(ahead).toBeGreaterThan(ENEMIES.skitter.speed * flight * 0.4);
+    expect(ahead).toBeLessThan(ENEMIES.skitter.speed * flight);
+  });
+
   it('javelin: homing salvos against air only (ground from Mk III)', () => {
     const { tower, events } = duel('javelin', 0, 'wisp', 5);
     expect(tower.kills).toBeGreaterThan(0);
@@ -220,6 +238,46 @@ describe('every tower kind does its job', () => {
     const death = of(runUntil(sim, (x) => has(x, 'enemyDeath'), 30), 'enemyDeath')[0];
     expect(death.towerKind).toBe('sentry');
     expect(death.bounty).toBe(Math.round(9 * 1.1));
+  });
+
+  it('beacon: the mark and the bounty reach every attack, whatever was built first', () => {
+    const { markPct, bountyPct } = TOWERS.beacon.levels[0].params!;
+    const strike = (order: TowerKind[], kill = false) => {
+      const sim = mkSandbox();
+      for (const k of order) buildReady(sim, k, k === 'beacon' ? 17 : 16, 12);
+      const e = spawn(sim, 'crusher', 'B');
+      place(sim, e, 20, 13);
+      e.speedBase = 0;
+      if (kill) e.hp = 1;
+      const ev = runUntil(sim, (x) => has(x, 'towerFire'), 10);
+      return { dealt: e.maxHp - e.hp, bounty: of(ev, 'enemyDeath')[0]?.bounty ?? 0 };
+    };
+    const plain = strike(['rail']).dealt;
+    expect(plain).toBeGreaterThan(0);
+    const before = strike(['beacon', 'rail']).dealt;
+    expect(before).toBeGreaterThan(plain * (1 + markPct * 0.9));
+    expect(strike(['rail', 'beacon']).dealt).toBeCloseTo(before, 6);
+    expect(strike(['rail', 'beacon'], true).bounty).toBe(Math.round(ENEMIES.crusher.bounty * (1 + bountyPct)));
+
+    // the Orbital Lance lands before the towers act; the mark holds from the tick before
+    const orbital = (beacon: boolean) => {
+      const sim = mkSandbox();
+      const id = beacon ? buildReady(sim, 'beacon', 17, 12) : 0;
+      const e = spawn(sim, 'crusher', 'B');
+      place(sim, e, 20, 13);
+      e.speedBase = 0;
+      sim.useAbility('orbital_lance', e.x, e.z, 1, 0);
+      runUntil(sim, (x) => has(x, 'orbitalStrike'), 5);
+      const dealt = e.maxHp - e.hp;
+      if (beacon) {
+        sim.sell(id);
+        run(sim, 0.1);
+        expect(e.marked).toBe(0); // gone with the Beacon
+        expect(e.bountyPct).toBe(0);
+      }
+      return dealt;
+    };
+    expect(orbital(true)).toBeGreaterThan(orbital(false) * (1 + markPct * 0.9));
   });
 
   it('drone bay: drones hunt carriers and tow loose cores home faster', () => {
@@ -357,6 +415,25 @@ describe('enemy abilities', () => {
     expect(shade.revealed).toBe(true);
     expect(of(ev, 'cloakReveal')[0]).toMatchObject({ id: shade.id, revealed: true });
     expect(t.targetId).toBe(shade.id);
+  });
+
+  it('shade: cloaks again once it has been away from towers and Beacons for the delay', () => {
+    for (const kind of ['sentry', 'beacon'] as const) {
+      const sim = mkSandbox();
+      buildReady(sim, kind, 16, 12);
+      const shade = spawn(sim, 'shade', 'B');
+      shade.speedBase = 0;
+      place(sim, shade, 17, 13);
+      run(sim, 3);
+      expect(shade.cloaked, kind).toBe(false); // it stays lit as long as it stays
+      place(sim, shade, 22, 4); // far from everything
+      run(sim, COMBAT_RULES.recloakDelay - 0.2);
+      expect(shade.cloaked, kind).toBe(false);
+      const ev = run(sim, 0.4);
+      expect(shade.cloaked, kind).toBe(true);
+      expect(shade.revealed, kind).toBe(false);
+      expect(of(ev, 'cloakReveal').map((c) => c.revealed), kind).toEqual([false]);
+    }
   });
 
   it('brood: bursts into skitters on death', () => {

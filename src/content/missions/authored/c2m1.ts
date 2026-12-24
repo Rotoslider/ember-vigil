@@ -10,13 +10,17 @@
  * Few scripted Husks on purpose: the adaptive director adds its own, and they decide Veteran and Nightmare here.
  * Cheap fodder in 3, 5 and 6 pays for the defence; cutting it makes Nightmare harder, not easier.
  *
- * Bot results (tools/balance --pairs --seeds 16, no tech, adaptive director):
+ * By difficulty: the same mission up to the finale. There elite Husks follow the first column over the north bridge and
+ * reach the throat with the Wisps: five on Warden, four on Veteran and one on Nightmare, where the hulls are tougher and the
+ * director adds more Husks of its own, none on Recruit.
+ *
+ * Bot results (tools/balance --pairs --seeds 32, no tech, mission director, LLM off):
  *  difficulty × bot         wins    cores kept   waves
- *  recruit × novice          16/16   10.0/10 100%   12.0/12
- *  warden × competent        16/16     9.0/9 100%   12.0/12
- *  veteran × competent       16/16     6.5/9  72%   12.0/12
- *  nightmare × competent      1/16     0.1/8   1%   10.0/12
- *  nightmare × expert         7/16     1.4/8  18%   11.3/12
+ *  recruit × novice          32/32   10.0/10 100%   12.0/12
+ *  warden × competent        32/32     8.5/9  94%   12.0/12   (a core or more lost in 7 of 32)
+ *  veteran × competent       30/32     4.9/9  55%   11.9/12
+ *  nightmare × competent      0/32     0.0/8   0%   10.2/12
+ *  nightmare × expert        21/32     3.0/8  38%   11.6/12
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -225,7 +229,8 @@ export const waves: WavePlan[] = [
       { kind: 'dart', count: 12, interval: 0.7, delay: 34, entrance: 'A' },
       { kind: 'skitter', count: 24, interval: 0.3, delay: 30, entrance: 'B' },
       { kind: 'husk', count: 5, interval: 3, delay: 24, entrance: 'A', elite: true, minDifficulty: 'warden', maxDifficulty: 'warden' },
-      { kind: 'husk', count: 2, interval: 5, delay: 24, entrance: 'A', elite: true, minDifficulty: 'veteran' },
+      { kind: 'husk', count: 4, interval: 4, delay: 24, entrance: 'A', elite: true, minDifficulty: 'veteran', maxDifficulty: 'veteran' },
+      { kind: 'husk', count: 1, interval: 1, delay: 24, entrance: 'A', elite: true, minDifficulty: 'nightmare' },
     ],
     stratagems: [],
   },

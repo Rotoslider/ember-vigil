@@ -6,7 +6,7 @@
 import type { Signal } from '@preact/signals';
 import type { AiStatus } from './ai';
 import type {
-  AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MissionDef, MissionResult, MutatorDef,
+  AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MapDef, MissionDef, MissionResult, MutatorDef,
   Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind, WavePlan,
 } from './types';
 
@@ -191,6 +191,20 @@ export interface ExpansionState {
   prompt?: string;
 }
 
+/** What a surveyed skirmish holds, before it is launched. */
+export interface SkirmishForecast {
+  /** The configuration this belongs to (a stale forecast is not shown). */
+  key: string;
+  /** Null when ATLAS will draw the map: nobody knows yet. */
+  map: MapDef | null;
+  /** How hard the ground is, and what the game does so that the difficulty still means the same. */
+  ground: { label: 'Gentle' | 'Fair' | 'Harsh'; score: number; reason: string; hull: number } | null;
+  /** The Chorus of this seed: who comes, what it likes to do, how the pressure moves. */
+  kinds: EnemyKind[];
+  attack: string;
+  rhythm: string;
+}
+
 export interface UiState {
   screen: Signal<Screen>;
   /** Overlay on top of a mission. */
@@ -212,6 +226,8 @@ export interface UiState {
   /** Who is speaking outside missions (briefing/debrief), with the index of the line in the list being read. */
   menuSpeaking: Signal<{ speaker: Speaker; line: number } | null>;
   expansion: Signal<ExpansionState>;
+  /** Forecast for the skirmish being set up (see surveySkirmish). */
+  forecast: Signal<SkirmishForecast | null>;
 }
 
 export interface UiCommands {
@@ -220,6 +236,8 @@ export interface UiCommands {
   openBriefing(missionId: string, difficulty: DifficultyId): void;
   startMission(missionId: string, difficulty: DifficultyId): void;
   startSkirmish(cfg: SkirmishConfig): void;
+  /** Fill UiState.forecast for this setup. Cheap; call it on every change. */
+  surveySkirmish(cfg: SkirmishConfig): void;
   generateExpansion(prompt: string): void;
   restartMission(): void;
   quitToMenu(): void;

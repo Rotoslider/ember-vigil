@@ -53,7 +53,7 @@ The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{erro
 | `POST /api/chat` | Beyond the contract: `think` (default false) and `timeoutMs`; the reply has `truncated: true` if it hit `maxTokens`. 503 off, 504 timeout, 502 other failures. |
 | `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain` and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line). |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
-| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. |
+| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. An unreadable file answers 422 and is copied to `<file>.damaged`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
 | anything else | `dist/`, with `index.html` for extensionless paths. |
 
@@ -64,7 +64,8 @@ The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{erro
   other backends' sake. One short call took 1.7 s with thinking and 0.5-0.7 s without. `think: true`
   adds 4096 tokens to `maxTokens` so that reasoning cannot use up the answer.
 - **JSON mode** asks for `json_schema` with a bare object schema (LM Studio rejects `json_object`). A
-  backend that answers 400 is tried with fewer optional fields, and what worked is remembered.
+  backend that answers 400 is tried with fewer optional fields. What worked is remembered if the 400 named a field, else for a
+  minute ("Model unloaded."), and forgotten when a reply comes back empty.
 - **Retry**: once, only when the connection fails. A browser that aborts also cancels the LLM call.
 - **TTS cues** go to the expressive engine as `[cue] text`, cut to three words (the bridge drops
   longer ones). The plain engine never sees brackets.
@@ -90,4 +91,10 @@ const wav = await ai.tts({ text: 'North gate breached.', speaker: 'vesta', cue: 
 - To let the model think, pass a `ThinkingChatRequest` (`think: true`) and a longer `timeoutMs`.
 - `store` mirrors to localStorage. Changes made while the server is away are sent when it returns, and
   win over the server's copy. `set` returns true if either place accepted the value.
+- `get` also gives `null` when the server is away and nothing is mirrored. What is written after that has never seen the server's
+  document, so it does not replace it: `createAiClient(base, { reconcile: { key: merge } })` joins the two (profile and nemesis memory
+  do), and without a rule the server's document is kept under `backup:<key>`. `remove` always removes.
+- A document the server can no longer read (422) or, for the keys in `restore` (the profile), no longer has is taken from the mirror.
+  So deleting `data/store/profile.json` does not reset a browser that has played: use Settings, Reset profile.
+- `tts` takes a `signal` (`SpeechRequest`).
 - `extractJson(text)` is exported for other LLM text.

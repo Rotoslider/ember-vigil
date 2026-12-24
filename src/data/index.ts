@@ -17,6 +17,7 @@ export type {
   ResolvedEffects,
 } from './effects';
 export { MUTATORS, MUTATORS_BY_ID, mutatorScoreMult, mutatorEffects } from './mutators';
+export { challengeCode, dailyChallenge, dailyId, dailyStreak, dayKey, readChallengeCode } from './challenge';
 export { TECH, TECH_BY_ID, TECH_BRANCHES, canBuyTech, techEffects } from './tech';
 export { COMBAT_RULES, CORE_RULES, ARMOR_TYPES, SHIELD_MULT, resolveHit } from './combat';
 export type { HitTarget, HitMods, HitResult } from './combat';

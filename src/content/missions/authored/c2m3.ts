@@ -5,18 +5,23 @@
  * overlooks the arm outside it and the court. Two crescents of open floor for mazing. The east gate joins halfway. The
  * exit is a counter-spiral that runs back under the south bank, so the duel with the Cantor goes on after it has its cores.
  *
- * Waves: a lean, stately opening and hard spikes (9, 12, 14), because bounty feeds the defence: fatter waves everywhere made
- * the mission easier. 13 is the apology before the boss. 15: twelve Thralls, ten seconds of nothing, the Cantor alone, its
- * escort through the east gate from 34 s after it appears (about when its first shield breaks).
- * On Warden the Cantor dies near the exit in most games; on Veteran and Nightmare it nearly always leaves with three cores.
+ * Waves: a lean, stately opening, hard spikes (9, 12, 14) and thin waves between them, because bounty feeds the defence:
+ * fatter waves, and even added elites, made the mission easier. 13 is the apology before the boss. 15: twelve Thralls, ten
+ * seconds of nothing, the Cantor alone, its escort through the east gate from 34 s after it appears (about when its first
+ * shield breaks).
  *
- * Bot results (tools/balance --pairs --seeds 16, no tech, adaptive director):
- *  difficulty × bot         wins    cores kept   waves
- *  recruit × novice          16/16    8.3/11  75%   16.0/16
- *  warden × competent        16/16    9.3/10  93%   16.0/16
- *  veteran × competent       16/16    6.8/10  68%   16.0/16
- *  nightmare × competent      9/16     2.4/9  27%   14.6/16
- *  nightmare × expert        14/16     4.9/9  54%   15.8/16
+ * By difficulty: the fighting groups of 12 and 14 come in two sizes. On Recruit and Warden they are lean, which keeps the
+ * waves readable and leaves the player only just enough guns for the Cantor: on Warden it is caught on the exit road, slowed
+ * by its three cores, in about 7 games of 10. On Veteran and Nightmare the choir is full, those two waves can take cores
+ * themselves, and the Cantor usually leaves with three more.
+ *
+ * Bot results (tools/balance --pairs --seeds 32 --bosses, no tech, mission director, LLM off):
+ *  difficulty × bot         wins    cores kept   waves        Cantor killed after taking cores
+ *  recruit × novice          32/32    9.2/11  84%   16.0/16   13 of 32
+ *  warden × competent        32/32    9.2/10  92%   16.0/16   23 of 32
+ *  veteran × competent       28/32    6.4/10  64%   15.8/16   10 of 30
+ *  nightmare × competent      4/32     0.5/9   5%   13.3/16    0 of 6
+ *  nightmare × expert        23/32     3.4/9  37%   15.5/16    0 of 28
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -204,12 +209,12 @@ export const waves: WavePlan[] = [
     intent: 'Surge: the full choir on the processional road',
     groups: [
       { kind: 'warder', count: 3, interval: 4, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 10, interval: 0.8, delay: 1, entrance: 'A' },
+      { kind: 'husk', count: 9, interval: 0.8, delay: 1, entrance: 'A' },
       { kind: 'mender', count: 3, interval: 3, delay: 6, entrance: 'A' },
-      { kind: 'thrall', count: 20, interval: 0.45, delay: 4, entrance: 'B' },
+      { kind: 'thrall', count: 18, interval: 0.45, delay: 4, entrance: 'B' },
       { kind: 'warder', count: 2, interval: 6, delay: 5, entrance: 'B' },
-      { kind: 'husk', count: 3, interval: 1, delay: 8, entrance: 'B' },
-      { kind: 'dart', count: 10, interval: 0.3, delay: 26, entrance: 'B' },
+      { kind: 'husk', count: 2, interval: 1, delay: 8, entrance: 'B' },
+      { kind: 'dart', count: 9, interval: 0.3, delay: 26, entrance: 'B' },
     ],
     stratagems: [{ kind: 'spore_fog', time: 14, cell: { x: 24, z: 14 } }],
   },
@@ -217,10 +222,10 @@ export const waves: WavePlan[] = [
     index: 10, source: 'script',
     intent: 'The gallery empties: wings and runners',
     groups: [
-      { kind: 'wisp', count: 9, interval: 0.6, delay: 0, entrance: 'air1' },
-      { kind: 'dart', count: 8, interval: 0.5, delay: 8, entrance: 'B' },
-      { kind: 'wisp', count: 12, interval: 0.5, delay: 20, entrance: 'air1' },
-      { kind: 'dart', count: 9, interval: 0.45, delay: 26, entrance: 'A' },
+      { kind: 'wisp', count: 8, interval: 0.6, delay: 0, entrance: 'air1' },
+      { kind: 'dart', count: 7, interval: 0.5, delay: 8, entrance: 'B' },
+      { kind: 'wisp', count: 10, interval: 0.5, delay: 20, entrance: 'air1' },
+      { kind: 'dart', count: 8, interval: 0.45, delay: 26, entrance: 'A' },
       { kind: 'husk', count: 2, interval: 2.4, delay: 4, entrance: 'A' },
     ],
     stratagems: [{ kind: 'blitz', time: 24, entrance: 'A' }],
@@ -229,9 +234,9 @@ export const waves: WavePlan[] = [
     index: 11, source: 'script',
     intent: 'Stately. Two files of Thralls, evenly spaced, under glass',
     groups: [
-      { kind: 'thrall', count: 14, interval: 0.9, delay: 0, entrance: 'A' },
+      { kind: 'thrall', count: 13, interval: 0.9, delay: 0, entrance: 'A' },
       { kind: 'warder', count: 3, interval: 7, delay: 2, entrance: 'A' },
-      { kind: 'thrall', count: 12, interval: 0.9, delay: 6, entrance: 'B' },
+      { kind: 'thrall', count: 10, interval: 0.9, delay: 6, entrance: 'B' },
       { kind: 'mender', count: 2, interval: 6, delay: 8, entrance: 'A' },
       { kind: 'mender', count: 2, interval: 6, delay: 14, entrance: 'B' },
       { kind: 'husk', count: 3, interval: 2.4, delay: 20, entrance: 'B' },
@@ -242,14 +247,18 @@ export const waves: WavePlan[] = [
     index: 12, source: 'script',
     intent: 'Armour from both sides with a crowd round its feet',
     groups: [
-      { kind: 'husk', count: 16, interval: 0.6, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 16, interval: 0.6, delay: 3, entrance: 'B' },
+      { kind: 'husk', count: 11, interval: 0.6, delay: 0, entrance: 'A', maxDifficulty: 'warden' },
+      { kind: 'husk', count: 25, interval: 0.6, delay: 0, entrance: 'A', minDifficulty: 'veteran' },
+      { kind: 'husk', count: 11, interval: 0.6, delay: 3, entrance: 'B', maxDifficulty: 'warden' },
+      { kind: 'husk', count: 25, interval: 0.6, delay: 3, entrance: 'B', minDifficulty: 'veteran' },
       { kind: 'warder', count: 4, interval: 4, delay: 1, entrance: 'A' },
       { kind: 'warder', count: 3, interval: 5, delay: 4, entrance: 'B' },
       { kind: 'mender', count: 3, interval: 5, delay: 5, entrance: 'A' },
       { kind: 'mender', count: 3, interval: 5, delay: 8, entrance: 'B' },
-      { kind: 'dart', count: 12, interval: 0.25, delay: 44, entrance: 'A' },
-      { kind: 'skitter', count: 26, interval: 0.2, delay: 34, entrance: 'B' },
+      { kind: 'dart', count: 10, interval: 0.25, delay: 44, entrance: 'A', maxDifficulty: 'warden' },
+      { kind: 'dart', count: 18, interval: 0.25, delay: 44, entrance: 'A', minDifficulty: 'veteran' },
+      { kind: 'skitter', count: 22, interval: 0.2, delay: 34, entrance: 'B', maxDifficulty: 'warden' },
+      { kind: 'skitter', count: 40, interval: 0.2, delay: 34, entrance: 'B', minDifficulty: 'veteran' },
     ],
     stratagems: [],
   },
@@ -268,13 +277,18 @@ export const waves: WavePlan[] = [
     intent: 'Surge: the overture, every section of it',
     groups: [
       { kind: 'warder', count: 4, interval: 4, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 18, interval: 0.6, delay: 1, entrance: 'A' },
+      { kind: 'husk', count: 12, interval: 0.6, delay: 1, entrance: 'A', maxDifficulty: 'warden' },
+      { kind: 'husk', count: 28, interval: 0.6, delay: 1, entrance: 'A', minDifficulty: 'veteran' },
       { kind: 'mender', count: 4, interval: 5, delay: 6, entrance: 'A' },
-      { kind: 'thrall', count: 22, interval: 0.4, delay: 2, entrance: 'B' },
+      { kind: 'thrall', count: 19, interval: 0.4, delay: 2, entrance: 'B', maxDifficulty: 'warden' },
+      { kind: 'thrall', count: 34, interval: 0.4, delay: 2, entrance: 'B', minDifficulty: 'veteran' },
       { kind: 'warder', count: 4, interval: 4, delay: 3, entrance: 'B' },
-      { kind: 'husk', count: 18, interval: 0.65, delay: 7, entrance: 'B' },
-      { kind: 'wisp', count: 21, interval: 0.35, delay: 20, entrance: 'air1' },
-      { kind: 'dart', count: 16, interval: 0.25, delay: 44, entrance: 'A' },
+      { kind: 'husk', count: 12, interval: 0.65, delay: 7, entrance: 'B', maxDifficulty: 'warden' },
+      { kind: 'husk', count: 27, interval: 0.65, delay: 7, entrance: 'B', minDifficulty: 'veteran' },
+      { kind: 'wisp', count: 18, interval: 0.35, delay: 20, entrance: 'air1', maxDifficulty: 'warden' },
+      { kind: 'wisp', count: 32, interval: 0.35, delay: 20, entrance: 'air1', minDifficulty: 'veteran' },
+      { kind: 'dart', count: 14, interval: 0.25, delay: 44, entrance: 'A', maxDifficulty: 'warden' },
+      { kind: 'dart', count: 24, interval: 0.25, delay: 44, entrance: 'A', minDifficulty: 'veteran' },
     ],
     stratagems: [{ kind: 'decoy_feint', time: 1, entrance: 'B' }],
   },

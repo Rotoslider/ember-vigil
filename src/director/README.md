@@ -17,7 +17,7 @@ Imports `src/core` and `src/data` only. Tests: `npx vitest run src/director`.
 | `validateAdaptation(raw, ctx) → { plan, issues, ok }` | LLM reply → authored wave with legal counter-picks. Never throws |
 | `authoredRoster`, `isRest`, `stratagemKinds`, `respendShare`, `respendPurse`, `maxAddedStratagems` | The pieces of the contract |
 | `scaleScriptedPlan(plan, difficulty, extra?)` | An authored plan as it runs at a difficulty, for tools without a sim |
-| `generateScriptedWaves(opts) → WavePlan[]` | Baseline script |
+| `generateScriptedWaves(opts) → WavePlan[]` | Baseline script. `rhythm` (`RHYTHMS`), `lead` (`THEME_NAMES`) and `shuffle` give it a character; without them it is what it always was |
 | `describePlan(plan)`, `previewOf(plan, accuracy, rng)`, `totalEnemies(plan)` | Logs/LLM text, Warden intel, unit count |
 | `analyzeDefense(ctx) → DefenseProfile` | Named insights, per-kind weakness, lane appeal (useful in an LLM prompt or for advisor intel) |
 | `isFirstFlight(ctx)`, `FIRST_FLIGHT_CAP` | Has the Warden ever been sent a flyer; most flyers in the first wave that has any |

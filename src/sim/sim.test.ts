@@ -77,6 +77,20 @@ describe('core lifecycle', () => {
     expect(sim.state.tick).toBe(tick); // frozen after the outcome
   });
 
+  it('a wave whose last unit walks out with the last core is lost, not cleared', () => {
+    const sim = mkSandbox({ mutators: ['glass_embers'], waveCount: 0 });
+    sim.setWavePlan(plan(0, [group('dart', 1, 'B')]));
+    expect(sim.callNextWave()).toBe(true);
+    const flux = sim.state.flux;
+    const ev = runUntil(sim, () => sim.state.outcome !== 'playing', 200);
+    expect(sim.state.outcome).toBe('defeat');
+    expect(has(ev, 'waveClear')).toBe(false);
+    expect(ev.some((e) => e.type === 'fluxChanged' && e.reason === 'waveClear')).toBe(false);
+    expect(sim.state.flux).toBeGreaterThanOrEqual(flux);
+    expect(sim.summary().wavesCleared).toBe(0);
+    expect(sim.state.wave).toMatchObject({ alive: 0, remaining: 0 });
+  });
+
   it('units that cannot carry leave empty-handed; a Crusher takes two', () => {
     const sim = mkSandbox();
     const mender = spawn(sim, 'mender', 'B');
@@ -167,6 +181,26 @@ describe('grid, mazing and pathing', () => {
     expect(sim.pathPreview('A')).toEqual(before);
     expect(sim.state.pathVersion).toBe(v0 + 2);
     expect(sim.exitPreview().length).toBeGreaterThan(5);
+  });
+
+  it('progress is the share of the mazed route a unit has covered', () => {
+    const sim = mkSandbox();
+    const cells = sim.pathPreview('A').length;
+    for (let z = 5; z <= 10; z++) {
+      if (z !== 10) sim.build('sentry', 15, z);
+      if (z !== 5) sim.build('sentry', 18, z);
+    }
+    const route = sim.pathPreview('A');
+    expect(route.length).toBeGreaterThanOrEqual(cells + 5);
+    for (const at of [0.25, 0.5, 0.75]) {
+      const e = spawn(sim, 'thrall', 'A');
+      const p = route[Math.round((route.length - 1) * at)];
+      place(sim, e, Math.floor(p.x / CELL), Math.floor(p.z / CELL));
+      run(sim, 0.1);
+      expect(e.progress, `${at}`).toBeGreaterThan(at - 0.05);
+      expect(e.progress, `${at}`).toBeLessThan(at + 0.05);
+      damageEnemy(internalsOf(sim), e, 1e6, 'energy', null);
+    }
   });
 
   it('units follow ramps in height, keep lane offsets and never enter blocked cells', () => {

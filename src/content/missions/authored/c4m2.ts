@@ -5,14 +5,22 @@
  * of a Hexer pulse, the ones in its centre are not, and the outer ramparts serve one lane only. Gate C joins the south lane
  * late. Both lanes empty into a 10x6 open yard before the Hearth slab; exits north and south.
  *
- * Bot results (tools/balance --pairs --seeds 8, no tech): wins, cores kept, cores per seed
- *   recruit   novice     8/8  6.9/9   4 9 3 9 5 9 7 9
- *   warden    competent  8/8  7.8/8   8 8 7 7 8 8 8 8
- *   veteran   competent  6/8  3.3/8   5 5 4 0 3 5 0 4
- *   nightmare competent  0/8  0.0/7   0 0 0 0 0 0 0 0
- *   nightmare expert     4/8  2.0/7   0 4 0 0 2 6 0 4
+ * The idea: Hexers switch towers off, so reach and spread beat one strong room. The finale is nothing but that.
  *
- * The lone elite Crusher of wave 11 usually takes its two cores on Veteran.
+ * What each difficulty adds (gated groups in the waves below):
+ *   Recruit    the waves as written
+ *   Warden     two Burrowers more in wave 8 and an elite one in wave 10
+ *   Veteran    six thralls more in wave 1 (flux); the rest of its bite is the director's
+ *   Nightmare  more thralls in waves 0, 1 and 5 (flux), Burrowers only from wave 10, fewer Husks in wave 12
+ * Waves 11, 12 and 14 lock their stratagems: a storm or a hex next to several Hexers cannot be read.
+ *
+ * Bot results (npx tsx tools/balance/run.ts --mission c4m2 --pairs --seeds 16; adaptive director, LLM off, no tech):
+ *   wins, cores kept, cores per seed
+ *   recruit   novice     16/16   7.6/9   84%  9 6 9 9 9 9 7 5 9 5 8 7 3 9 9 9
+ *   warden    competent  16/16   7.6/8   95%  8 8 8 7 8 8 8 7 8 8 7 7 8 8 8 6
+ *   veteran   competent  14/16   5.1/8   64%  8 6 6 0 7 8 0 4 8 6 7 4 1 8 5 3
+ *   nightmare competent   4/16   0.4/7    6%  0 1 2 0 0 0 0 0 3 0 1 0 0 0 0 0
+ *   nightmare expert     11/16   1.8/7   26%  2 0 3 1 0 3 1 0 3 5 2 3 0 3 3 0
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -107,7 +115,7 @@ export const map: MapDef = {
 };
 
 export const waves: WavePlan[] = [
-  // 0. Shows both lanes.
+  // 0. Shows both lanes. The extra thralls of waves 0, 1 and 5 on the harder difficulties are flux: they reach nobody.
   {
     index: 0, source: 'script', intent: 'One quiet pair of footsteps on each lane',
     groups: [
@@ -189,7 +197,8 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 8. Mantas and Burrowers: neither uses the lanes the player has been watching.
+  // 8. Mantas and Burrowers: neither uses the lanes the player has been watching. Warden gets a second pair in the south;
+  // on Nightmare the Burrowers wait until wave 10, because the director multiplies whatever has been introduced.
   {
     index: 8, source: 'script', intent: 'Overhead and underfoot',
     groups: [
@@ -214,7 +223,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 10. Breather with teeth: no Hexers, three gates.
+  // 10. Breather with teeth: no Hexers, three gates. One elite Burrower more on Warden, one Burrower less on Nightmare.
   {
     index: 10, source: 'script', intent: 'Loose ends through the yard',
     groups: [
@@ -226,7 +235,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 11. Nearly silent while the Cantor speaks: a single elite Crusher and a few thralls well behind it.
+  // 11. Nearly silent while the Cantor speaks: a single elite Crusher and a few thralls well behind it. Locked: no storm, no hex.
   {
     index: 11, source: 'script', intent: 'One set of footsteps',
     groups: [
@@ -235,7 +244,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [], lockStratagems: true,
   },
-  // 12. The whole line at once: shields, plates and air.
+  // 12. The whole line at once: shields, plates and air. Locked: a storm on top of the Hexers would only be noise.
   {
     index: 12, source: 'script', intent: 'Domes, plates and wings',
     groups: [
@@ -260,7 +269,8 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 14. FINALE. A Hexer pair on each lane, Crushers eight seconds behind, Mantas overhead.
+  // 14. FINALE. A Hexer pair on each lane, Crushers eight seconds behind, Mantas overhead. Locked, because the silence is the
+  // idea: with an EMP storm and a tower hex on top the player cannot tell what switched the towers off.
   {
     index: 14, source: 'script', intent: 'Dead air',
     groups: [

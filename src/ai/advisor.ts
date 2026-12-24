@@ -442,10 +442,14 @@ export class Advisor {
       if (!line) return null;
       let checked = checkCommands(res.json.commands, d, q);
       const claims = /^(building|upgrading|selling|placing|done|right away|on it)\b/i.test(line.text);
-      if (!checked.commands.length && !checked.refused.length && claims && !isQuestion(q)) checked = checkCommands(parseOrder(q, d), d, q);
+      if (!checked.commands.length && !checked.refused.length && claims && !isQuestion(q)) {
+        checked = checkCommands(parseOrder(q, d), d, q);
+        // A sale cannot be taken back: "on it" is not enough, the model must have understood one too.
+        if (!/\bsell|\bsold|\bscrap/i.test(line.text) && checked.commands.some((c) => c.cmd === 'sell')) checked = { commands: [], refused: ['I need to know which tower to sell'] };
+      }
       // The reply was written before the order was checked: never confirm what will not happen.
       if (checked.refused.length && !checked.commands.length) return { ...this.refusal(checked.refused), speaker };
-      if (checked.refused.length) return { ...this.partly(checked, d), speaker };
+      if (checked.refused.length) return { ...this.partly(checked, d, q), speaker };
       return { ...line, commands: checked.commands };
     } catch {
       return null;
@@ -457,8 +461,8 @@ export class Advisor {
   }
 
   /** Says exactly what will be done, and what will not. */
-  private partly({ commands, refused }: CheckedCommands, d: GameDigest): AdvisorReply {
-    const said = [...new Set(commands.map((c) => describeCommand(c, d)))].slice(0, 2).join('. ');
+  private partly({ commands, refused }: CheckedCommands, d: GameDigest, q: string): AdvisorReply {
+    const said = [...new Set(commands.map((c) => describeCommand(c, d, q)))].slice(0, 2).join('. ');
     return { speaker: 'vesta', text: `${said}, Warden.${refused.length ? ` The rest will have to wait: ${refused[0]}.` : ''}`, commands };
   }
 
@@ -466,7 +470,7 @@ export class Advisor {
   private answer(q: string, d: GameDigest, raw: unknown[]): AdvisorReply {
     const checked = checkCommands(raw, d, q);
     const { refused } = checked;
-    if (checked.commands.length) return this.partly(checked, d);
+    if (checked.commands.length) return this.partly(checked, d, q);
     if (refused.length) return this.refusal(refused);
     const t = q.toLowerCase();
     if (/\bcores?\b|\bstatus\b|how are we|report/.test(t)) {

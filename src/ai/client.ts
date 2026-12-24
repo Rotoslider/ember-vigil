@@ -12,6 +12,22 @@ export interface ThinkingChatRequest extends ChatRequest {
 /** `background` marks speech nobody is waiting for: the server does lines a player waits for first. */
 export interface SpeechRequest extends TtsRequest {
   background?: boolean;
+  /** Abort when the line is not wanted any more: frees the connection and the server's place in the queue. */
+  signal?: AbortSignal;
+}
+
+export interface AiClientOptions {
+  /**
+   * Per store key: one document out of the server's and one that was written without ever having seen it (the
+   * server was away and this browser had no copy). Has to give the same result when repeated. Without it the
+   * new document wins and the server's is kept under `backup:<key>`.
+   */
+  reconcile?: Record<string, (server: unknown, mine: unknown) => unknown>;
+  /**
+   * Keys that are never just removed: when the server has lost one, this browser's copy goes back there. For other
+   * keys a missing document means that another browser removed it.
+   */
+  restore?: readonly string[];
 }
 
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
@@ -25,6 +41,8 @@ const STORE_TIMEOUT_MS = 5_000;
 /** Browsers refuse keepalive bodies over 64 KB. */
 const KEEPALIVE_MAX = 60_000;
 const LOCAL_PREFIX = 'ember-vigil:store:';
+/** The server's answer for a document it cannot read any more (server/store.ts). */
+const DAMAGED = 422;
 
 type JsonObject = Record<string, unknown>;
 const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -115,6 +133,8 @@ interface LocalEntry {
   removed?: boolean;
   /** Changed while the server was away; still has to be sent. */
   dirty?: boolean;
+  /** Written without knowing what the server has. */
+  blind?: boolean;
 }
 
 /** localStorage, which may be missing (tests), blocked by the browser, or full. */
@@ -166,7 +186,7 @@ interface JsonReply {
   body: JsonObject;
 }
 
-export function createAiClient(base: string = API_BASE): AiClient {
+export function createAiClient(base: string = API_BASE, opts: AiClientOptions = {}): AiClient {
   /** `read` runs under the same deadline as the request. Null on any failure. */
   async function call<T>(
     path: string,
@@ -240,6 +260,9 @@ export function createAiClient(base: string = API_BASE): AiClient {
     return run;
   }
 
+  /** Keys whose reader was told "nothing" only because the server did not answer. */
+  const unseen = new Set<string>();
+
   async function sendEntry(key: string, entry: LocalEntry): Promise<boolean> {
     const init = entry.removed ? { method: 'DELETE' } : jsonInit('PUT', { value: entry.value });
     const small = typeof init.body !== 'string' || init.body.length * 3 < KEEPALIVE_MAX; // UTF-8 upper bound
@@ -247,14 +270,43 @@ export function createAiClient(base: string = API_BASE): AiClient {
     return reply?.status === 200;
   }
 
+  /**
+   * What to send for a document whose writer never saw the server's copy; null while the server is away.
+   * The key stays `unseen` as long as the writer has not read it, so later saves are merged as well.
+   */
+  async function settle(key: string, entry: LocalEntry): Promise<LocalEntry | null> {
+    const reply = await call(storePath(key), {}, STORE_TIMEOUT_MS, readJson);
+    if (reply?.status === 404 || reply?.status === DAMAGED) {
+      unseen.delete(key); // nothing to lose: from here on it is ours
+      return entry;
+    }
+    if (reply?.status !== 200) return null;
+    const theirs = reply.body.value ?? null;
+    if (JSON.stringify(theirs) === JSON.stringify(entry.value)) return entry;
+    const merge = opts.reconcile?.[key];
+    if (merge) return { value: merge(theirs, entry.value) };
+    if (!(await sendEntry(`backup:${key}`, { value: theirs }))) return null;
+    unseen.delete(key);
+    return entry;
+  }
+
   /** Save on the server and mirror locally; if the server is away, the local copy waits as dirty. */
   async function commit(key: string, entry: LocalEntry): Promise<boolean> {
-    if (await sendEntry(key, entry)) {
+    // Removing is a decision about whatever is there.
+    if (entry.removed) unseen.delete(key);
+    const before = local.read(key);
+    const blind = !entry.removed && (unseen.has(key) || !!before?.blind);
+    if (blind) {
+      unseen.add(key);
+      local.write(key, { value: entry.value, dirty: true, blind: true }); // the page may close before settle() is done
+    }
+    const out = blind ? await settle(key, entry) : entry;
+    if (out && (await sendEntry(key, out))) {
       // Without room for a mirror, an old copy must not linger and resurface later.
-      if (entry.removed || !local.write(key, { value: entry.value })) local.drop(key);
+      if (out.removed || !local.write(key, { value: out.value })) local.drop(key);
       return true;
     }
-    return local.write(key, { ...entry, dirty: true });
+    return local.write(key, { value: entry.value, ...(entry.removed ? { removed: true } : {}), dirty: true, ...(blind || (!before && !entry.removed) ? { blind: true } : {}) });
   }
 
   /** Send one key's offline changes. Runs inside inOrder. */
@@ -272,13 +324,20 @@ export function createAiClient(base: string = API_BASE): AiClient {
         const reply = await call(storePath(key), {}, STORE_TIMEOUT_MS, readJson);
         if (reply?.status === 200) {
           const value = reply.body.value ?? null;
+          unseen.delete(key);
           if (!local.write(key, { value })) local.drop(key);
           return value as T | null;
         }
         if (reply?.status === 404) {
+          unseen.delete(key);
+          if (mine && opts.restore?.includes(key)) {
+            await commit(key, { value: mine.value });
+            return (mine.value ?? null) as T | null;
+          }
           local.drop(key);
           return null;
         }
+        if (!mine) unseen.add(key);
         return (mine?.value ?? null) as T | null;
       }),
     set: <T>(key: string, value: T): Promise<boolean> => {
@@ -327,9 +386,8 @@ export function createAiClient(base: string = API_BASE): AiClient {
 
     tts(req: SpeechRequest): Promise<ArrayBuffer | null> {
       const init = jsonInit('POST', { text: req.text, speaker: req.speaker, cue: req.cue, background: req.background });
-      return call('/tts', init, TTS_TIMEOUT_MS, async (res) =>
-        res.ok && res.headers.get('content-type')?.startsWith('audio/') ? res.arrayBuffer() : null,
-      );
+      const read = async (res: Response): Promise<ArrayBuffer | null> => (res.ok && res.headers.get('content-type')?.startsWith('audio/') ? res.arrayBuffer() : null);
+      return call('/tts', init, TTS_TIMEOUT_MS, read, req.signal);
     },
 
     async stt(audio: Blob): Promise<string | null> {

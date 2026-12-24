@@ -1,35 +1,23 @@
 import { readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import type { Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
 
-/** `virtual:models`: the names of the models in public/models, so that the game never has to ask for one that is not there. */
-function modelNames(): Plugin {
-  const id = '\0virtual:models';
-  return {
-    name: 'model-names',
-    resolveId: (source) => (source === 'virtual:models' ? id : null),
-    load(source) {
-      if (source !== id) return null;
-      let files: string[] = [];
-      try { files = readdirSync(`${root}/public/models`); } catch { /* no models yet: everything uses its stand-in */ }
-      return `export default ${JSON.stringify(files.filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort())};`;
-    },
-    configureServer({ watcher, moduleGraph }) {
-      const forget = (file: string): void => {
-        const m = file.endsWith('.glb') ? moduleGraph.getModuleById(id) : undefined;
-        if (m) moduleGraph.invalidateModule(m);
-      };
-      watcher.on('add', forget).on('unlink', forget);
-    },
-  };
+/** The names of the models in public/models. */
+function modelNames(): string[] {
+  try {
+    return readdirSync(`${root}/public/models`).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort();
+  } catch {
+    return []; // no models yet: everything uses its stand-in
+  }
 }
 
-export default defineConfig({
-  plugins: [preact(), modelNames()],
+export default defineConfig(({ command }) => ({
+  plugins: [preact()],
+  // A build knows which models there are and never asks for others; the dev server lets the game look, because models still arrive.
+  define: command === 'build' ? { __MODELS__: JSON.stringify(modelNames()) } : {},
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
@@ -44,4 +32,4 @@ export default defineConfig({
   },
   optimizeDeps: { include: ['three', 'preact', 'preact/hooks', '@preact/signals'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, sourcemap: true },
-});
+}));

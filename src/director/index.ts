@@ -7,8 +7,8 @@ export { ScriptedDirector, AdaptiveDirector, scaleScriptedPlan } from './scripte
 export { authoredRoster, baselinePlan, isRest, missionContext, stratagemKinds, validateAdaptation, REST_SHARE } from './contract';
 export type { MissionRules } from './contract';
 export { THREAT_WINDOW, maxAddedStratagems, respendPurse, respendShare } from './respend';
-export { generateScriptedWaves } from './generate';
-export type { GenerateOptions, Pace } from './generate';
+export { RHYTHMS, THEME_NAMES, generateScriptedWaves } from './generate';
+export type { GenerateOptions, Pace, Rhythm, Theme } from './generate';
 export { describePlan, previewOf, totalEnemies } from './describe';
 export type { PreviewEntry } from './describe';
 export { analyzeDefense } from './analysis';

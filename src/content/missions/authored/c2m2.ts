@@ -8,13 +8,18 @@
  * Waves: 3 one Warder with six Thralls, 5 two domes, 6 to 8 dense knots in the whiteout, 9 aurora breather, 10 shielded
  * Husks, 11 speed from every side, 12 Warders at the head of both columns and Darts at the tail.
  *
- * Bot results (tools/balance --pairs --seeds 16, no tech, adaptive director):
+ * By difficulty: on Warden and Veteran four elite Husks walk out of the whiteout in wave 6, late, between the last two
+ * Skitter knots, when few towers can stop them yet: that is where most cores go. In the finale eight more stand under the
+ * west dome. Nightmare loses its cores in waves 4 to 6 without help, so its elites come later: three in wave 10, six in
+ * the finale. Recruit gets none.
+ *
+ * Bot results (tools/balance --pairs --seeds 32, no tech, mission director, LLM off):
  *  difficulty × bot         wins    cores kept   waves
- *  recruit × novice          15/16    8.3/10  83%   12.9/13
- *  warden × competent        16/16     8.6/9  96%   13.0/13
- *  veteran × competent       15/16     7.4/9  82%   13.0/13
- *  nightmare × competent      7/16     1.9/8  24%   11.1/13
- *  nightmare × expert        12/16     3.5/8  44%   12.8/13
+ *  recruit × novice          32/32    8.7/10  87%   13.0/13
+ *  warden × competent        32/32     8.5/9  94%   13.0/13   (a core or more lost in 10 of 32)
+ *  veteran × competent       28/32     5.3/9  59%   12.9/13
+ *  nightmare × competent     10/32     1.0/8  13%   11.3/13
+ *  nightmare × expert        22/32     2.8/8  35%   12.6/13
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 

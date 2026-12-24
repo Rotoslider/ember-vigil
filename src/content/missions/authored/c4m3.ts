@@ -5,14 +5,26 @@
  * the Hearth's bridge. Each arm has a two-cell valve (two towers close it) and a mazing shelf. The west arm is six cells
  * shorter on purpose: a small maze there must not flip the whole Chorus to the undefended east arm.
  *
- * Bot results (tools/balance --pairs --seeds 8, no tech): wins, cores kept, cores per seed
- *   recruit   novice     8/8  5.6/11  2 8 8 4 7 5 5 6
- *   warden    competent  8/8  6.8/10  5 7 7 7 7 7 7 7
- *   veteran   competent  6/8  2.9/10  1 4 0 0 4 5 5 4
- *   nightmare competent  0/8  0.0/9   0 0 0 0 0 0 0 0
- *   nightmare expert     7/8  3.0/9   2 5 1 4 5 0 4 3
+ * The idea: the player chooses which arm the Cantor walks, in and out. It slows down by a fifth for every core it carries.
  *
- * The Cantor nearly always walks out with its three cores, so about 70% kept is the ceiling for these bots.
+ * What each difficulty adds (gated groups in the waves below):
+ *   Recruit    one Crusher where the others get two, Mantas from one side only in waves 9, 12 and 14, one Burrower
+ *              fewer in waves 10 and 14, one plain Warder with the Cantor
+ *   Warden     the waves as written: a Crusher pair in waves 8 and 14, both skies, elite Warders in the finale
+ *   Veteran    six thralls more in wave 1 (flux); the rest of its bite is the director's
+ *   Nightmare  a second Crusher in wave 11, a second Burrower and two elite Mantas in wave 14
+ * Waves 15 and 16 lock their stratagems.
+ *
+ * Bot results (npx tsx tools/balance/run.ts --mission c4m3 --pairs --seeds 16; adaptive director, LLM off, no tech):
+ *   wins, cores kept, cores per seed
+ *   recruit   novice     16/16  7.4/11   67%  7 8 7 8 8 6 8 8 8 8 6 7 8 8 8 5
+ *   warden    competent  16/16  8.4/10   84%  7 10 10 7 10 9 10 10 10 10 5 7 7 10 7 6
+ *   veteran   competent  15/16  4.8/10   48%  3 3 4 1 7 7 6 6 7 7 0 5 6 5 4 5
+ *   nightmare competent   0/16   0.0/9    0%  0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ *   nightmare expert     12/16   3.1/9   34%  4 6 0 1 6 6 0 0 2 3 4 6 3 2 6 0
+ *
+ * The Cantor reaches the Hearth in every game. On Warden it dies on the way out in 10 of 16 (its cores come home); on the other
+ * rows it leaves with three, so 73% on Recruit and 70% on Veteran are the ceiling for these bots.
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -119,7 +131,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 1. Second gate climbs to the same fork.
+  // 1. Second gate climbs to the same fork. A few more thralls on Veteran, as flux.
   {
     index: 1, source: 'script', intent: 'The west gate opens',
     groups: [
@@ -189,9 +201,9 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 8. Hexers and Menders around a pair of Crushers.
+  // 8. Hexers and Menders around a pair of Crushers (a single one on Recruit).
   {
-    index: 8, source: 'script', intent: 'Two heavy forms, hushed and mended',
+    index: 8, source: 'script', intent: 'Heavy forms, hushed and mended',
     groups: [
       { kind: 'hexer', count: 2, interval: 3, delay: 0, entrance: 'A' },
       { kind: 'crusher', count: 2, interval: 9, delay: 5, entrance: 'A', minDifficulty: 'warden' },
@@ -201,7 +213,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 9. SURGE. Mantas and Wisps on both air lanes over a plated push.
+  // 9. SURGE. Mantas and Wisps on both air lanes over a plated push. Recruit: Mantas from the west only.
   {
     index: 9, source: 'script', intent: 'Surge: both skies',
     groups: [
@@ -225,7 +237,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 11. Crushers under domes; Broods and Darts follow.
+  // 11. A Crusher under domes (two on Nightmare); Broods and Darts follow.
   {
     index: 11, source: 'script', intent: 'Weight on one arm, speed on the other',
     groups: [
@@ -237,7 +249,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 12. Four Hexers and what they hide.
+  // 12. Four Hexers and what they hide. Recruit: Mantas from the west only.
   {
     index: 12, source: 'script', intent: 'The hush over the fork',
     groups: [
@@ -259,7 +271,8 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 14. SURGE. Two Crushers, Hexers in front, Burrowers beneath, Mantas above.
+  // 14. SURGE. Two Crushers, Hexers in front, Burrowers beneath, Mantas above, and on Nightmare two elite Mantas last.
+  // Recruit: one Crusher, no Burrower, Mantas from the west only.
   {
     index: 14, source: 'script', intent: 'Surge: all the weight there is',
     groups: [
@@ -276,7 +289,7 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [],
   },
-  // 15. One last push with every voice in it.
+  // 15. One last push with every voice in it. Locked: eleven groups are enough to read.
   {
     index: 15, source: 'script', intent: 'The whole choir',
     groups: [
@@ -294,7 +307,8 @@ export const waves: WavePlan[] = [
     ],
     stratagems: [], lockStratagems: true,
   },
-  // 16. FINALE. Ten empty seconds, then the Cantor on the causeway with elite Warders. Its own thralls are the escort.
+  // 16. FINALE. Ten empty seconds, then the Cantor on the causeway with elite Warders. Its own thralls are the escort. Locked:
+  // one guest, one word, and nothing out of the ground while the player watches it walk. Recruit: a single plain Warder.
   {
     index: 16, source: 'script', intent: 'Please.', taunt: 'Please.',
     groups: [

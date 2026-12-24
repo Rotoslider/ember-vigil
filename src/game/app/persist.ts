@@ -6,11 +6,12 @@
  * damaged or older document can never break the boot.
  */
 import type { AiClient } from '../../core/ai';
-import type { AbilityKind, MissionResult, Profile, Settings, TowerKind } from '../../core/types';
+import type { AbilityKind, MissionResult, Profile, Settings, SkirmishConfig, TowerKind } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, DIFFICULTIES, TOWER_KINDS } from '../../core/types';
 import { clamp } from '../../core/util';
 import { MISSION_SCRIPTS, STARTING_ABILITIES, STARTING_CODEX, STARTING_TOWERS } from '../../content';
 import { TECH_BY_ID } from '../../data';
+import { cleanConfig } from './skirmish';
 
 export const PROFILE_VERSION = 1;
 export const PROFILE_KEY = 'profile';
@@ -77,6 +78,7 @@ function readResult(v: unknown): MissionResult | null {
     medal: v.medal === 'gold' || v.medal === 'silver' || v.medal === 'bronze' ? v.medal : 'none',
     timeSec: n('timeSec'), kills: n('kills'), fluxEarned: n('fluxEarned'), towersBuilt: n('towersBuilt'), wavesCleared: n('wavesCleared'),
     date: typeof v.date === 'string' && !Number.isNaN(Date.parse(v.date)) ? v.date : new Date(0).toISOString(),
+    ...(isObj(v.skirmish) ? { skirmish: cleanConfig(v.skirmish as unknown as SkirmishConfig) } : {}),
   };
 }
 

@@ -98,7 +98,7 @@ taken after a `checkpoint` event (emitted on the tick a wave starts) rewinds to 
 
 ### Tick order
 
-`waves (countdown, spawns, stratagems) → ability cooldowns → zones → towers (auras, targeting, fire) →
+`waves (countdown, spawns, stratagems) → ability cooldowns → zones → towers (Beacon auras, then targeting and fire) →
 projectiles → drones → enemies (abilities, statuses, movement) → cores → sweep dead / flush hits →
 interest → defeat / wave clear / victory → score`.
 

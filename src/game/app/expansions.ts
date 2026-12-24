@@ -1,43 +1,81 @@
 /** ATLAS expansions: outline → maps → waves → CampaignDef, saved as 'expansions/<id>' and listed on boot. */
 import type { AiClient } from '../../core/ai';
-import type { CampaignDef, ChapterDef, MapDef, MissionDef } from '../../core/types';
+import type { CampaignDef, ChapterDef, EnemyKind, MapDef, MissionDef, WavePlan } from '../../core/types';
 import type { ExpansionState } from '../../core/ui';
 import { clamp01, hashString } from '../../core/util';
-import { writeExpansion } from '../../ai';
-import type { ExpansionMission, ExpansionOutline } from '../../ai';
-import { missionInsightBase } from '../../data';
+import { gateName, writeExpansion } from '../../ai';
+import type { ExpansionMission, ExpansionOutline, MissionFacts } from '../../ai';
+import { ENEMIES, missionInsightBase } from '../../data';
 import { generateScriptedWaves } from '../../director';
-import { atlasGenerateMap, generateMap, validateMap } from '../../mapgen';
-import { withoutCalderaFog } from './campaign';
+import { atlasGenerateMap, generateMap, moodFor, validateMap } from '../../mapgen';
+import { withoutCalderaFog } from './fog';
 
 const PREFIX = 'expansions/';
 const DOC_VERSION = 1;
 /** The commission being written or last failed; not under PREFIX, which lists finished campaigns. */
 const JOB_KEY = 'expansion-job';
 const JOB_LOG = 20;
-/** Share of the progress bar spent on the outline (about a minute) before the maps begin. */
-const OUTLINE_SHARE = 0.55;
-/** The outline has no progress of its own: the bar approaches its share with this time constant. */
-const OUTLINE_SECONDS = 40;
+/** The model reports no progress: the bar approaches its end with this time constant. */
+const WRITING_SECONDS = 60;
 
 export interface ExpansionHooks {
   onLog(line: string): void;
   onProgress(fraction: number): void;
 }
 
-function toMission(m: ExpansionMission, map: MapDef, chapter: number, index: number): MissionDef {
+function wavesFor(m: ExpansionMission, map: MapDef): WavePlan[] {
+  return generateScriptedWaves({
+    waveCount: m.waveCount, difficulty: 'warden', allowedEnemies: m.allowedEnemies, // the sim scales by difficulty
+    entrances: map.entrances.map((e) => e.id), airLanes: (map.airLanes ?? []).map((l) => l.id),
+    seed: hashString(`${m.id}:waves`), bossWaves: m.bossWaves, pace: m.pace, lead: m.lead, rhythm: m.rhythm,
+  });
+}
+
+function toMission(m: ExpansionMission, map: MapDef, waves: WavePlan[], chapter: number, index: number): MissionDef {
   return {
     id: m.id, chapter, index, name: m.name, subtitle: m.subtitle,
-    map: { ...map, name: map.name || m.name },
-    waves: generateScriptedWaves({
-      waveCount: m.waveCount, difficulty: 'warden', allowedEnemies: m.allowedEnemies, // the sim scales by difficulty
-      entrances: map.entrances.map((e) => e.id), airLanes: (map.airLanes ?? []).map((l) => l.id),
-      seed: hashString(`${m.id}:waves`), bossWaves: m.bossWaves, pace: m.pace,
-    }),
-    directorMode: m.directorMode, startFlux: m.startFlux,
+    map: { ...map, name: map.name || m.name }, waves,
+    directorMode: m.directorMode, startFlux: m.startFlux, mutators: m.mutators,
     allowedTowers: m.allowedTowers, allowedAbilities: ['orbital_lance', 'overclock', 'recall_pulse'], allowedEnemies: m.allowedEnemies,
     briefing: m.briefing, debriefWin: m.debriefWin, debriefLoss: m.debriefLoss, dialogue: m.dialogue,
     interWaveTime: 25, insightReward: missionInsightBase(index),
+  };
+}
+
+/** The ground as ordered, carried out by the generator; only a road ATLAS draws itself needs the model again. */
+async function mapFor(ai: AiClient, m: ExpansionMission, seed: number): Promise<MapDef> {
+  const g = m.ground;
+  const params = { openField: g.floor, pathLength: g.road, elevation: g.elevation };
+  if (g.shape === 'own') {
+    try {
+      const wish = `${g.gates} gates, ${g.airLanes || 'no'} air lanes. ${m.mapWish}`;
+      const map = await atlasGenerateMap(ai, {
+        mapSource: 'atlas', seed, biome: m.biome, size: m.size, waves: m.waveCount, difficulty: 'warden', mutators: [], directorMode: 'adaptive', prompt: wish,
+      });
+      return g.place ? { ...map, name: g.place } : map;
+    } catch (e) { console.warn('[app] expansion map failed, generating one', e); }
+  }
+  return generateMap({
+    seed, biome: m.biome, size: m.size, archetype: g.shape === 'own' ? undefined : g.shape, entrances: g.gates, airLanes: g.airLanes, params,
+    mood: moodFor(m.biome, g.sky), name: g.place || undefined, lore: m.mapWish, author: 'atlas',
+  });
+}
+
+const listed = (items: readonly string[]): string => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '');
+
+/** What the dialogue may say about the ground and the attack: read from the finished map and script. */
+export function factsOf(m: Pick<ExpansionMission, 'lead' | 'rhythm'>, map: MapDef, waves: readonly WavePlan[]): MissionFacts {
+  const at = { entrances: map.entrances.map((e) => ({ id: e.id, x: e.x, z: e.z, pathLength: 0 })), hearth: map.hearth };
+  const gates = map.entrances.map((e) => gateName(at, e.id));
+  const floor = map.cells.reduce((n, row) => n + row.split('o').length - 1, 0);
+  const lanes = map.airLanes?.length ?? 0;
+  const seen = new Set<EnemyKind>();
+  const debuts: string[] = [];
+  for (const w of waves) for (const g of w.groups) if (!seen.has(g.kind)) { seen.add(g.kind); debuts.push(`${ENEMIES[g.kind].name} in wave ${w.index + 1}`); }
+  const first = waves[0]?.groups[0];
+  return {
+    ground: `${map.name}. ${map.entrances.length === 1 ? 'One gate' : `${map.entrances.length} gates: ${listed(gates)}`}. ${lanes ? `${lanes} air lane${lanes > 1 ? 's' : ''}` : 'No air lane'}. ${floor > 20 ? 'A wide open floor where the Warden may build walls of towers to lengthen the road.' : 'The road is fixed; towers stand beside it.'} ${(map.meta?.description ?? '').split(' · ').filter((x) => floor > 20 || !/open floor/.test(x)).join(', ')}`,
+    attack: `Style: ${m.lead}, ${m.rhythm.replace('_', ' ')}. Wave 1 is ${first ? `a few ${ENEMIES[first.kind].name}s from ${gateName(at, first.entrance)}` : 'small'}; numbers change with the difficulty, so never count them. First seen: ${debuts.join(', ')}.`,
   };
 }
 
@@ -70,34 +108,31 @@ export async function createExpansion(ai: AiClient, prompt: string, hooks: Expan
   const started = performance.now();
   const creep = setInterval(() => {
     const t = (performance.now() - started) / 1000;
-    hooks.onProgress(OUTLINE_SHARE * 0.95 * (1 - Math.exp(-t / OUTLINE_SECONDS)));
+    hooks.onProgress(0.95 * (1 - Math.exp(-t / WRITING_SECONDS)));
   }, 500);
+  const mapSeed = (i: number): number => (seed + (i + 1) * 104729) >>> 0;
+  let made: { map: MapDef; waves: WavePlan[] }[] = [];
+  /** Maps and waves as soon as the plan stands: the dialogue is written about what is really there. */
+  const realise = async (outline: ExpansionOutline): Promise<MissionFacts[]> => {
+    made = [];
+    for (const [i, m] of outline.missions.entries()) {
+      hooks.onLog(`Surveying the ground for ${m.name}.`);
+      const map = await mapFor(ai, m, mapSeed(i));
+      made.push({ map, waves: wavesFor(m, map) });
+    }
+    return outline.missions.map((m, i) => factsOf(m, made[i].map, made[i].waves));
+  };
   let outline: ExpansionOutline;
   try {
-    outline = await writeExpansion(ai, prompt, { seed, missions: askedMissions(prompt), onLog: hooks.onLog });
+    outline = await writeExpansion(ai, prompt, { seed, missions: askedMissions(prompt), onLog: hooks.onLog, realise });
+    if (made.length !== outline.missions.length) await realise(outline);
+    if (outline.source === 'template') hooks.onLog('The deep model did not answer. I have drawn this one from the old charts instead.');
   } finally {
     clearInterval(creep);
   }
-  hooks.onProgress(OUTLINE_SHARE);
-
   const { chapters, chapterOf } = chaptersOf(outline);
-  const missions: MissionDef[] = [];
-  for (const [i, m] of outline.missions.entries()) {
-    const mapSeed = (seed + (i + 1) * 104729) >>> 0;
-    hooks.onLog(`Surveying the ground for ${m.name}.`);
-    let map: MapDef;
-    try {
-      map = await atlasGenerateMap(ai, {
-        mapSource: 'atlas', seed: mapSeed, biome: m.biome, size: m.size, waves: m.waveCount, difficulty: 'warden',
-        mutators: [], directorMode: 'adaptive', prompt: m.mapWish,
-      });
-    } catch (e) {
-      console.warn('[app] expansion map failed, generating one', e);
-      map = generateMap({ seed: mapSeed, biome: m.biome, size: m.size });
-    }
-    missions.push(toMission(m, map, chapterOf[i], i));
-    hooks.onProgress(OUTLINE_SHARE + ((1 - OUTLINE_SHARE) * (i + 1)) / outline.missions.length);
-  }
+  const missions = outline.missions.map((m, i) => toMission(m, made[i].map, made[i].waves, chapterOf[i], i));
+  hooks.onProgress(1);
   return { id: outline.id, name: outline.name, blurb: outline.blurb, chapters, missions, origin: 'atlas' };
 }
 

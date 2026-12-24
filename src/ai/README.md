@@ -60,7 +60,8 @@ const outline = await writeExpansion(ai, wish, { onLog });
 - Core losses and bosses always use authored barks: a model would be a second late.
 - Call `noteSpeech(text)` when scripted dialogue or a taunt plays, so the two keep quiet around it.
 - `notify()` is for what a digest cannot show: `stratagem`, `placementRefused`, `towerJammed`, `bossPhase`...
-- Questions never produce spending commands. `sell` needs the Warden's own words to ask for it. If every
+- Questions never produce spending commands. `sell` needs the Warden's own words to ask for it: "take down that Husk" and
+  "never sell the Lance" do not. A sale pays for what is built in the same order, and is withheld when that still cannot be paid. If every
   command is refused, the model's text is replaced: it was written before the check.
 - Commands are legal when returned but the game should still check: flux can change before they run, and
   `upgrade` with `kind` or `all` only guarantees the cheapest one is affordable.
@@ -74,13 +75,19 @@ const outline = await writeExpansion(ai, wish, { onLog });
   barks used in emergencies are worth it too (`BARKS.coreLost`, `lastCore`, `firstCoreTaken`, `bossSpawn`).
 - `speak(line, { live: true })` for text a model has just written: it is fetched and played sentence by sentence, so the first is heard
   sooner. Never for scripted lines: those are baked whole (`npm run voices`, docs/VOICES.md) and would miss the cache.
+- Speech for a line that was cut, dropped or shown in silence is cancelled. At most two requests for waiting lines and one warm-up are open at once.
 - Only one owner: do not call `audio.voice.play` elsewhere, or lines will cut each other off.
 
 **Expansions**
-- The outline has no map and no waves. Per mission: `atlasGenerateMap(ai, { prompt: m.mapWish, biome: m.biome,
-  size: m.size, ... })`, then `generateScriptedWaves({ waveCount: m.waveCount, bossWaves: m.bossWaves, pace: m.pace,
-  allowedEnemies: m.allowedEnemies, ... })`. The other fields go straight into `MissionDef`.
+- The model chooses from closed lists: `ground` (shape, gates, air lanes, floor, road, elevation, sky), `lead` (the attack), `rhythm`, one
+  `mutators` entry (the twist), size, length, and towers to withhold. `src/game/app/expansions.ts` turns that into a map and waves with the
+  ordinary generators. `ground.shape: 'own'` is the only case that asks the model for a road (`atlasGenerateMap`).
+- `opts.realise(outline)` runs between the plan and the dialogue: make the maps and waves there and return `MissionFacts`, so that the dialogue
+  talks about the gates, lanes and debuts that exist. Without it the dialogue only knows the plan.
+- A reply cut off by the token limit is still read (`looseJson`); a useless one is asked for once more. `outline.repairs` counts both kinds of retry.
+- Withheld towers take the enemies with them that nothing else answers (no Quake, no Burrowers). The Sentry cannot be withheld.
 - Lines that name a tower or enemy the mission does not have are removed.
+- The dialogue is written two missions at a time, so that a mission played meanwhile keeps connections to the game server.
 - Store the outline yourself, for example under `expansion:<id>`.
 
 ## Measured

@@ -1,10 +1,11 @@
 /** Orders: strict validation of advisor commands, and a keyword parser for when there is no LLM. */
 import type { AdvisorCommand } from '../core/ai';
-import { ABILITY_KINDS, TOWER_KINDS } from '../core/types';
+import { ABILITY_KINDS, ENEMY_KINDS, TOWER_KINDS } from '../core/types';
 import type { AbilityKind, TowerKind } from '../core/types';
-import { ABILITIES, TOWERS } from '../data';
+import { ABILITIES, ENEMIES, TOWERS } from '../data';
 import type { DigestTower, GameDigest } from './digest';
 import { placeName, resolveNear } from './digest';
+import { many } from './nemesis';
 import { finite, isObject, oneOf, plain } from './text';
 
 export const MAX_COMMANDS = 4;
@@ -16,21 +17,91 @@ export interface CheckedCommands {
   refused: string[];
 }
 
-/**
- * Selling is the one order that cannot be taken back, so the Warden's own words must ask for it.
- * Questions never spend flux: "what should I build?" must not build anything.
- */
-const SELL_WORDS = /\b(sell|scrap|dismantle|salvage|recycle|refund|remove|get rid|take down|tear down)\b/i;
-const POLITE_ORDER = /^(?:\w+,?\s+)?(?:please\s+)?(?:can|could|would|will) you\b/i;
-const ASKING = /^(?:\w+,\s+)?(?:so |and |ok(?:ay)? )?(?:what|which|where|why|how|when|who|should|does|did|is|are|am|was|were|any|(?:do|have|has) (?:i|we|you|they|the|any)|can (?:i|we)|could (?:i|we)|would)\b/i;
+/** Questions never spend flux: "what should I build?" must not build anything. */
+const ADDRESS = /^(?:(?:hey|hi|hello|ok(?:ay)?|yes|no|well|so|and|but|now|then|please|vesta|rook|tell me|remind me)\b[\s,.!:-]*)+/i;
+const ASKS_FIRST = /^(?:\w+,\s+)?(?:what|which|where|why|how|when|who|whose|should|shall|if(?! (?:possible|you (?:can|please)|we can)\b))\b|\b(?:should|shall) (?:i|we)\b/i;
+/** "Can you build a Rail?" is an order, "can you see the Rail?" is not. */
+const POLITE_ORDER = /(?:^(?:can|could|would|will)|,\s*(?:please\s+)?(?:can|could|will)) you\b(?! (?:tell|explain|describe|remind|say|think|advise|recommend|suggest|rather|prefer|see|hear|afford|still|ever|even)\b)/i;
+/** "Upgrade the Lance, ok?" */
+const POLITE_TAG = /[\s,](?:please|ok(?:ay)?|all ?right|would you)\s*\?$/i;
+const ASKING = /^(?:\w+,\s+)?(?:does|did|is|are|am|was|were|any|can|could|will|would|may|might|must|(?:do|have|has) (?:i|we|you|they|the|any|these|those))\b/i;
+const ORDER_VERB = 'build|place|put|make|drop|add|upgrade|improve|sell|scrap|dismantle|salvage|recycle|refund|remove|get rid|take down|tear down|fire|use|activate|pause|resume|start|send|call|speed|slow|focus|show';
+const IMPERATIVE = new RegExp(`^(?:(?:just|first|quickly|go ahead and|let['’]?s)\\s+)*(?:${ORDER_VERB})\\b`, 'i');
+
+function asks(sentence: string): boolean {
+  const t = sentence.trim().replace(ADDRESS, '');
+  if (ASKS_FIRST.test(t)) return true;
+  if (POLITE_ORDER.test(t) || POLITE_TAG.test(t)) return false;
+  return ASKING.test(t) || /\?[!?"')]*$/.test(t);
+}
+
+/** What is left to obey: next to a question, only sentences that are plainly orders ("Build a Sentry. What else do we need?"). */
+function orderPart(text: string): string {
+  const all = text.split(/(?<=[.!?…])\s+|\n+/).filter((s) => s.trim());
+  if (!all.some(asks)) return text;
+  return all.filter((s) => { const t = s.trim().replace(ADDRESS, ''); return !asks(s) && (IMPERATIVE.test(t) || POLITE_ORDER.test(t)); }).join(' ');
+}
 
 export function isQuestion(text: string): boolean {
-  const t = text.trim();
-  if (POLITE_ORDER.test(t)) return false;
-  // "Build a sentry. What else do we need?" still contains an order.
-  return ASKING.test(t) || (t.endsWith('?') && !orderVerb.test(t));
+  return orderPart(text).trim() === '' && text.trim() !== '';
 }
-const orderVerb = /\b(build|place|put|upgrade|sell|scrap|remove|fire|use|activate|pause|resume|start|send|call|speed|slow|focus|show)\b/i;
+
+const anyOf = (words: readonly string[]): string => words.map((w) => w.toLowerCase()).join('|');
+const TOWER_WORD = `(?:${anyOf([...TOWER_KINDS, ...TOWER_KINDS.map((k) => TOWERS[k].name)])}|sentrie)(?:e?s)?`;
+const ENEMY_WORD = `(?:${anyOf([...ENEMY_KINDS, ...ENEMY_KINDS.map((k) => ENEMIES[k].name)])}|enemy|enemie|flyer|boss|thief|thieve|carrier)(?:e?s)?`;
+
+const SURE = String.raw`(?! (?:wait|hesitate|worry|panic|forget|have|let|mind)\b)`;
+/** Whatever follows is what the Warden does not want. */
+const DO_NOT = new RegExp(String.raw`\b(?:do not|don['’]?t|never|no more|no need|stop (?:\w+ing|the)|not (?:to|yet|now|another|the|that|this|an?))\b${SURE}`, 'i');
+const NO_SALE = new RegExp(String.raw`\b(?:do not|must not|\w+n['’]t|dont|cant|wont|cannot|never|not|no more|no need|stop|without|instead of|rather than)\b${SURE}`, 'gi');
+
+/** Words that only ever mean a sale, and words that are also said of enemies. */
+const SALE = /\b(?:(sell|scrap|dismantle|salvage|recycle|refund)|remove|get rid(?: of)?|take down|tear down)\b/gi;
+
+interface Sale {
+  /** The word can only mean a sale. */
+  plain: boolean;
+  /** What is to be sold, as said: "the scorch". */
+  object: string;
+  /** What was said before it: "The Lance is useless, sell it". */
+  before: string;
+  /** The order without the sale. */
+  others: string;
+}
+
+/**
+ * Selling is the one order that cannot be taken back, so the Warden's own words must ask for it. "Take down that
+ * Husk" and "never sell the Lance" do not.
+ */
+function sales(request: string): Sale[] {
+  const t = orderPart(request).toLowerCase();
+  const out: Sale[] = [];
+  for (const m of t.matchAll(SALE)) {
+    const before = t.slice(0, m.index).split(/[.!?…]\s/).pop() ?? '';
+    const no = [...before.matchAll(NO_SALE)].pop();
+    if (no) {
+      const since = before.slice(no.index + no[0].length);
+      // "It does not hit anything, sell it" is over at the comma. "Do not, ever, sell it" is not, unless the "not"
+      // has had its verb: "Do not sell the Lance, sell the Scorch".
+      const told = /^(?:never|do not|don['’]?t|must not|mustn['’]t)$/.test(no[0]) && !/\b(?:i|we|they|you|it)\s+$/.test(before.slice(0, no.index));
+      const over = new RegExp(`${told ? `\\b(?:${ORDER_VERB})\\b.*` : ''}(?:[,;:]|\\bbut\\b)`);
+      if (!over.test(since) || /\b(?:or|nor|and)\s*$/.test(since)) continue;
+    }
+    const after = t.slice(m.index + m[0].length);
+    const [object] = after.split(/[,;:.!?…]|\b(?:and|then|but|with|using|by|near|at|before|so|because|for|on|in|to|if|when)\b/);
+    const first = new RegExp(`\\b(?:(${ENEMY_WORD})|${TOWER_WORD})\\b`).exec(object);
+    if (first?.[1]) continue;
+    const next = /(?:[,;:.!?…]|\b(?:and|then|but)\b)([\s\S]*)$/.exec(after.slice(object.length))?.[1] ?? '';
+    out.push({ plain: !!m[1], object: object.trim(), before: t.slice(0, m.index), others: `${t.slice(0, m.index)} ${next}` });
+  }
+  return out;
+}
+
+/** "every Sentry", "the sentries", "both lances". */
+export function namesSeveral(request: string, kind: string): boolean {
+  const names = [kind, kindOf(kind) ? name(kindOf(kind)!) : kind].map((w) => w.toLowerCase());
+  return /\b(all|every|both|each)\b/i.test(request) || names.some((w) => new RegExp(`\\b${w.replace(/y$/, '(?:y|ie)')}e?s\\b`, 'i').test(request));
+}
 
 /** "Sentries" -> "Sentry"; oneOf() handles a plain s. */
 const singular = (v: unknown): unknown => (typeof v === 'string' ? v.replace(/ies\b/i, 'y') : v);
@@ -53,7 +124,12 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string): Che
   const refused: string[] = [];
   const list = Array.isArray(raw) ? raw : isObject(raw) ? [raw] : [];
   const asking = isQuestion(request);
+  const mayBeSale = sales(request).some((x) => x.plain || !/\b(?:them|those|these|everything|everyone)\b/.test(x.object));
   let purse = d.flux;
+  /** Towers this order sells; their refund pays for the rest of it. */
+  const sold = new Set<number>();
+  let short = false;
+  const bank = (): string => `${Math.floor(purse)}${sold.size ? ' with the sale' : ''}`;
 
   const targets = (o: Record<string, unknown>): { which: 'selected' | 'all' | 'kind' | 'id'; tower?: TowerKind; id?: number; hits: DigestTower[] } | string => {
     const id = finite(o.id);
@@ -75,10 +151,11 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string): Che
     return hit ? { which: 'selected', hits: [hit] } : 'no tower is selected';
   };
 
-  for (const o of list.slice(0, 12)) {
-    if (!isObject(o) || commands.length >= MAX_COMMANDS) continue;
-    const cmd = oneOf(o.cmd ?? o.command ?? o.action, ['build', 'upgrade', 'sell', 'ability', 'speed', 'pause', 'nextwave', 'focus'] as const);
-    if (cmd === undefined) continue;
+  const read = (o: Record<string, unknown>) => oneOf(o.cmd ?? o.command ?? o.action, ['build', 'upgrade', 'sell', 'ability', 'speed', 'pause', 'nextwave', 'focus'] as const);
+  // Sales first: they pay for what is built.
+  const steps = list.slice(0, 12).filter(isObject).map((o) => ({ o, cmd: read(o) })).sort((x, y) => Number(y.cmd === 'sell') - Number(x.cmd === 'sell'));
+  for (const { o, cmd } of steps) {
+    if (cmd === undefined || commands.length >= MAX_COMMANDS) continue;
     if (asking && cmd !== 'focus') continue;
 
     if (cmd === 'build') {
@@ -86,7 +163,7 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string): Che
       const offer = d.allowedTowers.find((t) => t.kind === tower);
       if (!tower) { refused.push('I do not know that tower'); continue; }
       if (!offer) { refused.push(`${a(name(tower))} is not available here`); continue; }
-      if (offer.cost > purse) { refused.push(`${a(name(tower))} costs ${offer.cost} flux and we have ${Math.floor(purse)}`); continue; }
+      if (offer.cost > purse) { short = true; refused.push(`${a(name(tower))} costs ${offer.cost} flux and we have ${bank()}`); continue; }
       const near = plain(o.near, 40).toLowerCase();
       const known = near && resolveNear(near, d) !== null;
       const cell = cellOf(o.cell);
@@ -99,14 +176,20 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string): Che
       if (!open.length) { refused.push(t.hits.length > 1 ? 'those are fully upgraded' : 'that one is fully upgraded'); continue; }
       const costs = open.map((x) => x.upgradeCost ?? TOWERS[x.kind].levels[x.level + 1 as 1 | 2].cost);
       const least = Math.min(...costs);
-      if (least > purse) { refused.push(`the upgrade costs ${least} flux and we have ${Math.floor(purse)}`); continue; }
+      if (least > purse) { short = true; refused.push(`the upgrade costs ${least} flux and we have ${bank()}`); continue; }
       purse -= least;
       commands.push({ cmd: 'upgrade', which: t.which, ...(t.tower ? { tower: t.tower } : {}), ...(t.id !== undefined ? { id: t.id } : {}) });
     } else if (cmd === 'sell') {
-      if (!SELL_WORDS.test(request)) continue;
+      if (!mayBeSale) continue;
       const t = targets(o);
       if (typeof t === 'string') { refused.push(t); continue; }
       if (t.which === 'all') { refused.push('I will not sell everything at once'); continue; }
+      // The executor sells the weakest one unless the Warden said several.
+      const going = t.hits.filter((x) => !sold.has(x.id)).sort((x, y) => x.damage - y.damage);
+      for (const x of t.which === 'kind' && t.tower && !namesSeveral(request, t.tower) ? going.slice(0, 1) : going) {
+        sold.add(x.id);
+        purse += x.sellValue ?? 0;
+      }
       commands.push({ cmd: 'sell', which: t.which, ...(t.tower ? { tower: t.tower } : {}), ...(t.id !== undefined ? { id: t.id } : {}) });
     } else if (cmd === 'ability') {
       const kind = oneOf(o.ability ?? o.kind, ABILITY_KINDS);
@@ -139,9 +222,11 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string): Che
       } else commands.push({ cmd: 'focus', what });
     }
   }
+  // "Sell the Lance and build a Rail": without the Rail, the sale would only cost us the Lance.
+  const inVain = sold.size > 0 && short && !commands.some((c) => c.cmd === 'build' || c.cmd === 'upgrade');
   const seen = new Set<string>();
   // Several identical builds are deliberate ("two sentries"); anything else is a stutter.
-  const unique = commands.filter((c) => c.cmd === 'build' || (!seen.has(JSON.stringify(c)) && seen.add(JSON.stringify(c))));
+  const unique = commands.filter((c) => !(inVain && c.cmd === 'sell')).filter((c) => c.cmd === 'build' || (!seen.has(JSON.stringify(c)) && seen.add(JSON.stringify(c))));
   return { commands: unique, refused: [...new Set(refused)] };
 }
 
@@ -162,20 +247,37 @@ export function quickOrder(text: string): AdvisorCommand[] | null {
 export function parseOrder(text: string, d: GameDigest): unknown[] {
   const quick = quickOrder(text);
   if (quick) return quick;
-  const t = text.toLowerCase();
-  const one = String(singular(t));
-  const kind = TOWER_KINDS.find((k) => new RegExp(`\\b(${k}|${name(k).toLowerCase()})s?\\b`).test(one));
-  const place = /\b(?:near|by|at|around|beside|close to|next to|on)\s+(?:the\s+)?([a-z0-9 -]{2,40})/.exec(t)?.[1];
-  const abilities: [RegExp, AbilityKind][] = [[/orbital|lance strike/, 'orbital_lance'], [/overclock/, 'overclock'], [/recall|pulse/, 'recall_pulse']];
-  const which = (): Record<string, unknown> => {
-    if (!kind) return /\b(all|everything|every)\b/.test(t) ? { which: 'all' } : { which: 'selected' };
+  const kindIn = (words: string): TowerKind | undefined => {
+    const one = words.replace(/ies\b/g, 'y');
+    return TOWER_KINDS.find((k) => new RegExp(`\\b(${k}|${name(k).toLowerCase()})(e?s)?\\b`).test(one));
+  };
+  const placeIn = (words: string): string | undefined => /\b(?:near|by|at|around|beside|close to|next to|on)\s+(?:the\s+)?([a-z0-9 -]{2,40})/.exec(words)?.[1];
+  const pick = (kind: TowerKind, place: string | undefined): Record<string, unknown> => {
     const near = place ? resolveNear(place, { ...d, towers: [] }) : null;
     const mine = d.towers.filter((x) => x.kind === kind);
     if (!near || mine.length < 2) return { which: 'kind', tower: kind };
     const best = mine.reduce((p, q) => (Math.hypot(q.x - near.x, q.z - near.z) < Math.hypot(p.x - near.x, p.z - near.z) ? q : p));
     return { which: 'id', id: best.id };
   };
-  if (SELL_WORDS.test(t)) return [{ cmd: 'sell', ...which() }];
+  const sale = sales(text)[0];
+  if (sale) {
+    const kind = kindIn(sale.object) ?? (/^it\b/.test(sale.object) ? kindIn(sale.before) : undefined);
+    const thing = sale.object.replace(/\b(?:now|please|right|away|immediately|quickly|again|off|the|my|our)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const pointed = /^(?:it|selected|(?:(?:this|that) )?(?:selected )?(?:one|tower|turret|gun)|this|that)$/.test(thing) && (sale.plain || !/^(?:it|this|that|that one)$/.test(thing));
+    const target = kind
+      ? (/\b(?:this|that|selected)\b/.test(sale.object) && d.towers.some((x) => x.id === d.selectedTowerId && x.kind === kind) ? { which: 'selected' } : pick(kind, placeIn(text.toLowerCase().split(sale.object).pop() ?? '')))
+      : pointed ? { which: 'selected' }
+        : /\b(?:all|everything|every)\b/.test(sale.object) && (sale.plain || /\b(?:tower|turret|gun)s?\b/.test(sale.object)) ? { which: 'all' } : {};
+    // A plain "sell" without a tower gets asked which one; "get rid of those!" was not about a tower at all.
+    if (sale.plain || Object.keys(target).length) return [{ cmd: 'sell', ...target }, ...parseOrder(sale.others, d)];
+  }
+
+  // Only what comes before a "do not" is wanted.
+  const t = orderPart(text).toLowerCase().split(/(?<=[.!?…])\s+/).map((s) => s.split(DO_NOT)[0]).join(' ');
+  const kind = kindIn(t);
+  const place = placeIn(t);
+  const abilities: [RegExp, AbilityKind][] = [[/orbital|lance strike/, 'orbital_lance'], [/overclock/, 'overclock'], [/recall|pulse/, 'recall_pulse']];
+  const which = (): Record<string, unknown> => (kind ? pick(kind, place) : /\b(all|everything|every)\b/.test(t) ? { which: 'all' } : { which: 'selected' });
   if (/\bupgrade|improve|level up\b/.test(t)) return [{ cmd: 'upgrade', ...which() }];
   const hit = abilities.find(([re]) => re.test(t));
   if (hit && (/\b(fire|use|activate|call|launch|trigger)\b/.test(t) || !kind)) return [{ cmd: 'ability', ability: hit[1] }];
@@ -193,7 +295,7 @@ export function parseOrder(text: string, d: GameDigest): unknown[] {
 }
 
 /** "Building a Sentry by the north gate" for replies written without the LLM. */
-export function describeCommand(c: AdvisorCommand, d: GameDigest): string {
+export function describeCommand(c: AdvisorCommand, d: GameDigest, request = ''): string {
   const one = (id: number | undefined): string => {
     const t = d.towers.find((x) => x.id === id);
     return t ? `the ${name(t.kind)} ${placeName(d, t)}` : 'that tower';
@@ -201,7 +303,7 @@ export function describeCommand(c: AdvisorCommand, d: GameDigest): string {
   const group = (w: { which: string; tower?: string; id?: number }): string =>
     w.which === 'all' ? 'everything we can afford' : w.which === 'id' ? one(w.id)
       : w.which === 'selected' ? one(d.selectedTowerId ?? undefined)
-        : (() => { const k = kindOf(w.tower); const n = d.towers.filter((t) => t.kind === k).length; return k ? `the ${name(k)}${n > 1 ? 's' : ''}` : 'those'; })();
+        : (() => { const k = kindOf(w.tower); const n = d.towers.filter((t) => t.kind === k).length; return k ? `the ${n > 1 && namesSeveral(request, k) ? many(k) : name(k)}` : 'those'; })();
   switch (c.cmd) {
     case 'build': return `Building ${a(kindOf(c.tower) ? name(kindOf(c.tower)!) : c.tower)}${c.near ? ` near ${/^(the|gate)\b/.test(c.near) ? '' : 'the '}${c.near}` : ''}`;
     case 'upgrade': return `Upgrading ${group(c)}`;

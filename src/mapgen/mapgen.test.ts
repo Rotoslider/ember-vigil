@@ -9,8 +9,9 @@ import { looseJson } from './atlas';
 import { pickEnv } from './env';
 import {
   ARCHETYPES, MAP_SIZES, MAP_SIZE_NAMES, atlasDesignMap, atlasGenerateMap, coverageMap, distanceToHearth, distanceToNearestExit,
-  emergencyMap, findChokes, findRamps, generateMap, generateMapTraced, readWish, repairMap, validateMap,
+  emergencyMap, findChokes, findRamps, generateMap, generateMapTraced, rateGround, readWish, repairMap, validateMap,
 } from './index';
+import type { GroundRating } from './index';
 
 const base = (): MapDef => structuredClone(generateMap({ seed: 7, biome: 'verdant', size: 'medium', archetype: 'serpentine', entrances: 1, exits: 1, params: { openField: 0 } }));
 const put = (m: MapDef, x: number, z: number, c: string): void => { m.cells[z] = m.cells[z].slice(0, x) + c + m.cells[z].slice(x + 1); };
@@ -184,5 +185,30 @@ describe('ATLAS', () => {
   it('recovers a plan from a truncated or fenced reply', () => {
     expect(looseJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(looseJson('{"archetype":"ring","name":"A, B","sketch":{"hearth":[4,3],"entrances":[[[0,0],[8,')).toMatchObject({ archetype: 'ring', name: 'A, B' });
+  });
+});
+
+describe('rating', () => {
+  it('calls a short way out harsh and a long gauntlet gentle, and evens both out', () => {
+    const rated = Array.from({ length: 60 }, (_, i) => rateGround(generateMap({ seed: i * 977 + 5, biome: 'dunes', size: 'medium' })));
+    const mean = (l: string, f: (r: GroundRating) => number): number => { const v = rated.filter((r) => r.label === l).map(f); expect(v.length, l).toBeGreaterThan(2); return v.reduce((a, b) => a + b, 0) / v.length; };
+    expect(mean('Harsh', (r) => r.facts.exit)).toBeLessThan(mean('Gentle', (r) => r.facts.exit));
+    expect(mean('Harsh', (r) => r.hull)).toBeLessThan(0.95);
+    expect(mean('Gentle', (r) => r.hull)).toBeGreaterThan(1.1);
+    for (const r of rated) { expect(r.score).toBeGreaterThanOrEqual(0); expect(r.score).toBeLessThanOrEqual(1); expect(r.reason).not.toBe(''); }
+  });
+  it('leaves no pad on its own and a real run for thieves', () => {
+    for (const archetype of ARCHETYPES) for (const size of MAP_SIZE_NAMES) for (let seed = 1; seed < 6; seed++) {
+      const { map, trace } = generateMapTraced({ seed: seed * 71 + 7, biome: 'verdant', size, archetype });
+      const w = map.width;
+      const seen = new Set([map.hearth.z * w + map.hearth.x]);
+      for (const i of seen) for (let k = 0; k < 9; k++) {
+        const x = (i % w) + (k % 3) - 1;
+        const z = Math.floor(i / w) + Math.floor(k / 3) - 1;
+        if ((map.cells[z]?.[x] ?? '.') !== '.') seen.add(z * w + x);
+      }
+      expect(seen.size, `${archetype} ${size} ${seed}`).toBe(map.cells.join('').replace(/\./g, '').length);
+      if (!trace.issues.length) expect(validateMap(map).stats.exitLength).toBeGreaterThanOrEqual(MAP_SIZES[size].minExit);
+    }
   });
 });
