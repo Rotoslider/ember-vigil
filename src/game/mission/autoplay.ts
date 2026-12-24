@@ -3,6 +3,8 @@ import { CELL, SIM_DT, TOWER_KINDS, isBuildableChar, cellAt } from '../../core/t
 import type { TowerKind } from '../../core/types';
 import { TOWERS } from '../../data';
 import type { Sim } from '../../sim';
+import { BOT_SKILLS, createBot } from '../../sim/bot';
+import type { BotSkill } from '../../sim/bot';
 
 export interface Autoplay {
   /** Call after every sim step. */
@@ -50,4 +52,18 @@ export function createAutoplay(sim: Sim, opts: { maxTowers?: number; callEarly?:
       if (opts.callEarly !== false && s.wave.canCallEarly && !s.wave.inProgress && s.towers.length >= 5) sim.callNextWave();
     },
   };
+}
+
+/**
+ * The bot for a `?autoplay=` value or a `__game.autoplay()` argument. `1` / true: the simple route builder
+ * above, which calls waves early and is weak. `novice`, `competent` or `expert`: the balance harness's own
+ * bot (src/sim/bot), so a battle watched in the game goes the way the ladder tables say.
+ */
+export function autoplayFor(sim: Sim, mode: string | boolean | null | undefined): Autoplay | null {
+  if (!mode || mode === '0' || mode === 'off') return null;
+  if (typeof mode === 'string' && (BOT_SKILLS as readonly string[]).includes(mode)) {
+    const bot = createBot(sim, { skill: mode as BotSkill, seed: sim.options.seed * 7919 + 13 });
+    return { step: () => { if (sim.state.outcome === 'playing') bot.act(); } };
+  }
+  return createAutoplay(sim);
 }

@@ -27,7 +27,7 @@ What the caller must know
 | `hud.ts` | `HudState` at 10 Hz (plus right after commands), alerts, comms log, `HudController`; hotkey tables |
 | `input.ts` | canvas pointer input → `InteractionState`, fallback keyboard layer |
 | `stats.ts`, `paths.ts`, `camera.ts`, `outcome.ts` | pure helpers: stat rows and refusal texts, route direction, framing, result + debrief |
-| `autoplay.ts` | `createAutoplay(sim)`: bot used by `?autoplay=1` (any page) and the tests |
+| `autoplay.ts` | `createAutoplay(sim)`: simple bot used by `?autoplay=1` (any page) and the tests; `autoplayFor(sim, mode)` also takes `novice`, `competent`, `expert` and then plays with the balance harness's bot (`src/sim/bot`) |
 
 ## Behaviour
 - **Frame order**: sim steps (30 Hz × speed, at most 16 per frame) → drain events → input hover → session reactions →
@@ -52,7 +52,7 @@ What the caller must know
 
 ## Dev
 `/dev/session.html?mission=sample&diff=warden&speed=4`: real UI, HUD and session on a sample map (params in `src/dev/session.ts`;
-`mock=1` attaches a fake module, `autoplay=1` lets the bot play). `window.__game = { session, sim, view, world, autoplay(on) }` (`autoplay` hands a running battle to the bot).
+`mock=1` attaches a fake module, `autoplay=1` lets the simple bot play, `autoplay=competent` the harness's bot, which is the one to use for a look at late waves above Recruit). `window.__game = { session, sim, view, world, autoplay(on) }` (`autoplay(true | 'competent' | false)` hands a running battle to a bot).
 Tests: `npx vitest run src/game/mission`.
 
 Stubbed: `askAdvisor` and `talk` only say that the channel is offline until a module registers them.

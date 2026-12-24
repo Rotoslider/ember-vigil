@@ -900,7 +900,8 @@ async function vesta(t) {
 async function allMissions(t) {
   const srv = await t.server();
   await t.browser();
-  const url = `${srv.url}/?save=0&unlock=all&autoplay=1&speed=8&seed=21`;
+  // The balance harness's competent bot, so that what this journey sees is what the ladder tables measured.
+  const url = `${srv.url}/?save=0&unlock=all&autoplay=competent&speed=8&seed=21`;
   const fresh = async () => { await t.goto(url); await t.key('k'); await t.onScreen('title'); };
   await t.step('title, everything open', fresh, { must: true });
   const ids = await t.page.evaluate(() => window.__app.state.campaigns.peek()[0].missions.map((m) => m.id));

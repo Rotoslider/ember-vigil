@@ -17,7 +17,7 @@ import type { World } from '../../world';
 import type {
   MissionCommands, MissionHooks, MissionLaunch, MissionModule, MissionOutcome, MissionRuntime, MissionSession, Services,
 } from '../types';
-import { createAutoplay } from './autoplay';
+import { autoplayFor } from './autoplay';
 import { gameplayFraming, platformBounds } from './camera';
 import { createMissionHud, emptyHud } from './hud';
 import type { HudInputs } from './hud';
@@ -120,8 +120,9 @@ export async function createMissionSession(services: Services, launch: MissionLa
   const chorusLog: DebriefData['chorusLog'] = hooks.resume ? [...(hooks.resumeLog ?? [])] : [];
   const hasModules = !!hooks.modules?.length;
   const hud = createMissionHud(services, launch, sim, hasModules);
-  /** The bot: from the start with `?autoplay=1`, or handed the controls later through `__game.autoplay`. */
-  let auto = new URLSearchParams(location.search).get('autoplay') === '1' ? createAutoplay(sim) : null;
+  /** The bot: from the start with `?autoplay=1` (simple) or `?autoplay=novice|competent|expert` (the balance
+   *  harness's bot), or handed the controls later through `__game.autoplay`. */
+  let auto = autoplayFor(sim, new URLSearchParams(location.search).get('autoplay'));
 
   // menus, settings and the loading screen all freeze the battle
   const uncovered = (): boolean => ui.screen.peek() === 'mission' && !ui.pauseMenu.peek();
@@ -560,7 +561,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       if (window.__game?.session === session) delete window.__game;
     },
   };
-  window.__game = { session, sim, view, world, autoplay: (on: boolean) => { auto = on ? createAutoplay(sim) : null; } };
+  window.__game = { session, sim, view, world, autoplay: (on: boolean | string) => { auto = autoplayFor(sim, on); } };
   progress('Ready', 1);
   return session;
 }
