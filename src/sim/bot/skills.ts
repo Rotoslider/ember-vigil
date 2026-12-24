@@ -48,7 +48,7 @@ export const SKILLS: Record<BotSkill, SkillProfile> = {
     mazes: false, callsEarly: false, setsTargeting: false, sells: false,
   },
   expert: {
-    actInterval: 0.5, replanInterval: 5, abilityDelay: 0.4, abilityMiss: 0, noise: 0.03, matchups: 1, readsPreview: true,
+    actInterval: 0.5, replanInterval: 8, abilityDelay: 0.4, abilityMiss: 0, noise: 0.03, matchups: 1, readsPreview: true,
     foresight: 0.35, synergy: 1, plugsGaps: 0.55, upgradeTaste: 1, patience: 60, reserve: 0, carelessUpgrades: false,
     mazes: true, callsEarly: true, setsTargeting: true, sells: true,
   },

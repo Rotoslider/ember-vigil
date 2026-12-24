@@ -87,7 +87,8 @@ export async function createMissionSession(services: Services, launch: MissionLa
     });
     vfx.setWeather(baseEnv.weather, baseEnv.weatherIntensity, baseEnv.windDir);
     const groundVfx = vfx as typeof vfx & { setGroundSampler?(fn: (x: number, z: number) => number): void };
-    groundVfx.setGroundSampler?.((x, z) => builtWorld.heightAt(x, z));
+    const worldForVfx = world;
+    groundVfx.setGroundSampler?.((x, z) => worldForVfx.heightAt(x, z));
     view = await createMissionView({ engine, world, assets, materials, vfx, audio, sim, settings: liveSettings });
     progress('Arming the batteries', 0.65);
     await view.init((done, total) => progress('Arming the batteries', 0.65 + (0.25 * done) / Math.max(1, total)));
