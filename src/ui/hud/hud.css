@@ -101,6 +101,8 @@
 .ev-h-unit > b { font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); color: var(--text); }
 .ev-h-unit.is-elite { color: var(--amber-300); --cb-bg: linear-gradient(180deg, rgba(162, 83, 12, 0.5), rgba(40, 20, 4, 0.66)); --cb-edge: var(--amber-400); }
 .ev-h-unit__crown { position: absolute; top: -0.3125rem; right: 0.1875rem; font-size: 0.75rem; color: var(--amber-300); filter: drop-shadow(0 0 0.125rem #000) drop-shadow(0 0 0.125rem #000); }
+.ev-h-unit__tag { position: absolute; top: -0.375rem; left: 0.125rem; font-size: 0.875rem; color: var(--text); filter: drop-shadow(0 0 0.125rem #000) drop-shadow(0 0 0.125rem #000); }
+.ev-h-unit.is-boss { --cb-edge: #fff; --edge-w: var(--hair-2); }
 .ev-h-next__intent { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0; padding: 0.5625rem 1rem 0.6875rem; font-size: var(--fs-sm); line-height: 1.4; color: var(--cyan-200); background: linear-gradient(90deg, rgba(24, 191, 234, 0.1), transparent); border-top: var(--hair) solid rgba(82, 220, 255, 0.16); }
 .ev-h-next__intent > .ev-icon { flex: none; font-size: 1.0625rem; color: var(--cyan-400); margin-top: 0.0625rem; }
 .ev-h-next__foot { padding: 0.25rem 1rem 1rem; }
@@ -281,7 +283,7 @@
 
 /* ── danger, pause ─────────────────────────────────────────────────────────────────────────── */
 .ev-h-danger { position: absolute; inset: 0; opacity: calc(var(--danger) * 1); transition: opacity 700ms var(--ease-out); }
-.ev-h-danger > i { position: absolute; inset: 0; background: radial-gradient(ellipse 74% 76% at 50% 50%, transparent 58%, rgba(238, 38, 60, 0.3) 80%, rgba(238, 38, 60, 0.85) 108%); box-shadow: inset 0 0 2rem rgba(255, 80, 97, 0.7), inset 0 0 0 var(--hair-2) rgba(255, 80, 97, 0.5); }
+.ev-h-danger > i { position: absolute; inset: 0; background: radial-gradient(ellipse 74% 76% at 50% 50%, transparent 58%, color-mix(in srgb, var(--red-500) 30%, transparent) 80%, color-mix(in srgb, var(--red-500) 85%, transparent) 108%); box-shadow: inset 0 0 2rem color-mix(in srgb, var(--red-400) 70%, transparent), inset 0 0 0 var(--hair-2) color-mix(in srgb, var(--red-400) 50%, transparent); }
 .ev-h-danger.is-on > i { animation: ev-breathe 1.8s var(--ease-in-out) infinite; }
 .ev-h-danger.is-fast > i { animation-duration: 0.85s; }
 .ev-h-danger-flash { position: absolute; inset: 0; background: radial-gradient(ellipse 78% 80% at 50% 50%, transparent 62%, rgba(255, 40, 60, 0.6) 112%); animation: ev-fade-out 0.8s var(--ease-out) both; }

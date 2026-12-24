@@ -41,7 +41,7 @@ export const TOWER_ENTRIES: Record<TowerKind, TowerEntry> = {
     title: 'Rail', subtitle: 'It goes through things. Several, if they queue',
     body: [
       'Two rails, a bank of capacitors, a slug about the size of a loaf. It fires once every three seconds or so and it turns like a door in a bank vault. In exchange, the slug does not stop at the first thing it hits, and armour ends up as a sort of rumour.',
-      'Point it along the road and not across it. A Rail looking down thirty metres of straight will hit a whole column with one shot. The same Rail looking at the road from the side will hit one Thrall, very hard, which is poor value and also slightly embarrassing for the Thrall.',
+      'Point it along the road and not across it. A Rail looking down twenty metres of straight will go through three of them with one shot, and through eight by Mark Three. The same Rail looking at the road from the side will hit one Thrall, very hard, which is poor value and also slightly embarrassing for the Thrall.',
       'By Mark Three it ignores plate altogether. I built that one in a week without sleeping, which for me is all of them, but it felt longer.',
     ],
   },
@@ -80,7 +80,7 @@ export const TOWER_ENTRIES: Record<TowerKind, TowerEntry> = {
   beacon: {
     title: 'Beacon', subtitle: 'The only tower that ever improved a neighbourhood',
     body: [
-      'A mast, a dish, a ring of soft gold light. The Beacon does four things and none of them is shooting. It strips the cloak from anything that walks into the light. It marks targets, so that everything else hits them harder. It lends some extra range to the towers right beside it. And it pays you a little more for whatever dies in view.',
+      'A mast, a dish, a ring of soft gold light. The Beacon does five things and none of them is shooting. It strips the cloak from anything that walks into the light. It marks targets, so that everything else hits them harder. It lends some extra range to the towers right beside it. It pays you a little more for whatever dies in view. And VESTA listens through it, so each of the first three gives her a clearer reading of the next wave.',
       'I do not know where the money comes from. I built it, I have read the circuit twice, and I do not know. I have decided to be grateful.',
       'Two Beacons on one spot are a waste of a Beacon. Two Beacons whose circles just overlap are a road with no dark places in it. Shades live in the dark places.',
     ],

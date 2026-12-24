@@ -16,6 +16,8 @@ The system reads `sim.state` and sim events and only calls contract APIs (vfx, a
   signature colour under every tower. A light field on a coarse grid measures crowding: a packed group shares its light (`CROWD_CAP`).
 - `worldFx.ts`: portal / Hearth / vent loops, creep per wave, storm strikes, gust fronts, ambience. Also gives vfx its ground sampler.
 - `stakes.ts`: power level, danger vignette, alarm and red ping, core lost / returned, victory / defeat, music, listener, game speed.
+- `stateMarks.ts`: small plates over cores that are not home, jammed / hexed / overclocked towers and the exit a core was lost through; one instanced
+  draw. Every state has its own shape (table in `src/ui/README.md`, "Colour and second cues").
 - `economy.ts`: merged `+flux` texts, wave start / clear, interest, ability-ready cue.
 - `interaction.ts`: turns `InteractionState` into holograms, using
   - `tactical.ts`: one full-screen pass that projects rings, reticles, strips, brackets and lit cells through scene depth
@@ -31,7 +33,7 @@ base-wide reaction. The game layer must not drive `audio.music`, `setListener`, 
 
 ## Notes
 - Shake is not multiplied by `Settings.cameraShake`; the camera rig's own `shakeScale` must be set by the app.
-- `Settings.colorblind` swaps refusal red for orange; `Settings.showDamageNumbers` turns on damage numbers.
+- `Settings.colorblind` switches the state colours in `../shared/palette.ts` (cores, bars, building, marks, alarm waves) at once; `Settings.showDamageNumbers` turns on damage numbers.
 - `world.setCreep` lays permanent decals, so creep grows in steps of at least 9 % at wave start.
 - Optional extras used when present: `vfx.setGroundSampler`, `engine.lightning`, `world.platform.fxAnchors`,
   `world.terrain.heightAt`, `audio.music.setThreat`.

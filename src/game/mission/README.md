@@ -13,6 +13,7 @@ session.dispose();                           // the battlefield keeps rendering 
 What the caller must know
 - **Who updates what**: while a session is alive it calls `world.update` and `services.vfx.update` (with game time, so
   effects follow pause and speed). The app keeps updating `materials`, and must NOT call `vfx.update` itself during a mission.
+- **Leaving**: `quit()` stops the battle, its sounds and the modules at once; `dispose()` may come seconds later, behind the curtain.
 - **Frozen when not looking**: any screen other than `mission`, or an open pause menu, stops the sim.
 - `session.commands` is mutated by `registerCommands`; look methods up when called (`session.commands.talk(true)`),
   do not copy them at start.

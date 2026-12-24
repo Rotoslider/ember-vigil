@@ -63,7 +63,8 @@ export interface HudController {
   /** VESTA's read of the next wave / the Chorus's declared intent. */
   setIntent(text: string): void;
   setPreview(entries: HudWave['preview']): void;
-  setSpeaking(speaker: Speaker | null): void;
+  /** `text`: the line they are saying, as it was passed to pushComms. */
+  setSpeaking(speaker: Speaker | null, text?: string): void;
   setAdvisorBusy(busy: boolean): void;
   setListening(listening: boolean): void;
 }

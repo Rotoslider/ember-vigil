@@ -105,7 +105,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   dart: {
     kind: 'dart',
     name: 'Dart',
-    description: 'Two-legged sprinter bred to snatch cores. First to any Ember left lying loose.',
+    description: 'Two-legged sprinter bred to snatch cores. First to any Ember left loose on its road.',
     size: 'small',
     locomotion: 'walk',
     hp: 60,

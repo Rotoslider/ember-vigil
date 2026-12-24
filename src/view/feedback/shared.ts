@@ -51,7 +51,7 @@ export function shakeAt(ctx: ViewContext, x: number, z: number, amount: number):
   if (a > 0.004) ctx.engine.cameraRig.shake(a);
 }
 
-/** Deferred one-shots (staggered beats of victory, thunder after a flash…), in real seconds. */
+/** Deferred one-shots (staggered beats of victory, thunder after a flash…), in the seconds that update() is given. */
 export class Schedule {
   private readonly items: { t: number; fn: () => void }[] = [];
   after(seconds: number, fn: () => void): void {

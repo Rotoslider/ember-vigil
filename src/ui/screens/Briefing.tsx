@@ -1,5 +1,6 @@
 /** Briefing: the crew talks you through the mission as live comms, beside the map, new intel and rules. */
 import type { VNode } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { DAMAGE_TYPES } from '../../core/types';
 import type { EnemyDef, EnemyKind, TowerKind } from '../../core/types';
 import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
@@ -7,7 +8,7 @@ import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, Toolt
 import { DamageIcon, EnemyIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
 import { SPEAKERS } from '../theme';
-import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
+import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, keyboardFocused, menuMemory, openingOf, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './briefing.css';
 
 function weakness(e: EnemyDef): string {
@@ -46,8 +47,15 @@ export function Briefing(): VNode {
   const launch = (): void => { if (b) cmd.startMission(b.mission.id, b.difficulty); };
   useSpatialNav();
   usePrimaryKey(() => { cmd.uiSound('confirm'); launch(); }, !!b);
-  useHotkey('Space', () => { cmd.uiSound('click'); next(); });
+  useHotkey('Space', () => {
+    const at = keyboardFocused();
+    if (at && !at.closest('.ev-brief__live')) return false; // Space presses that button
+    cmd.uiSound('click');
+    next();
+    return true;
+  });
   const isCore = state.campaigns.value.some((c) => c.origin === 'core' && c.missions.some((m) => m.id === mid));
+  useEffect(() => { if (isCore && mid) menuMemory.missionId = mid; }, [isCore, mid]); // the map shows this station on the way back
   const back = (): void => cmd.goto(isCore ? 'campaign' : 'expansions');
   if (!b) return <ScreenShell title="Briefing" onBack={() => cmd.goto('campaign')} />;
   const m = b.mission;
@@ -56,6 +64,7 @@ export function Briefing(): VNode {
   const muts = (m.mutators ?? []).map((id) => state.mutators.value.find((x) => x.id === id) ?? { id, name: cap(id), description: '' });
   const intel = b.newTowers.length + b.newEnemies.length > 0;
   const def = DIFFICULTY[b.difficulty];
+  const opening = openingOf(m, b.difficulty, state.profile.value.tech);
   return (
     <ScreenShell class="ev-brief" title={m.name} kicker="Mission briefing" subtitle={m.subtitle} onBack={back}
       hints={!last && <KeyHint k="Space" label={n.phase === 'read' ? 'Next line' : 'Show it all'} />}
@@ -91,8 +100,8 @@ export function Briefing(): VNode {
             <div class="ev-brief__facts">
               <span><b class="ev-brief__bio">{BIOME[biome].name}</b>{m.map.name && m.map.name !== m.name ? m.map.name : 'Survey map'}</span>
               {m.waves.length > 0 && <span><b>{m.waves.length}</b>waves</span>}
-              <span><b>{Math.max(1, m.map.coreCount + def.coreDelta)}</b>cores</span>
-              <span><b>{fmtInt(m.startFlux * def.startFlux)}</b>flux</span>
+              <span><b>{opening.cores}</b>cores</span>
+              <span><b>{fmtInt(opening.flux)}</b>flux</span>
               <span><b>{m.map.entrances.length}</b>{m.map.entrances.length === 1 ? 'gate' : 'gates'}</span>
             </div>
           </Panel>

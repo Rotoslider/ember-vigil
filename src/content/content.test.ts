@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITY_KINDS, BIOMES, ENEMY_KINDS, TOWER_KINDS, type DialogueLine, type MapDef } from '../core/types';
 import { Rng } from '../core/util';
+import { TAUNTS } from '../director';
 import { ARCHETYPES } from '../mapgen/archetypes';
 import {
   BARKS, BARK_SPEAKERS, BOSS_KINDS, BarkPicker, CANTOR_SPEAKS_FROM_INDEX, CHAPTERS, CODEX, CODEX_BY_ID,
@@ -169,6 +170,10 @@ describe('barks', () => {
         }
       }
     }
+  });
+
+  it('keeps "I" out of the stock taunts too: the Chorus says it once, in c4m3', () => {
+    for (const text of Object.values(TAUNTS).flat()) expect(text).not.toMatch(/\b(I|me|my)\b/);
   });
 
   it('does not repeat recent lines, and says nothing when there is no pool', () => {

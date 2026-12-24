@@ -3,10 +3,10 @@
  * LLM's plan replaces it if it arrives before the wave is close. Plans survive a rewind. What either may do to
  * an authored wave is decided in src/director/contract.ts. tools/balance runs this very class.
  */
-import { LlmDirector } from '../../ai';
+import { LlmDirector, adapts } from '../../ai';
 import type { AiClient } from '../../core/ai';
 import type { Director, MissionDef, WaveContext, WavePlan } from '../../core/types';
-import { HeuristicDirector, baselinePlan, missionContext } from '../../director';
+import { HeuristicDirector, baselinePlan, missionContext, rollAddedElites } from '../../director';
 import type { MissionRules } from '../../director';
 import type { Sim } from '../../sim';
 
@@ -80,10 +80,13 @@ export class WavePlanner {
     const job: Job = { wave, ctx: full, baseline: base, abort, timer: setTimeout(() => this.settle(job), this.o.deadlineMs ?? 16_000) };
     this.job = job;
     this.baseline = base;
-    this.llm.plan(missionContext(full, mission, 'llm'), abort.signal).then(
-      (plan) => {
+    const asked = missionContext(full, mission, 'llm');
+    this.llm.plan(asked, abort.signal).then(
+      (reply) => {
         if (this.job !== job) return; // late, or a different timeline
         this.finish(job);
+        // The groups of an authored wave have had their elite rolls in the sim; the model's own have not.
+        const plan = reply.source === 'llm' && !adapts(asked) ? rollAddedElites(reply, full) : reply;
         this.accept(wave, this.clean({ ...plan, index: wave }), full);
       },
       () => this.settle(job),

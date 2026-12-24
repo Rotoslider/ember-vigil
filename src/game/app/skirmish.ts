@@ -117,6 +117,23 @@ export function skirmishMission(cfg: SkirmishConfig, map: MapDef, profile: Profi
   };
 }
 
+// ───────────────────────────────────────────────────────────── fairness
+/**
+ * What a missing answer is worth in enemy hull. Without the Arc and the Rail nothing in the stores stops the second half of a
+ * skirmish: a new Warden's six towers lost 7 of 8 Veteran games that the whole arsenal wins (docs/SKIRMISH.md). Tech is not
+ * counted: that is what the Warden has earned.
+ */
+const ARSENAL = { bare: 0.53, orbital_lance: 1.18, arc: 1.28, rail: 1.25 } as const;
+export function arsenalFactor(towers: readonly TowerKind[], abilities: readonly AbilityKind[]): number {
+  return Math.min(1, ARSENAL.bare * (abilities.includes('orbital_lance') ? ARSENAL.orbital_lance : 1) * (towers.includes('arc') ? ARSENAL.arc : 1) * (towers.includes('rail') ? ARSENAL.rail : 1));
+}
+
+/** Evens out ground and arsenal, so that a difficulty means about the same for every seed and every Warden. */
+export function skirmishEffects(m: Pick<MissionDef, 'map' | 'allowedTowers' | 'allowedAbilities'>): Record<string, number> {
+  const ground = groundEffects(m.map);
+  return { ...ground, enemyHpMult: Math.round(100 * ground.enemyHpMult * arsenalFactor(m.allowedTowers, m.allowedAbilities)) / 100 };
+}
+
 // ───────────────────────────────────────────────────────────── the ground
 /** The surveyed map of a setup. The last one is kept: the form asks for it, then the launch does. */
 let surveyed: { key: string; map: MapDef } | null = null;
@@ -157,11 +174,13 @@ export const forecastKey = (cfg: SkirmishConfig): string => [cfg.mapSource, cfg.
 export function forecast(raw: SkirmishConfig, profile: Profile): SkirmishForecast {
   const cfg = cleanConfig(raw);
   const key = forecastKey(raw);
-  if (cfg.mapSource === 'atlas') return { key, map: null, ground: null, kinds: [], attack: '', rhythm: '' };
+  const towers = skirmishTowers(profile);
+  const arsenal = arsenalFactor(towers, profile.unlockedAbilities);
+  if (cfg.mapSource === 'atlas') return { key, map: null, ground: null, arsenal, kinds: [], attack: '', rhythm: '' };
   const map = surveyMap(cfg);
-  const score = chorusScore(cfg.seed, cfg.waves, skirmishEnemies(skirmishTowers(profile), cfg.waves), map);
+  const score = chorusScore(cfg.seed, cfg.waves, skirmishEnemies(towers, cfg.waves), map);
   const { label, score: hard, reason, hull } = rateGround(map);
-  return { key, map, ground: { label, score: hard, reason, hull }, kinds: score.kinds, attack: ATTACK_TEXT[score.lead], rhythm: RHYTHM_TEXT[score.rhythm] };
+  return { key, map, ground: { label, score: hard, reason, hull }, arsenal, kinds: score.kinds, attack: ATTACK_TEXT[score.lead], rhythm: RHYTHM_TEXT[score.rhythm] };
 }
 
 export async function resolveSkirmish(
@@ -178,9 +197,10 @@ export async function resolveSkirmish(
     }
   }
   map ??= surveyMap(cfg);
+  const mission = skirmishMission(cfg, map, profile);
   return {
-    mission: skirmishMission(cfg, map, profile),
+    mission,
     difficulty: cfg.difficulty, mode: 'skirmish', campaignId: null, seed: cfg.seed, mutators: cfg.mutators, waveCount: cfg.waves,
-    effects: groundEffects(map), skirmish: cfg,
+    effects: skirmishEffects(mission), skirmish: cfg,
   };
 }

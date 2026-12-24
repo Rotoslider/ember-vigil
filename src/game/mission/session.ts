@@ -105,6 +105,8 @@ export async function createMissionSession(services: Services, launch: MissionLa
   // ─────────────────────────────────────────────── state
   let disposed = false;
   let ended = false;
+  /** The Warden has left: the battle stands still and is silent until dispose(), which has to wait for the curtain. */
+  let left = false;
   let userPaused = false;
   let speed = [1, 2, 4, 8].includes(launch.startSpeed ?? 1) ? launch.startSpeed ?? 1 : 1;
   let audioRate = -1;
@@ -457,7 +459,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
   // ─────────────────────────────────────────────── frame loop
   const frame: FrameInfo = { dt: 0, gameDt: 0, alpha: 0, time: 0, speed, paused: false };
   function onFrame(dt: number, elapsed: number): void {
-    if (disposed) return;
+    if (disposed || left) return;
     clock += dt;
     if ((settingsAge += dt) > 0.25) {
       settingsAge = 0;
@@ -518,7 +520,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       if (m) modules.push(m);
       else {
         console.warn('[mission] a module took too long to start; attaching it when ready');
-        void pending.then((late) => { if (disposed) late.dispose(); else modules.push(late); }, (e) => console.error('[mission] module failed to start', e));
+        void pending.then((late) => { if (disposed || left) late.dispose(); else modules.push(late); }, (e) => console.error('[mission] module failed to start', e));
       }
     } catch (e) {
       console.error('[mission] module failed to start', e);
@@ -528,6 +530,11 @@ export async function createMissionSession(services: Services, launch: MissionLa
   syncHud();
   const off = engine.onUpdate(onFrame);
 
+  function closeModules(): void {
+    for (const m of modules) guard('dispose', () => m.dispose());
+    modules.length = 0;
+  }
+
   const session: MissionSession = {
     runtime,
     commands,
@@ -535,7 +542,11 @@ export async function createMissionSession(services: Services, launch: MissionLa
     quit() {
       if (settled) return;
       ended = true;
+      left = true;
       settle('quit');
+      closeModules(); // nobody goes on talking over the title
+      audio.stopAllSfx(0.25);
+      audio.setGameSpeed(1); // opens the pause filter: what plays from here on is the menu's music
     },
     dispose() {
       if (disposed) return;
@@ -544,14 +555,13 @@ export async function createMissionSession(services: Services, launch: MissionLa
       ended = true;
       off();
       input.dispose();
-      for (const m of modules) guard('dispose', () => m.dispose());
-      modules.length = 0;
+      closeModules();
       stopOrbit?.();
       rig.setEnabled(true);
       builtView.dispose();
       builtWorld.dispose();
       vfx.clear();
-      (audio as typeof audio & { stopAllSfx?(fade?: number): void }).stopAllSfx?.(0.3);
+      audio.stopAllSfx(0.3);
       audio.setGameSpeed(1);
       engine.postfx.setDanger(0);
       engine.postfx.setPowerLoss(0);

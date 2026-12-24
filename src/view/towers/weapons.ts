@@ -4,7 +4,7 @@
  * so it survives resync() and dropped events.
  */
 import * as THREE from 'three';
-import type { BeamHandle, FxHandle, SfxLoopHandle } from '../../core/engine';
+import type { BeamHandle, FxHandle, SfxCueHandle, SfxLoopHandle } from '../../core/engine';
 import type { Vec3 } from '../../core/types';
 import { clamp01, damp } from '../../core/util';
 import { TOWERS } from '../../data';
@@ -26,6 +26,8 @@ export interface WeaponRuntime {
   /** Lance: wide outer beam that swells with the ramp. */
   beam2: BeamHandle | null;
   sfx: SfxLoopHandle | null;
+  /** Rail: the whine that leads up to the shot. */
+  cue: SfxCueHandle | null;
   /** Grace time before a continuous effect is cut (bridges one-tick target switches). */
   hold: number;
   timer: number;
@@ -353,7 +355,7 @@ export class Weapons {
     if (!w.fx) {
       opt.dir = undefined; opt.scale = 0.55 + t.level * 0.08; opt.color = TOWERS.rail.color;
       w.fx = this.ctx.vfx.loop('arc_charge', A, opt);
-      this.sfx('rail_charge', A, 0.8, 1.04 - t.level * 0.05);
+      w.cue = this.ctx.audio.cue('rail_charge', { until: t.cooldown, pos: A, gain: 0.8, pitch: 1.04 - t.level * 0.05 });
     }
     w.fx.setPosition?.(A);
     w.fx.setIntensity?.(1 - t.cooldown / 0.9);
@@ -408,8 +410,8 @@ export class Weapons {
   /** Cut everything continuous on this tower. */
   stop(v: TowerView, fade = 0.15): void {
     const w = v.weapon;
-    w.fx?.stop(); w.fx2?.stop(); w.beam?.stop(); w.beam2?.stop(); w.sfx?.stop(fade);
-    w.fx = w.fx2 = null; w.beam = w.beam2 = null; w.sfx = null; w.hold = 0;
+    w.fx?.stop(); w.fx2?.stop(); w.beam?.stop(); w.beam2?.stop(); w.sfx?.stop(fade); w.cue?.stop(fade);
+    w.fx = w.fx2 = null; w.beam = w.beam2 = null; w.sfx = null; w.cue = null; w.hold = 0;
     this.dropMarks(v);
   }
 

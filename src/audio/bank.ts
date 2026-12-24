@@ -4,6 +4,7 @@
  * Falls back to time-sliced main-thread rendering if Workers are unavailable.
  */
 import type { BankJob, BankRequest, BankResponse } from './bank.worker';
+import type { Speaker } from '../core/types';
 import { SFX_DEFS, renderSfx } from './sfx/index';
 
 export class SoundBank {
@@ -12,6 +13,9 @@ export class SoundBank {
   private readonly lastPick = new Map<string, number>();
   private readonly requested = new Set<string>();
   private worker: Worker | null = null;
+  /** Voice lines at the worker, by number. */
+  private readonly voices = new Map<number, (channels: Float32Array[] | null) => void>();
+  private nextVoice = 1;
   private fallbackQueue: BankJob[] = [];
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
@@ -33,6 +37,7 @@ export class SoundBank {
           console.warn('[audio] bank worker failed, rendering on the main thread', e.message);
           this.worker?.terminate();
           this.worker = null;
+          this.dropVoices();
           const pending = [...this.requested].map((k) => {
             const [id, v] = k.split('#');
             return { id, v: Number(v) };
@@ -96,6 +101,11 @@ export class SoundBank {
 
   private onMessage(m: BankResponse): void {
     if (this.disposed) return;
+    if (m.type === 'voice') {
+      this.voices.get(m.n)?.(m.channels);
+      this.voices.delete(m.n);
+      return;
+    }
     if (m.type === 'error') {
       console.warn(`[audio] sfx "${m.id}" failed to render: ${m.message}`);
       return;
@@ -111,6 +121,23 @@ export class SoundBank {
       this.waiters.delete(m.id);
       for (const fn of w) fn();
     }
+  }
+
+  /** prepareVoice() in the worker (0.1 s of work for a line of the Cantor). Null when it cannot: do it on this thread. */
+  prepareVoice(mono: Float32Array, sampleRate: number, speaker: Speaker): Promise<Float32Array[] | null> {
+    const { worker } = this;
+    if (!worker) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const n = this.nextVoice++;
+      this.voices.set(n, resolve);
+      const msg: BankRequest = { type: 'voice', n, mono, sampleRate, speaker };
+      worker.postMessage(msg);
+    });
+  }
+
+  private dropVoices(): void {
+    for (const done of this.voices.values()) done(null);
+    this.voices.clear();
   }
 
   /** A random ready variation (never the same one twice in a row when there is a choice), or null. */
@@ -164,6 +191,7 @@ export class SoundBank {
     this.disposed = true;
     this.worker?.terminate();
     this.worker = null;
+    this.dropVoices();
     if (this.fallbackTimer) clearTimeout(this.fallbackTimer);
     this.buffers.clear();
     this.waiters.clear();

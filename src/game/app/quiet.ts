@@ -1,13 +1,23 @@
 /** Stand-ins that keep the battle behind the menus from shaking, flashing or making noise. */
 import type { AudioApi, EngineApi, PostFxApi, SfxLoopHandle, VfxApi } from '../../core/engine';
 
+/** Of the music in menus, on briefings and while loading: enough for the Vigil theme to be heard. */
+export const MENU_INTENSITY = 0.4;
+
+/** Music without a battle. What the last one left behind (its pressure, the choir of cores in danger) goes with it. */
+export function menuMusic(music: AudioApi['music'], state: 'menu' | 'briefing'): void {
+  music.setState(state);
+  music.setIntensity(MENU_INTENSITY);
+  music.setThreat(0);
+}
+
 const noop = (): void => undefined;
 
 export function silentAudio(): AudioApi {
   const loop: SfxLoopHandle = { stop: noop, setPosition: noop, setGain: noop, setPitch: noop };
   return {
     resume: () => Promise.resolve(),
-    setVolumes: noop, sfx: noop, loop: () => loop, setListener: noop,
+    setVolumes: noop, sfx: noop, loop: () => loop, cue: () => loop, setListener: noop,
     music: { setState: noop, setIntensity: noop, setBiome: noop, setThreat: noop },
     voice: { play: () => ({ done: Promise.resolve(), stop: noop }), level: () => 0, current: () => null, stopAll: noop },
     setGameSpeed: noop, stopAllSfx: noop, whenReady: () => Promise.resolve(), dispose: noop,

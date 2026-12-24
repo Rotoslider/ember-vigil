@@ -9,5 +9,5 @@ export type { AppProps } from './App';
 export * from './components';
 export * from './icons';
 export * from './lib';
-export { installTheme, setUiScale, fontsReady, TONES, PALETTE, INK, SPEAKERS, DAMAGE_TONE, MEDAL_COLORS, LEVEL_TONE, toneClass, speakerTone } from './theme';
+export { installTheme, setColorblind, setUiScale, fontsReady, TONES, PALETTE, INK, SPEAKERS, DAMAGE_TONE, MEDAL_COLORS, LEVEL_TONE, toneClass, speakerTone } from './theme';
 export type { Tone, ToneRamp, SpeakerId, SpeakerMeta } from './theme';

@@ -140,6 +140,12 @@ export async function saveExpansion(ai: AiClient, campaign: CampaignDef): Promis
   return ai.store.set(`${PREFIX}${campaign.id}`, { version: DOC_VERSION, created: new Date().toISOString(), campaign });
 }
 
+/** The campaigns with a new expansion among them: newest first, as `loadExpansions` lists them. The menus open the first. */
+export function withExpansion(list: readonly CampaignDef[], made: CampaignDef): CampaignDef[] {
+  const rest = list.filter((c) => c.id !== made.id);
+  return [...rest.filter((c) => c.origin !== 'atlas'), made, ...rest.filter((c) => c.origin === 'atlas')];
+}
+
 /** Saved expansions, newest first. Documents that no longer make sense are skipped, never deleted. */
 export async function loadExpansions(ai: AiClient): Promise<CampaignDef[]> {
   const keys = await ai.store.list(PREFIX);

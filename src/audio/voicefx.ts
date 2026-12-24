@@ -5,7 +5,7 @@
 import type { VoicePlayback } from '../core/engine';
 import type { Speaker } from '../core/types';
 import type { Mixer } from './mixer';
-import { cantorLayers, trimAndNormalize } from './voicedsp';
+import { prepareVoice } from './voicedsp';
 
 export interface VoiceOutputs { dry: AudioNode; room: AudioNode; cathedral: AudioNode }
 
@@ -137,20 +137,28 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
   };
 }
 
-/** Decoded TTS → ready-to-play buffer: mono-summed, trimmed, level-matched; the Cantor gets its extra voices. */
-export function prepareVoiceBuffer(ctx: BaseAudioContext, decoded: AudioBuffer, speaker: Speaker): AudioBuffer {
+function toMono(decoded: AudioBuffer): Float32Array {
   const n = decoded.length;
   const mono = new Float32Array(n);
   for (let c = 0; c < decoded.numberOfChannels; c++) {
     const d = decoded.getChannelData(c);
     for (let i = 0; i < n; i++) mono[i] += d[i] / decoded.numberOfChannels;
   }
-  const clean = trimAndNormalize(mono, decoded.sampleRate, speaker === 'cantor' ? -23 : -21);
-  const chans = speaker === 'cantor' ? cantorLayers(clean, decoded.sampleRate) : [clean];
-  const buf = ctx.createBuffer(chans.length, chans[0].length, decoded.sampleRate);
+  return mono;
+}
+function toBuffer(ctx: BaseAudioContext, chans: readonly Float32Array[], sampleRate: number): AudioBuffer {
+  const buf = ctx.createBuffer(chans.length, chans[0].length, sampleRate);
   chans.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
   return buf;
 }
+
+/** Decoded TTS → ready-to-play buffer: mono-summed, trimmed, level-matched; the Cantor gets its extra voices. */
+export function prepareVoiceBuffer(ctx: BaseAudioContext, decoded: AudioBuffer, speaker: Speaker): AudioBuffer {
+  return toBuffer(ctx, prepareVoice(toMono(decoded), decoded.sampleRate, speaker), decoded.sampleRate);
+}
+
+/** prepareVoice() somewhere else than on this thread; null when that is not possible. */
+export type OffThread = (mono: Float32Array, sampleRate: number, speaker: Speaker) => Promise<Float32Array[] | null>;
 
 interface Line {
   speaker: Speaker;
@@ -176,7 +184,7 @@ export class VoiceManager {
   private lastLevelT = 0;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly mixer: Mixer, private readonly blip: (id: 'comms_open' | 'comms_close') => void) {
+  constructor(private readonly mixer: Mixer, private readonly blip: (id: 'comms_open' | 'comms_close') => void, private readonly offThread?: OffThread) {
     this.ctx = mixer.ctx;
     this.tap = this.ctx.createGain();
     this.tap.connect(mixer.voiceIn);
@@ -192,7 +200,11 @@ export class VoiceManager {
     const done = new Promise<void>((r) => (resolve = r));
     const buffer = this.ctx
       .decodeAudioData(data.slice(0))
-      .then((d) => prepareVoiceBuffer(this.ctx, d, speaker))
+      .then(async (d) => {
+        // the Cantor's layers take 0.1 s, usually in the middle of a wave
+        const chans = await this.offThread?.(toMono(d), d.sampleRate, speaker);
+        return chans ? toBuffer(this.ctx, chans, d.sampleRate) : prepareVoiceBuffer(this.ctx, d, speaker);
+      })
       .catch((e: unknown) => {
         console.warn('[audio] could not decode voice line', e);
         return null;

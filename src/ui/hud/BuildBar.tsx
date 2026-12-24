@@ -90,7 +90,7 @@ function ModeRibbon(): VNode | null {
       <span class="ev-h-mode__icon">{m.tower ? <TowerIcon kind={m.tower} /> : m.ability && <AbilityIcon kind={m.ability} />}</span>
       <span class="ev-h-mode__name"><small>{m.kind === 'place' ? 'Placing' : 'Aiming'}</small>{m.name}</span>
       <i class="ev-vrule" />
-      <KeyHint k="LMB" label={m.kind === 'place' ? 'Place' : 'Fire'} />
+      <KeyHint k="LMB" label={m.kind === 'place' ? 'Place' : m.ability === 'orbital_lance' ? 'Fire, drag to turn' : 'Fire'} />
       {m.kind === 'place' && <KeyHint k="shift" label="Keep placing" />}
       <KeyHint k="Esc" label="Cancel" onClick={() => runAction(bridge, { do: 'cancel' })} />
     </div>

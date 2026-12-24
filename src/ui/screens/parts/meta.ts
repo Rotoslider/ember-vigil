@@ -1,7 +1,7 @@
 /** Presentation metadata shared by the menu screens: biomes, difficulties, small helpers. */
-import type { BiomeId, CampaignDef, DifficultyId, Medal, MissionDef, Profile } from '../../../core/types';
+import type { BiomeId, CampaignDef, DifficultyId, Medal, MissionDef, MissionResult, Profile } from '../../../core/types';
 import { DIFFICULTIES } from '../../../core/types';
-import { DIFFICULTY } from '../../../data';
+import { DIFFICULTY, mutatorEffects, resolveEffects, startFlux, techEffects } from '../../../data';
 import type { Tone } from '../../theme';
 
 export interface BiomeMeta { name: string; mood: string; hi: string; base: string; lo: string }
@@ -53,8 +53,35 @@ export const cap = (s: string): string => s.replace(/_/g, ' ').replace(/^./, (c)
 /** Codex ids are 'tower.sentry' in src/content; older profiles may hold 'tower:sentry'. */
 export const codexSet = (ids: readonly string[]): Set<string> => new Set(ids.map((s) => s.replace(':', '.')));
 
-/** Difficulty chosen in the campaign screen; survives navigation. */
-export const menuMemory: { difficulty: DifficultyId; missionId: string | null } = { difficulty: 'warden', missionId: null };
+/** What the battle will open with: research and the mission's own mutators included, as the sim counts them (sim/sim.ts). */
+export function openingOf(m: MissionDef, d: DifficultyId, tech: readonly string[]): { cores: number; flux: number } {
+  const fx = resolveEffects([...mutatorEffects(m.mutators ?? []), ...techEffects(tech)]);
+  return {
+    cores: fx.coreCountSet || Math.max(1, m.map.coreCount + DIFFICULTY[d].coreDelta + fx.coreCountAdd),
+    flux: startFlux(m.startFlux, d, fx.startFluxAdd),
+  };
+}
+
+/** Mission selected on the campaign map; survives navigation. Null = the next open one. */
+export const menuMemory: { missionId: string | null } = { missionId: null };
+
+const DIFFICULTY_KEY = 'ember-vigil-difficulty';
+const isDifficulty = (d: unknown): d is DifficultyId => DIFFICULTIES.some((x) => x === d);
+let chosen: DifficultyId | null = null;
+/** The difficulty the player last picked in the menus, in this browser; else the one of their latest recorded mission. */
+export function currentDifficulty(p: Profile): DifficultyId {
+  if (chosen) return chosen;
+  try {
+    const kept = localStorage.getItem(DIFFICULTY_KEY);
+    if (isDifficulty(kept)) return kept;
+  } catch { /* no storage here */ }
+  const results = Object.values(p.best).filter((r) => !r.missionId.startsWith('daily-'));
+  return results.reduce<MissionResult | null>((a, r) => (a && a.date >= r.date ? a : r), null)?.difficulty ?? 'warden';
+}
+export function chooseDifficulty(d: DifficultyId): void {
+  chosen = d;
+  try { localStorage.setItem(DIFFICULTY_KEY, d); } catch { /* it lasts until the page closes */ }
+}
 
 export function hashStr(s: string): number {
   let h = 2166136261;

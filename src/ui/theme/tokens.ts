@@ -30,6 +30,18 @@ export const PALETTE: Record<Tone, ToneRamp> = {
   steel: { hi: '#f0f6fa', base: '#d6e2eb', mid: '#a8b9c7', lo: '#41536a', deep: '#18232e' },
 };
 
+/** The same ramps in colour-blind mode. Mirror of colorblind.css (steel is neutral chrome in both). */
+export const PALETTE_CVD: Record<Tone, ToneRamp> = {
+  cyan: { hi: '#b4e6f3', base: '#6cc4db', mid: '#3ba6c4', lo: '#1b6479', deep: '#08262f' },
+  amber: { hi: '#fbf1a0', base: '#f1e049', mid: '#e0c31c', lo: '#8a7308', deep: '#2e2703' },
+  violet: { hi: '#bd93f2', base: '#8742d6', mid: '#7430c4', lo: '#46177f', deep: '#1d0a36' },
+  red: { hi: '#ffab70', base: '#ed6d12', mid: '#d95a04', lo: '#8a3803', deep: '#331502' },
+  green: { hi: '#ffffff', base: '#feffff', mid: '#d4e6ee', lo: '#6a7f8c', deep: '#1b242b' },
+  steel: PALETTE.steel,
+};
+/** Ember core states in colour-blind mode; the same values as SAFE_COLORS.core in src/view/shared/palette.ts. */
+export const CORE_CVD = { home: '#ecbd4e', adrift: '#ffffff', carried: '#ef3f07', lost: '#30415d' } as const;
+
 export const INK = {
   void: '#03060a',
   900: '#0a1017',

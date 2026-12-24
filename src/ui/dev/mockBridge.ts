@@ -259,7 +259,7 @@ function buildLoading(variant: string): LoadingState {
 }
 
 const mockForecast = (map: MapDef | null): SkirmishForecast => ({
-  key: '', map, ground: { label: 'Harsh', score: 0.71, reason: 'A short way out for thieves', hull: 0.88 },
+  key: '', map, ground: { label: 'Harsh', score: 0.71, reason: 'A short way out for thieves', hull: 0.88 }, arsenal: 1,
   kinds: ['skitter', 'thrall', 'dart', 'husk', 'warder', 'wisp', 'shade', 'crusher', 'cantor'], attack: 'Raids for loose cores', rhythm: 'A great wave halfway, another at the end',
 });
 
@@ -382,7 +382,8 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
         else if (progress < 1) { state.expansion.value = { ...e, progress, log }; later(300, step); }
         else {
           const made = buildExpansion();
-          state.campaigns.value = [...state.campaigns.value, { ...made, id: `${made.id}-${++seq}`, name: 'Commissioned Ground' }];
+          const all = state.campaigns.value;
+          state.campaigns.value = [...all.filter((c) => c.origin !== 'atlas'), { ...made, id: `${made.id}-${++seq}`, name: 'Commissioned Ground' }, ...all.filter((c) => c.origin === 'atlas')];
           state.expansion.value = { status: 'idle', progress: 1, log: [], error: null };
         }
       };

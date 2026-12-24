@@ -8,7 +8,7 @@ import type { SimEvent } from '../../sim';
 import type { AlertHud } from '../mission';
 import type { MissionModule, MissionRuntime } from '../types';
 import { BeatRunner, linesInOrder } from './beats';
-import { DigestBuilder, canSee } from './digest';
+import { DigestBuilder, canNotice } from './digest';
 import { acquireHub, knownKinds, nextTask, releaseHub } from './hub';
 import { executeCommands } from './orders';
 import { PushToTalk } from './talk';
@@ -26,7 +26,7 @@ const JAM_ALERT_EVERY = 10;
  *  wait ends as soon as nobody is speaking. The session gives modules 22 s. */
 const FAREWELL_MS = 20_000;
 /** Lines that must be instant even though no script contains them. */
-const URGENT: readonly BarkSituation[] = ['firstCoreTaken', 'coreLost', 'lastCore', 'bossSpawn'];
+const URGENT: readonly BarkSituation[] = ['firstCoreTaken', 'coreLost', 'lastCore'];
 
 /** Advisor situations a scripted beat makes redundant. */
 function coveredBy(t: DialogueTrigger): string[] {
@@ -92,11 +92,11 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
   }
 
   // ─────────────────────────────────────────────── what happens on the field
-  /** Enemies count as seen when the player can see them, not when they spawn. */
+  /** Enemies count as seen when the player can see them (or their furrow), not when they spawn. */
   function lookForNew(): void {
     let last: EnemyKind | null = null;
     for (const e of sim.state.enemies) {
-      if (e.kind === last || !canSee(e)) continue;
+      if (e.kind === last || !canNotice(e)) continue;
       last = e.kind;
       play(runner.seen(e.kind));
       if (known.has(e.kind)) continue;
@@ -221,8 +221,8 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     sttReady: async () => (await ai.status()).stt,
     onListening(on) {
       hud.setListening(on);
-      if (on) hub.hush(VOICE_PRIORITY.dialogue); // she stops talking when you start
-      else spoken = moment();
+      hub.setListening(on); // she stops talking when you start
+      if (!on) spoken = moment();
     },
     onText: (text) => askAdvisor(text, spoken ?? undefined),
     onError(message) {
@@ -242,7 +242,8 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
 
   // ─────────────────────────────────────────────── speech for the script, fetched before it is needed
   const script = linesInOrder(mission.dialogue);
-  const urgent = URGENT.flatMap((s) => [...(BARKS[s].vesta ?? [])]);
+  const bosses = ENEMY_KINDS.filter((k) => ENEMIES[k].size === 'boss' && (!mission.allowedEnemies.length || mission.allowedEnemies.includes(k)));
+  const urgent = [...URGENT, ...bosses.map(enemySeen)].flatMap((s) => [...(BARKS[s].vesta ?? [])]);
   const opening = script.slice(0, 4);
   const first = voice.prewarm(opening, { signal: stop.signal, urgent: true });
   void first.then((n) => { if (n || !opening.length) void hub.warm([...script.slice(4), ...urgent, ...mission.debriefWin, ...mission.debriefLoss], stop.signal); });
@@ -258,6 +259,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     },
     update(dt) {
       clock += dt;
+      hub.applySettings(); // also behind the Settings screen
       if (over || ui.screen.peek() !== 'mission') return;
       if (!begun) {
         begun = true;
@@ -266,7 +268,6 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       }
       if ((look -= dt) > 0) return;
       look = LOOK_EVERY;
-      hub.applySettings();
       lookForNew();
       if (!ui.pauseMenu.peek()) advisor.update(digest());
       if (intelAt >= 0 && clock >= intelAt) tellIntel();

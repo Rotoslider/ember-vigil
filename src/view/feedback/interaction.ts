@@ -5,6 +5,7 @@ import type { TowerKind } from '../../core/types';
 import { clamp01, damp } from '../../core/util';
 import { ABILITIES, TOWERS, mutatorEffects, resolveEffects, techEffects } from '../../data';
 import type { TowerState } from '../../sim';
+import { stateColors } from '../shared/palette';
 import type { FrameInfo, InteractionState, ViewContext } from '../types';
 import { PlacementGhost } from './ghost';
 import { Label, TargetMark, refusalText } from './marks';
@@ -66,9 +67,7 @@ export class Interaction {
   update(f: FrameInfo): void {
     const s = this.state;
     const time = this.ctx.engine.elapsed;
-    const colorblind = this.ctx.settings.colorblind;
-    const good = COLOR.cyan;
-    const bad = colorblind ? '#ff9a1f' : COLOR.red;
+    const { ok: good, refused: bad } = stateColors(this.ctx.settings).build;
     const playing = this.ctx.sim.state.outcome === 'playing';
     const placing = playing ? s?.placing ?? null : null;
     const aiming = playing && !placing ? s?.aiming ?? null : null;
@@ -127,7 +126,7 @@ export class Interaction {
       this.ringR = damp(this.ringR, range, 14, f.dt);
       this.ringA = damp(this.ringA, 1, 14, f.dt);
       this.tac.ring(R_MAIN, this.cell.x, this.cell.z, this.ringR, color, this.ringA, 'range', min);
-      this.tac.box(B_PLACE, this.cell.x, this.cell.z, CELL * 0.5 + 0.08 * Math.sin(time * 5), color, 1);
+      this.tac.box(B_PLACE, this.cell.x, this.cell.z, CELL * 0.5 + 0.08 * Math.sin(time * 5), color, 1, !ok);
       this.coverCells(this.cell.x, this.cell.z, range, min, h.cz * 1000 + h.cx);
       this.cellA = damp(this.cellA, ok ? 0.9 : 0.3, 12, f.dt);
       this.tac.cells(color, this.cellA);
@@ -155,6 +154,12 @@ export class Interaction {
     });
   }
 
+  /** Is the range raised (Beacon, Overclock) or cut (spore fog) right now? */
+  private rangeMark(t: TowerState): -1 | 0 | 1 {
+    const own = TOWERS[t.kind].levels[t.level].range * this.rangeMult, k = own > 0 ? t.range / own : 1;
+    return k > 1.01 ? 1 : k < 0.99 ? -1 : 0;
+  }
+
   private updateSelection(f: FrameInfo, time: number, s: InteractionState | null, busy: boolean): void {
     const { query } = this.ctx;
     const sel = busy ? null : this.tower(s?.selectedTowerId ?? 0);
@@ -163,7 +168,7 @@ export class Interaction {
     if (sel) {
       const def = TOWERS[sel.kind];
       this.ringR = damp(this.ringR, sel.range, 12, f.dt);
-      this.tac.ring(R_MAIN, sel.x, sel.z, this.ringR, def.color, this.selectedA * 0.95, 'range', def.levels[sel.level].minRange ?? 0);
+      this.tac.ring(R_MAIN, sel.x, sel.z, this.ringR, def.color, this.selectedA * 0.95, 'range', def.levels[sel.level].minRange ?? 0, this.rangeMark(sel));
       this.tac.box(B_SELECT, sel.x, sel.z, CELL * 0.54 + 0.07 * Math.sin(time * 3.2), '#ffffff', this.selectedA);
       this.coverCells(sel.x, sel.z, sel.range, def.levels[sel.level].minRange ?? 0, 1e6 + sel.id);
       this.tac.cells(def.color, this.selectedA * 0.5);
@@ -183,7 +188,7 @@ export class Interaction {
     if (show && hov) {
       const def = TOWERS[hov.kind];
       this.tac.box(B_HOVER, hov.x, hov.z, CELL * 0.52, def.color, this.hoverA * 0.8);
-      this.tac.ring(R_HOVER, hov.x, hov.z, hov.range, def.color, this.hoverA * 0.35, 'range', def.levels[hov.level].minRange ?? 0);
+      this.tac.ring(R_HOVER, hov.x, hov.z, hov.range, def.color, this.hoverA * 0.35, 'range', def.levels[hov.level].minRange ?? 0, this.rangeMark(hov));
     } else {
       this.tac.boxOff(B_HOVER);
       this.tac.ringOff(R_HOVER);

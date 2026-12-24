@@ -181,7 +181,7 @@ export const TECH: TechDef[] = [
   {
     id: 'cmd_signal_discipline',
     name: 'Signal Discipline',
-    description: 'Less for the Chorus to overhear. Its stratagem budget is cut by 10%.',
+    description: 'Less for the Chorus to overhear. Its stratagem budget is cut by 10%, and VESTA reads the next wave a little better.',
     cost: 8,
     requires: ['cmd_focused_strike'],
     branch: 'command',

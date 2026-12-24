@@ -134,6 +134,8 @@ export interface HudState {
   aiming: AbilityKind | null;
   comms: CommsEntry[];
   speaking: Speaker | null;
+  /** Id of the comms entry under the name plate: what is being said, or the last line that came while nobody spoke. */
+  featured?: number | null;
   alerts: HudAlert[];
   /** Enemy or tower under the pointer, if any. */
   hover?: HudHover | null;
@@ -199,6 +201,8 @@ export interface SkirmishForecast {
   map: MapDef | null;
   /** How hard the ground is, and what the game does so that the difficulty still means the same. */
   ground: { label: 'Gentle' | 'Fair' | 'Harsh'; score: number; reason: string; hull: number } | null;
+  /** Enemy hull factor for a Warden who does not own the heavy answers yet; 1 with them. */
+  arsenal: number;
   /** The Chorus of this seed: who comes, what it likes to do, how the pressure moves. */
   kinds: EnemyKind[];
   attack: string;

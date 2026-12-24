@@ -171,6 +171,12 @@ export interface VfxApi {
 // ───────────────────────────────────────────────────────────── audio
 export type MusicState = 'silent' | 'menu' | 'briefing' | 'build' | 'combat' | 'crisis' | 'boss' | 'victory' | 'defeat';
 
+/** A sound that leads up to a moment of the battle (AudioApi.cue). */
+export interface SfxCueHandle {
+  /** The moment will not come, or came early. Harmless once the sound is over. */
+  stop(fadeSec?: number): void;
+}
+
 export interface SfxLoopHandle {
   stop(fadeSec?: number): void;
   setPosition(p: Vec3): void;
@@ -191,6 +197,9 @@ export interface AudioApi {
   /** One-shot synthesized SFX by id (see SFX_IDS exported from src/audio). Positional if `pos` given. */
   sfx(id: string, opts?: { pos?: Vec3; gain?: number; pitch?: number }): void;
   loop(id: string, opts?: { pos?: Vec3; gain?: number; pitch?: number }): SfxLoopHandle;
+  /** A one-shot that ends exactly `until` game seconds from now (a charge before its shot, a whistle before the impact).
+   *  A sound longer than that joins part-way; it follows changes of the game speed and waits while the game is paused. */
+  cue(id: string, opts: { until: number; pos?: Vec3; gain?: number; pitch?: number }): SfxCueHandle;
   /** Listener follows the camera. */
   setListener(pos: Vec3, forward: Vec3, up: Vec3): void;
   music: {

@@ -223,5 +223,7 @@ html.ev-ui {
 }
 /** Small square status lamp. */
 .ev-lamp { width: 0.4375rem; height: 0.4375rem; background: var(--tone); box-shadow: var(--glow-sm); flex: none; transform: rotate(45deg); }
+/** Out of order: hollow, so the lamp reads without its colour. */
+.ev-lamp--open { background: none; box-shadow: inset 0 0 0 var(--hair-2) var(--tone); }
 .ev-lamp--off { background: var(--ink-400); box-shadow: none; }
 .ev-lamp--pulse { animation: ev-pulse 1.4s var(--ease-in-out) infinite; }

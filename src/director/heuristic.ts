@@ -6,7 +6,7 @@
  */
 import type { Director, EnemyKind, SpawnGroup, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
 import { Rng, clamp, clamp01 } from '../core/util';
-import { DIFFICULTY, ENEMIES, STRATAGEMS, availableEnemies, eliteChance, isEndless, tierForWave, unitThreat } from '../data';
+import { DIFFICULTY, ELITE, ENEMIES, STRATAGEMS, availableEnemies, eliteChance, isEndless, tierForWave, unitThreat } from '../data';
 import { analyzeDefense, laneFraction, onLane, plural, travelTime } from './analysis';
 import type { DefenseProfile, Insight } from './analysis';
 import { groupCost } from './budget';
@@ -153,6 +153,7 @@ export function composeGroups(
   const weights = picks.map((k, i) => (i === 0 ? 1.1 : 0.35 + 0.4 * Math.min(1, all.get(k) ?? 0)));
   const sum = weights.reduce((a, b) => a + b, 0);
   let carry = 0;
+  const eliteP = eliteChance(ctx.waveIndex, ctx.difficulty) + (ctx.waveIndex >= ELITE.firstWave ? ctx.eliteChanceAdd ?? 0 : 0);
   picks.forEach((k, i) => {
     const purse = (left * weights[i]) / sum + carry;
     const n = Math.min(44, Math.floor(purse / unitThreat(k)), isFlyer(k) ? wings : Infinity);
@@ -160,7 +161,7 @@ export function composeGroups(
     carry = purse - n * unitThreat(k);
     if (n < 1) return;
     const fast = ENEMIES[k].speed >= 6;
-    const elite = rng.chance(eliteChance(ctx.waveIndex, ctx.difficulty));
+    const elite = rng.chance(Math.min(0.6, eliteP));
     const put = (count: number, delay: number, main: boolean): void => {
       if (count < 1) return;
       const g = makeGroup(k, count, delay, laneFor(k, main), Math.max(10, span * 0.24));

@@ -212,6 +212,9 @@ void main(){
   gl_FragColor = vec4(gl_FragColor.rgb*cov*fade, a*fade);
 }`;
 
+/** First slots of the decal buffer, kept for marks that never fade (creep at the gates), which the ring must not overwrite. */
+export const PERMANENT_DECALS = 48;
+
 /** Scene depth, shared with the particles (the texture is swapped inside the same uniform object). */
 export interface DepthShared { uDepthTex: { value: THREE.Texture | null }; uDepthParams: { value: THREE.Vector4 } }
 
@@ -220,7 +223,8 @@ export class Decals {
   private data: Float32Array;
   private buffer: THREE.InstancedInterleavedBuffer;
   private geometry: THREE.InstancedBufferGeometry;
-  private cursor = 0;
+  private permanent = 0;
+  private cursor = PERMANENT_DECALS;
   private filled = 0;
   private dirty = false;
   readonly capacity = 768;
@@ -241,12 +245,13 @@ export class Decals {
     this.mesh.layers.enable(LAYERS.FX);
   }
   add(time: number, kind: number, x: number, y: number, z: number, size: number, rot: number, life: number, r: number, g: number, b: number, a: number): void {
-    const d = this.data, o = this.cursor * 12;
+    const d = this.data, slot = life > 0 ? this.cursor : this.permanent, o = slot * 12;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = rot;
     d[o + 4] = size; d[o + 5] = time; d[o + 6] = life; d[o + 7] = kind;
     d[o + 8] = r; d[o + 9] = g; d[o + 10] = b; d[o + 11] = a;
-    this.cursor = (this.cursor + 1) % this.capacity;
-    this.filled = Math.min(this.capacity, this.filled + 1);
+    if (life > 0) this.cursor = slot + 1 < this.capacity ? slot + 1 : PERMANENT_DECALS;
+    else this.permanent = (slot + 1) % PERMANENT_DECALS;
+    this.filled = Math.max(this.filled, slot + 1);
     this.dirty = true;
   }
   flush(): void {
@@ -255,6 +260,10 @@ export class Decals {
     this.geometry.instanceCount = this.filled;
     this.buffer.needsUpdate = true;
   }
-  clear(): void { this.filled = 0; this.cursor = 0; this.geometry.instanceCount = 0; }
+  clear(): void {
+    this.data.fill(0, 0, PERMANENT_DECALS * 12); // size 0 = not drawn: these slots are inside the drawn range before they are used
+    this.filled = 0; this.permanent = 0; this.cursor = PERMANENT_DECALS;
+    this.geometry.instanceCount = 0;
+  }
   dispose(): void { this.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

@@ -124,6 +124,23 @@ describe('hud', () => {
     expect(t.signal.value.wave).toMatchObject({ waveSize: size, enemiesRemaining: size, countdownTotal: 20 });
   });
 
+  it('features the line on the air, not an answer that waits for its turn', () => {
+    const t = mkHud();
+    const push = (speaker: 'rook' | 'vesta', text: string): void => t.hud.pushComms({ speaker, text, kind: 'line' });
+    const shown = (): string | undefined => { t.hud.sync(idle); const h = t.signal.value; return h.comms.find((c) => c.id === h.featured)?.text; };
+    push('rook', 'Hold the ridge.');
+    t.hud.setSpeaking('rook', 'Hold the ridge.');
+    push('vesta', 'Two Lances would do.');
+    expect(shown()).toBe('Hold the ridge.');
+    t.hud.setSpeaking(null);
+    expect(shown()).toBe('Hold the ridge.');
+    t.hud.setSpeaking('vesta', 'Two Lances would do.');
+    expect(shown()).toBe('Two Lances would do.');
+    t.hud.setSpeaking(null);
+    push('vesta', 'And a Beacon.'); // nobody speaks: read it while its voice is on the way
+    expect(shown()).toBe('And a Beacon.');
+  });
+
   it('alerts carry their target, and a repeated one looks at the latest', () => {
     const t = mkHud();
     t.hud.pushAlert('Sentry jammed', 'warn', { x: 1, z: 2 });

@@ -1,4 +1,5 @@
 /** Pure-JS voice pre-processing (Node-testable): trim/normalise TTS lines, granular pitch shift, the Cantor's layering. */
+import type { Speaker } from '../core/types';
 import type { Stereo } from './dsp';
 
 /** Trim leading/trailing silence (keeps a short pad) and normalise the speech level. */
@@ -133,4 +134,10 @@ export function cantorLayers(mono: Float32Array, sr: number): Stereo {
     }
   }
   return [l, r];
+}
+
+/** Everything a decoded line goes through before it is played: trimmed, level-matched, and the Cantor's extra voices. */
+export function prepareVoice(mono: Float32Array, sr: number, speaker: Speaker): Float32Array[] {
+  const clean = trimAndNormalize(mono, sr, speaker === 'cantor' ? -23 : -21);
+  return speaker === 'cantor' ? cantorLayers(clean, sr) : [clean];
 }

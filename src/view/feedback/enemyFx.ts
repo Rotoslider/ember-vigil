@@ -73,7 +73,7 @@ export class EnemyFx implements FeedbackPart {
   private readonly q = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
 
-  constructor(private readonly ctx: ViewContext, private readonly cull: ViewCull, private readonly later: Schedule) {
+  constructor(private readonly ctx: ViewContext, private readonly cull: ViewCull, private readonly later: Schedule, private readonly gameLater: Schedule) {
     const src = ctx.query.enemies as FootfallSource;
     this.offFootfall = src.onFootfall?.((e) => this.step(e.id, e.x, e.y, e.z, e.strength)) ?? null;
   }
@@ -189,9 +189,9 @@ export class EnemyFx implements FeedbackPart {
     if (look.shake > 0) shakeAt(this.ctx, e.x, e.z, look.shake);
     if (def.size === 'huge') this.ctx.engine.postfx.pulse(0.3);
     if (def.size === 'boss') {
-      // The vfx detonates 1.15 s in: hit the camera and the trees again with it.
+      // The vfx detonates 1.15 s in, in game time like every effect: hit the camera and the trees again with it.
       const at = this.p.clone();
-      this.later.after(1.15, () => {
+      this.gameLater.after(1.15, () => {
         shakeAt(this.ctx, at.x, at.z, 0.9);
         world.impulse(at, 34, 1.8);
         world.scorch(at, 7, 1);

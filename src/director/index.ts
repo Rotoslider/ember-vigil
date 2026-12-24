@@ -4,7 +4,7 @@ export { validateWavePlan } from './validate';
 export type { ValidationResult } from './validate';
 export { HeuristicDirector } from './heuristic';
 export { ScriptedDirector, AdaptiveDirector, scaleScriptedPlan } from './scripted';
-export { authoredRoster, baselinePlan, isRest, missionContext, stratagemKinds, validateAdaptation, REST_SHARE } from './contract';
+export { authoredRoster, baselinePlan, isRest, missionContext, rollAddedElites, stratagemKinds, validateAdaptation, REST_SHARE } from './contract';
 export type { MissionRules } from './contract';
 export { THREAT_WINDOW, maxAddedStratagems, respendPurse, respendShare } from './respend';
 export { RHYTHMS, THEME_NAMES, generateScriptedWaves } from './generate';

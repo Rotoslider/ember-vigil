@@ -100,7 +100,7 @@ export const TAUNTS = {
     'You flinched at one of us, Warden. We were taking notes.',
   ],
   memory: [
-    'We have met before, you and I. You still build the same way.',
+    'We have met before, Warden. You still build the same way.',
     'We remember the last Hearth. You remember it too, we think.',
     'An old opponent is a kind of friend. We kept your place in the song.',
   ],

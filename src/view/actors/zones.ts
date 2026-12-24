@@ -1,6 +1,6 @@
 /** Timed area effects (sim.state.zones): EMP storm, spore fog, overclock, orbital lance, burrow strike, tower hex. */
 import * as THREE from 'three';
-import type { BeamHandle, FxHandle, SfxLoopHandle } from '../../core/engine';
+import type { BeamHandle, FxHandle, SfxCueHandle, SfxLoopHandle } from '../../core/engine';
 import { CELL, cellAt } from '../../core/types';
 import { clamp01, damp, smoothstep } from '../../core/util';
 import type { SimEvent, ZoneState } from '../../sim';
@@ -33,6 +33,8 @@ interface ZoneView {
   loop: FxHandle | null;
   beams: BeamHandle[];
   sfx: SfxLoopHandle | null;
+  /** Orbital Lance: the lock-on, over when the strike lands. */
+  charge: SfxCueHandle | null;
   tick: number;
   scorched: number;
   pos: THREE.Vector3;
@@ -89,9 +91,8 @@ export class ZoneActors {
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
       if (ev.type === 'abilityUsed') {
-        if (ev.kind === 'orbital_lance') audio.sfx('orbital_charge');
-        else if (ev.kind === 'overclock') audio.sfx('overclock', { pos: ev });
-        else {
+        if (ev.kind === 'overclock') audio.sfx('overclock', { pos: ev });
+        else if (ev.kind === 'recall_pulse') {
           audio.sfx('recall');
           vfx.burst('recall_pulse', this.a.set(ev.x, ev.y + 0.1, ev.z));
         }
@@ -112,7 +113,7 @@ export class ZoneActors {
   private open(z: ZoneState): ZoneView {
     const v: ZoneView = {
       id: z.id, z, seen: 0, warnTotal: Math.max(z.warning, 0.001), t: Math.max(0, z.warning > 0 ? 0 : z.duration - z.timeLeft), gone: -1, started: false,
-      seed: (z.id * 0.7548) % 1, cloud: null, shell: null, pillar: null, loop: null, beams: [], sfx: null, tick: 0, scorched: 0,
+      seed: (z.id * 0.7548) % 1, cloud: null, shell: null, pillar: null, loop: null, beams: [], sfx: null, charge: null, tick: 0, scorched: 0,
       pos: new THREE.Vector3(z.x, this.sh.ctx.world.heightAt(z.x, z.z), z.z),
       reach: cellAt(this.sh.ctx.world.map, Math.floor(z.x / CELL), Math.floor(z.z / CELL)) === '.' ? 10 : 3.2,
     };
@@ -135,6 +136,7 @@ export class ZoneActors {
         v.pillar = this.take(this.pillars);
         const o = { color: '#8fdcff', width: 0.12 };
         v.beams.push(this.sh.ctx.vfx.beam('lance', p, p, o), this.sh.ctx.vfx.beam('lance', p, p, o));
+        if (z.warning > 0) v.charge = audio.cue('orbital_charge', { until: z.warning });
         break;
       }
       case 'burrow':
@@ -156,9 +158,10 @@ export class ZoneActors {
     if (v.pillar) v.pillar.mesh.visible = false;
     v.loop?.stop();
     v.sfx?.stop(0.3);
+    v.charge?.stop();
     for (const b of v.beams) b.stop();
     v.beams.length = 0;
-    v.cloud = null; v.shell = null; v.pillar = null; v.loop = null; v.sfx = null;
+    v.cloud = null; v.shell = null; v.pillar = null; v.loop = null; v.sfx = null; v.charge = null;
   }
 
   update(f: FrameInfo): void {

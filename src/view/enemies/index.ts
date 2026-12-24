@@ -262,6 +262,7 @@ class EnemyViewSystem implements EnemySystem {
     const dt = Math.min(frame.gameDt, 0.25);
     const stamp = ++this.stamp;
     const enemies = this.ctx.sim.state.enemies;
+    this.overlays.setColorblind(this.ctx.settings.colorblind);
     this.overlays.begin(frame.paused ? 0 : frame.dt * Math.min(2, Math.max(1, frame.speed)), frame.dt);
 
     for (let i = 0; i < enemies.length; i++) {
@@ -357,7 +358,8 @@ class EnemyViewSystem implements EnemySystem {
       if (u.boss && seg === 0) seg = 1;
       const w = u.boss ? 6.5 : clamp(def.radius * 1.5, 1.05, 3.2) * (u.elite ? 1.15 : 1);
       O.bar(u, u.x, u.y + top + (u.boss ? 0.9 : 0.3), u.z, w, clamp(e.hp / (e.maxHp || 1), 0, 1), e.maxShield > 0 ? clamp(e.shield / e.maxShield, 0, 1) : 0,
-        u.hpLag, (focused ? 1 : u.barAlpha) * (1 - u.cloak * 0.5), u.elite, seg, e.maxShield > 0, def.size === 'small' && !u.elite, u.elite || u.boss || focused);
+        u.hpLag, (focused ? 1 : u.barAlpha) * (1 - u.cloak * 0.5), u.elite, seg, e.maxShield > 0, def.size === 'small' && !u.elite, u.elite || u.boss || focused,
+        e.shock > 0 ? 2 : e.healRate > 0 && e.hp < e.maxHp ? 3 : e.slow > 0.02 ? 1 : 0);
     }
     if ((u.elite || u.boss) && u.burrowK < 0.5) {
       const alpha = (1 - u.cloak) * clamp(u.spawnT / u.spawnDur, 0, 1);

@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx';
 import { useUiSound } from '../lib/bridge';
 import { useOutsidePointer, useUid } from '../lib/hooks';
+import { focusByKeyboard } from '../lib/nav';
 import { Portal, placeFloating, useOverlayHost } from '../lib/overlay';
 import type { Tone } from '../theme/tokens';
 import './controls.css';
@@ -49,7 +50,8 @@ export function Toggle(p: ToggleProps): VNode {
       onClick={flip}
       onPointerEnter={() => !p.disabled && play('hover')}
       onKeyDown={(e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
+        // after a mouse click, Enter still means the screen's main action
+        if (e.key === ' ' || (e.key === 'Enter' && focusByKeyboard())) {
           e.preventDefault();
           flip();
         }

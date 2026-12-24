@@ -18,7 +18,7 @@ npx tsx tools/balance/run.ts --help
 ```
 
 - **Missions**: `sample`, `gen:<archetype>[:size[:seed]]`, `study`, `campaign`, or a mission id. As the game launches them, with the
-  compensation for the ground: `skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]` (whole arsenal; `skir0:` a new Warden's), `daily:<yyyy-mm-dd>`,
+  compensation for the ground: `skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]` (whole arsenal; `skir<n>:` what n won missions unlock), `daily:<yyyy-mm-dd>`,
   `exp:<campaign.json>#<n>` (mission n of an ATLAS campaign). `gen:` and `study` are the older skirmish without it. An id loads
   `src/content/missions/authored/<id>.ts` (`map`, `waves`) when it exists; otherwise a *stand-in* is generated from the
   brief (`--stand-in` forces that). Stand-ins check the roster and pacing, not the level design.

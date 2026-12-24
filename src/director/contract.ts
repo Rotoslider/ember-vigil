@@ -3,6 +3,7 @@
  * planner, the LLM and tools/balance all come through here, so what the bots measure is what the player gets.
  */
 import type { DifficultyId, Director, EnemyKind, MissionDef, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
+import { Rng } from '../core/util';
 import { STRATAGEMS, tierForWave } from '../data';
 import { groupExists } from '../data/authored';
 import { analyzeDefense } from './analysis';
@@ -93,6 +94,17 @@ const ADAPTIVE: Director = new AdaptiveDirector();
 /** The wave of a mission without the LLM: `ctx` as the sim reports it. */
 export function baselinePlan(ctx: WaveContext, rules: MissionRules): WavePlan {
   return (rules.directorMode === 'script' ? SCRIPT : ADAPTIVE).plan(missionContext(ctx, rules)) as WavePlan;
+}
+
+/**
+ * The Paragons mutator on a wave the model composed itself: whole groups turn elite at their full count, as authored
+ * groups do in the sim. The model has already weighed the elites of an ordinary battle, so only the added chance is rolled.
+ */
+export function rollAddedElites(plan: WavePlan, ctx: Pick<WaveContext, 'seed' | 'eliteChanceAdd'>): WavePlan {
+  const p = ctx.eliteChanceAdd ?? 0;
+  if (p <= 0) return plan;
+  const rng = new Rng(ctx.seed).fork(5);
+  return { ...plan, groups: plan.groups.map((g) => (rng.chance(p) && !isBoss(g.kind) ? { ...g, elite: true } : g)) };
 }
 
 /**

@@ -166,7 +166,7 @@ export function Codex(): VNode {
             </Panel>
           </section>
         ) : (
-          <section class="ev-codex__sealed"><Icon name="lock" size={5} /><b>Not recorded yet</b><p>{tab === 'tower' ? 'Win missions to receive this pattern from the stores.' : tab === 'enemy' ? 'You have not met this one. It may have met you.' : 'Hold more Hearths and the paper will turn up.'}</p></section>
+          <section class="ev-codex__sealed"><Icon name="lock" size={5} /><b>Not recorded yet</b><p>{tab === 'tower' ? 'Win missions to receive this pattern from the stores.' : tab === 'enemy' ? 'Win the mission where it first appears, and it will be filed here.' : 'Hold more Hearths and the paper will turn up.'}</p></section>
         )}
 
         {e && open && tab !== 'lore' && (

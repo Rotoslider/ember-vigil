@@ -336,6 +336,8 @@ export interface WaveContext {
   killZones: { x: number; z: number; kills: number }[];
   /** Nemesis memory lines about this player (most relevant first). */
   memory: string[];
+  /** Added to the chance that a group is elite (the Paragons mutator). `scripted` has had its rolls already. */
+  eliteChanceAdd?: number;
   /** The scripted wave for this index, if the mission has one (director may adapt it). */
   scripted?: WavePlan;
   /** Deterministic seed for this wave. */

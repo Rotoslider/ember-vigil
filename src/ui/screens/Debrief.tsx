@@ -1,12 +1,13 @@
 /** Debrief: medal ceremony, score, cores, after-action table, and what the Chorus was thinking. */
 import type { VNode } from 'preact';
+import { useEffect } from 'preact/hooks';
 import type { DebriefData } from '../../core/ui';
 import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS, challengeCode, dailyStreak } from '../../data';
 import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, TypeText } from '../components';
 import { AbilityIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtTime, useBridge } from '../lib';
 import { MEDAL_COLORS, SPEAKERS } from '../theme';
-import { DIFF_TONE, EmberField, cap, diffName, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
+import { DIFF_TONE, EmberField, cap, diffName, menuMemory, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './debrief.css';
 
 const MEDAL_NAME = { none: 'No medal', bronze: 'Bronze vigil', silver: 'Silver vigil', gold: 'Gold vigil' } as const;
@@ -35,6 +36,7 @@ export function Debrief(): VNode {
   const { state, commands: cmd } = useBridge();
   const d = state.debrief.value;
   useSpatialNav();
+  useEffect(() => { if (d?.result.victory) menuMemory.missionId = null; }, [d]); // the map moves on to the next open mission
   const canNext = !!d?.result.victory && !!d.nextMissionId;
   const finale = !!d?.result.victory && !d.nextMissionId && state.campaigns.value.find((c) => c.origin === 'core')?.missions.at(-1)?.id === d.mission.id;
   const onward = canNext || finale;
@@ -99,7 +101,7 @@ export function Debrief(): VNode {
                 <div key={t.kind} class="ev-debrief__tower" style={{ '--c': TOWERS[t.kind].color, '--i': i, '--w': t.damage / max }}>
                   <TowerIcon kind={t.kind} size={2.125} />
                   <span class="ev-debrief__tname"><b>{TOWERS[t.kind].name}</b><small>×{t.built}</small></span>
-                  {t.damage > 0 ? <>
+                  {t.damage > 0 || TOWERS[t.kind].damageType ? <>
                     <span class="ev-t-num">{fmtCompact(t.damage)}</span><span class="ev-t-num ev-t-dim">{Math.round((t.damage / sum) * 100)}%</span><span class="ev-t-num">{fmtInt(t.kills)}</span>
                   </> : <span class="ev-debrief__support">Support</span>}
                   <i class="ev-debrief__bar" />

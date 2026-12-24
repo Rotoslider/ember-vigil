@@ -5,7 +5,7 @@ import { Button, IconButton, Keycap, Meter, Panel, SegmentedControl, StatRow } f
 import { Icon, TARGETING_LABEL, TargetingIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtMark, onFrame, useBridge } from '../lib';
 import { statIcon } from './intel';
-import { runAction, upgradeState } from './keys';
+import { canSell, runAction, upgradeState } from './keys';
 import { armed, useHud } from './local';
 import { placePanel } from './place';
 import type { Box, Side } from './place';
@@ -19,7 +19,7 @@ const BUSY = {
 function Actions(): VNode | null {
   const bridge = useBridge();
   const s = useHud((h) => h.selection && {
-    id: h.selection.towerId, level: h.selection.level, cost: h.selection.upgradeCost, sell: h.selection.sellValue, up: upgradeState(h.selection, h.flux),
+    id: h.selection.towerId, level: h.selection.level, cost: h.selection.upgradeCost, sell: h.selection.sellValue, sellable: canSell(h.selection), up: upgradeState(h.selection, h.flux),
   });
   if (!s) return null;
   const confirming = armed.value === `sell:${s.id}`;
@@ -35,11 +35,13 @@ function Actions(): VNode | null {
               </Button>
             )}
         </span>
-        <Button variant="danger" class={cx('ev-h-sel__sell', confirming && 'is-confirm')} icon={<Icon name="sell" />} keycap="X" onClick={() => runAction(bridge, { do: 'sell' }, true)}>
-          {confirming ? 'Confirm' : `+${fmtInt(s.sell)}`}
-        </Button>
+        <span data-hud="sell">
+          <Button variant="danger" class={cx('ev-h-sel__sell', confirming && 'is-confirm')} icon={<Icon name="sell" />} keycap="X" disabled={!s.sellable} onClick={() => runAction(bridge, { do: 'sell' }, true)}>
+            {confirming ? 'Confirm' : s.sellable ? `+${fmtInt(s.sell)}` : 'No sale'}
+          </Button>
+        </span>
       </div>
-      <span class={cx('ev-h-sel__why', confirming && 'is-warn')}>{confirming ? `Sell this ${fmtMark(s.level)} for ${fmtInt(s.sell)} flux? Press again.` : s.cost != null ? s.up.reason ?? `Next: ${fmtMark(s.level + 1)}` : 'No further upgrades'}</span>
+      <span class={cx('ev-h-sel__why', confirming && 'is-warn')}>{confirming ? `Sell this ${fmtMark(s.level)} for ${fmtInt(s.sell)} flux? Press again.` : s.cost != null ? s.up.reason ?? `Next: ${fmtMark(s.level + 1)}` : 'No further upgrades'}{!s.sellable && '. Towers cannot be sold here.'}</span>
     </div>
   );
 }

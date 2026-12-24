@@ -10,7 +10,7 @@ export const ENEMY_ENTRIES: Record<EnemyKind, EnemyEntry> = {
     body: [
       'Six legs, a sliver of crystal and a great deal of hurry. A single Skitter can be stopped by almost anything. They have never sent a single Skitter.',
       'Their purpose is arithmetic. Each one that you shoot at is a moment in which you are not shooting at what walks behind it. Fire suits them badly, and they bunch on corners. A Scorch in the right bend will settle most of the account.',
-      'They can each carry a core. It is easy to forget that, because they are small. The core does not seem to be heavy to them.',
+      'They can each carry a core. It is easy to forget that, because they are small. A core slows them by a tenth, as it does everything that carries one, and they were quick to begin with.',
     ],
   },
   thrall: {
@@ -33,7 +33,7 @@ export const ENEMY_ENTRIES: Record<EnemyKind, EnemyEntry> = {
     title: 'Dart', subtitle: 'First to anything you drop', author: 'VESTA',
     body: [
       'Two legs, and the fastest thing the Chorus has on the ground. A Dart covers nine metres in a second. It is fragile, it is easily caught in a Stasis field, and it is very seldom sent anywhere without a reason.',
-      'The reason is a loose core. When a carrier falls, the core hangs for a moment and then starts slowly home, and in that time a Dart can cross most of the road. A core dropped near the exit, with Darts about, is a core in serious danger.',
+      'The reason is a loose core. When a carrier falls, the core hangs for a moment and then starts slowly home, and in that time a Dart can cross most of the road. It does not leave its own road to look for one. It seldom has to. A core dropped near the exit, with Darts about, is a core in serious danger.',
       'The remedy is not to shoot faster. It is to kill carriers where your guns are thick, and to keep a Recall Pulse for the times when you cannot.',
     ],
   },
@@ -89,7 +89,7 @@ export const ENEMY_ENTRIES: Record<EnemyKind, EnemyEntry> = {
     title: 'Crusher', subtitle: 'As much as a tram', author: 'ROOK',
     body: [
       'I have weighed one, in stages. It comes to thirty-eight tonnes. Four legs, each as thick as a generator housing, and a shell that is mostly there for the look of the thing, because what really keeps it going is that there is so much of it.',
-      'It carries two cores. Nothing about the way it walks changes when it does. You need sustained damage: beams that hold, Rails down the length of it, a Quake under its feet. Slow it and mark it. Do not let your whole defence spend itself on the small ones that arrive first, because that is what the small ones are for.',
+      'It carries two cores, and even it walks a little slower for it. Everything does. You need sustained damage: beams that hold, Rails down the length of it, a Quake under its feet. Slow it and mark it. Do not let your whole defence spend itself on the small ones that arrive first, because that is what the small ones are for.',
       'The first one I ever saw was at Hearth Nine. It came through the outer door without opening it. I had only just painted that door.',
     ],
   },

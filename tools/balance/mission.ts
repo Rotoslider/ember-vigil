@@ -12,8 +12,8 @@ import { generateScriptedWaves } from '../../src/director';
 import type { Pace } from '../../src/director';
 import { ARCHETYPES, MAP_SIZE_NAMES, generateMap, groundEffects } from '../../src/mapgen';
 import type { Archetype, MapSize } from '../../src/mapgen';
-import { resolveSkirmish, skirmishMission } from '../../src/game/app/skirmish';
-import { newProfile } from '../../src/game/app/persist';
+import { resolveSkirmish, skirmishEffects, skirmishMission } from '../../src/game/app/skirmish';
+import { newProfile, sanitizeProfile } from '../../src/game/app/persist';
 
 /** 'mission' = what the game plays: the mission's own directorMode through the game's planner. The others override it. */
 export const DIRECTOR_CHOICES = ['mission', 'script', 'adaptive', 'heuristic'] as const;
@@ -53,7 +53,7 @@ function skirmish(id: string, map: MapDef, waveCount: number, seed: number): Bal
 }
 
 /**
- * A skirmish exactly as the game launches it. `skir` has the whole arsenal, `skir0` what a new Warden owns.
+ * A skirmish exactly as the game launches it. `skir` has the whole arsenal, `skir<n>` what n won missions have unlocked.
  * `h0.9` sets the enemy hull instead of the compensation for the ground (h1 = none): for calibrating it.
  */
 function gameSkirmish(spec: string, waves: number, director: MissionDef['directorMode']): BalanceMission {
@@ -63,14 +63,16 @@ function gameSkirmish(spec: string, waves: number, director: MissionDef['directo
   const archetype = (ARCHETYPES as readonly string[]).includes(arch) ? (arch as Archetype) : undefined;
   const map = generateMap({ seed, biome, size: size as MapSize, archetype });
   const profile = newProfile();
-  if (what === 'skir') { profile.unlockedTowers = [...TOWER_KINDS]; profile.unlockedAbilities = [...ABILITY_KINDS]; }
+  // skir0 … skir13: what the campaign has unlocked after so many missions
+  if (what !== 'skir') Object.assign(profile, sanitizeProfile({ completedMissions: MISSION_SCRIPTS.slice(0, Number(what.slice(4))).map((m) => m.id) }));
+  else { profile.unlockedTowers = [...TOWER_KINDS]; profile.unlockedAbilities = [...ABILITY_KINDS]; }
   const m = skirmishMission({
     mapSource: 'procedural', seed, biome, size: size as MapSize, waves, difficulty: 'warden', mutators: [], directorMode: director === 'unbound' ? 'unbound' : 'adaptive',
   }, map, profile);
   return {
     id: spec, map, waves: m.waves, waveCount: waves, startFlux: m.startFlux, interWaveTime: m.interWaveTime, allowedTowers: m.allowedTowers,
     allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators: [], directorMode: m.directorMode, bannedStratagems: [], source: 'skirmish',
-    effects: hull ? { enemyHpMult: Number(hull.slice(1)) } : groundEffects(map),
+    effects: hull ? { enemyHpMult: Number(hull.slice(1)) } : skirmishEffects(m),
   };
 }
 
@@ -104,7 +106,7 @@ async function vigil(day: string): Promise<BalanceMission> {
 /**
  * daily:<yyyy-mm-dd>          that day's vigil
  * exp:<file.json>#<n>         mission n of a saved ATLAS campaign, as the game launches it
- * skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]   a skirmish as the game launches it (skir0: a new Warden's arsenal)
+ * skir:<archetype|any>:<size>:<seed>[:biome[:h<hull>]]   a skirmish as the game launches it (skir<n>: the arsenal after n missions)
  * sample                      the dev sample map, 20 waves
  * gen:<archetype>[:size[:seed]]  a generated skirmish
  * c1m1 … c5m1                 authored file when present, otherwise a map and waves generated from the brief
@@ -113,7 +115,7 @@ export async function loadMission(spec: string, opts: { waves?: number; standIn?
   if (spec === 'sample') return skirmish('sample', SAMPLE_MAP_A, opts.waves ?? 20, 1337);
   if (spec.startsWith('daily:')) return vigil(spec.slice(6));
   if (spec.startsWith('exp:')) return expansionMission(spec);
-  if (/^skir0?:/.test(spec)) return gameSkirmish(spec, opts.waves ?? 20, 'adaptive');
+  if (/^skir\d*:/.test(spec)) return gameSkirmish(spec, opts.waves ?? 20, 'adaptive');
   if (spec.startsWith('gen:')) {
     const [, arch, size = 'medium', seedText = '1'] = spec.split(':');
     if (!(ARCHETYPES as readonly string[]).includes(arch)) throw new Error(`unknown archetype "${arch}" (${ARCHETYPES.join(', ')})`);

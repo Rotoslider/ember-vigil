@@ -21,7 +21,7 @@ export const COUNTERS: Record<EnemyKind, { tip: string; towers: readonly TowerKi
   skitter: { tip: 'a swarm; flame and splash', towers: ['scorch', 'quake', 'mortar', 'arc', 'sentry'] },
   thrall: { tip: 'plain infantry; anything works', towers: ['sentry', 'scorch', 'mortar'] },
   husk: { tip: 'heavy plates that Sentries barely scratch; Lance, Rail or Quake', towers: ['lance', 'rail', 'quake'] },
-  dart: { tip: 'very fast and hunts loose cores; Stasis and quick guns', towers: ['stasis', 'sentry', 'arc'] },
+  dart: { tip: 'very fast, first to any loose core on its road; Stasis and quick guns', towers: ['stasis', 'sentry', 'arc'] },
   warder: { tip: 'shields its neighbours; Arc breaks the dome', towers: ['arc', 'scorch', 'rail'] },
   mender: { tip: 'heals the others; kill it first', towers: ['scorch', 'sentry', 'mortar'] },
   shade: { tip: 'cloaked until a Beacon sees it', towers: ['beacon', 'arc', 'scorch'] },
@@ -30,7 +30,7 @@ export const COUNTERS: Record<EnemyKind, { tip: string; towers: readonly TowerKi
   manta: { tip: 'armoured flyer; Javelin or Lance', towers: ['javelin', 'lance', 'rail'] },
   crusher: { tip: 'enormous, carries two cores; Quake, Lance and Rail, with Stasis to hold it', towers: ['quake', 'lance', 'rail'] },
   hexer: { tip: 'jams nearby towers; outrange it or use Arc', towers: ['arc', 'rail', 'sentry'] },
-  burrower: { tip: 'tunnels under every gun; only Quake reaches it below ground', towers: ['quake', 'scorch', 'lance'] },
+  burrower: { tip: 'tunnels under every gun; only Quake reaches it below ground', towers: ['quake', 'lance'] },
   cantor: { tip: 'boss with shield phases; Arc for the shield, Quake and Rail for the rest', towers: ['arc', 'quake', 'rail'] },
   seraph: { tip: 'flying boss that silences towers under it; Javelins spread out', towers: ['javelin', 'arc', 'rail'] },
 };
@@ -235,7 +235,8 @@ export class Advisor {
     for (const [k, n] of Object.entries(d.enemies) as [EnemyKind, number][]) {
       if (n > 0 && !this.seen.has(k)) {
         this.seen.add(k);
-        this.raise(ENEMIES[k].size === 'boss' ? 'bossSpawn' : enemySeen(k), d);
+        if (ENEMIES[k].size === 'boss') this.raise('bossSpawn', d, k);
+        else this.raise(enemySeen(k), d);
       }
     }
 
@@ -264,7 +265,7 @@ export class Advisor {
       const lane = weakLane(d);
       if (lane) this.raise('weakLane', d, `Last wave got ${pct(lane.pressure)} of the way from ${gateName(d, lane.id)}.`);
       const idle = idleTower(d);
-      if (idle) this.raise('towerIdle', d, `The ${TOWERS[idle.kind].name} ${markName(idle.level)} ${placeName(d, idle)} has ${plural(idle.kills, 'kill')} and ${Math.round(idle.damage)} damage in total.`);
+      if (idle) this.raise('towerIdle', d, `The ${TOWERS[idle.kind].name} ${markName(idle.level)} ${placeName(d, idle)} has ${plural(idle.kills, 'kill')} and ${Math.round(idle.damage)} damage in total.${idle.sellValue === 0 ? ' Towers cannot be sold in this battle.' : ''}`);
     }
   }
 
@@ -352,14 +353,19 @@ export class Advisor {
       const t = idleTower(p.digest);
       if (!t) return null;
       const what = `The ${TOWERS[t.kind].name} ${placeName(p.digest, t)}`;
+      // Under No Refunds the sale is worth nothing, because there is none.
+      const stuck = t.sellValue === 0;
       const lines = [
-        `${what} has done next to nothing. We could have three quarters of our money back.`,
-        `${what} is mostly furniture. Move it or upgrade it.`,
+        `${what} has done next to nothing. ${stuck ? 'We cannot sell it, so we had better find it some work.' : 'We could have most of our money back.'}`,
+        `${what} is mostly furniture. ${stuck ? 'It is also staying.' : 'Move it or upgrade it.'}`,
         `${what} has the best view and the worst record on the platform.`,
       ];
       return { speaker: 'rook', text: lines[Math.floor(this.rng.next() * lines.length)], cue: 'dry' };
     }
     const s = p.situation as BarkSituation;
+    // Each boss has lines of its own: what is true of a walker is not true of a Seraph.
+    const own = s === 'bossSpawn' && p.detail ? this.barks.pick(enemySeen(p.detail as EnemyKind), speaker, this.rng) : null;
+    if (own) return own;
     return this.barks.pick(s, speaker, this.rng) ?? this.barks.pick(s, null, this.rng, ['cantor', 'atlas']);
   }
 
@@ -511,9 +517,14 @@ export function recommend(d: GameDigest): { tower: TowerKind; text: string } | n
   const where = lane ? ` near ${gateName(d, lane.id)}` : '';
   const line = (t: { kind: TowerKind; cost: number } | undefined, why: string): { tower: TowerKind; text: string } | null =>
     t ? { tower: t.kind, text: `A ${TOWERS[t.kind].name}${where}, for ${t.cost} flux. ${why}` } : null;
+  const save = (list: readonly TowerKind[], why: string): { tower: TowerKind; text: string } | null => {
+    const t = list.map((k) => d.allowedTowers.find((x) => x.kind === k)).find((x) => x);
+    return t ? { tower: t.kind, text: `Save for a ${TOWERS[t.kind].name}, ${t.cost} flux. ${why}` } : null;
+  };
   const air = d.preview.find((e) => ENEMIES[e.kind].flying);
   if (air && d.towers.filter(canHitAir).length < 3) {
-    const r = line(buy(['javelin', 'arc', 'sentry']), `${ENEMIES[air.kind].name}s are coming and very little of ours looks up.`);
+    const why = `${ENEMIES[air.kind].name}s are coming and very little of ours looks up.`;
+    const r = line(buy(COUNTERS[air.kind].towers), why) ?? save(COUNTERS[air.kind].towers, why);
     if (r) return r;
   }
   const threat = [...d.preview].sort((a, b) => b.count * ENEMIES[b.kind].threat - a.count * ENEMIES[a.kind].threat);
@@ -521,6 +532,12 @@ export function recommend(d: GameDigest): { tower: TowerKind; text: string } | n
     const counters = COUNTERS[e.kind].towers;
     if (d.towers.filter((t) => counters.includes(t.kind)).length >= 3) continue;
     const r = line(buy(counters), `It suits the ${ENEMIES[e.kind].name}s on the way.`);
+    if (r) return r;
+  }
+  // Nothing we can pay for helps, and nothing we own does: better to wait than to buy the wrong gun.
+  for (const e of threat) {
+    const counters = COUNTERS[e.kind].towers;
+    const r = d.towers.some((t) => counters.includes(t.kind)) ? null : save(counters, `It suits the ${ENEMIES[e.kind].name}s on the way.`);
     if (r) return r;
   }
   const any = line(buy(['sentry', 'scorch', 'arc', 'lance']), 'More guns on the longest stretch of road never hurt.');

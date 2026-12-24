@@ -42,6 +42,12 @@ export function Tech(): VNode {
     cmd.buyTech(cur.id);
     setJust(cur.id);
   };
+  /** The focus alone selects a node, so pressing it with the keyboard (no click count) is the second step already. */
+  const press = (t: TechDef, e: MouseEvent): void => {
+    if (e.detail === 0 && t.id === sel && cs === 'ready') { buy(); return; }
+    cmd.uiSound('click');
+    setSel(t.id);
+  };
   useSpatialNav();
   usePrimaryKey(buy);
   return (
@@ -81,10 +87,10 @@ export function Tech(): VNode {
                   return (
                     <button key={n.t.id} type="button" class={cx('ev-tnode ev-hit', `is-${s}`, n.t.id === sel && 'is-sel', wide && 'is-wide', just === n.t.id && s === 'owned' && 'is-new')}
                       style={{ left: `${p.x}%`, top: `${p.y}%` }} aria-label={`${n.t.name}, ${s}`} data-nav-first={n.t.id === sel ? '' : undefined}
-                      onPointerEnter={() => cmd.uiSound('hover')} onFocus={() => setSel(n.t.id)} onClick={() => { cmd.uiSound('click'); setSel(n.t.id); }} onDblClick={buy}>
+                      onPointerEnter={() => cmd.uiSound('hover')} onFocus={() => setSel(n.t.id)} onClick={(e) => press(n.t, e)} onDblClick={buy}>
                       <span class="ev-tnode__name">{n.t.name}</span>
                       <span class="ev-tnode__desc">{n.t.description}</span>
-                      <span class="ev-tnode__foot">{s === 'owned' ? <><Icon name="check" />Researched</> : <><Icon name={s === 'locked' ? 'lock' : 'insight'} />{n.t.cost}</>}</span>
+                      <span class="ev-tnode__foot">{s === 'owned' ? <><Icon name="check" />Researched</> : <><Icon name={s === 'locked' ? 'lock' : 'insight'} />{n.t.cost}{s === 'poor' && <small>{n.t.cost - prof.insight} short</small>}</>}</span>
                     </button>
                   );
                 })}

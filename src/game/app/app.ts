@@ -23,7 +23,7 @@ import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
 import type { Backdrop } from './backdrop';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, loadAuthored, nextOpenMission } from './campaign';
 import { createCurtain, showNotice } from './curtain';
-import { createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
+import { createExpansion, loadExpansions, loadJob, saveExpansion, saveJob, withExpansion } from './expansions';
 import { createLoadingFeed } from './loading';
 import type { LoadingFeed } from './loading';
 import { linesInOrder } from '../comms/beats';
@@ -32,7 +32,7 @@ import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
 import { PROFILE_KEY, SETTINGS_KEY, createSaver, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, withTimeout } from './persist';
 import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
-import { calmEngine, silentAudio } from './quiet';
+import { calmEngine, menuMusic, silentAudio } from './quiet';
 import { keepBattle, takeBattle } from './rescue';
 import type { RescuedBattle } from './rescue';
 import { rehearse } from './rehearsal';
@@ -205,8 +205,7 @@ export async function startApp(): Promise<void> {
     state.pauseMenu.value = false;
     setScreen(screen);
     if (!isReady) return;
-    audio.music.setState(screen === 'briefing' ? 'briefing' : 'menu');
-    audio.music.setThreat(0);
+    menuMusic(audio.music, screen === 'briefing' ? 'briefing' : 'menu');
     if (screen !== 'briefing') narrator.stopPrewarm();
     void showVista();
   }
@@ -266,7 +265,7 @@ export async function startApp(): Promise<void> {
     try {
       await ready;
       void audio.resume().catch(() => undefined);
-      audio.music.setState('briefing');
+      menuMusic(audio.music, 'briefing');
       narrator.stopPrewarm();
       const resolving = Promise.resolve(req.resolve(feed));
       resolving.catch(() => undefined); // reported when awaited below
@@ -494,7 +493,7 @@ export async function startApp(): Promise<void> {
         onLog: (line) => patch({ log: [...state.expansion.peek().log, line] }),
         onProgress: (f) => { if (f > state.expansion.peek().progress) patch({ progress: f }); },
       });
-      state.campaigns.value = [...state.campaigns.peek().filter((c) => c.id !== made.id), made];
+      state.campaigns.value = withExpansion(state.campaigns.peek(), made);
       if (!(await saveExpansion(ai, made))) console.warn('[app] the expansion could not be saved; it is available until the page closes');
       state.expansion.value = { ...IDLE_EXPANSION, progress: 1 };
       mirror();
@@ -585,9 +584,13 @@ export async function startApp(): Promise<void> {
   });
   engine.start();
 
+  const fightOn = (): boolean => live() && session?.runtime.sim.state.outcome === 'playing';
+  /** The picture is gone and the page has to be loaded again. */
+  let displayLost = false;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    const fighting = live() && lastLaunch && session?.runtime.sim.state.outcome === 'playing';
+    displayLost = true;
+    const fighting = fightOn() && lastLaunch;
     const kept = fighting && lastLaunch && session ? keepBattle({ launch: lastLaunch, snap: session.runtime.sim.snapshot(), chorusLog: session.runtime.chorusLog }) : false;
     if (live()) session?.commands.setPauseMenu(true);
     engine.stop();
@@ -603,6 +606,10 @@ export async function startApp(): Promise<void> {
     if (hidden && !params.background && live() && state.screen.peek() === 'mission') session?.commands.setPauseMenu(true);
     if (hidden) { profileSaver.flush(); settingsSaver.flush(); }
     applySettings(state.settings.peek(), state.settings.peek());
+  });
+  // The browser's Back (a side button of the mouse) or a reload would throw away a battle, or a campaign ATLAS is writing: ask first.
+  window.addEventListener('beforeunload', (e) => {
+    if (!displayLost && (fightOn() || state.expansion.peek().status === 'writing')) e.preventDefault();
   });
   window.addEventListener('pagehide', () => { profileSaver.flush(); settingsSaver.flush(); });
 

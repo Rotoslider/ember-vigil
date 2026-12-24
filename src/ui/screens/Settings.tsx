@@ -43,7 +43,7 @@ export function Settings(): VNode {
     );
   };
   const lamp = (label: string, ok: boolean, text: ComponentChildren): VNode => (
-    <div class={cx('ev-set__lamp', ok ? 'ev-tone-green' : 'ev-tone-amber')}><i class={cx('ev-lamp', ok && 'ev-lamp--pulse')} /><b>{label}</b><span>{text}</span></div>
+    <div class={cx('ev-set__lamp', ok ? 'ev-tone-green' : 'ev-tone-amber')}><i class={cx('ev-lamp', ok ? 'ev-lamp--pulse' : 'ev-lamp--open')} /><b>{label}</b><span>{text}</span></div>
   );
   const head = (icon: IconName, text: string): VNode => <h3 class="ev-set__head"><Icon name={icon} />{text}</h3>;
   return (
@@ -58,12 +58,12 @@ export function Settings(): VNode {
               <p class="ev-t-body-sm">{Q_NOTE[s.quality]}</p>
             </div>
             {slide('resolutionScale', 'Resolution scale', 0.5, 2, 0.05, 'Above 100% renders sharper than your screen')}
-            {flag('colorblind', 'Colour-blind mode', 'Colours that are easier to tell apart')}
+            {flag('colorblind', 'Colour-blind mode', 'Danger shows in orange, safe in blue and white, in battle and menus')}
             {head('move', 'Camera')}
             {slide('cameraShake', 'Shake', 0, 1, 0.05)}
             {flag('cameraEdgePan', 'Pan at screen edges')}
             {flag('showDamageNumbers', 'Damage numbers')}
-            {flag('showFps', 'Performance readout', 'Shows frames per second')}
+            {flag('showFps', 'Performance readout', 'Frames per second, shown during a battle')}
           </div></ScrollArea>
         </Panel>
         <Panel title="Sound" icon={<Icon name="volume" />} reveal={1} pad="none">
@@ -76,7 +76,7 @@ export function Settings(): VNode {
                 </div>
               ))}
             </div>
-            {flag('subtitles', 'Subtitles', 'Show every spoken line as text')}
+            {flag('subtitles', 'Subtitles', 'Types out the line beside the speaker. The comms log keeps it either way')}
           </div></ScrollArea>
         </Panel>
         <Panel title="Minds" icon={<Icon name="ai" />} reveal={2} pad="none" tone={ai.llm ? 'green' : 'amber'}>
@@ -88,8 +88,8 @@ export function Settings(): VNode {
             </div>
             {mind('cantor', 'aiDirector', 'The Chorus thinks', 'Plans its waves live and remembers you.', 'Attacks by instinct only.', ai.llm, 'Model offline. Instinct has taken over.')}
             {mind('vesta', 'aiAdvisor', 'VESTA and ROOK answer', 'Ask anything, give orders in your own words.', 'They keep to prepared lines.', ai.llm, 'Model offline. They keep to prepared lines.')}
-            {mind('rook', 'aiVoices', 'Spoken voices', 'Lines are voiced on this machine.', 'Text only.', ai.tts, 'Speech offline. Text only for now.')}
-            <p class="ev-t-body-sm ev-t-mute">These minds run on your own machine.</p>
+            {mind('rook', 'aiVoices', 'Spoken voices', 'Lines are voiced on your own network.', 'Text only.', ai.tts, 'Speech offline. Text only for now.')}
+            <p class="ev-t-body-sm ev-t-mute">These minds run on your own network.</p>
           </div></ScrollArea>
         </Panel>
       </div>

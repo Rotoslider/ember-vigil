@@ -3,7 +3,9 @@ import { SCREENS } from './screens';
 import { createMockBridge } from './dev/mockBridge';
 import type { MockBridge } from './dev/mockBridge';
 import { fmtCompact, fmtInt, fmtMark, fmtTime } from './lib/format';
+import { isStrayPress } from './lib/nav';
 import { placeFloating } from './lib/overlay';
+import { nextStop } from './components/Overlays';
 
 const rect = (x: number, y: number, width: number, height: number): DOMRect =>
   ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) });
@@ -23,6 +25,26 @@ describe('placeFloating', () => {
     expect(placeFloating(rect(400, 300, 100, 40), 200, 80, 'top', 10, VIEW)).toEqual({ x: 350, y: 210, placement: 'top' });
     expect(placeFloating(rect(400, 20, 100, 40), 200, 80, 'top', 10, VIEW).placement).toBe('bottom');
     expect(placeFloating(rect(980, 300, 20, 20), 200, 80, 'top', 10, VIEW).x).toBe(792);
+  });
+});
+
+describe('a double click that changes the screen', () => {
+  const first = { x: 1700, y: 1020, t: 1000 };
+  it('is dropped on the new screen', () => {
+    for (const gap of [90, 150, 250]) expect(isStrayPress(first, 1002, { ...first, x: 1702, t: 1000 + gap })).toBe(true);
+  });
+  it('leaves every other click alone', () => {
+    expect(isStrayPress(null, 1002, first)).toBe(false);
+    expect(isStrayPress(first, 1002, { ...first, t: 1600 })).toBe(false); // on purpose
+    expect(isStrayPress(first, 1002, { ...first, x: 400, t: 1200 })).toBe(false); // on something else
+    expect(isStrayPress(first, 500, { ...first, t: 1200 })).toBe(false); // the first click did not change the screen
+  });
+});
+
+describe('Tab in a dialog', () => {
+  it('goes round its controls, from the dialog itself too', () => {
+    expect([nextStop(3, -1, false), nextStop(3, 0, false), nextStop(3, 2, false)]).toEqual([0, 1, 0]);
+    expect([nextStop(3, -1, true), nextStop(3, 0, true), nextStop(3, 2, true)]).toEqual([2, 2, 1]);
   });
 });
 

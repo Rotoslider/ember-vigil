@@ -2,7 +2,7 @@
  * SFX player: positional model, voice budget with priority stealing, per-id instance caps,
  * machine-gun guards, density compensation, loop virtualisation and game-speed scaling.
  */
-import type { SfxLoopHandle } from '../core/engine';
+import type { SfxCueHandle, SfxLoopHandle } from '../core/engine';
 import type { Vec3 } from '../core/types';
 import type { SoundBank } from './bank';
 import type { Mixer } from './mixer';
@@ -15,6 +15,17 @@ const INAUDIBLE = 0.004;
 const MAX_PAN = 0.65;
 
 export interface PlayOpts { pos?: Vec3; gain?: number; pitch?: number }
+export interface CueOpts extends PlayOpts { until: number }
+
+/** A one-shot that has to be over at a moment of the battle. */
+interface Cue {
+  id: string;
+  opts: PlayOpts;
+  /** Game seconds to that moment, counted from `since` (context time) at the current game speed. */
+  left: number;
+  since: number;
+  shot: OneShot | null;
+}
 
 interface Spatial { gain: number; pan: number; cutoff: number; wet: number }
 
@@ -73,6 +84,7 @@ export class SfxPlayer {
   private readonly ctx: BaseAudioContext;
   private readonly shots: OneShot[] = [];
   private readonly loops: LoopVoice[] = [];
+  private cues: Cue[] = [];
   private readonly lastTrigger = new Map<string, number>();
   private readonly warned = new Set<string>();
   // listener
@@ -81,6 +93,7 @@ export class SfxPlayer {
   private readonly right = { x: 1, y: 0, z: 0 };
   private camDist = 60;
   // game speed
+  private gameSpeed = 1;
   private speedRate = 1;
   private paused = false;
   /** The battle is over but its scene still stands behind the debrief: tower and creature loops stay silent. */
@@ -157,21 +170,22 @@ export class SfxPlayer {
   }
 
   // ───────────────────────────────────────────── one-shots
-  play(id: string, opts: PlayOpts = {}, retry = false): void {
+  /** `lead`: end this many seconds from now, skipping the beginning of a longer sound (see cue()). */
+  play(id: string, opts: PlayOpts = {}, retry = false, lead = 0): OneShot | null {
     const def = SFX_DEFS[id];
     if (!def) {
       if (!this.warned.has(id)) {
         this.warned.add(id);
         console.warn(`[audio] unknown sfx id "${id}"`);
       }
-      return;
+      return null;
     }
     if (def.loop) {
       if (!this.warned.has(id)) {
         this.warned.add(id);
         console.warn(`[audio] "${id}" is a loop — use audio.loop()`);
       }
-      return;
+      return null;
     }
     const now = this.ctx.currentTime;
     this.sweep(now);
@@ -179,20 +193,20 @@ export class SfxPlayer {
       const last = this.lastTrigger.get(id);
       if (last !== undefined && now - last < def.minGap) {
         this.stats.dropped++;
-        return;
+        return null;
       }
       this.lastTrigger.set(id, now);
     }
     const buffer = this.bank.pick(id);
     if (!buffer) {
       // not rendered yet: important cues play late (≤ 0.6 s), the rest are skipped
-      if (def.prio >= 8 && !retry) {
+      if (def.prio >= 8 && !retry && !lead) {
         const t0 = now;
         void this.bank.whenReady(id).then(() => {
           if (this.ctx.currentTime - t0 < 0.6) this.play(id, opts, true);
         });
       } else this.stats.dropped++;
-      return;
+      return null;
     }
     const sp = this.spatial(def.bus === 'ui' ? null : opts.pos, def.range, SCRATCH);
     let same = 0;
@@ -207,7 +221,7 @@ export class SfxPlayer {
     const level = (opts.gain ?? 1) * sp.gain * Math.pow(10, jitterDb / 20) / Math.sqrt(1 + same * 0.6);
     if (level < INAUDIBLE) {
       this.stats.culled++;
-      return;
+      return null;
     }
     if (same >= def.max && oldestSame) this.steal(oldestSame);
     const score = def.prio + 3 * Math.min(1, level);
@@ -225,7 +239,7 @@ export class SfxPlayer {
       }
       if (!victim || vs >= score) {
         this.stats.dropped++;
-        return;
+        return null;
       }
       this.steal(victim);
     }
@@ -237,6 +251,12 @@ export class SfxPlayer {
     src.playbackRate.value = rate;
     const g = ctx.createGain();
     g.gain.value = level;
+    const skip = lead > 0 ? Math.max(0, buffer.duration - lead * rate) : 0;
+    const start = lead > 0 ? now + Math.max(0, lead - buffer.duration / rate) : now;
+    if (skip > 0) {
+      g.gain.setValueAtTime(0, now); // no click from joining in the middle
+      g.gain.linearRampToValueAtTime(level, now + 0.02);
+    }
     const nodes: AudioNode[] = [src, g];
     let tail: AudioNode = g;
     src.connect(g);
@@ -265,12 +285,45 @@ export class SfxPlayer {
       send.connect(this.mixer.sends[def.verb]);
       nodes.push(send);
     }
-    const voice: OneShot = { def, src, gain: g, nodes, start: now, dur: buffer.duration / rate, level, dead: false };
+    const voice: OneShot = { def, src, gain: g, nodes, start, dur: (buffer.duration - skip) / rate, level, dead: false };
     src.onended = () => this.free(voice);
-    src.start(now);
+    src.start(start, skip);
     this.shots.push(voice);
     this.stats.played++;
-    if (def.dip > 0) this.mixer.dip(def.dip * Math.min(1, level), Math.min(2.2, buffer.duration * 0.6));
+    if (def.dip > 0) this.mixer.dip(def.dip * Math.min(1, level), Math.min(2.2, (buffer.duration - skip) * 0.6));
+    return voice;
+  }
+
+  /** A one-shot whose last moment falls `until` game seconds from now, whatever the speed does until then. */
+  cue(id: string, opts: CueOpts): SfxCueHandle {
+    const { until, pos, gain, pitch } = opts;
+    const c: Cue = { id, opts: { pos: pos && { x: pos.x, y: pos.y, z: pos.z }, gain, pitch }, left: until, since: this.ctx.currentTime, shot: null };
+    const now = c.since;
+    this.cues = this.cues.filter((k) => k.left > (now - k.since) * this.gameSpeed);
+    if (until <= 0) return NULL_LOOP;
+    this.cues.push(c);
+    if (this.gameSpeed > 0) c.shot = this.play(id, c.opts, false, until / this.gameSpeed);
+    return {
+      stop: (fadeSec = 0.08) => {
+        const i = this.cues.indexOf(c);
+        if (i >= 0) this.cues.splice(i, 1);
+        if (c.shot) this.fadeOut(c.shot, fadeSec);
+      },
+    };
+  }
+
+  /** The moments the running cues lead up to have moved: start them again at the matching place. */
+  private retime(speed: number): void {
+    const now = this.ctx.currentTime;
+    this.cues = this.cues.filter((c) => {
+      c.left -= (now - c.since) * this.gameSpeed;
+      c.since = now;
+      if (c.shot) this.fadeOut(c.shot, 0.06);
+      c.shot = null;
+      return c.left > 0.02;
+    });
+    this.gameSpeed = speed;
+    if (speed > 0) for (const c of this.cues) c.shot = this.play(c.id, c.opts, true, c.left / speed);
   }
 
   /** Interface, key cue (stays up while the battle dips) or battlefield. */
@@ -295,13 +348,18 @@ export class SfxPlayer {
 
   private steal(v: OneShot): void {
     if (v.dead) return;
-    v.dead = true;
     this.stats.stolen++;
+    this.fadeOut(v, 0.04);
+  }
+
+  private fadeOut(v: OneShot, sec: number): void {
+    if (v.dead) return;
+    v.dead = true;
     const t = this.ctx.currentTime;
     v.gain.gain.cancelScheduledValues(t);
-    v.gain.gain.setTargetAtTime(0, t, 0.008);
+    v.gain.gain.setTargetAtTime(0, t, sec / 5);
     try {
-      v.src.stop(t + 0.04);
+      v.src.stop(t + sec);
     } catch {
       /* already stopped */
     }
@@ -433,6 +491,7 @@ export class SfxPlayer {
 
   /** Game speed: 0 = paused (time-driven loops wind down), 1/2/4 = normal / faster. */
   setGameSpeed(speed: number): void {
+    if (Math.max(0, speed) !== this.gameSpeed) this.retime(Math.max(0, speed));
     this.paused = speed <= 0;
     if (!this.paused) this.speedRate = Math.min(1.6, Math.max(0.6, 1 + 0.12 * Math.log2(Math.max(0.25, speed))));
     else {
@@ -450,9 +509,11 @@ export class SfxPlayer {
     this.update();
   }
 
+  /** Everything of the battle. Clicks of the interface are left alone: one of them is usually what ended it. */
   stopAll(fade = 0.1): void {
     this.hushed = false;
-    for (const v of this.shots.slice()) this.steal(v);
+    this.cues.length = 0;
+    for (const v of this.shots.slice()) if (v.def.cat !== 'ui' || v.def.prio >= 10) this.steal(v);
     for (const lv of this.loops.slice()) {
       lv.stopped = true;
       this.silence(lv, fade);

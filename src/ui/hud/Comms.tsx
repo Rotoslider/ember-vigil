@@ -11,8 +11,10 @@ import { logOpen, useHud } from './local';
 
 const isVoiced = (c: CommsEntry): boolean => c.speaker !== 'warden' && c.speaker !== 'system' && c.kind !== 'player' && c.kind !== 'system';
 
-/** The newest line spoken by a character: shown big under the name plate instead of in the log. */
-export function featuredLine(comms: readonly CommsEntry[]): CommsEntry | null {
+/** The line on the air, or else the newest one spoken by a character: shown big under the name plate instead of in the log. */
+export function featuredLine(comms: readonly CommsEntry[], id?: number | null): CommsEntry | null {
+  const said = id == null ? undefined : comms.find((c) => c.id === id);
+  if (said && isVoiced(said)) return said;
   for (let i = comms.length - 1; i >= 0; i--) if (isVoiced(comms[i])) return comms[i];
   return null;
 }
@@ -85,11 +87,12 @@ export function Comms(): VNode {
   const { state } = useBridge();
   const comms = useHud((h) => h.comms);
   const speaking = useHud((h) => h.speaking);
+  const onAir = useHud((h) => h.featured);
   const busy = useHud((h) => h.advisorBusy);
   const subtitles = state.settings.value.subtitles;
   const online = state.ai.value.llm;
   const open = logOpen.value;
-  const line = featuredLine(comms);
+  const line = featuredLine(comms, onAir);
   const who = speaking ?? line?.speaker ?? 'vesta';
   const s = SPEAKERS[who];
   // lines that were already there when the HUD mounted appear complete; new ones type out

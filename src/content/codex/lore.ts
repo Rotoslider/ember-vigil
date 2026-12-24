@@ -127,7 +127,7 @@ export const LORE_ENTRIES: Record<string, LoreEntry> = {
     title: 'Warden Adeyemi', subtitle: 'Hearth Nine, retired', author: 'VESTA',
     body: [
       'Folasade Adeyemi held the post at Hearth Nine for six years. Her log is brief and mostly about the weather, except on Sundays, when it is about her tomatoes. She grew them in the lee of the reactor housing. ROOK built the frame. He has never mentioned that to anybody. It is in her log.',
-      'She sat with the last core for eleven hours. When it was over she was asked at the inquiry why she had not gone to the lift sooner. She said: "It was company." It was put down to shock.',
+      'She stayed with the cores for eleven hours, and with the last one to the end. When it was over she was asked at the inquiry why she had not gone to the lift sooner. She said: "It was company." It was put down to shock.',
       'She lives in Penrose now. She has a greenhouse. Every few months the Small Hours brings her a letter from an engineer. She has kept them all, unopened, in order. I know this because she once wrote to me, to ask whether he was all right.',
     ],
   },

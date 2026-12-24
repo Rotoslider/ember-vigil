@@ -32,17 +32,18 @@ const newProfile = (): Profile => ({
 async function boot(hooks: MissionHooks = {}) {
   const frames = new Set<(dt: number, elapsed: number) => void>();
   const store = { profile: newProfile() };
+  const audio: (number | 'silence')[] = [];
   const rig = { target: new THREE.Vector3(), setBounds() {}, setEnabled() {}, focus() {}, orbit: () => () => undefined };
   const canvas = Object.assign(new EventTarget(), { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1, height: 1 }) });
   const services = {
     engine: { canvas, camera: new THREE.PerspectiveCamera(), cameraRig: rig, postfx: { setDanger() {}, setPowerLoss() {} }, setEnvironment() {}, onUpdate: (f: (dt: number, elapsed: number) => void) => { frames.add(f); return () => frames.delete(f); } },
-    vfx: { setWeather() {}, update() {}, clear() {} }, audio: { setGameSpeed() {}, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
+    vfx: { setWeather() {}, update() {}, clear() {} }, audio: { setGameSpeed: (v: number) => { audio.push(v); }, stopAllSfx: () => { audio.push('silence'); }, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
     ai: {}, ui: { hud: signal({}), screen: signal('mission'), pauseMenu: signal(false), campaigns: signal([]), voiceLevel: signal(0) },
     settings: () => DEFAULT_SETTINGS, profile: () => store.profile, uiSound() {},
   } as unknown as Services;
   const session = await createMissionSession(services, launch, hooks);
   const frame = (n = 1): void => { for (let i = 0; i < n; i++) for (const f of [...frames]) f(0.05, 0); };
-  return { session, sim: session.runtime.sim, frame, store };
+  return { session, sim: session.runtime.sim, frame, store, audio, ui: services.ui };
 }
 
 beforeEach(() => {
@@ -84,6 +85,27 @@ describe('the end of a battle', () => {
     expect((await session.finished).reason).toBe('quit');
     expect(onVerdict).not.toHaveBeenCalled();
     session.dispose();
+  });
+  it('is silent and still from the moment the Warden leaves, long before the curtain has closed', async () => {
+    const dispose = vi.fn(), update = vi.fn();
+    const { session, frame, sim, audio, ui } = await boot({ modules: [() => quietModule({ dispose, update })] });
+    frame(20);
+    ui.pauseMenu.value = true;
+    frame();
+    expect(audio.at(-1)).toBe(0);
+    const { time } = sim.state;
+    audio.length = 0;
+    session.quit();
+    expect(audio).toEqual(['silence', 1]);
+    expect(dispose).toHaveBeenCalledTimes(1); // whoever was speaking stops
+    update.mockClear();
+    ui.pauseMenu.value = false; // as the app does
+    frame(20);
+    expect(audio).toEqual(['silence', 1]);
+    expect(update).not.toHaveBeenCalled();
+    expect(sim.state.time).toBe(time);
+    session.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });
 

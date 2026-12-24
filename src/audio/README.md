@@ -10,6 +10,7 @@ audio.setVolumes(settings.volumes);
 audio.setListener(camPos, camForward, camUp);     // every frame is fine
 audio.sfx('rail_fire', { pos });                  // one-shots; ids in SFX_IDS
 const h = audio.loop('lance_loop', { pos });      // ids in SFX_LOOP_IDS; h.setPosition/setGain/setPitch/stop(fade)
+audio.cue('rail_charge', { until: t.cooldown, pos }); // a one-shot that is over in `until` GAME seconds; .stop() if the shot is off
 audio.music.setBiome('glacier'); audio.music.setState('combat'); audio.music.setIntensity(0.6);
 audio.music.setThreat(0.5);                       // extra: Chorus motif creeps in as cores are threatened
 audio.voice.play(wavBytes, 'cantor', { interrupt: true }).done.then(...); // plus joined / more for the pieces of one transmission (no radio blips between)
@@ -19,6 +20,9 @@ audio.setGameSpeed(0);                            // 0 = pause (low-pass + duck)
 Things to know:
 - `sfx()` on a loop id, `loop()` on a one-shot id and unknown ids warn once and do nothing.
 - `sfx()` is silently dropped until the context runs. Loops, music state and voice lines wait for `resume()`.
+- Use `cue()` for whatever announces a moment (charge, whistle, lock-on). A sound longer than the wait joins part-way, and it follows
+  pause and speed changes. `sfx()` with a fixed lead runs past the event at 2× and 4×.
+- `stopAllSfx()` leaves interface clicks alone.
 - UI-category ids (including `build_place`, `sell`, `orbital_strike`) are never panned, ducked or pause-filtered.
 - `music.setState('victory' | 'defeat')` already plays a composed stinger. Use `victory_sting` / `defeat_sting` only when
   music is not driving that moment, or both will sound.
@@ -32,7 +36,7 @@ Things to know:
 | --- | --- |
 | `dsp.ts` | `Synth`: oscillators, noise, envelopes, filters, FM, saturation, loop crossfades (pure JS) |
 | `sfx/*.ts`, `sfx/ids.ts` | One `def(id, category, options, recipe)` per sound; music drum kit in `sfx/drums.ts` |
-| `bank.ts`, `bank.worker.ts` | Renders all variations off-thread, loudness-normalised to each def's `level` |
+| `bank.ts`, `bank.worker.ts` | Renders all variations off-thread, loudness-normalised to each def's `level`; also prepares voice lines (`prepareVoice`) |
 | `player.ts` | Positional model, 64-voice budget, priority stealing, repeat guards, loop virtualisation |
 | `mixer.ts`, `impulses.ts` | Buses, generated reverbs, voice ducking with a speech-band dip, cue dips, pause filter, compressor, limiter, soft clip, ceiling |
 | `music/data.ts` | The score as data: progressions, themes, grooves, bass lines, arps, state arrangements, stingers |

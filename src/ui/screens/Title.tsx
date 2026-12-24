@@ -8,7 +8,7 @@ import { Badge, KeyHint, NumberTicker, Panel, Portrait } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
 import { cx, fmtCompact, fmtPct, useBridge } from '../lib';
-import { BIOME, EmberField, Logo, biomeStyle, medalCounts, menuMemory, missionBiome, nextMissionOf, useSpatialNav } from './parts';
+import { BIOME, EmberField, Logo, biomeStyle, currentDifficulty, medalCounts, missionBiome, nextMissionOf, useSpatialNav } from './parts';
 import './title.css';
 
 const MENU: [Screen, string, string, IconName][] = [
@@ -63,7 +63,7 @@ export function Title(): VNode {
     skirmish: started && !vigil ? "Today's vigil has not been held" : undefined,
   };
   useSpatialNav();
-  const go = (): void => { if (next) cmd.openBriefing(next.id, menuMemory.difficulty); else cmd.goto('campaign'); };
+  const go = (): void => { if (next) cmd.openBriefing(next.id, currentDifficulty(prof)); else cmd.goto('campaign'); };
   return (
     <div class="ev-title">
       <EmberField count={70} />

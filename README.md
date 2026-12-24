@@ -65,10 +65,10 @@ Details: [server/README.md](server/README.md).
 
 | | |
 |---|---|
-| Camera | `W A S D` or arrows pan, `Q E` rotate, wheel zooms toward the cursor, middle-drag pans, right-drag orbits, screen-edge pan (optional) |
-| Build | `1`–`9`, `0`, `-` pick a tower, click a pad to place, `Esc` cancel |
-| Tower | click to select, `U` upgrade, `X` sell, `T` targeting mode |
-| Abilities | `Z` Orbital Lance, `C` Overclock, `B` Recall Pulse |
+| Camera | `W A S D` or arrows pan (`Shift` faster), `Q E` rotate, wheel zooms toward the cursor, middle-drag pans, right-drag orbits, screen-edge pan (optional) |
+| Build | `1`–`9`, `0`, `-` pick a tower, click a pad to place, hold `Shift` to keep placing (drag for a row), `Esc` or right-click cancels |
+| Tower | click to select, `U` upgrade, `X` or `Delete` sell, `T` targeting mode |
+| Abilities | `Z` Orbital Lance (click to fire along the road, or press and drag to set the direction), `C` Overclock, `B` Recall Pulse |
 | Time | `Space` pause, `]` faster, `[` slower, `N` call the next wave early, `R` rewind to checkpoint |
 | Comms | `Enter` type to VESTA, hold `V` to talk, `H` jump to the Hearth |
 | Other | `F3` frame rate, `Esc` pause menu |

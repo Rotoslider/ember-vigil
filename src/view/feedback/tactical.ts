@@ -34,6 +34,8 @@ uniform vec3 uCellColor;
 uniform vec4 uRing[${MAX_RINGS}];  // x, z, radius, inner radius
 uniform vec4 uRingCol[${MAX_RINGS}]; // rgb, alpha
 uniform float uRingStyle[${MAX_RINGS}];
+uniform float uRingMark[${MAX_RINGS}];  // teeth on the edge: 1 outward (range raised), -1 inward (range cut)
+uniform float uBoxNo[${MAX_BOXES}];     // 1 = crossed out
 uniform vec4 uBox[${MAX_BOXES}];   // x, z, half size, alpha
 uniform vec3 uBoxCol[${MAX_BOXES}];
 uniform vec4 uStrip;               // x, z, dirX, dirZ
@@ -105,6 +107,14 @@ void main(){
       if (st < 0.5){
         a += line(d - R + 0.55, w*0.8, pw)*smoothstep(0.2, 0.26, seg)*0.55;
         a += inR*0.035;
+        float mk = uRingMark[i];
+        if (mk != 0.0){
+          // solid triangles standing on the edge, one every 2.4 m or so
+          float n = max(8.0, floor(R*2.6));
+          float t = abs(fract(an/6.2831853*n + uTime*0.06*mk) - 0.5)*6.2831853*R/n;
+          float hgt = (d - R)*mk, H = max(0.85, pw*6.0);
+          a += step(0.0, hgt)*(1.0 - smoothstep(0.0, pw*1.5, t - (H - hgt)*0.62))*step(hgt, H)*0.95;
+        }
         if (r0 > 0.01){
           // dead zone: hatched disc
           float inner = 1.0 - smoothstep(r0 - pw, r0, d);
@@ -135,6 +145,11 @@ void main(){
     float m = max(q.x, q.y);
     if (m > H + 0.6) continue;
     float edge = line(m - H, max(0.09, pw), pw)*smoothstep(H*0.45, H*0.55, min(q.x, q.y));
+    if (uBoxNo[i] > 0.5){
+      vec2 s2 = p.xz - uBox[i].xy;
+      float x_ = min(abs(s2.x - s2.y), abs(s2.x + s2.y))*0.7071;
+      edge = max(edge, line(x_, max(0.13, pw*1.2), pw)*step(m, H*0.78));
+    }
     float a = (edge*1.4 + exp(-abs(m - H)*2.6)*0.18*step(m, H))*A;
     col += uBoxCol[i]*a; cover += a*0.45;
   }
@@ -174,6 +189,8 @@ export class TacticalOverlay {
   private readonly rings: THREE.Vector4[];
   private readonly ringCols: THREE.Vector4[];
   private readonly ringStyle: number[];
+  private readonly ringMark: number[];
+  private readonly boxNo: number[];
   private readonly boxes: THREE.Vector4[];
   private readonly boxCols: THREE.Color[];
   private readonly tmp = new THREE.Color();
@@ -202,6 +219,8 @@ export class TacticalOverlay {
     this.rings = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
     this.ringCols = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
     this.ringStyle = new Array<number>(MAX_RINGS).fill(0);
+    this.ringMark = new Array<number>(MAX_RINGS).fill(0);
+    this.boxNo = new Array<number>(MAX_BOXES).fill(0);
     this.boxes = Array.from({ length: MAX_BOXES }, () => new THREE.Vector4());
     this.boxCols = Array.from({ length: MAX_BOXES }, () => new THREE.Color());
 
@@ -214,7 +233,7 @@ export class TacticalOverlay {
         uDepth: ctx.engine.depthParams, uInvVP: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() },
         uMap: { value: new THREE.Vector2(this.w * CELL, this.h * CELL) },
         uTime: { value: 0 }, uPx: { value: 0.001 }, uCellAlpha: { value: 0 }, uCellColor: { value: new THREE.Color() },
-        uRing: { value: this.rings }, uRingCol: { value: this.ringCols }, uRingStyle: { value: this.ringStyle },
+        uRing: { value: this.rings }, uRingCol: { value: this.ringCols }, uRingStyle: { value: this.ringStyle }, uRingMark: { value: this.ringMark }, uBoxNo: { value: this.boxNo },
         uBox: { value: this.boxes }, uBoxCol: { value: this.boxCols },
         uStrip: { value: new THREE.Vector4(0, 0, 1, 0) }, uStripDim: { value: new THREE.Vector4() }, uStripCol: { value: new THREE.Color() },
       },
@@ -237,16 +256,20 @@ export class TacticalOverlay {
     ctx.root.add(this.mesh);
   }
 
-  ring(i: number, x: number, z: number, radius: number, color: string, alpha: number, style: RingStyle = 'range', inner = 0): void {
+  /** `mark` puts teeth on a range ring: 1 points outward (range raised), -1 inward (range cut). */
+  ring(i: number, x: number, z: number, radius: number, color: string, alpha: number, style: RingStyle = 'range', inner = 0, mark: -1 | 0 | 1 = 0): void {
     this.rings[i].set(x, z, radius, inner);
     this.tmp.set(color);
     this.ringCols[i].set(this.tmp.r, this.tmp.g, this.tmp.b, alpha);
     this.ringStyle[i] = STYLE[style];
+    this.ringMark[i] = mark;
   }
   ringOff(i: number): void {
     this.ringCols[i].w = 0;
   }
-  box(i: number, x: number, z: number, half: number, color: string, alpha: number): void {
+  /** `crossed`: strike the cell out (nothing can be built here). */
+  box(i: number, x: number, z: number, half: number, color: string, alpha: number, crossed = false): void {
+    this.boxNo[i] = crossed ? 1 : 0;
     this.boxes[i].set(x, z, half, alpha);
     this.boxCols[i].set(color);
   }

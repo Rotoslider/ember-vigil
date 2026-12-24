@@ -20,7 +20,7 @@ const VOLUMES = { master: 0.8, sfx: 0.8, music: 0.55, voice: 1 };
 
 /** One logged call into the audio module (times in seconds from the start of the capture). */
 export type LogEvent =
-  | { t: number; k: 'sfx'; id: string; pos?: Vec3; gain?: number; pitch?: number }
+  | { t: number; k: 'sfx'; id: string; pos?: Vec3; gain?: number; pitch?: number; /** A cue. */ until?: number }
   | { t: number; k: 'loop'; h: number; id: string; pos?: Vec3; gain?: number; pitch?: number }
   | { t: number; k: 'set'; h: number; pos?: Vec3; gain?: number; pitch?: number }
   | { t: number; k: 'stop'; h: number; fade?: number }
@@ -278,7 +278,10 @@ export async function replay(log: BattleLog, o: ReplayOpts = {}): Promise<Replay
       const { player } = g;
       switch (e.k) {
         case 'sfx':
-          if (sound && o.sfx !== false && (!wanted || wanted.has(e.id))) player.play(e.id, e);
+          if (sound && o.sfx !== false && (!wanted || wanted.has(e.id))) {
+            if (e.until !== undefined) player.cue(e.id, { ...e, until: e.until });
+            else player.play(e.id, e);
+          }
           break;
         case 'loop': {
           if (o.sfx === false || (wanted && !wanted.has(e.id))) break;

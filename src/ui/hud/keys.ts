@@ -67,21 +67,27 @@ export function resolveKey(e: KeyLike, hud: Pick<HudState, 'buildMenu' | 'abilit
 }
 
 export interface UpgradeState { ok: boolean; reason: string | null }
-/** Why an upgrade is or is not possible, in player language. */
+/** Why an upgrade is or is not possible, in player language. A jammed tower may be upgraded, as in the sim. */
 export function upgradeState(s: Pick<HudSelection, 'upgradeCost' | 'canUpgrade' | 'busy'>, flux: number): UpgradeState {
   if (s.upgradeCost == null) return { ok: false, reason: 'Maximum mark reached' };
   if (s.busy === 'building') return { ok: false, reason: 'Still under construction' };
   if (s.busy === 'upgrading') return { ok: false, reason: 'Upgrade in progress' };
-  if (s.busy === 'jammed') return { ok: false, reason: 'Jammed — wait for the tower to clear' };
   if (flux < s.upgradeCost) return { ok: false, reason: `Need ${Math.ceil(s.upgradeCost - flux)} more flux` };
   if (!s.canUpgrade) return { ok: false, reason: 'Upgrade not available' };
   return { ok: true, reason: null };
 }
 
+/** With No Refunds nothing can be sold; the HUD then gets a sell value of 0, which no sellable tower has. */
+export const canSell = (s: Pick<HudSelection, 'sellValue'>): boolean => s.sellValue > 0;
+
+/** What the speed selector offers. 8x exists only as a start parameter (`speed=8`); it shows while it is on and is gone once left. */
+export const speedChoices = (speed: number): number[] => ((SPEEDS as readonly number[]).includes(speed) ? [...SPEEDS] : [...SPEEDS, speed]);
+
 /** Next/previous game speed; clamps at the ends. */
 export function stepSpeed(speed: number, dir: 1 | -1): number {
-  let i = SPEEDS.findIndex((s) => s >= speed);
-  if (i < 0) i = SPEEDS.length - 1;
+  const top = SPEEDS[SPEEDS.length - 1];
+  if (speed > top) return dir > 0 ? speed : top; // started at 8x: faster stays, slower comes back to the range
+  const i = SPEEDS.findIndex((s) => s >= speed);
   return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))];
 }
 
@@ -177,6 +183,7 @@ export function runAction(bridge: UiBridge, a: HudAction, quiet = false): void {
       return;
     case 'sell':
       if (!sel) return;
+      if (!canSell(sel)) { deny('sell'); return; }
       ok();
       if (sel.level < 2 || confirmStep(`sell:${sel.towerId}`)) cmd.sellSelected();
       return;

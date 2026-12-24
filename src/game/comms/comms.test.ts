@@ -6,9 +6,10 @@ import { TOWERS } from '../../data';
 import { planCost } from '../../director';
 import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
 import type { Sim, SimEvent } from '../../sim';
-import { group, mkSandbox, mkSim, plan, run, runUntil } from '../../sim/testkit';
+import { group, mkSandbox, mkSim, plan, run, runUntil, spawn } from '../../sim/testkit';
 import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
+import { acquireHub, releaseHub } from './hub';
 import { BeatRunner, createCommsModule, createDirectorModule, executeCommands, WavePlanner } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
@@ -328,6 +329,27 @@ describe('WavePlanner', () => {
     }
   });
 
+  it('adds the elites of the Paragons mutator to waves the model wrote', async () => {
+    const elites = async (mutators: string[]): Promise<{ groups: number; elite: number }> => {
+      const sum = { groups: 0, elite: 0 };
+      for (let seed = 1; seed <= 60; seed++) {
+        const sim = mkSim({ interWaveTime: 12, seed, mutators });
+        const p = new WavePlanner({ sim, ai: fakeAi(), mission: { directorMode: 'unbound', map: SAMPLE_MAP_A }, useLlm: () => true, onPlan: (x) => {
+          expect(x.source).toBe('llm');
+          sum.groups += x.groups.length;
+          sum.elite += x.groups.filter((g) => g.elite).length;
+        } });
+        p.next();
+        await vi.advanceTimersByTimeAsync(20);
+      }
+      return sum;
+    };
+    expect((await elites([])).elite).toBe(0);
+    const { groups, elite } = await elites(['paragons']);
+    expect(elite / groups).toBeGreaterThan(0.08);
+    expect(elite / groups).toBeLessThan(0.35);
+  });
+
   it('gives the same plan again after a rewind, and drops taunts when muted', async () => {
     const ai = fakeAi();
     const { sim, p, plans } = mk(ai, { mute: true });
@@ -419,6 +441,22 @@ describe('modules', () => {
     expect(ai.asked).toHaveLength(0);
   });
 
+  it('announces a Burrower by its furrow, while a Quake can still reach it', async () => {
+    const sim = mkSandbox();
+    const beat: DialogueBeat = { trigger: { on: 'firstSeen', kind: 'burrower' }, lines: say('Follow the furrow.') };
+    const { rt, log, alerts } = mkRuntime(sim, fakeAi({ llm: false }), mkMission({ dialogue: [beat] }));
+    const comms = await createCommsModule(rt);
+    comms.update?.(0.1);
+    const e = spawn(sim, 'burrower', 'A');
+    comms.update?.(1);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(e.burrowed).toBe(true);
+    expect(alerts).toContain('New contact: Burrower');
+    expect(log.map((l) => l.text)).toContain('Follow the furrow.');
+    expect(new DigestBuilder(rt).build([]).enemies.burrower).toBe(1);
+    comms.dispose?.();
+  });
+
   it('gives every alert about a place or a core its target', async () => {
     const m = await boot(fakeAi({ llm: false }), mkMission());
     const got: [string, unknown][] = [];
@@ -436,6 +474,80 @@ describe('modules', () => {
       ['Stratagem: Burrow Strike', { x: 7, z: 8 }], ['Stratagem: Enrage', undefined], ['Sentry jammed', { x: tower.x, z: tower.z }],
     ]);
     m.mods.forEach((x) => x.dispose());
+  });
+
+  describe('with a voice', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+    /** Speech that takes `fetchMs` to arrive and `playMs` to say. */
+    async function voiced(dialogue: DialogueBeat[], fetchMs: number, playMs: number) {
+      const ai = fakeAi({ llm: false, tts: true });
+      ai.tts = () => new Promise((r) => setTimeout(() => r(new ArrayBuffer(100)), fetchMs));
+      const m = await boot(ai, mkMission({ dialogue }));
+      const heard: { at: number; stopped: boolean }[] = [];
+      Object.assign(m.rt.services.audio, { voice: {
+        play() {
+          const h = { at: Date.now(), stopped: false };
+          heard.push(h);
+          let end = (): void => undefined;
+          const done = new Promise<void>((r) => { end = r; setTimeout(r, playMs); });
+          return { done, stop() { h.stopped = true; end(); } };
+        },
+      } });
+      const hub = acquireHub(m.rt);
+      return { ...m, hub, heard, close: () => { releaseHub(m.rt); m.mods.forEach((x) => x.dispose()); } };
+    }
+
+    it('says nothing while the Warden speaks into the microphone', async () => {
+      const m = await voiced([], 0, 1000);
+      await m.play(2);
+      const before = m.heard.length;
+      void m.hub.say({ speaker: 'vesta', text: 'The first remark.' });
+      void m.hub.say({ speaker: 'vesta', text: 'The second remark.' });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(m.heard).toHaveLength(before + 1);
+      m.hub.setListening(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(m.heard[before].stopped).toBe(true);
+      expect(m.heard).toHaveLength(before + 1);
+      m.hub.setListening(false);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(m.heard).toHaveLength(before + 2);
+      m.close();
+    });
+
+    it('keeps the script for a Warden who has switched to another tab', async () => {
+      const page = Object.assign(new EventTarget(), { hidden: false });
+      vi.stubGlobal('document', page);
+      const m = await voiced([], 0, 1000);
+      m.hub.story([...say('One.'), ...say('Two.')]);
+      await vi.advanceTimersByTimeAsync(100);
+      const before = m.heard.length;
+      page.hidden = true;
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(m.heard).toHaveLength(before);
+      page.hidden = false;
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(m.heard).toHaveLength(before + 1);
+      m.close();
+    });
+
+    it('is switched off from the Settings screen in the middle of a line', async () => {
+      const m = await voiced([], 0, 5000);
+      let settings = DEFAULT_SETTINGS;
+      Object.assign(m.rt.services, { settings: () => settings });
+      m.hub.story([...say('One.'), ...say('Two.')]);
+      await vi.advanceTimersByTimeAsync(100);
+      const before = m.heard.length;
+      Object.assign(m.rt.services.ui, { screen: { peek: () => 'settings' } });
+      settings = { ...settings, aiVoices: false };
+      await m.play(4);
+      expect(m.heard[before - 1].stopped).toBe(true);
+      expect(m.heard).toHaveLength(before);
+      expect(m.log.map((l) => l.text)).toContain('Two.');
+      m.close();
+    });
   });
 
   it('says its last words although onEnd comes before the gameOver event', async () => {

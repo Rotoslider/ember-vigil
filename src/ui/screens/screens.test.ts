@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CODEX } from '../../content/codex';
-import { TECH } from '../../data';
+import { DIFFICULTY, TECH } from '../../data';
+import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
+import { createSim } from '../../sim';
 import { buildCampaign, buildProfile } from '../dev/mockData';
-import { bestMedal, codexSet, medalCounts, missionBiome, missionStatus, nextMissionOf } from './parts/meta';
+import { bestMedal, chooseDifficulty, codexSet, currentDifficulty, medalCounts, missionBiome, missionStatus, nextMissionOf, openingOf } from './parts/meta';
 import { place } from './parts/techLayout';
 
 import { pace } from './parts/narration';
@@ -54,6 +56,43 @@ describe('campaign progress', () => {
     expect(bestMedal(mid, 'c5m2')).toBe('none');
     expect(medalCounts(mid)).toEqual({ gold: 3, silver: 3, bronze: 1 });
     expect(missionBiome(c, c.missions[3])).toBe('glacier');
+  });
+});
+
+describe('what a mission opens with', () => {
+  const m = { ...c.missions[0], mutators: undefined };
+  const base = { cores: m.map.coreCount, flux: m.startFlux };
+  it('counts difficulty, research and mutators like the sim', () => {
+    expect(openingOf(m, 'warden', [])).toEqual({ cores: Math.max(1, base.cores + DIFFICULTY.warden.coreDelta), flux: Math.round(base.flux * DIFFICULTY.warden.startFlux) });
+    const plain = openingOf(m, 'warden', []);
+    expect(openingOf(m, 'warden', ['hrt_ember_tithe', 'hrt_spare_ember'])).toEqual({ cores: plain.cores + 1, flux: plain.flux + 50 });
+    expect(openingOf({ ...m, mutators: ['rich_veins'] }, 'warden', []).flux).toBe(plain.flux + 200);
+  });
+  it('agrees with the battle itself', () => {
+    const tech = ['hrt_ember_tithe', 'hrt_spare_ember'];
+    const mission = { ...m, map: SAMPLE_MAP_A, startFlux: 500, mutators: ['rich_veins'] };
+    for (const difficulty of ['recruit', 'nightmare'] as const) {
+      const { state } = createSim({
+        map: mission.map, difficulty, startFlux: mission.startFlux, mutators: mission.mutators, tech, seed: 1,
+        waveCount: 1, interWaveTime: 20, allowedTowers: ['sentry'], allowedAbilities: [],
+      });
+      expect(openingOf(mission, difficulty, tech)).toEqual({ cores: state.coreCounts.total, flux: state.flux });
+    }
+  });
+});
+
+describe('difficulty', () => {
+  it('starts from the latest recorded mission, not from a vigil, until the player picks one', () => {
+    const r = { ...Object.values(mid.best)[0] };
+    const p = { ...fresh, best: {
+      a: { ...r, missionId: 'c1m1', difficulty: 'nightmare' as const, date: '2026-12-01T00:00:00.000Z' },
+      b: { ...r, missionId: 'c1m2', difficulty: 'recruit' as const, date: '2026-12-02T00:00:00.000Z' },
+      v: { ...r, missionId: 'daily-2026-12-03', difficulty: 'veteran' as const, date: '2026-12-03T00:00:00.000Z' },
+    } };
+    expect(currentDifficulty({ ...fresh, best: {} })).toBe('warden');
+    expect(currentDifficulty(p)).toBe('recruit');
+    chooseDifficulty('veteran');
+    expect(currentDifficulty(p)).toBe('veteran');
   });
 });
 

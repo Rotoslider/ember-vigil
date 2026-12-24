@@ -66,7 +66,7 @@ export class TowerView implements BatchMember {
   dying = -1;
   jamKick = 0;
   stamp = 0;
-  readonly weapon: WeaponRuntime = { fx: null, fx2: null, fxScale: 0, beam: null, beam2: null, sfx: null, hold: 0, timer: 0, aux: 0, lastFx: -9, lastSfx: -9, marks: null };
+  readonly weapon: WeaponRuntime = { fx: null, fx2: null, fxScale: 0, beam: null, beam2: null, sfx: null, cue: null, hold: 0, timer: 0, aux: 0, lastFx: -9, lastSfx: -9, marks: null };
   x: number; y: number; z: number;
 
   constructor(readonly state: { id: number }, t: TowerState, y: number, model: RigModel, batch: ModelBatch) {

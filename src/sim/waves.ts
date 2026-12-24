@@ -555,6 +555,7 @@ export function waveContext(ctx: Ctx, waveIndex: number): SimWaveContext {
     memory: [],
     seed: (Math.imul(o.seed | 0, 0x9e3779b1) ^ Math.imul(waveIndex + 7, 0xc2b2ae35)) >>> 0,
   };
+  if (ctx.fx.eliteChanceAdd > 0) out.eliteChanceAdd = ctx.fx.eliteChanceAdd;
   if (scripted) out.scripted = fromScript(ctx, scripted, waveIndex);
   return out;
 }

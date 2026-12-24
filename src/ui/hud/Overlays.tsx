@@ -89,6 +89,10 @@ const CONFIRM: Record<Exclude<Confirm, null>, { title: string; text: string; go:
   quit: { title: 'Abandon this Hearth?', text: 'The mission ends here and will not be scored.', go: 'Abandon' },
 };
 
+/** An endless run ends only like this or in defeat, so leaving one that has cleared a wave keeps its score (app/progress.ts). */
+export const quitText = (w: Pick<HudState['wave'], 'index' | 'total' | 'inProgress'>): string =>
+  w.total === 0 && w.index - (w.inProgress ? 1 : 0) > 0 ? 'The run ends here. Your score is kept.' : CONFIRM.quit.text;
+
 export function PauseMenu(): VNode {
   const { state, commands: cmd } = useBridge();
   // Behind Settings the menu stays open for the way back, but the fading HUD must not keep its scrim over that screen.
@@ -97,7 +101,7 @@ export function PauseMenu(): VNode {
   useEffect(() => {
     if (!open) setAsk(null);
   }, [open]);
-  const h = useHud((x) => ({ name: x.missionName, wave: x.wave.index, total: x.wave.total, cores: x.cores, score: x.score, time: Math.floor(x.timeSec), cp: x.checkpointAvailable }));
+  const h = useHud((x) => ({ name: x.missionName, wave: x.wave.index, total: x.wave.total, quit: quitText(x.wave), cores: x.cores, score: x.score, time: Math.floor(x.timeSec), cp: x.checkpointAvailable }));
   const close = (): void => cmd.setPauseMenu(false);
   const go = (): void => {
     if (ask === 'rewind') {
@@ -127,7 +131,7 @@ export function PauseMenu(): VNode {
         {/* nested, so its Esc closes only the question */}
       <Modal open={open && c != null} onClose={() => setAsk(null)} title={c?.title} tone={ask === 'rewind' ? 'amber' : 'red'} icon={<Icon name="warning" />} width={26} scrim="dim"
         footer={<><span class="ev-grow" /><Button variant="ghost" keycap="Esc" sound="back" onClick={() => setAsk(null)}>Keep playing</Button><Button variant={ask === 'rewind' ? 'primary' : 'danger'} tone={ask === 'rewind' ? 'amber' : undefined} onClick={go}>{c?.go}</Button></>}>
-        {c?.text}
+        {ask === 'quit' ? h.quit : c?.text}
       </Modal>
       </Modal>
   );

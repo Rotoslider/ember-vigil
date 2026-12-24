@@ -102,6 +102,7 @@ function recorderInit() {
     resume: async () => {}, setVolumes() {}, whenReady: async () => {}, dispose() {}, setGameSpeed(v) { rec.speed = v; push({ k: 'speed', v }); },
     stopAllSfx() { for (const h of rec.loops.keys()) push({ k: 'stop', h }); rec.loops.clear(); },
     sfx(id, o) { push({ k: 'sfx', id, pos: p3(o?.pos), gain: o?.gain, pitch: o?.pitch }); },
+    cue(id, o) { push({ k: 'sfx', id, pos: p3(o.pos), gain: o.gain, pitch: o.pitch, until: o.until }); return { stop() {} }; },
     loop(id, o) {
       const h = rec.next++;
       const l = { id, pos: p3(o?.pos), gain: o?.gain ?? 1, pitch: o?.pitch ?? 1, dirty: false };

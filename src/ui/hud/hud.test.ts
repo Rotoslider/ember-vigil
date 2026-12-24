@@ -4,10 +4,10 @@ import type { MockBridge } from '../dev/mockBridge';
 import type { HudState } from '../../core/ui';
 import { featuredLine } from './Comms';
 import { enemyIntel, towerIntel } from './intel';
-import { coreIsOut, corePips, resolveKey, runAction, stepSpeed, upgradeState, urgentCore } from './keys';
+import { canSell, coreIsOut, corePips, resolveKey, runAction, speedChoices, stepSpeed, upgradeState, urgentCore } from './keys';
 import type { HudAction, KeyLike } from './keys';
-import { disarm, sameData } from './local';
-import { alertAction, isCoreAlert, visibleAlerts } from './Overlays';
+import { armed, disarm, sameData } from './local';
+import { alertAction, isCoreAlert, quitText, visibleAlerts } from './Overlays';
 import { overlapArea, placePanel } from './place';
 import { waveWindow } from './Wave';
 
@@ -99,6 +99,16 @@ describe('alert stack', () => {
   });
 });
 
+describe('abandoning', () => {
+  it('says that an endless run keeps its score once a wave is cleared', () => {
+    const kept = (index: number, total: number, inProgress: boolean): boolean => /kept/.test(quitText({ index, total, inProgress }));
+    expect(kept(3, 0, true)).toBe(true);
+    expect(kept(1, 0, false)).toBe(true); // between the first wave and the second
+    expect(kept(1, 0, true)).toBe(false); // nothing cleared yet
+    expect(kept(5, 12, true)).toBe(false);
+  });
+});
+
 describe('intel', () => {
   it('prefers what the bridge says and falls back to base data', () => {
     const live = towerIntel({ kind: 'sentry', description: 'Tuned', stats: [{ label: 'Range', value: '18 m' }, { label: 'Type', value: 'Kinetic' }] });
@@ -151,6 +161,16 @@ describe('runAction', () => {
     act({ do: 'build', kind: 'sentry' });
     expect(b.state.hud.value.placing).toBeNull();
   });
+  it('does not offer a sale where towers cannot be sold', () => {
+    noDom();
+    const sel = setup().state.hud.value.selection!;
+    expect(canSell(sel)).toBe(true);
+    setup(undefined, { selection: { ...sel, level: 2, sellValue: 0 } });
+    act({ do: 'sell' });
+    act({ do: 'sell' });
+    expect(sent()).toEqual([]);
+    expect(armed.value).toBeNull();
+  });
   it('cycles targeting and wraps', () => {
     const b = setup();
     for (let i = 0; i < 6; i++) act({ do: 'targeting' });
@@ -171,8 +191,15 @@ describe('helpers', () => {
     expect(upgradeState({ upgradeCost: null, canUpgrade: false, busy: null }, 40).ok).toBe(false);
     expect(upgradeState({ upgradeCost: 100, canUpgrade: true, busy: null }, 100)).toEqual({ ok: true, reason: null });
   });
+  it('lets a jammed tower be upgraded, as the sim does', () => {
+    expect(upgradeState({ upgradeCost: 100, canUpgrade: true, busy: 'jammed' }, 100)).toEqual({ ok: true, reason: null });
+    expect(upgradeState({ upgradeCost: 100, canUpgrade: false, busy: 'jammed' }, 40).reason).toBe('Need 60 more flux');
+  });
   it('steps speed within 1/2/4', () => {
     expect([stepSpeed(1, 1), stepSpeed(2, 1), stepSpeed(4, 1), stepSpeed(1, -1)]).toEqual([2, 4, 4, 1]);
+    // started with speed=8: it is on offer while it is on, and only then
+    expect([speedChoices(4), speedChoices(8)]).toEqual([[1, 2, 4], [1, 2, 4, 8]]);
+    expect([stepSpeed(8, 1), stepSpeed(8, -1)]).toEqual([8, 4]);
   });
   it('compares slices structurally', () => {
     expect(sameData({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true);
@@ -181,6 +208,9 @@ describe('helpers', () => {
   it('features the newest voiced line, never the player or system', () => {
     expect(featuredLine(setup().state.hud.value.comms)?.id).toBe(7);
     expect(featuredLine([])).toBeNull();
+    const log = [{ id: 1, speaker: 'rook', text: 'a', kind: 'line', time: 0 }, { id: 2, speaker: 'vesta', text: 'b', kind: 'line', time: 0 }] as const;
+    expect(featuredLine(log, 1)?.id).toBe(1); // on the air
+    expect(featuredLine(log, 99)?.id).toBe(2); // gone from the log
   });
   it('windows long and endless wave strips around the current wave', () => {
     expect(waveWindow(3, 15)).toEqual({ from: 1, to: 15 });

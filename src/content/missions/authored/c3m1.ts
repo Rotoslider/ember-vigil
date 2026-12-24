@@ -260,7 +260,7 @@ export const waves: WavePlan[] = [
   },
   {
     index: 12, source: 'script',
-    intent: 'Twenty on the road. Believe the footprints.',
+    intent: 'A crowd on the road. Believe the footprints.',
     taunt: 'We have walked round you so many times. Tonight we come in.',
     groups: [
       { kind: 'husk', count: 8, interval: 2, delay: 0, entrance: 'A' },

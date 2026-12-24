@@ -30,7 +30,7 @@ export function Credits(): VNode {
         {ending && <p class="ev-cred__song">The song has an end now, and somebody stayed to hear it.</p>}
         <p class="ev-cred__lead">Thirteen lamps in a very long corridor, and somebody awake beside each of them.</p>
         <dl>{BUILT.map(([k, v], i) => <div key={k} class="ev-reveal" style={{ '--i': i + (ending ? 40 : 6) }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        <p class="ev-cred__legal">All art, sound and story made for this game. Released under the MIT Licence. The minds run on your own machine.</p>
+        <p class="ev-cred__legal">All art, sound and story made for this game. Released under the MIT Licence. The minds run on your own network.</p>
       </div>
     </ScreenShell>
   );

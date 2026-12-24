@@ -43,6 +43,10 @@ export interface ModalProps {
   children?: ComponentChildren;
 }
 
+const TABBABLE = 'button:not(:disabled), [tabindex="0"], input, textarea';
+/** The next stop for Tab among `n` controls, round and round; `at` is -1 while the dialog itself has the focus. */
+export const nextStop = (n: number, at: number, back: boolean): number => (back ? (at <= 0 ? n - 1 : at - 1) : (at + 1) % n);
+
 function ModalBody(p: ModalProps & { state: string }): VNode {
   const play = useUiSound();
   const depth = useContext(HotkeyScopeContext);
@@ -54,11 +58,21 @@ function ModalBody(p: ModalProps & { state: string }): VNode {
     p.onClose();
     return true;
   }, { allowInInput: true, enabled: p.open });
+  // the screen behind the scrim must not hear the keyboard: take the focus and keep Tab inside
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    box.current?.focus({ preventScroll: true });
-    return () => prev?.focus?.({ preventScroll: true });
+    const el = box.current;
+    el?.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !el?.contains(now)) return; // it has moved on
+      if (prev?.isConnected && !prev.closest('[data-phase="leave"]')) prev.focus({ preventScroll: true });
+    };
   }, []);
+  useHotkey(['Tab', 'shift+Tab'], (e) => {
+    const all = Array.from(box.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []).filter((x) => x.getClientRects().length > 0);
+    all[nextStop(all.length, all.indexOf(document.activeElement as HTMLElement), e.shiftKey)]?.focus({ focusVisible: true } as FocusOptions);
+  }, { allowInInput: true, repeat: true, enabled: p.open });
   return (
     <div class={cx('ev-modal-layer', `ev-modal-layer--${p.scrim ?? 'blur'}`)} data-state={p.state}>
       <div class="ev-modal__scrim ev-hit" onClick={() => { if (p.open && p.onClose) { play('back'); p.onClose(); } }} />
@@ -70,6 +84,7 @@ function ModalBody(p: ModalProps & { state: string }): VNode {
         pad="lg"
         scan
         role="dialog"
+        tabIndex={-1}
         class={cx('ev-modal', p.class)}
         style={{ width: `${p.width ?? 34}rem` }}
         title={p.title}

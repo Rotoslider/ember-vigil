@@ -107,6 +107,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
   const exits: Record<string, THREE.Vector3> = {};
   const portalsFromGlb = useGlb && ctx.assets.has('portal_entrance') && ctx.assets.has('portal_exit');
   const portalLights: THREE.PointLight[] = [];
+  const riftGeos: THREE.BufferGeometry[] = [];
   const byCell = new Map<number, PlatformPortal>();
   const placePortal = async (p: MapPortal, kind: 'entrance' | 'exit'): Promise<PlatformPortal> => {
     const cell = grid.inside(p.x, p.z) ? grid.index(p.x, p.z) : -1;
@@ -132,6 +133,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
       const span = Math.max(3, Math.max(Math.abs(dir.x) > 0.5 ? size.z : size.x, 3) * 0.72);
       const rift = new THREE.Mesh(new THREE.PlaneGeometry(span, Math.max(3, size.y * 0.86)), rifts[kind]);
       rift.name = 'rift';
+      riftGeos.push(rift.geometry);
       rift.position.copy(object.worldToLocal(fx.clone()));
       rift.renderOrder = 4;
       object.add(rift);
@@ -298,6 +300,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
       for (const r of ringShadows) r.dispose();
       lods.dispose();
       for (const g of mergedGeos) g.dispose();
+      for (const g of riftGeos) g.dispose();
       guides.dispose();
       sites.dispose();
       buildGrid.dispose();

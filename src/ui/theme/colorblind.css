@@ -1,0 +1,34 @@
+/*
+ * Colour-blind mode (`Settings.colorblind`): App puts the class `ev-cvd` on <html> and every tone changes hands here.
+ * Blue / white / yellow / orange, with a lightness step between any two tones that also survives greyscale. Mirrored by
+ * PALETTE_CVD and CORE_CVD in tokens.ts; colorblind.test.ts keeps the files equal and pins the steps.
+ * Danger is orange (bright for people who see red as nearly black), success is white, the Chorus a dark violet.
+ */
+html.ev-ui.ev-cvd {
+  --cyan-200: #dcf5fb; --cyan-300: #b4e6f3; --cyan-400: #6cc4db; --cyan-500: #3ba6c4; --cyan-700: #1b6479; --cyan-900: #08262f;
+  --amber-200: #fffbe0; --amber-300: #fbf1a0; --amber-400: #f1e049; --amber-500: #e0c31c; --amber-700: #8a7308; --amber-900: #2e2703;
+  --violet-200: #e6d6fb; --violet-300: #bd93f2; --violet-400: #8742d6; --violet-500: #7430c4; --violet-700: #46177f; --violet-900: #1d0a36;
+  --red-200: #ffe0cc; --red-300: #ffab70; --red-400: #ed6d12; --red-500: #d95a04; --red-700: #8a3803; --red-900: #331502;
+  --green-200: #ffffff; --green-300: #ffffff; --green-400: #feffff; --green-500: #d4e6ee; --green-700: #6a7f8c; --green-900: #1b242b;
+
+  --core-home: #ecbd4e; --core-adrift: #ffffff; --core-carried: #ef3f07; --core-lost: #30415d;
+}
+
+/* Ember core pips: the shapes stay, the colours say it a second time */
+.ev-cvd .ev-h-pip--home .ev-h-pip__cage { stroke: var(--core-home); }
+.ev-cvd .ev-h-pip--home :is(.ev-h-pip__sun, .ev-h-pip__halo) { fill: var(--core-home); }
+.ev-cvd .ev-h-pip--home { filter: none; }
+.ev-cvd .ev-h-pip--loose .ev-h-pip__cage, .ev-cvd .ev-h-pip--loose .ev-h-pip__ring { stroke: var(--core-adrift); }
+.ev-cvd .ev-h-pip--loose .ev-h-pip__halo { opacity: 0; }
+.ev-cvd .ev-h-pip--carried { filter: none; }
+/* taken: figure and ground swap places, a dark claw on a full plate, so it cannot pass for a lit core in the Hearth */
+.ev-cvd .ev-h-pip--carried .ev-h-pip__cage { fill: var(--core-carried); stroke: var(--core-carried); stroke-width: 1.6; }
+.ev-cvd .ev-h-pip--carried .ev-h-pip__claw { fill: #1a0800; }
+.ev-cvd .ev-h-pip--carried .ev-h-pip__halo { fill: none; }
+.ev-cvd .ev-h-pip--lost .ev-h-pip__cage { fill: var(--core-lost); stroke: var(--core-lost); }
+.ev-cvd .ev-h-pip--lost .ev-h-pip__crack { stroke: #03060a; stroke-width: 2.4; }
+
+.ev-cvd .ev-h-danger-flash { background: radial-gradient(ellipse 78% 80% at 50% 50%, transparent 62%, color-mix(in srgb, var(--red-400) 60%, transparent) 112%); }
+
+/* the dark violet is for shapes; small coloured text takes the bright end of its tone */
+.ev-cvd :is(.ev-t-tone, .ev-h-log__who, .ev-toast__title) { color: var(--tone-hi); }

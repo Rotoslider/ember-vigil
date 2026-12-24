@@ -113,10 +113,11 @@ export function NextWave(): VNode | null {
             const e = enemyIntel(u);
             return (
               <Tooltip key={`${u.kind}${u.elite ? '*' : ''}${i}`} placement="right" tone={u.elite ? 'amber' : 'violet'}
-                content={<TooltipCard title={e.name} kicker={u.elite ? 'Elite' : 'Chorus unit'} tone={u.elite ? 'amber' : 'violet'} icon={<EnemyIcon kind={u.kind} />} aside={`×${u.count}`} footer={e.traits.length ? e.traits.join(' · ') : undefined}>{e.description}</TooltipCard>}>
-                <span class={cx('ev-h-unit ev-cb ev-hit', u.elite && 'is-elite')} style={{ '--i': String(i) } as CSSProperties}>
+                content={<TooltipCard title={e.name} kicker={e.boss ? 'Boss' : u.elite ? 'Elite' : 'Chorus unit'} tone={u.elite ? 'amber' : 'violet'} icon={<EnemyIcon kind={u.kind} />} aside={`×${u.count}`} footer={e.traits.length ? e.traits.join(' · ') : undefined}>{e.description}</TooltipCard>}>
+                <span class={cx('ev-h-unit ev-cb ev-hit', u.elite && 'is-elite', e.boss && 'is-boss')} style={{ '--i': String(i) } as CSSProperties}>
                   {u.elite && <Icon name="elite" class="ev-h-unit__crown" />}
                   <EnemyIcon kind={u.kind} class="ev-h-unit__icon" />
+                  {(e.boss || e.air) && <Icon name={e.boss ? 'chorus' : 'air'} class="ev-h-unit__tag" />}
                   <b>{u.count}</b>
                 </span>
               </Tooltip>

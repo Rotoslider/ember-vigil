@@ -4,6 +4,7 @@
  */
 import './fonts';
 import './tokens.css';
+import './colorblind.css';
 import './base.css';
 import './animations.css';
 import './fx.css';
@@ -49,6 +50,11 @@ export function installTheme(): () => void {
       html.style.removeProperty('--noise-url');
     }
   };
+}
+
+/** Switch every tone to the colour-blind set (`Settings.colorblind`; App keeps it in step). */
+export function setColorblind(on: boolean): void {
+  document.documentElement.classList.toggle('ev-cvd', on);
 }
 
 /** Set the user UI scale multiplier (0.75–1.5). */

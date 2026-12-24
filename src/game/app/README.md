@@ -30,6 +30,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 - `settings`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
 - While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
 
+- **Leaving the page** (Back, reload) during a battle or while ATLAS writes a campaign: the browser asks first.
 - **Lost graphics context**: the battle is kept, a notice explains, and the page reloads when the driver is back (or on the button).
 - After the last core mission is won, `nextMission` leads to `credits`, which then plays the ending.
 

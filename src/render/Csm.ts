@@ -98,9 +98,20 @@ export class CascadedShadows {
       l.visible = i < this.count;
       if (l.shadow.mapSize.x !== mapSize) {
         l.shadow.mapSize.set(mapSize, mapSize);
-        l.shadow.map?.setSize(mapSize, mapSize);
+        // Never setSize(): a cascade that is not drawn keeps its map unused, but lit shaders still sample its depth
+        // texture, which brings that texture alone back at the old size and leaves an incomplete framebuffer behind.
+        this.dropMap(l);
       }
     });
+  }
+
+  /** three makes a new map, of the size the light asks for, the next time the cascade is drawn. */
+  private dropMap(l: THREE.DirectionalLight): void {
+    const map = l.shadow.map;
+    if (!map) return;
+    map.depthTexture?.dispose();
+    map.dispose();
+    l.shadow.map = null;
   }
 
   get cascadeCount(): number {
@@ -242,7 +253,7 @@ export class CascadedShadows {
 
   dispose(): void {
     for (const l of this.lights) {
-      l.shadow.map?.dispose();
+      this.dropMap(l);
       l.removeFromParent();
       l.target.removeFromParent();
     }

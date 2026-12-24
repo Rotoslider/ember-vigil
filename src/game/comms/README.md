@@ -49,7 +49,7 @@ line. An answer's text appears at once and its voice follows. After a scripted b
 
 **Beats.** Each plays once per attempt, also across rewinds, unless `once: false`; without `once`, `coreLost`, `towerBuilt` and
 `bossSpawn` repeat. `coreLost` with the exact `remaining` wins over the general one. `firstSeen` means visible to the player, so
-cloaked, burrowed and fogged units wait.
+cloaked and fogged units wait. A burrowed one counts from its dive: its furrow is on screen, and that is when the warning helps.
 
 **Orders** are checked again against the live sim. The log says what really happened ("Order carried out: ..."); if nothing could be
 done, the character's reply is replaced by the reason. "Sell the Sentry" sells the weakest one and "upgrade the Sentry" upgrades the

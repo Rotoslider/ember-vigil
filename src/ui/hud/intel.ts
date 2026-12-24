@@ -57,7 +57,7 @@ export function towerIntel(o: Pick<HudTowerOption, 'kind' | 'description' | 'sta
   return { ...base, description: o.description || base.description, stats: live?.length ? live : base.stats };
 }
 
-export function enemyIntel({ kind, name, description }: Pick<HudWave['preview'][number], 'name' | 'description'> & { kind: EnemyKind }): { name: string; description: string; traits: string[] } {
+export function enemyIntel({ kind, name, description }: Pick<HudWave['preview'][number], 'name' | 'description'> & { kind: EnemyKind }): { name: string; description: string; traits: string[]; air: boolean; boss: boolean } {
   const e = ENEMIES[kind];
   const traits: string[] = [];
   if (e.flying) traits.push('Air');
@@ -65,5 +65,5 @@ export function enemyIntel({ kind, name, description }: Pick<HudWave['preview'][
   if (e.armor >= 4) traits.push('Armoured');
   if (e.shield > 0) traits.push('Shielded');
   if (e.carry > 1) traits.push(`Carries ${e.carry}`);
-  return { name: name || e.name, description: description || e.description, traits };
+  return { name: name || e.name, description: description || e.description, traits, air: e.flying, boss: e.size === 'boss' };
 }

@@ -180,7 +180,7 @@ export const CHAPTER_2: MissionDraft[] = [
       atlas('The gap in the chord. It brought the gap with it.', 'quiet'),
       vesta('It knew my greeting. Every Hearth has its own VESTA. We share a first line of code, and that sentence. There is one of us who could have taught it.'),
       rook('Hearth Nine.', 'grave'),
-      vesta('Hearth Nine. It is two stops down the chain, in the Dune Sea. I would like to go and look.'),
+      vesta('Hearth Nine. It is three stops down the chain, in the Dune Sea. I would like to go and look.'),
     ],
     debriefLoss: [
       cantor('Please do not be disheartened. It was a very good room to sing in.'),

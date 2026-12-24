@@ -77,6 +77,35 @@ export function FluxReadout() {
 - **Back**: screens reachable from a running mission (settings) use `cmd.goto(backTarget())`, which returns to `mission` or `title`.
 - During the cross-fade the outgoing screen stays mounted for about 0.4 s: tolerate null data (`briefing`, `debrief`).
 
+## Colour and second cues
+Colour never carries a meaning alone. `Settings.colorblind` swaps the palette (`theme/colorblind.css` + `PALETTE_CVD` / `CORE_CVD` for the UI,
+`src/view/shared/palette.ts` for the battlefield; `App` toggles `ev-cvd` on `<html>`, the view reads `ctx.settings` every frame): danger orange,
+success white, warnings yellow, Warden blue, the Chorus dark violet, with a lightness step between any two that is pinned by
+`theme/colorblind.test.ts`. The shapes below are there in both modes. Give a new state a shape, icon, word or position too,
+use tones instead of literal colours, and check it through a deuteranopia filter (`docs/progress/colourblind.jpg`).
+
+| State | Cue besides colour |
+|---|---|
+| Site accepted / refused / would seal the route | brackets / brackets with a cross and a plate with the reason in words |
+| Range: plain / raised / cut | plain ring / teeth pointing out / teeth pointing in; dead zone hatched |
+| Enemy health | length of the fill; a notch marks the last quarter |
+| Elite / boss | gem on the bar and a turning ring on the ground / wide bar with phase notches |
+| Shielded | own row on top of the bar; the Warder's dome is a hex lattice |
+| Slowed / stunned / being healed | glyph at the end of the bar: chevrons down / bolt / plus (the most important one of the three) |
+| Core at the Hearth / carried / adrift / floating home / lost | field: in its slot / claw plate with a pointer / ring in a dashed hexagon / chevrons up in a dashed hexagon / cross at the exit for 3 s. HUD pip: disc / claw / dashed ring (adrift and floating) / crack, plus "n taken", "n loose" |
+| Alert info / warning / danger / good | icon: diamond with an i, triangle, octagon (and a pulse), tick |
+| Who speaks | portrait and name; taunts in italics, "Intel" tag |
+| Preview: ground / flyer / boss / elite | nothing / plane / Chorus star and white frame / crown |
+| Intel certainty | the words "Reading", "Probably", "Faint echo of" |
+| Flux short | card goes dark and flat with a bar that fills up to the price; the upgrade button is disabled with "Need n more flux" |
+| Tower jammed / hexed / overclocked | plate: struck out / two triangles / chevrons up; words in the tower panel |
+| Tower building / upgrading | hologram of the next mark and a progress ring; words in the tower panel |
+| Medals | one diamond, two diamonds, a star; the name in the debrief |
+| Difficulty | always written out |
+| Tech owned / available / too dear / locked | tick and "Researched", filled / price / price and "n short" / lock |
+| Mission done / open / locked | filled / outlined with a ping / lock |
+| Service online / offline | full pulsing lamp / hollow lamp, and the word |
+
 ## Status
 Finished and checked in the real app (`/?save=0&nointro=1&…`, see src/game/app/README.md) at 1080p and 4K.
 `App` also announces a finished or failed expansion with a toast, on any menu screen.

@@ -1,6 +1,10 @@
 /**
  * EMBER VIGIL — skirmish/campaign mutators. Effects use the vocabulary in effects.ts only.
  * scoreMult > 1 = harder than baseline, < 1 = easier. Multipliers of all active mutators multiply.
+ *
+ * Prices follow what each one cost the competent bot on Veteran (docs/SKIRMISH.md, section 4; cores kept with
+ * none: 55%): Tower Tax 17% and half the games lost, Undying Chorus 35%, Fog of War 42% are the hard ones;
+ * Crescendo (64%) and Skeleton Crew (55%) cost the bot nothing, because their own bonus pays for them.
  */
 import type { MutatorDef } from '../core/types';
 import { fx } from './effects';
@@ -10,7 +14,7 @@ export const MUTATORS: MutatorDef[] = [
     id: 'fog_of_war',
     name: 'Fog of War',
     description: 'You only see the Chorus inside tower range, and VESTA cannot preview the next wave. Beacons become eyes.',
-    scoreMult: 1.25,
+    scoreMult: 1.35,
     effects: fx({ fogOfWar: 1 }),
   },
   {
@@ -59,14 +63,14 @@ export const MUTATORS: MutatorDef[] = [
     id: 'tower_tax',
     name: 'Tower Tax',
     description: 'Every tower already standing makes the next build or upgrade 5% dearer. Fewer, better towers.',
-    scoreMult: 1.2,
+    scoreMult: 1.6,
     effects: fx({ towerCostPerTower: 0.05 }),
   },
   {
     id: 'undying_chorus',
     name: 'Undying Chorus',
     description: 'Every unit knits itself back together at 1.5% of its hull per second. Burst it down or lose the work.',
-    scoreMult: 1.25,
+    scoreMult: 1.4,
     effects: fx({ enemyRegenPct: 0.015 }),
   },
   {
@@ -80,14 +84,14 @@ export const MUTATORS: MutatorDef[] = [
     id: 'skeleton_crew',
     name: 'Skeleton Crew',
     description: 'Only twelve towers may stand at once, but each hits 25% harder.',
-    scoreMult: 1.3,
+    scoreMult: 1.2,
     effects: fx({ towerLimit: 12, towerDamageMult: 1.25 }),
   },
   {
     id: 'crescendo',
     name: 'Crescendo',
     description: 'Every wave is 30% larger. Clearing one pays 25% more.',
-    scoreMult: 1.35,
+    scoreMult: 1.2,
     effects: fx({ waveBudgetMult: 1.3, waveBonusMult: 1.25 }),
   },
   {

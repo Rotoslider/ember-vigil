@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LAYERS } from '../../core/engine';
 import type { EngineApi, MaterialLibraryApi } from '../../core/engine';
 import { bakeVertexMasks } from '../../materials';
+import { stateColors } from '../shared/palette';
 
 /** A fixed-capacity instanced draw with interleave-free attributes rebuilt from scratch each frame. */
 class Pool {
@@ -48,10 +49,11 @@ const BAR_VERT = /* glsl */ `
 attribute vec4 iPos;   // xyz, world width
 attribute vec4 iData;  // hp, shield, lagging hp, alpha
 attribute vec4 iKind;  // elite, boss segments, has shield, slim (small kinds)
+attribute float iMark; // glyph beside the bar: 0 none, 1 slowed, 2 stunned, 3 being healed
 uniform vec4 uView;    // viewport w,h, _, _
-varying vec2 vUv; varying vec4 vData; varying vec4 vKind; varying vec2 vPx;
+varying vec2 vQ; varying vec4 vData; varying vec4 vKind; varying vec2 vPx; varying vec2 vMark;
 void main() {
-  vUv = uv; vData = iData; vKind = iKind;
+  vData = iData; vKind = iKind;
   vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0);
   float pxPerM = projectionMatrix[1][1] * uView.y * 0.5 / max(-mv.z, 0.1);
   float boss = step(0.5, iKind.y);
@@ -64,27 +66,60 @@ void main() {
   vec4 c = projectionMatrix * mv;
   vec4 c0 = projectionMatrix * (viewMatrix * vec4(iPos.xyz, 1.0));
   c.xy = c0.xy / c0.w * c.w;
-  c.xy += position.xy * vPx / uView.xy * 2.0 * c.w;
+  // room for the glyph on the right and the elite gem on the left
+  float g = max(hpx * 1.7, 12.0 * k);
+  float right = iMark > 0.5 ? g + 2.0 : 0.0, left = iKind.x > 0.5 ? g * 0.7 : 0.0;
+  vMark = vec2(iMark, g);
+  vQ = position.xy * vec2(wpx + right + left, max(hpx, right + left > 0.0 ? g : hpx)) + vec2((right - left) * 0.5, 0.0);
+  c.xy += vQ / uView.xy * 2.0 * c.w;
   gl_Position = c;
 }`;
 const BAR_FRAG = /* glsl */ `
-varying vec2 vUv; varying vec4 vData; varying vec4 vKind; varying vec2 vPx;
+uniform vec3 uHealthy, uCritical, uElite, uShield, uStatus[3];
+varying vec2 vQ; varying vec4 vData; varying vec4 vKind; varying vec2 vPx; varying vec2 vMark;
+float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+/** Distance to the strokes of a status glyph, p in -1..1. */
+float glyph(vec2 p, float kind) {
+  if (kind < 1.5) { p.x = abs(p.x); return min(seg(p, vec2(0.0, -0.62), vec2(0.5, -0.14)), seg(p, vec2(0.0, 0.0), vec2(0.5, 0.48))); }
+  if (kind < 2.5) return min(seg(p, vec2(0.2, 0.68), vec2(-0.3, -0.04)), min(seg(p, vec2(-0.3, -0.04), vec2(0.3, 0.04)), seg(p, vec2(0.3, 0.04), vec2(-0.2, -0.68))));
+  return min(seg(p, vec2(-0.55, 0.0), vec2(0.55, 0.0)), seg(p, vec2(0.0, -0.55), vec2(0.0, 0.55)));
+}
 float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
-  vec2 px = vUv * vPx, half2 = vPx * 0.5;
+  vec2 px = vQ + vPx * 0.5, half2 = vPx * 0.5;
+  // glyph on a dark disc: a second cue for states the body only shows as a tint
+  vec4 mark = vec4(0.0);
+  if (vMark.x > 0.5) {
+    float r = vMark.y * 0.5;
+    vec2 q = (vQ - vec2(half2.x + r + 1.0, 0.0)) / r;
+    float disc = clamp((1.0 - length(q)) * r + 0.5, 0.0, 1.0);
+    float ink = clamp((0.17 - glyph(q, vMark.x)) * r + 0.5, 0.0, 1.0);
+    mark = vec4(mix(vec3(0.008, 0.010, 0.018), uStatus[int(vMark.x + 0.5) - 1], ink), disc);
+  }
+  if (vKind.x > 0.5) {
+    float r = vMark.y * 0.5;
+    vec2 q = abs(vQ + vec2(half2.x, 0.0)) / r;
+    float d = (1.0 - q.x - q.y) * r * 0.7;                 // elite gem on the left end
+    float on = clamp(d + 0.5, 0.0, 1.0);
+    if (on > mark.a) mark = vec4(mix(vec3(0.012, 0.010, 0.018), mix(uElite, vec3(1.0), 0.35), clamp(d - 0.9, 0.0, 1.0)), on);
+  }
   float slant = (px.y - half2.y) * 0.35;                 // forward-leaning ends
   vec2 p = vec2(px.x - half2.x - slant, px.y - half2.y);
   float d = box(p, vec2(half2.x - half2.y * 0.4, half2.y), 1.0);
   float a = clamp(0.5 - d, 0.0, 1.0);
-  if (a <= 0.0) discard;
+  if (a <= 0.0) {
+    if (mark.a <= 0.0) discard;
+    gl_FragColor = vec4(mark.rgb, mark.a * vData.w * 0.95);
+    return;
+  }
   float x = (p.x + half2.x - half2.y * 0.4 - 1.5) / (vPx.x - half2.y * 0.8 - 3.0);
   float aa = 1.0 / vPx.x;
   float inner = clamp(0.5 - (d + mix(1.5, 1.0, vKind.w)), 0.0, 1.0);
   float split = vKind.z > 0.5 ? 0.66 : 1.0;               // the shield gets the top third
-  float yy = vUv.y;
+  float yy = px.y / vPx.y;
   float hp = vData.x;
-  vec3 hull = mix(vec3(0.80, 0.02, 0.03), vec3(0.72, 0.03, 0.42), smoothstep(0.15, 0.6, hp));
-  if (vKind.x > 0.5) hull = mix(hull, vec3(0.95, 0.30, 0.02), 0.8);
+  vec3 hull = mix(uCritical, uHealthy, smoothstep(0.15, 0.6, hp));
+  if (vKind.x > 0.5) hull = mix(hull, uElite, 0.8);
   vec3 col = vec3(0.012, 0.010, 0.018);
   float hullRow = 1.0 - smoothstep(split - 0.06, split - 0.02, yy);
   if (vKind.z < 0.5) hullRow = 1.0;
@@ -94,16 +129,21 @@ void main() {
   if (vKind.z > 0.5) {
     float row = smoothstep(split + 0.02, split + 0.06, yy);
     col = mix(col, vec3(0.012, 0.03, 0.045), row);
-    col = mix(col, vec3(0.06, 0.55, 0.95), row * smoothstep(vData.y + aa, vData.y - aa, x));
+    col = mix(col, uShield, row * smoothstep(vData.y + aa, vData.y - aa, x));
   }
   if (vKind.y > 0.5) {                                     // phase notches
     float s = abs(fract(x * vKind.y + 0.5) - 0.5) / vKind.y * vPx.x;
     float inside = step(0.02, x) * step(x, 0.98);
     col = mix(col, vec3(0.0), hullRow * inside * (1.0 - smoothstep(0.8, 1.8, s)));
   }
+  else if (vPx.x > 26.0) {                                 // the last quarter is marked off: left of it, nearly dead
+    float q = abs(x - 0.25) * vPx.x;
+    col = mix(col, vec3(0.0), hullRow * (1.0 - smoothstep(0.5, 1.2, q)) * 0.85);
+  }
   vec3 rim = vKind.x > 0.5 ? vec3(0.80, 0.40, 0.05) : vKind.y > 0.5 ? vec3(0.45, 0.18, 0.75) : vec3(0.012, 0.010, 0.018);
   col = mix(rim, col, inner);
-  gl_FragColor = vec4(col, a * vData.w * mix(0.95, 0.9, inner));
+  col = mix(col, mark.rgb, mark.a);
+  gl_FragColor = vec4(col, max(a, mark.a) * vData.w * mix(0.95, 0.9, inner));
 }`;
 
 // ───────────────────────────────────────────────────────────── domes
@@ -276,7 +316,12 @@ export class Overlays {
   private moundN = 0;
   /** Strength each dome or bubble was asked for this frame. */
   private bubbleK = new Float32Array(MAX_DOMES);
-  private barU = { uView: { value: new THREE.Vector4(1920, 1080, 0, 0) } };
+  private barU = {
+    uView: { value: new THREE.Vector4(1920, 1080, 0, 0) },
+    uHealthy: { value: new THREE.Color() }, uCritical: { value: new THREE.Color() }, uElite: { value: new THREE.Color() }, uShield: { value: new THREE.Color() },
+    uStatus: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+  };
+  private safe: boolean | null = null;
   private domeU = {
     uShell: { value: Array.from({ length: MAX_SHELLS }, () => new THREE.Vector4()) }, uShellK: { value: new Float32Array(MAX_SHELLS) }, uShellN: { value: 0 },
     uTime: { value: 0 }, uDepth: { value: null as THREE.Texture | null }, uDepthP: { value: new THREE.Vector4() }, uHasDepth: { value: 0 },
@@ -298,7 +343,7 @@ export class Overlays {
     const quad = new THREE.PlaneGeometry(1, 1);
     this.bars = new Pool(quad, new THREE.ShaderMaterial({
       uniforms: this.barU, vertexShader: BAR_VERT, fragmentShader: BAR_FRAG, transparent: true, depthWrite: false, depthTest: true, toneMapped: false,
-    }), MAX_BARS, { iPos: 4, iData: 4, iKind: 4 }, 'enemy_bars');
+    }), MAX_BARS, { iPos: 4, iData: 4, iKind: 4, iMark: 1 }, 'enemy_bars');
     this.bars.mesh.renderOrder = 60;
 
     const sphere = new THREE.IcosahedronGeometry(1, 9);
@@ -326,6 +371,15 @@ export class Overlays {
     parent.add(this.bars.mesh, this.domes.mesh, this.sigils.mesh, this.mounds);
   }
 
+  /** Bar colours for the current setting; does something only when it changed. */
+  setColorblind(on: boolean): void {
+    if (this.safe === on) return;
+    this.safe = on;
+    const c = stateColors({ colorblind: on }), u = this.barU;
+    u.uHealthy.value.set(c.hull.healthy); u.uCritical.value.set(c.hull.critical); u.uElite.value.set(c.hull.elite); u.uShield.value.set(c.hull.shield);
+    u.uStatus.value[0].set(c.status.slowed); u.uStatus.value[1].set(c.status.stunned); u.uStatus.value[2].set(c.status.healing);
+  }
+
   begin(dt: number, realDt = dt): void {
     this.domeU.uTime.value += dt;
     this.dt = realDt;
@@ -334,11 +388,12 @@ export class Overlays {
     this.domeU.uShellN.value = 0;
   }
 
-  /** `must`: always shown in full (elites, bosses, the unit under the pointer). `slim`: short thin bar of a small kind. */
-  bar(owner: BarOwner, x: number, y: number, z: number, width: number, hp: number, shield: number, lag: number, alpha: number, elite: boolean, segments: number, hasShield: boolean, slim: boolean, must: boolean): void {
+  /** `must`: always shown in full (elites, bosses, the unit under the pointer). `slim`: short thin bar of a small kind. `mark`: 1 slowed, 2 stunned, 3 being healed. */
+  bar(owner: BarOwner, x: number, y: number, z: number, width: number, hp: number, shield: number, lag: number, alpha: number, elite: boolean, segments: number, hasShield: boolean, slim: boolean, must: boolean, mark: 0 | 1 | 2 | 3 = 0): void {
     const p = this.bars, i = p.n * 4;
     if (p.n >= p.cap) return;
-    const [a, b, c] = p.data;
+    const [a, b, c, m] = p.data;
+    m[p.n] = mark;
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = width;
     b[i] = hp; b[i + 1] = shield; b[i + 2] = lag; b[i + 3] = alpha;
     c[i] = elite ? 1 : 0; c[i + 1] = segments; c[i + 2] = hasShield ? 1 : 0; c[i + 3] = slim ? 1 : 0;
@@ -353,7 +408,7 @@ export class Overlays {
    * whatever would overlap it fades out until there is room.
    */
   private declutter(): void {
-    const p = this.bars, n = p.n, [pos, look, kind] = p.data, cam = this.engine.camera, B = this.box, order = this.order;
+    const p = this.bars, n = p.n, [pos, look, kind, mark] = p.data, cam = this.engine.camera, B = this.box, order = this.order;
     const h = this.size.y, k = h / 1080, py = cam.projectionMatrix.elements[5] * h * 0.5;
     order.length = n;
     for (let i = 0; i < n; i++) {
@@ -361,7 +416,7 @@ export class Overlays {
       order[i] = i;
       const v = this.v.set(pos[o], pos[o + 1], pos[o + 2]).applyMatrix4(cam.matrixWorldInverse), z = Math.max(-v.z, 0.1), slim = kind[o + 3] > 0.5;
       const w = Math.min((slim ? 60 : 92) * k, Math.max((slim ? 17 : 24) * k, (pos[o + 3] * py) / z));
-      B[o] = (v.x * py) / z; B[o + 1] = (v.y * py) / z; B[o + 2] = w * 0.5; B[o + 3] = Math.max(slim ? 5 : 7, w * 0.17);
+      B[o] = (v.x * py) / z; B[o + 1] = (v.y * py) / z; B[o + 2] = w * 0.5 + (mark[i] > 0 ? 6 * k : 0); B[o + 3] = Math.max(slim ? 5 : 7, w * 0.17);
     }
     order.sort(this.byRank);
     let m = 0;

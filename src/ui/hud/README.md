@@ -23,7 +23,9 @@
 `1–9 0 -` towers and ability letters come from the hotkeys in HudState. `Esc` cancel → deselect → pause menu ·
 `Space` pause · `+` `=` `]` faster · `[` `Shift+-` `Numpad -` slower · `U` upgrade · `X` or `Del` sell (twice for Mk III) · `T` targeting ·
 `N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS (`Settings.showFps`).
+`Enter` and `Space` press a HUD button instead when the player tabbed to it.
 
+- The speed selector offers 1, 2 and 4×. A mission started with `speed=8` also shows 8× until another speed is chosen (`speedChoices`).
 - Plain `-` belongs to the eleventh tower; it only slows time when no tower claims it.
 - `W A S D Q E` are the camera's: do not give abilities those keys.
 - **The HUD owns these keys.** It listens in the capture phase and stops what it handles, so the game's input layer must

@@ -1,5 +1,5 @@
 /** `createAudio()` — assembles mixer, sound bank, SFX player, music engine and voice chain into the AudioApi. */
-import type { AudioApi, MusicState, SfxLoopHandle, VoicePlayback } from '../core/engine';
+import type { AudioApi, MusicState, SfxCueHandle, SfxLoopHandle, VoicePlayback } from '../core/engine';
 import type { Speaker, Vec3 } from '../core/types';
 import { SoundBank } from './bank';
 import { type Mixer, createMixer } from './mixer';
@@ -49,7 +49,7 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
   const bank = new SoundBank(ctx, { worker: opts.worker });
   bank.preloadAll();
   const player = new SfxPlayer(mixer, bank);
-  const voice = new VoiceManager(mixer, (id) => player.play(id));
+  const voice = new VoiceManager(mixer, (id) => player.play(id), (mono, sr, who) => bank.prepareVoice(mono, sr, who));
   const music = new MusicEngine(ctx, { dry: mixer.musicIn, verb: mixer.musicVerb }, (id) => bank.pick(id));
   let disposed = false;
   let speed = 1;
@@ -81,6 +81,10 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
     },
     loop(id: string, o?: { pos?: Vec3; gain?: number; pitch?: number }): SfxLoopHandle {
       return player.loop(id, o);
+    },
+    cue(id, o): SfxCueHandle {
+      if (disposed || ctx.state !== 'running') return { stop() {} };
+      return player.cue(id, o);
     },
     setListener(pos, forward, up) {
       player.setListener(pos, forward, up);

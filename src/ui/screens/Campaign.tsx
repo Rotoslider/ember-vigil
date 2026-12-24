@@ -8,7 +8,7 @@ import { Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, fmtRoman, fmtTime, useBridge } from '../lib';
 import { DIFFICULTY, insightReward } from '../../data';
 import {
-  BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, bestMedal, biomeStyle, menuMemory, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav,
+  BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, menuMemory, missionBiome, missionStatus, nextMissionOf, openingOf, usePrimaryKey, useSpatialNav,
 } from './parts';
 import type { MissionStatus } from './parts';
 import './campaign.css';
@@ -27,10 +27,10 @@ export function Campaign(): VNode {
   const { state, commands: cmd } = useBridge();
   const c = state.campaigns.value.find((x) => x.origin === 'core');
   const prof = state.profile.value;
-  const [diff, setDiffState] = useState(menuMemory.difficulty);
+  const [diff, setDiffState] = useState(() => currentDifficulty(prof));
   const [sel, setSelState] = useState<string | null>(() => menuMemory.missionId ?? nextMissionOf(c, prof)?.id ?? null);
   const setSel = (id: string): void => { menuMemory.missionId = id; setSelState(id); };
-  const setDiff = (d: typeof diff): void => { menuMemory.difficulty = d; setDiffState(d); };
+  const setDiff = (d: typeof diff): void => { chooseDifficulty(d); setDiffState(d); };
   useEffect(() => { if (!sel && c) setSelState(nextMissionOf(c, prof)?.id ?? null); }, [c]);
   useSpatialNav();
 
@@ -125,7 +125,7 @@ export function Campaign(): VNode {
               <p class="ev-t-body">{m.subtitle ?? c.chapters[node.chapter].blurb}</p>
               <div class="ev-camp__facts">
                 {m.waves.length > 0 && <span><Icon name="wave" /><b>{m.waves.length}</b> waves</span>}
-                <span><Icon name="ember" /><b>{Math.max(1, m.map.coreCount + DIFFICULTY[diff].coreDelta)}</b> cores</span>
+                <span><Icon name="ember" /><b>{openingOf(m, diff, prof.tech).cores}</b> cores</span>
                 <span><Icon name="insight" /><b>{insightReward({ base: m.insightReward, medal: 'gold', difficulty: diff, firstClear: !best?.victory })}</b> Insight for gold</span>
               </div>
               <div class="ev-camp__medals" role="group" aria-label="Difficulty">

@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import type { AudioApi, VoicePlayback } from '../core/engine';
-import type { DialogueLine, WavePlan } from '../core/types';
+import { TOWER_KINDS, type DialogueLine, type EnemyKind, type WavePlan } from '../core/types';
+import { BARKS } from '../content';
 import { HeuristicDirector, missionContext, planCost } from '../director';
-import { ENEMIES } from '../data';
-import { Advisor, type AdvisorLineMeta } from './advisor';
+import { ENEMIES, TOWERS } from '../data';
+import { Advisor, recommend, type AdvisorLineMeta } from './advisor';
 import { progression, templateExpansion, writeExpansion } from './atlas';
 import { LlmDirector, TAUNT_MAX_WORDS, buildDirectorPrompt, finishTaunt, sharesToCounts } from './chorus';
 import { extractJson, type SpeechRequest } from './client';
@@ -327,6 +328,35 @@ describe('Advisor', () => {
       expect(lines[0].line.text).toContain(word);
     }
   });
+  it('does not offer a refund where nothing can be sold', () => {
+    const say = (sellValue: number, r: number): string => {
+      const lines: string[] = [];
+      const a = new Advisor(fakeClient(null), { onLine: (l) => lines.push(l.text), now: () => 100, rng: { next: () => r }, useLlm: false });
+      const d = makeDigest();
+      a.notify('towerIdle', { ...d, towers: d.towers.map((t) => ({ ...t, sellValue })) });
+      return lines[0];
+    };
+    expect(say(112, 0)).toContain('money back');
+    for (const r of [0, 0.4, 0.9]) expect(say(0, r)).not.toMatch(/money back|Move it/);
+  });
+  it('announces each boss with its own lines', () => {
+    for (const boss of ['seraph', 'cantor'] as const) {
+      const { a, lines } = setup(fakeClient(null));
+      a.update(makeDigest());
+      a.update(makeDigest({ timeSec: 301, enemies: { [boss]: 1 } }));
+      expect(lines[0].meta).toMatchObject({ situation: 'bossSpawn', priority: 3 });
+      expect((BARKS[`enemySeen.${boss}`].vesta ?? []).map((l) => l.text)).toContain(lines[0].line.text);
+    }
+  });
+  it('recommends only what works against what is coming, or says what to save for', () => {
+    const tip = (kind: EnemyKind, flux: number): string =>
+      recommend(makeDigest({ flux, towers: [], lanePressure: {}, preview: [{ kind, count: 4 }], allowedTowers: TOWER_KINDS.map((k) => ({ kind: k, cost: TOWERS[k].levels[0].cost })) }))?.text ?? '';
+    expect(tip('manta', 150)).toMatch(/^Save for a Javelin, 200 flux\. Mantas/);
+    expect(tip('manta', 200)).toMatch(/^A Javelin/);
+    expect(tip('wisp', 100)).toMatch(/^A Sentry/);
+    expect(tip('burrower', 160)).toMatch(/^Save for a Quake/);
+    expect(tip('burrower', 240)).toMatch(/^A Quake/);
+  });
   it('gives intel without leaking what the Warden cannot know', async () => {
     const ctx = CONTEXTS.sentries();
     const plan = new HeuristicDirector().plan(ctx);
@@ -542,6 +572,38 @@ describe('VoiceDirector', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(await all).toEqual(['cut']);
     expect(v.pending).toBe(0);
+  });
+  it('holds back what has not been heard yet, and lets important lines pass', async () => {
+    const slow = async (): Promise<ArrayBuffer> => { await new Promise((r) => setTimeout(r, 1500)); return wav(500); };
+    const { v, audio, shown } = setup(slow, 500);
+    const live = v.speak(line('Live.'));
+    const stale = v.speak(line('Stale.'), { maxWaitMs: 3000 });
+    await vi.advanceTimersByTimeAsync(800);
+    v.hold(VOICE_PRIORITY.dialogue); // its speech is still on the way
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(audio.played).toHaveLength(0);
+    const story = v.speak(line('Story.'), { priority: VOICE_PRIORITY.dialogue });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await story).toBe('voiced');
+    expect(shown.map((s) => s.text)).toEqual(['Story.']);
+    expect(v.pending).toBe(2);
+    v.hold(-Infinity);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await live).toBe('voiced');
+    expect(await stale).toBe('dropped');
+    expect(shown.map((s) => s.text)).toEqual(['Story.', 'Live.']);
+  });
+  it('falls silent at once when voices are switched off, and goes on in writing', async () => {
+    const { v, audio, shown } = setup(async () => wav(5000), 5000);
+    const heard = v.speak(line('Heard.'));
+    const next = v.speak(line('Next.'));
+    await vi.advanceTimersByTimeAsync(100);
+    v.setVoices(false);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await heard).toBe('cut');
+    expect(await next).toBe('subtitled');
+    expect(audio.played).toHaveLength(1);
+    expect(shown.map((s) => s.voiced)).toEqual([true, false]);
   });
   it('prewarms, and gives up when the service is gone', async () => {
     const lines = Array.from({ length: 8 }, (_, i) => line(`Line ${i}.`));

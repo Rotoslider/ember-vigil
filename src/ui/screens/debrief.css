@@ -6,6 +6,9 @@
 .is-win .ev-debrief__title { background: linear-gradient(180deg, #fff6dc, #ffd27a 55%, #ff9a35); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 1.5rem rgba(255, 140, 40, 0.5)); }
 .ev-debrief__grid { grid-template-columns: 27rem minmax(0, 1fr) 35rem; gap: var(--sp-5); position: relative; }
 
+/* a 4:3 window is short of width: the tower table needs the room more than its neighbours */
+@media (max-width: 1200px) { .ev-debrief__grid { grid-template-columns: 22rem minmax(0, 1fr) 25rem; } }
+
 .ev-debrief__stage { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .ev-debrief__medal { position: relative; width: 19rem; height: 18rem; display: grid; place-items: center; }
 .ev-debrief__medal > i { position: absolute; left: 50%; top: 50%; border-radius: 50%; }

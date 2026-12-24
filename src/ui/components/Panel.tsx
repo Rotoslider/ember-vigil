@@ -80,6 +80,8 @@ export interface PanelProps {
   onPointerEnter?: (e: PointerEvent) => void;
   onPointerLeave?: (e: PointerEvent) => void;
   role?: AriaRole;
+  /** -1 lets code put the focus on the panel (dialogs). */
+  tabIndex?: number;
   'aria-label'?: string;
 }
 
@@ -97,6 +99,7 @@ export function Panel(p: PanelProps): VNode {
     <section
       ref={p.elRef}
       role={p.role}
+      tabIndex={p.tabIndex}
       aria-label={p['aria-label']}
       class={cx(
         'ev-panel', `ev-panel--${variant}`, `ev-tone-${p.tone ?? 'cyan'}`, `ev-panel--pad-${p.pad ?? 'md'}`,

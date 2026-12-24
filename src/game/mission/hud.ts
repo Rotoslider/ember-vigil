@@ -83,6 +83,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   let comms: CommsEntry[] = [];
   let nextId = 1;
   let speaking: Speaker | null = null;
+  let featured: number | null = null;
   let advisorBusy = false;
   let listening = false;
   let intent: string | null = null;
@@ -196,7 +197,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       flux: Math.floor(s.flux), interestRate: s.interestRate, cores: same(prev.cores, cores) ? prev.cores : cores,
       wave: wave(prev.wave), speed: input.speed, paused: input.paused, score: s.score, timeSec: s.time,
       buildMenu: buildMenu(prev.buildMenu), placing: input.placing, selection: selection(input), abilities: abilities(prev.abilities),
-      aiming: input.aiming, hover: hover(prev.hover ?? null, input), comms, speaking, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
+      aiming: input.aiming, hover: hover(prev.hover ?? null, input), comms, speaking, featured, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
       missionName: launch.mission.name, fps: Math.round(fps),
     };
   }
@@ -217,11 +218,19 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
     },
     pushComms(entry) {
       comms = [...comms, { id: nextId++, speaker: entry.speaker, text: entry.text, kind: entry.kind, time: s.time }].slice(-MAX_COMMS);
+      // An answer is written down at once, but its turn to be heard may come later.
+      if (speaking === null && entry.speaker !== 'warden' && entry.speaker !== 'system') featured = nextId - 1;
       dirty = true;
     },
     setIntent(text) { intent = text; dirty = true; },
     setPreview(entries) { preview = entries; dirty = true; },
-    setSpeaking(speaker) { if (speaking !== speaker) { speaking = speaker; dirty = true; } },
+    setSpeaking(speaker, text) {
+      const said = text === undefined ? undefined : comms.findLast((c) => c.speaker === speaker && c.text === text);
+      if (speaking === speaker && (!said || said.id === featured)) return;
+      speaking = speaker;
+      if (said) featured = said.id;
+      dirty = true;
+    },
     setAdvisorBusy(busy) { if (advisorBusy !== busy) { advisorBusy = busy; dirty = true; } },
     setListening(on) { if (listening !== on) { listening = on; dirty = true; } },
     waveStarted() {

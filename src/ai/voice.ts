@@ -68,6 +68,8 @@ interface Item {
   /** Set while playing. */
   stop?: () => void;
   cut?: boolean;
+  /** Speech is being heard. */
+  audible?: boolean;
 }
 
 const MAX_QUEUE = 24;
@@ -124,6 +126,8 @@ export class VoiceDirector {
   private current: Item | null = null;
   private nextId = 1;
   private voices: boolean;
+  /** Lines of lower priority wait. */
+  private floor = -Infinity;
   private readonly cache = new Map<string, CacheEntry>();
   private cached = 0;
   private readonly slots = { urgent: { busy: 0, queue: [] as (() => void)[] }, background: { busy: 0, queue: [] as (() => void)[] } };
@@ -134,9 +138,19 @@ export class VoiceDirector {
     this.voices = opts.voices ?? true;
   }
 
-  /** Settings.aiVoices. Takes effect from the next line. */
+  /** Settings.aiVoices. Switching it off also ends the line being heard; what follows is subtitled. */
   setVoices(on: boolean): void {
+    if (this.voices && !on && this.current?.audible) this.cut(this.current);
     this.voices = on;
+  }
+
+  /**
+   * Lines of a priority below `floor` do not start until a lower floor is set; one whose speech is still on its way goes
+   * back into the queue. The line being heard goes on (see skip()). maxWaitMs keeps counting.
+   */
+  hold(floor: number): void {
+    this.floor = floor;
+    void this.run();
   }
 
   /** Who has the floor, voiced or not. */
@@ -256,19 +270,25 @@ export class VoiceDirector {
     if (this.running) return;
     this.running = true;
     try {
-      for (let item = this.queue.shift(); item; item = this.queue.shift()) {
+      for (let item = this.take(); item; item = this.take()) {
         if (Date.now() > item.expires) {
           this.finish(item, 'dropped');
           continue;
         }
         this.current = item;
-        let outcome: SpeakOutcome;
+        let outcome: SpeakOutcome | 'held';
         try {
           outcome = await this.perform(item);
         } catch {
           outcome = 'subtitled'; // a subscriber or the audio layer threw: carry on with the next line
         }
         this.current = null;
+        if (outcome === 'held') {
+          const { priority } = item;
+          const at = this.queue.findIndex((q) => q.priority <= priority);
+          this.queue.splice(at < 0 ? this.queue.length : at, 0, item);
+          continue;
+        }
         this.finish(item, outcome);
         if (this.queue.length && !item.cut) await sleep(this.opts.gapMs ?? 250);
       }
@@ -278,7 +298,12 @@ export class VoiceDirector {
     }
   }
 
-  private async perform(item: Item): Promise<SpeakOutcome> {
+  /** The next line that may start now. */
+  private take(): Item | undefined {
+    return this.queue.length && this.queue[0].priority >= this.floor ? this.queue.shift() : undefined;
+  }
+
+  private async perform(item: Item): Promise<SpeakOutcome | 'held'> {
     const { line } = item;
     const stopped = new Promise<void>((r) => { item.stop = r; });
     const wait = this.opts.ttsWaitMs ?? 5000;
@@ -286,6 +311,7 @@ export class VoiceDirector {
     if (this.queue[0]) void first.then(() => this.queue[0] && this.fetchAll(this.queue[0]));
     const data = await Promise.race([first, sleep(wait).then(() => null), stopped.then(() => null)]);
     if (item.cut) return 'dropped';
+    if (item.priority < this.floor) return 'held';
     const audio = this.opts.audio;
     if (!data || !audio || !this.voices) {
       const ms = subtitleMs(line.text);
@@ -293,6 +319,7 @@ export class VoiceDirector {
     }
     const ms = wavMs(data) ?? subtitleMs(line.text);
     const shown = item.parts.length > 1 ? Math.max(ms, subtitleMs(line.text)) : ms;
+    item.audible = true;
     return this.show(item, true, shown, this.playParts(item, data, audio));
   }
 

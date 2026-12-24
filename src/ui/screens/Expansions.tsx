@@ -5,7 +5,7 @@ import type { CampaignDef } from '../../core/types';
 import { Badge, Button, Panel, Portrait, ProgressBar, ScreenShell, ScrollArea, TextInput, TypeText } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import { cx, fmtPct, useBridge } from '../lib';
-import { DIFF_LIST, Planet, bestMedal, biomeStyle, menuMemory, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav } from './parts';
+import { DIFF_LIST, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav } from './parts';
 import './expansions.css';
 
 const IDEAS = ['A dead Hearth under the ice that starts answering', 'A supply convoy crossing the dunes, hunted', 'The forge runs out of time', 'A quiet orbital posting that is not quiet'];
@@ -25,10 +25,10 @@ export function Expansions(): VNode {
   const job = state.expansion.value;
   const writing = job.status === 'writing';
   const wish = job.prompt ?? '';
-  // open what has just been written
+  // open what has just been written: the newest is first
   const was = useRef(job.status);
   useEffect(() => {
-    if (was.current === 'writing' && job.status === 'idle') setOpenId(list[list.length - 1]?.id ?? null);
+    if (was.current === 'writing' && job.status === 'idle') setOpenId(list[0]?.id ?? null);
     was.current = job.status;
   }, [job.status]);
   const cur = list.find((c) => c.id === openId) ?? list[0];
@@ -38,8 +38,8 @@ export function Expansions(): VNode {
     cmd.generateExpansion(p);
     setPrompt('');
   };
-  const play = (c: CampaignDef | undefined, id?: string): void => { const m = id ?? nextMissionOf(c, prof)?.id; if (m) cmd.openBriefing(m, menuMemory.difficulty); };
-  const [diff, setDiff] = useState(menuMemory.difficulty);
+  const [diff, setDiff] = useState(() => currentDifficulty(prof));
+  const play = (c: CampaignDef | undefined, id?: string): void => { const m = id ?? nextMissionOf(c, prof)?.id; if (m) cmd.openBriefing(m, diff); };
   useSpatialNav();
   usePrimaryKey(() => { cmd.uiSound('confirm'); play(cur); }, !!cur?.missions.length);
   return (
@@ -112,7 +112,7 @@ export function Expansions(): VNode {
                             })}
                           </ol>
                           <div class="ev-row ev-gap-2">
-                            {DIFF_LIST.map((d) => <Button key={d.id} size="sm" tone={d.tone} active={d.id === diff} onClick={() => { menuMemory.difficulty = d.id; setDiff(d.id); }}>{d.name}</Button>)}
+                            {DIFF_LIST.map((d) => <Button key={d.id} size="sm" tone={d.tone} active={d.id === diff} onClick={() => { chooseDifficulty(d.id); setDiff(d.id); }}>{d.name}</Button>)}
                           </div>
                         </>
                       )}

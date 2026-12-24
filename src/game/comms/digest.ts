@@ -6,7 +6,10 @@ import type { PreviewEntry } from '../../director';
 import type { EnemyState, Sim, SimEvent } from '../../sim';
 import type { MissionRuntime } from '../types';
 
-export const canSee = (e: EnemyState): boolean => e.visible && !e.burrowed && (!e.cloaked || e.revealed);
+/** The player can tell that it is there: the unit itself, or the furrow of one that travels underground. */
+export const canNotice = (e: EnemyState): boolean => e.visible && (!e.cloaked || e.revealed);
+/** The unit itself is in the open. */
+export const canSee = (e: EnemyState): boolean => canNotice(e) && !e.burrowed;
 
 export class DigestBuilder {
   private readonly builtAt = new Map<number, number>();
@@ -39,7 +42,7 @@ export class DigestBuilder {
     }
     const enemies: Partial<Record<EnemyKind, number>> = {};
     let seen = 0;
-    for (const e of s.enemies) if (canSee(e)) { enemies[e.kind] = (enemies[e.kind] ?? 0) + 1; seen++; }
+    for (const e of s.enemies) if (canNotice(e)) { enemies[e.kind] = (enemies[e.kind] ?? 0) + 1; seen++; }
     const hud = this.rt.services.ui.hud.peek();
     return {
       missionId: mission.id, missionName: mission.name, biome: mission.map.biome, difficulty,

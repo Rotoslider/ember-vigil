@@ -27,9 +27,9 @@ export const ENEMY_SEEN: Record<EnemyKind, readonly string[]> = {
     'A Husk is mostly wall. Mind whatever is using it as one.',
   ],
   dart: [
-    '[urgent] Dart. If anything is lying loose, that is where it is going.',
+    '[urgent] Dart. If anything is lying loose on its road, it will be there first.',
     'Darts, and very fast. A Stasis field will spoil their day.',
-    'A Dart runs for dropped cores before anything else. Try not to drop one.',
+    'A Dart is first to any core that falls in its path. Try not to drop one.',
     '[urgent] Something quick on two legs. Dart, coming through.',
     'Darts on the road. Your slow turrets will be late to this conversation.',
     'That is a Dart. Thin as paper, if you can hit it.',
@@ -84,7 +84,7 @@ export const ENEMY_SEEN: Record<EnemyKind, readonly string[]> = {
   ],
   crusher: [
     '[urgent] Crusher. Everything that can reach it should be reaching it.',
-    'That is a Crusher. It takes two cores at a time and does not notice the weight.',
+    'That is a Crusher. It takes two cores at a time and hardly slows for them.',
     'I can feel it through the floor sensors. Crusher on the road.',
     'Crusher. Slow it, mark it, and do not look away.',
     '[grave] A Crusher. It is a long walk to the cage. We need all of it.',

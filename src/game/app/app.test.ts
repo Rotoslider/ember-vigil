@@ -7,8 +7,10 @@ import { TECH } from '../../data';
 import { USUAL_HULL, validateMap } from '../../mapgen';
 import type { MissionLaunch, MissionOutcome } from '../types';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, nextOpenMission, paceOf } from './campaign';
-import { askedMissions, createExpansion, factsOf, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
+import { askedMissions, createExpansion, factsOf, loadExpansions, loadJob, saveExpansion, saveJob, withExpansion } from './expansions';
 import { readParams } from './params';
+import { menuMusic } from './quiet';
+import { STATES } from '../../audio/music/data';
 import { memoryStore, newProfile, sanitizeProfile, sanitizeSettings } from './persist';
 import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
 import { challengeCode, dailyChallenge, readChallengeCode } from '../../data';
@@ -218,7 +220,10 @@ describe('playing it again', () => {
     const run = await resolveSkirmish(config, newProfile(), offline());
     expect(f.map).toEqual(run.mission.map);
     expect(f.kinds).toEqual(run.mission.allowedEnemies);
-    expect(f.ground!.hull).toBeCloseTo(run.effects!.enemyHpMult / USUAL_HULL, 1);
+    expect(f.ground!.hull * f.arsenal).toBeCloseTo(run.effects!.enemyHpMult / USUAL_HULL, 1);
+    expect(f.arsenal).toBeLessThan(0.6);
+    const owned: Profile = { ...newProfile(), unlockedTowers: ['arc', 'rail'], unlockedAbilities: ['orbital_lance'] };
+    expect(forecast(config, owned).arsenal).toBe(1);
     expect(forecast({ ...config, mapSource: 'atlas' }, newProfile()).map).toBeNull();
   });
   it('sends different casts for different seeds, and flyers where there is an air lane', async () => {
@@ -238,6 +243,13 @@ describe('expansions', () => {
     expect(askedMissions('Four missions on a frozen moon.')).toBe(4);
     expect(askedMissions('I want 3 short missions, all at night')).toBe(3);
     expect(askedMissions('A convoy, hunted. Mission control is silent.')).toBeUndefined();
+  });
+
+  it('puts a finished one first among the expansions, as a reload would', () => {
+    const camp = (id: string, origin: CampaignDef['origin']): CampaignDef => ({ id, name: id, blurb: '', chapters: [], missions: [], origin });
+    const list = [camp('core', 'core'), camp('new', 'atlas'), camp('old', 'atlas')];
+    expect(withExpansion(list, camp('fresh', 'atlas')).map((x) => x.id)).toEqual(['core', 'fresh', 'new', 'old']);
+    expect(withExpansion(list, camp('old', 'atlas')).map((x) => x.id)).toEqual(['core', 'old', 'new']);
   });
 
   it('writes, saves and lists a playable campaign without the LLM', async () => {
@@ -265,6 +277,15 @@ describe('expansions', () => {
     expect((await loadExpansions(ai)).map((x) => x.id)).toEqual([c.id]);
     await saveJob(ai, null);
     expect(await loadJob(ai)).toBeNull();
+  });
+});
+
+describe('music in the menus', () => {
+  it('forgets the battle and is lively enough for the theme', () => {
+    const now = { state: 'crisis', intensity: 0.1, threat: 0.58 };
+    menuMusic({ setState: (v) => { now.state = v; }, setIntensity: (v) => { now.intensity = v; }, setThreat: (v) => { now.threat = v; }, setBiome() {} }, 'menu');
+    expect(now).toMatchObject({ state: 'menu', threat: 0 });
+    expect(now.intensity).toBeGreaterThanOrEqual(STATES.menu.enter.lead);
   });
 });
 

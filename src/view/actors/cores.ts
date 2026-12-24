@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { FxHandle, SfxLoopHandle } from '../../core/engine';
 import { clamp01, damp, smoothstep } from '../../core/util';
 import type { CoreState, SimEvent } from '../../sim';
+import { SAFE_COLORS } from '../shared/palette';
 import type { FrameInfo } from '../types';
 import { COL, type ActorShared } from './common';
 import { GLOW, MARK } from './fxGlow';
@@ -10,6 +11,8 @@ import type { RigBatch } from './rig';
 
 type LoopMode = 'none' | 'home' | 'loose' | 'trail' | 'rush';
 const LOST_TIME = 1.15;
+/** Colour-blind mode: the light around a core says its state by itself (orange = taken, white = loose, blue = lost). */
+const SAFE = { carried: new THREE.Color(SAFE_COLORS.core.carried), adrift: new THREE.Color(SAFE_COLORS.core.adrift).multiplyScalar(0.42), lost: new THREE.Color(SAFE_COLORS.hull.shield) };
 /** Seconds between alarm heartbeats of a dropped core. */
 const BEAT = 0.72;
 
@@ -228,9 +231,11 @@ export class CoreActors {
     else if (c.state === 'carried') v.idle?.setIntensity?.(0.3 * fit); // let the carrier stay readable
 
     // halo: visible from any zoom; loose cores keep a much larger minimum size and shine through cover
-    this.col.copy(COL.ember);
-    if (c.state === 'dropped') this.col.lerp(COL.alarm, 0.55 + 0.4 * pulse);
-    else if (c.state === 'carried') this.col.lerp(COL.magenta, 0.12 + 0.12 * Math.sin(f.time * 7));
+    const safe = ctx.settings.colorblind;
+    this.col.copy(safe && loose ? (c.state === 'carried' ? SAFE.carried : SAFE.adrift) : COL.ember);
+    const pool = safe ? this.col : COL.ember;
+    if (!safe && c.state === 'dropped') this.col.lerp(COL.alarm, 0.55 + 0.4 * pulse);
+    else if (!safe && c.state === 'carried') this.col.lerp(COL.magenta, 0.12 + 0.12 * Math.sin(f.time * 7));
     if (loose) {
       const urgent = c.state === 'dropped' ? 1 + pulse * 0.6 : 1;
       glow.add(GLOW.halo, v.pos, (c.state === 'carried' ? 1.2 + 1.4 * fit : 3.6) * urgent, this.col, (c.state === 'carried' ? 0.75 + 0.65 * fit : 1.4) * urgent, 30, 0.45, v.seed);
@@ -241,8 +246,8 @@ export class CoreActors {
         marks.disc(MARK.alarm, v.pos.x, gy, v.pos.z, 4.4, this.col, 1.7, beat);
         glow.add(GLOW.ring, v.pos, 0.9 + beat * 1.9, this.col, (1 - beat) * 0.9, 18 + beat * 26, 0.6);
       } else {
-        marks.disc(MARK.glow, v.pos.x, gy, v.pos.z, c.rushing ? 6 : 4.6, COL.ember, (c.state === 'carried' ? 0.7 : 1.2) * near);
-        if (c.state !== 'carried') marks.disc(MARK.ring, v.pos.x, gy, v.pos.z, 1.25 + 0.12 * Math.sin(f.time * 4), COL.ember, 1.1, 0.05);
+        marks.disc(MARK.glow, v.pos.x, gy, v.pos.z, c.rushing ? 6 : 4.6, pool, (c.state === 'carried' ? 0.7 : 1.2) * near);
+        if (c.state !== 'carried') marks.disc(MARK.ring, v.pos.x, gy, v.pos.z, 1.25 + 0.12 * Math.sin(f.time * 4), pool, 1.1, 0.05);
       }
     } else {
       glow.add(GLOW.halo, v.pos, 1.7, COL.ember, 0.62 + 0.1 * Math.sin(f.time * 2.3 + v.seed * 9), 7, 0, v.seed);
@@ -280,11 +285,12 @@ export class CoreActors {
     v.pos.y += Math.sin(ang * 0.8) * r * 0.6;
     v.pos.z += Math.sin(ang) * r;
     v.spin += f.gameDt * (3 + 16 * k);
-    this.col.copy(COL.ember).lerp(COL.alarm, k);
+    const end = this.sh.ctx.settings.colorblind ? SAFE.lost : COL.alarm;
+    this.col.copy(COL.ember).lerp(end, k);
     const flicker = 0.7 + 0.3 * Math.sin(v.lostT * 70);
     this.sh.glow.add(GLOW.halo, v.pos, 3.4 + 3 * pull, this.col, (1.4 + 2.2 * pull) * flicker, 34, 0.7, v.seed);
     this.sh.glow.add(GLOW.star, v.pos, 2.5 + 5 * pull, COL.emberHot, (0.8 + 2 * pull) * flicker, 26, 0.5, v.seed);
-    this.sh.glow.add(GLOW.ring, v.exit, 4.5 * (1 - k) + 0.3, COL.alarm, 0.9 * smoothstep(0, 0.3, k), 10, 0.5);
+    this.sh.glow.add(GLOW.ring, v.exit, 4.5 * (1 - k) + 0.3, end, 0.9 * smoothstep(0, 0.3, k), 10, 0.5);
     this.e.set(v.spin * 0.6, v.spin * 0.4, 0);
     this.push(v.pos, v.scale * (1 - smoothstep(0.7, 1, k) * 0.9), v.spin, (1.4 + 2 * k) * flicker);
   }

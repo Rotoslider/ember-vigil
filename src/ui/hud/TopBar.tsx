@@ -5,7 +5,7 @@ import type { HudState } from '../../core/ui';
 import { Badge, Button, IconButton, Keycap, NumberTicker, Panel, SegmentedControl, Tooltip, TooltipCard } from '../components';
 import { Icon, SpeedIcon } from '../icons';
 import { cx, fmtInt, fmtSigned, fmtTime, useBridge } from '../lib';
-import { corePips, runAction } from './keys';
+import { corePips, runAction, speedChoices } from './keys';
 import type { CoreState } from './keys';
 import { armed, useHud } from './local';
 
@@ -130,7 +130,7 @@ export function Controls(): VNode {
           <IconButton icon={<Icon name={h.paused ? 'play' : 'pause'} />} label={h.paused ? 'Resume' : 'Pause'} keycap="Space" tone={h.paused ? 'amber' : undefined} active={h.paused} tooltipPlacement="bottom" onClick={() => runAction(bridge, { do: 'pause' }, true)} />
           <Tooltip placement="bottom" content={<span class="ev-row ev-gap-2">Game speed <Keycap k="[" size="sm" /><Keycap k="]" size="sm" /></span>}>
             <span>
-              <SegmentedControl aria-label="Game speed" value={h.speed} onChange={cmd.setSpeed} options={[1, 2, 4].map((s) => ({ value: s, icon: <SpeedIcon speed={s} />, label: `${s}×` }))} />
+              <SegmentedControl aria-label="Game speed" value={h.speed} onChange={cmd.setSpeed} options={speedChoices(h.speed).map((s) => ({ value: s, icon: <SpeedIcon speed={s} />, label: `${s}×` }))} />
             </span>
           </Tooltip>
           <IconButton icon={<Icon name="hearth" />} label="Focus the Hearth" keycap="H" tooltipPlacement="bottom" onClick={() => runAction(bridge, { do: 'hearth' }, true)} />

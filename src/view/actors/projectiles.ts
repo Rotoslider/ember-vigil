@@ -1,6 +1,6 @@
 /** Mortar shells and Javelin missiles (Sentry bullets are drawn as tracers by the tower system). */
 import * as THREE from 'three';
-import type { FxHandle } from '../../core/engine';
+import type { FxHandle, SfxCueHandle } from '../../core/engine';
 import { clamp01 } from '../../core/util';
 import { FX_RADIUS } from '../../vfx';
 import type { ProjectileState, SimEvent } from '../../sim';
@@ -20,6 +20,7 @@ interface ProjView {
   trail: FxHandle | null;
   roll: number;
   whistled: boolean;
+  whistle: SfxCueHandle | null;
 }
 
 const FWD = new THREE.Vector3(0, 0, 1);
@@ -78,7 +79,7 @@ export class ProjectileActors {
   }
 
   private acquire(p: ProjectileState): ProjView {
-    const v = this.free.pop() ?? { id: 0, kind: 'shell' as const, seen: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), off: new THREE.Vector3(), trail: null, roll: 0, whistled: false };
+    const v = this.free.pop() ?? { id: 0, kind: 'shell' as const, seen: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), off: new THREE.Vector3(), trail: null, roll: 0, whistled: false, whistle: null };
     v.id = p.id;
     v.kind = p.kind === 'shell' ? 'shell' : 'missile';
     v.dir.set(p.vx, p.vy, p.vz);
@@ -128,7 +129,7 @@ export class ProjectileActors {
         const u = p.flight > 0 ? clamp01(age / p.flight) : 1;
         marks.disc(MARK.reticle, p.tx, p.ty, p.tz, Math.max(1.4, p.splash * 0.75), COL.teal, 0.25 + 0.75 * u, u);
         const left = p.flight - age;
-        if (!v.whistled && left < 0.9 && p.flight > 1) { v.whistled = true; ctx.audio.sfx('mortar_whistle', { pos: this.b.set(p.tx, p.ty, p.tz), gain: 0.5 }); }
+        if (!v.whistled && left < 0.9 && p.flight > 1) { v.whistled = true; v.whistle = ctx.audio.cue('mortar_whistle', { until: left, pos: this.b.set(p.tx, p.ty, p.tz), gain: 0.5 }); }
       } else {
         v.roll += f.gameDt * 3.5;
         this.q.multiply(this.q2.setFromAxisAngle(FWD, v.roll));
@@ -154,6 +155,8 @@ export class ProjectileActors {
   private release(v: ProjView): void {
     v.trail?.stop();
     v.trail = null;
+    v.whistle?.stop(0.04);
+    v.whistle = null;
     this.views.delete(v.id);
     this.free.push(v);
   }

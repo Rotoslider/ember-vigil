@@ -10,7 +10,7 @@
  */
 import type { VNode } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { eventKey, isTextTarget, useBridge } from '../lib';
+import { eventKey, focusByKeyboard, isTextTarget, useBridge } from '../lib';
 import { BuildBar } from './BuildBar';
 import { Comms } from './Comms';
 import { HoverCard } from './Hover';
@@ -21,6 +21,8 @@ import { Selection } from './Selection';
 import { Controls, Resources } from './TopBar';
 import { BossBar, NextWave, WaveTracker } from './Wave';
 import './hud.css';
+
+const onHudButton = (t: EventTarget | null): boolean => focusByKeyboard() && t instanceof HTMLElement && t.closest('.ev-hud button') !== null;
 
 /**
  * One capture-phase listener owns every in-mission key. A handled key is stopped, so another window
@@ -35,6 +37,11 @@ function useHudKeys(): void {
       if (blocked() || isTextTarget(e.target)) return;
       const a = resolveKey(e, bridge.state.hud.peek());
       if (!a) return;
+      if ((a.do === 'comms' || a.do === 'pause') && onHudButton(e.target)) {
+        e.stopPropagation(); // Enter and Space press the button the player tabbed to
+        if (e.repeat) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;

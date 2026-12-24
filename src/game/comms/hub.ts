@@ -45,6 +45,7 @@ export class CommsHub {
   private readonly picker = new BarkPicker();
   private readonly meta = new Map<string, SayOptions>();
   private current: { id: number; priority: number } | null = null;
+  private listening = false;
 
   constructor(private readonly rt: MissionRuntime) {
     const { services, launch } = rt;
@@ -57,7 +58,7 @@ export class CommsHub {
         this.current = { id: sub.id, priority: m?.priority ?? VOICE_PRIORITY.comms };
         if (!m?.fromAdvisor) this.advisor.noteSpeech(sub.text);
         if (!m?.shown) rt.hud.pushComms({ speaker: sub.speaker, text: sub.text, kind: m?.kind ?? 'line' });
-        rt.hud.setSpeaking(sub.speaker);
+        rt.hud.setSpeaking(sub.speaker, sub.text);
       },
       onSubtitleEnd: (id) => {
         if (this.current?.id !== id) return;
@@ -74,7 +75,22 @@ export class CommsHub {
       },
     });
     this.advisor.reset(knownKinds(services.profile().codex));
+    if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', this.updateHold);
+    this.updateHold();
   }
+
+  /** The Warden is speaking into the microphone: chatter stops, and none starts until he is done. */
+  setListening(on: boolean): void {
+    this.listening = on;
+    this.updateHold();
+    if (on) this.hush(VOICE_PRIORITY.dialogue);
+  }
+
+  /** A hidden page is muted: whatever would be said now waits for the Warden to come back. */
+  private readonly updateHold = (): void => {
+    const away = typeof document !== 'undefined' && document.hidden && !playsHidden();
+    this.voice.hold(away ? Infinity : this.listening ? VOICE_PRIORITY.dialogue : -Infinity);
+  };
 
   /** Queue a line; subtitles and the comms log follow by themselves. */
   async say(line: DialogueLine, o: SayOptions = {}): Promise<SpeakOutcome> {
@@ -117,7 +133,7 @@ export class CommsHub {
   }
 
   /** Cut the line being spoken if it matters less than `below`. */
-  hush(below: number): void {
+  private hush(below: number): void {
     if (this.current && this.current.priority < below) this.voice.skip();
   }
 
@@ -148,12 +164,16 @@ export class CommsHub {
 
   dispose(): void {
     this.era++;
+    if (typeof document !== 'undefined') document.removeEventListener?.('visibilitychange', this.updateHold);
     this.filter = () => false;
     this.advisor.reset();
     this.voice.dispose();
     this.rt.hud.setSpeaking(null);
   }
 }
+
+/** `?background=1`: automation that plays on in a hidden page (app/params.ts). */
+const playsHidden = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('background') === '1';
 
 /** Enemy kinds the Warden has a codex entry for. */
 export function knownKinds(codex: readonly string[]): EnemyKind[] {

@@ -5,6 +5,7 @@ import { clamp, clamp01, damp } from '../../core/util';
 import { ENEMIES } from '../../data';
 import type { SimEvent } from '../../sim';
 import type { FrameInfo, ViewContext } from '../types';
+import { stateColors } from '../shared/palette';
 import { COLOR, shakeAt, type FeedbackPart, type Schedule } from './shared';
 import type { WorldFx } from './worldFx';
 
@@ -33,6 +34,11 @@ export class Stakes implements FeedbackPart {
 
   constructor(private readonly ctx: ViewContext, private readonly world: WorldFx, private readonly later: Schedule) {}
 
+  /** Alarm waves; orange in colour-blind mode. */
+  private get red(): string {
+    return stateColors(this.ctx.settings).danger;
+  }
+
   init(): void {
     const { sim, audio, world } = this.ctx;
     audio.music.setBiome(sim.options.map.biome);
@@ -49,7 +55,7 @@ export class Stakes implements FeedbackPart {
         this.ctx.engine.postfx.pulse(e.from === 'hearth' ? 0.35 : 0.15);
         if (e.from === 'hearth') {
           this.dip = Math.max(this.dip, 0.35);
-          this.ctx.vfx.shockwave(this.ctx.world.anchors.hearth, 9, { color: COLOR.red, duration: 0.7, distortion: 0.8 });
+          this.ctx.vfx.shockwave(this.ctx.world.anchors.hearth, 9, { color: this.red, duration: 0.7, distortion: 0.8 });
           shakeAt(this.ctx, e.x, e.z, 0.18);
         }
         break;
@@ -71,7 +77,7 @@ export class Stakes implements FeedbackPart {
     const { engine, audio, vfx, world } = this.ctx;
     const last = remaining <= 1;
     // The red stays at the edges of the screen: the player has to see the core go, not a colour.
-    engine.postfx.flash('#ff2030', 0.07, 0.3);
+    engine.postfx.flash(this.ctx.settings.colorblind ? this.red : '#ff2030', 0.07, 0.3);
     this.danger = 1;
     engine.postfx.pulse(last ? 0.8 : 0.9);
     engine.cameraRig.shake(last ? 0.35 : 0.45); // felt wherever the player is looking
@@ -80,14 +86,14 @@ export class Stakes implements FeedbackPart {
     this.p.set(x, y, z);
     const at = this.p.clone();
     const hearth = world.anchors.hearth;
-    vfx.shockwave(at, 18, { color: COLOR.red, duration: 1.2, distortion: 2 });
-    vfx.lightning(at.clone().setY(y + 7), at, { color: COLOR.red, width: 0.35, branches: 5, duration: 0.6 });
+    vfx.shockwave(at, 18, { color: this.red, duration: 1.2, distortion: 2 });
+    vfx.lightning(at.clone().setY(y + 7), at, { color: this.red, width: 0.35, branches: 5, duration: 0.6 });
     world.impulse(at, 22, 1.4);
     // Slow double thud, like a heart: at the gate, then answered at the Hearth.
     audio.sfx('quake_slam', { pitch: 0.5, gain: 1.3 });
     this.later.after(0.55, () => {
       audio.sfx('quake_slam', { pitch: 0.42, gain: 1.1 });
-      vfx.shockwave(hearth, 14, { color: COLOR.red, duration: 1.4, distortion: 1 });
+      vfx.shockwave(hearth, 14, { color: this.red, duration: 1.4, distortion: 1 });
       engine.postfx.pulse(0.5);
     });
   }
@@ -141,7 +147,7 @@ export class Stakes implements FeedbackPart {
     vfx.burst('core_lost', h, { scale: 1.6 });
     this.later.after(0.7, () => {
       audio.sfx('explosion_large', { pos: h, pitch: 0.55, gain: 1.2 });
-      vfx.shockwave(h, 40, { color: COLOR.red, duration: 2.4, distortion: 1 });
+      vfx.shockwave(h, 40, { color: this.red, duration: 2.4, distortion: 1 });
       world.impulse(h, 40, 1.6);
       engine.cameraRig.shake(0.25);
     });
@@ -218,7 +224,7 @@ export class Stakes implements FeedbackPart {
         this.pingIn = 1.15 - 0.5 * k;
         this.p.copy(this.worstPos);
         this.p.y = this.ctx.world.heightAt(this.p.x, this.p.z) + 0.05;
-        this.ctx.vfx.shockwave(this.p, 7 + 4 * k, { color: COLOR.red, duration: 0.9, distortion: 0.2 });
+        this.ctx.vfx.shockwave(this.p, 7 + 4 * k, { color: this.red, duration: 0.9, distortion: 0.2 });
       }
     } else if (this.worst < 0.52) this.stopAlarm();
   }

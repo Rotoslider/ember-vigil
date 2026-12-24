@@ -16,7 +16,7 @@ export const CHAPTER_1: MissionDraft[] = [
     },
     briefing: [
       vesta('Good morning, Warden. The lights are on. That is what a VESTA says when a Hearth has someone in it again. I have been waiting eleven days to say it.', 'warm'),
-      vesta('This is Hearth One. The cage below you holds ten Ember cores. With the other Hearths, they keep the shield lattice up over nineteen colonies.'),
+      vesta('This is Hearth One. The cage below you holds our Ember cores. With the other Hearths, they keep the shield lattice up over nineteen colonies.'),
       rook('ROOK, engineering. I have two turret designs, one working fabricator and a budget somebody wrote on a napkin.', 'dry'),
       vesta('Small Chorus raids have been testing the gate: Skitters and Thralls. They want the cores, and they will walk straight past you to reach them.'),
       vesta('Put Sentries where they can watch a long stretch of road. Put a Scorch where the road bends and the crowd bunches up.'),
@@ -41,7 +41,7 @@ export const CHAPTER_1: MissionDraft[] = [
         rook('Perhaps they are catching their breath.', 'dry'),
         atlas('They do not breathe. I looked it up.')),
       beat({ on: 'waveStart', wave: 7 },
-        vesta('This is the largest group so far, and I read nothing behind it. Hold here and the morning is ours.')),
+        vesta('This is the heaviest group so far, and I read nothing behind it. Hold here and the morning is ours.')),
       beat({ on: 'victory' },
         vesta('The road is empty. Well held, Warden.', 'warm')),
     ],
@@ -83,7 +83,7 @@ export const CHAPTER_1: MissionDraft[] = [
       rook('The wiring was done by a man called Dennis in his last week of employment. You can tell.', 'dry'),
       vesta('There are two gates here, and a wide open floor between them and the Hearth. You may build on that floor. They must walk around whatever you put there.'),
       rook('She is saying you can build a maze. Leave a way through. The placement system refuses to seal the road, and it gets sniffy about being asked.'),
-      vesta('A new form has been seen in the grass. Two legs, very fast. The last crew called them Darts. They go for loose cores before anything else.'),
+      vesta('A new form has been seen in the grass. Two legs, very fast. The last crew called them Darts. If a core lies loose on their road, they reach it first.'),
       vesta('If cores are scattered, use the Recall Pulse. Everything loose will run for home at once.'),
     ],
     dialogue: [

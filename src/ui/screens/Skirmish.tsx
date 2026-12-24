@@ -31,6 +31,7 @@ function Forecast({ cfg }: { cfg: SkirmishConfig }): VNode | null {
       <div class="ev-col ev-gap-3 ev-grow">
         <div class="ev-row ev-gap-2 ev-wrap"><b class="ev-skir__place">{f.map.name}</b>{g && <Badge size="lg" tone={GROUND_TONE[g.label]}>{g.label} ground</Badge>}</div>
         {g && <p class="ev-t-body-sm">{g.reason}. {eased >= 2 ? `The Chorus is ${eased}% weaker here to keep it fair.` : eased <= -2 ? `The Chorus is ${-eased}% tougher here to keep it fair.` : 'Nothing needs evening out.'}</p>}
+        {f.arsenal < 0.95 && <p class="ev-t-body-sm">While your stores are thin the Chorus comes {Math.round((1 - f.arsenal) * 100)}% weaker still. The campaign fills them.</p>}
         <p class="ev-t-body-sm"><span class="ev-t-bright">{f.attack}.</span> {f.rhythm}.</p>
         <div class="ev-skir__kinds" aria-label="Enemies in this skirmish">{f.kinds.map((k) => <span key={k} title={ENEMIES[k].name}><EnemyIcon kind={k} size={1.5} /></span>)}</div>
       </div>
@@ -68,6 +69,8 @@ function Code({ cfg, onLoad }: { cfg: SkirmishConfig; onLoad(cfg: SkirmishConfig
   const { commands: cmd } = useBridge();
   const [typed, setTyped] = useState<string | null>(null);
   const code = challengeCode(cfg);
+  // the field follows the form again as soon as the setup changes or the player leaves it
+  useEffect(() => setTyped(null), [code]);
   const read = (text: string): void => {
     const found = readChallengeCode(text);
     setTyped(found ? null : text);
@@ -80,9 +83,9 @@ function Code({ cfg, onLoad }: { cfg: SkirmishConfig; onLoad(cfg: SkirmishConfig
   };
   const bad = typed !== null && typed.replace(/[^0-9a-z]/gi, '').length >= 15;
   return (
-    <Field stack label="Challenge code" hint={bad ? 'That is not a code' : code ? 'Same code, same battle. Paste one to load it.' : 'Maps by ATLAS have no code. Paste one to load it.'}>
+    <Field stack label="Challenge code" hint={bad ? 'That is not a code' : code ? 'Paste one to load its ground and rules. The cast depends on the towers you own.' : 'Maps by ATLAS have no code. Paste one to load it.'}>
       <div class="ev-row ev-gap-2">
-        <TextInput class="ev-grow" block mono value={typed ?? code ?? ''} maxLength={40} invalid={bad} aria-label="Challenge code" placeholder="XXXXX-XXXXX-XXXXX" onInput={read} />
+        <TextInput class="ev-grow" block mono value={typed ?? code ?? ''} maxLength={40} invalid={bad} aria-label="Challenge code" placeholder="XXXXX-XXXXX-XXXXX" onInput={read} onBlur={() => { if (code) setTyped(null); }} />
         <Button size="sm" disabled={!code || typed !== null} onClick={copy}>Copy</Button>
       </div>
     </Field>
