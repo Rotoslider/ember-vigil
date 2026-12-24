@@ -8,9 +8,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CELL, LEVEL_H } from '../../core/types';
 import { Rng } from '../../core/util';
 import { materialTwin, mergeComposites } from '../../materials';
-import { BLOCK_PIECES, type Kit } from './kit';
+import { BLOCK_PIECES, LOW_PIECES, type Kit } from './kit';
 import { PlatformGrid, SIDE_DX, SIDE_DZ, sideAngle } from './grid';
-import { SKIRT_H } from './procEdge';
+import { PATH_LIGHT_LAMP, SKIRT_H } from './procEdge';
 import { VENT_STACK_TOPS } from './procBlocks';
 
 export interface LampAnchor {
@@ -18,6 +18,10 @@ export interface LampAnchor {
   pos: THREE.Vector3;
   /** Point on the deck below the lamp. */
   ground: THREE.Vector3;
+  /** Where its real light goes: just under a post's head, well above the head of a path light (or it would burn the deck). */
+  light: THREE.Vector3;
+  /** Size of the halo, 1 = light post. */
+  halo: number;
 }
 export interface PadSite {
   /** Grid cell index (cz * width + cx). */
@@ -107,7 +111,13 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
     return opts.portalCells.has(grid.index(cx, cz));
   };
 
-  // ── structure blocks: seeded, never the same block next to itself
+  /** A walkable cell within one step, diagonals included: whatever stands here can cover the units on it. */
+  const besidePath = (cx: number, cz: number): boolean => {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (grid.isWalkable(cx + dx, cz + dz)) return true;
+    return false;
+  };
+
+  // ── structure blocks: seeded, never the same block next to itself. Beside a path only the low pieces (kinds 6–11)
   const rng = new Rng(seed ^ 0x51ab10c5);
   const blockOf = new Int8Array(grid.count).fill(-1);
   let lastBlock = -1;
@@ -155,19 +165,19 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         if (cx > 0) banned.add(blockOf[i - 1]);
         if (cz > 0) banned.add(blockOf[i - w]);
         // prefer whichever kinds are rarest nearby, so clusters never look copy-pasted
-        const near = [0, 0, 0, 0, 0, 0];
+        const near = new Array<number>(BLOCK_PIECES.length + LOW_PIECES.length).fill(0);
         for (let dz = -5; dz <= 0; dz++) for (let dx = -5; dx <= 5; dx++) {
           if (!grid.inside(cx + dx, cz + dz)) continue;
           const k = blockOf[(cz + dz) * w + cx + dx];
           if (k >= 0) near[k]++;
         }
-        const allowed = [0, 1, 2, 3, 4, 5].filter((k) => !banned.has(k));
+        const allowed = (besidePath(cx, cz) ? [6, 7, 8, 9, 10, 11] : [0, 1, 2, 3, 4, 5]).filter((k) => !banned.has(k));
         const fewest = Math.min(...allowed.map((k) => near[k]));
         const pick = rng.pick(allowed.filter((k) => near[k] === fewest));
         blockOf[i] = pick;
         lastBlock = pick;
         const rot = rng.int(0, 3) * (Math.PI / 2);
-        b.add(BLOCK_PIECES[pick], x, y, z, rot, 0.86 + 0.14 * r2);
+        b.add(pick < 6 ? BLOCK_PIECES[pick] : LOW_PIECES[pick - 6], x, y, z, rot, 0.86 + 0.14 * r2);
         if (pick === 5) { // the modelled vent stack has its mouths where VENT_STACK_TOPS says, like the stand-in
           for (const t of VENT_STACK_TOPS) vents.push(v.set(t[0], t[1], t[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(new THREE.Vector3(x, y, z)).clone());
         }
@@ -229,11 +239,11 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
   }
 
   // ── perimeter vertices: pillars and light posts
-  const postSpots: { x: number; z: number; y: number; rot: number }[] = [];
+  const postSpots: { x: number; z: number; y: number; rot: number; low: boolean }[] = [];
   for (let vz = 0; vz <= h; vz++) {
     for (let vx = 0; vx <= w; vx++) {
       const cells: (readonly [number, number])[] = [[vx - 1, vz - 1], [vx, vz - 1], [vx - 1, vz], [vx, vz]];
-      let n = 0, mx = 0, mz = 0, lvl = -1, sameLevel = true, portal = false, top = 0;
+      let n = 0, mx = 0, mz = 0, lvl = -1, sameLevel = true, portal = false, path = false, top = 0;
       for (const [cx, cz] of cells) {
         if (!grid.isSolid(cx, cz)) continue;
         n++;
@@ -244,6 +254,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         lvl = l;
         top = Math.max(top, l);
         if (nearPortal(cx, cz)) portal = true;
+        if (grid.isWalkable(cx, cz)) path = true;
       }
       if (n === 0 || n === 4) continue;
       const px = vx * CELL, pz = vz * CELL;
@@ -261,20 +272,26 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         pillarTops.push(new THREE.Vector3(tx, topY, tz));
       }
       if (n === 2 && sameLevel && !portal && Math.abs(ix * iz) < 1e-6) {
-        postSpots.push({ x: px - ix * 0.26, z: pz - iz * 0.26, y: lvl * LEVEL_H, rot: Math.atan2(ix, iz) });
+        postSpots.push({ x: px - ix * 0.26, z: pz - iz * 0.26, y: lvl * LEVEL_H, rot: Math.atan2(ix, iz), low: path });
       }
     }
   }
-  // greedy spacing so posts land every ~12 m around the rim
+  // greedy spacing so lights land every ~12 m around the rim; tall posts first, knee-high lights where the rim is a path
   const accepted: typeof postSpots = [];
-  for (const p of postSpots) {
-    if (accepted.every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= 11.5)) accepted.push(p);
+  for (const low of [false, true]) for (const p of postSpots) {
+    if (p.low === low && accepted.every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= 11.5)) accepted.push(p);
   }
   const yAxis = new THREE.Vector3(0, 1, 0);
+  const lowLamp = new THREE.Vector3(...PATH_LIGHT_LAMP);
   for (const p of accepted) {
-    b.add('light_post', p.x, p.y, p.z, p.rot);
-    const lamp = kit.lampOffset.clone().applyAxisAngle(yAxis, p.rot).add(new THREE.Vector3(p.x, p.y, p.z));
-    lamps.push({ pos: lamp, ground: new THREE.Vector3(lamp.x, grid.heightAt(lamp.x, lamp.z), lamp.z) });
+    b.add(p.low ? 'path_light' : 'light_post', p.x, p.y, p.z, p.rot);
+    const lamp = (p.low ? lowLamp : kit.lampOffset).clone().applyAxisAngle(yAxis, p.rot).add(v.set(p.x, p.y, p.z));
+    const reach = p.low ? 1.3 : 0; // the light of a path light falls on the lane in front of it
+    const gx = lamp.x + Math.sin(p.rot) * reach, gz = lamp.z + Math.cos(p.rot) * reach;
+    lamps.push({
+      pos: lamp, ground: new THREE.Vector3(gx, grid.heightAt(gx, gz), gz),
+      light: new THREE.Vector3(gx, p.low ? p.y + 3.4 : lamp.y - 0.35, gz), halo: p.low ? 0.42 : 1,
+    });
   }
 
   // ── bake: instanced meshes for repeated pieces, one merged mesh per material for rare ones

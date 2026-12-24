@@ -27,7 +27,7 @@ void main() {
   vec4 centre = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
   vWorld = centre.xyz;
   vec4 mvPosition = viewMatrix * centre;
-  mvPosition.xy += position.xy * uSize;
+  mvPosition.xy += position.xy * uSize * instanceMatrix[0][0];
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
@@ -153,7 +153,7 @@ export class PlatformLights {
     const im = new THREE.InstancedMesh(geo, mat, this.lamps.length);
     im.name = 'lamp_halos';
     const m = new THREE.Matrix4();
-    this.lamps.forEach((l, i) => im.setMatrixAt(i, m.makeTranslation(l.pos.x, l.pos.y - 0.12, l.pos.z)));
+    this.lamps.forEach((l, i) => im.setMatrixAt(i, m.makeScale(l.halo, l.halo, l.halo).setPosition(l.pos.x, l.pos.y - 0.12 * l.halo, l.pos.z)));
     im.instanceMatrix.needsUpdate = true;
     im.frustumCulled = false;
     im.renderOrder = 7;
@@ -176,7 +176,7 @@ export class PlatformLights {
         const nx = Math.max(x0, Math.min(gx, x0 + CELL)), nz = Math.max(z0, Math.min(gz, z0 + CELL));
         if (Math.hypot(nx - gx, nz - gz) > POOL_RADIUS) continue;
         // decks well above the lamp are not lit by it
-        if (grid.levelAt(cx, cz) * 1.5 > l.pos.y - 1.5) continue;
+        if (grid.levelAt(cx, cz) * 1.5 > l.light.y - 1.5) continue;
         const base = pos.length / 3;
         for (const [sx, sz] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
           const x = x0 + sx * CELL, z = z0 + sz * CELL;
@@ -234,8 +234,7 @@ export class PlatformLights {
       if (next === undefined) { s.anchor = -1; continue; }
       s.anchor = next;
       s.fade = immediate ? 1 : 0;
-      // aim the light slightly below the lamp head so the fixture does not clip it
-      s.light.position.copy(this.lamps[next].pos).y -= 0.35;
+      s.light.position.copy(this.lamps[next].light);
     }
     this.wanted = wanted;
   }

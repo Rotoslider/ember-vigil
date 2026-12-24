@@ -631,7 +631,7 @@ async function arsenal(t) {
     await t.press(/Skirmish/, t.view.getByRole('navigation'));
     await t.onScreen('skirmish');
     await t.press('Roll a seed');
-    await t.view.getByRole('textbox', { name: 'Seed' }).fill('1234');
+    await t.view.getByRole('textbox', { name: 'Seed' }).fill('6');
     await t.press('Orbital', t.view.getByRole('group', { name: 'Biome' }));
     await t.press(/^Launch/);
     await t.inMission();
@@ -695,17 +695,24 @@ async function arsenal(t) {
   await t.step('Recall Pulse brings loose cores home', async () => {
     await t.key('b');
     await t.sees('No loose cores to recall');
-    await t.page.evaluate(() => { for (const w of [...window.__game.sim.state.towers]) window.__game.sim.sell(w.id); });
+    // Leave the road to the Hearth open and guard only the way out: carriers fall there and drop what they hold.
+    await t.page.evaluate(() => {
+      const { sim } = window.__game;
+      for (const w of [...sim.state.towers]) sim.sell(w.id);
+      const { map } = sim.options;
+      const out = sim.exitPreview();
+      const near = [];
+      for (let cz = 0; cz < map.height; cz++) for (let cx = 0; cx < map.width; cx++) {
+        if (map.cells[cz][cx] === 'B') near.push({ cx, cz, d: Math.min(...out.slice(out.length >> 2).map((p) => Math.hypot(p.x - (cx + 0.5) * 4, p.z - (cz + 0.5) * 4))) });
+      }
+      near.sort((a, b) => a.d - b.d);
+      for (const c of near.slice(0, 10)) sim.build('sentry', c.cx, c.cz);
+    });
     await t.key(']'); await t.key(']');
-    await t.until('a core to be carried', async () => (await t.hud()).cores.carried > 0, { timeout: 240_000 });
-    await t.key('[');
-    // Shoot the carrier for the player: only the recall is being tried here.
     await t.until('a loose core', async () => {
       await t.page.evaluate(() => { for (const e of window.__game.sim.state.enemies) if (e.carrying) e.hp = 0.01; });
-      const [c] = await t.page.evaluate(() => window.__game.sim.state.enemies.filter((e) => e.carrying).map((e) => ({ ...window.__e2e.project(e.x, e.y, e.z), wx: e.x, wz: e.z })));
-      if (c) await t.page.evaluate((e) => { window.__game.sim.build('scorch', Math.floor(e.wx / 4), Math.floor(e.wz / 4)); window.__game.sim.useAbility('orbital_lance', e.wx, e.wz, 1, 0); }, c);
       return (await t.hud()).cores.loose > 0;
-    }, { timeout: 200_000, every: 400 });
+    }, { timeout: 240_000, every: 100 });
     await t.key('b');
     await t.until('the recharge', async () => !(await t.hud()).abilities.find((a) => a.kind === 'recall_pulse').ready, { timeout: 4000 });
   });

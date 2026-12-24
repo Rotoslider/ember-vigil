@@ -294,14 +294,17 @@ SECTIONS.runtime = async ([labPage]) => {
   const strict = await launch(false);
   try {
     const page = await strict.newPage({ viewport: { width: 800, height: 450 } });
-    await page.addInitScript(init);
+    // page.evaluate() counts as a user gesture in Chrome, so the page reports by itself through the console
+    let seen = null;
+    page.on('console', (m) => { if (m.text().startsWith('__live ')) seen = JSON.parse(m.text().slice(7)); });
+    await page.addInitScript(`${init};setInterval(() => console.debug('__live ' + JSON.stringify({ state: window.__live.ctx.map((c) => c.state), clock: window.__live.ctx.map((c) => c.currentTime), started: window.__live.started, gesture: navigator.userActivation.hasBeenActive })), 250);`);
     await page.goto(`${base}/`, { waitUntil: 'load', timeout: 120000 });
-    for (let i = 0; i < 90 && !(await live(page)).state.length; i++) await sleep(1000);
-    await sleep(3000);
-    const before = await live(page);
+    for (let i = 0; i < 120 && !seen?.state.length; i++) await sleep(1000);
+    await sleep(6000);
+    const before = seen;
     await page.mouse.click(400, 225);
     await sleep(2500);
-    out.autoplay = { before, after: await live(page) };
+    out.autoplay = { before, after: seen };
   } finally {
     await strict.close();
   }
@@ -345,7 +348,8 @@ SECTIONS.runtime = async ([labPage]) => {
     const loops = () => page.evaluate(() => window.__dev.session.runtime.view.ctx.audio.debug());
     let last = {};
     for (let i = 0; i < 240 && !(await page.evaluate(() => window.__dev.outcome !== null)); i++) {
-      last = await loops();
+      const now = await loops();
+      if (!last.loopsReal || now.loopsReal > last.loopsReal) last = now;
       await page.evaluate(() => window.__dev.commands.callNextWave?.());
       await sleep(1000);
     }
@@ -423,7 +427,7 @@ function checks(r) {
     const TOWER_LOOPS = ['scorch_loop', 'lance_loop', 'stasis_loop', 'arc_charge_loop', 'drone_loop'];
     const tl = TOWER_LOOPS.reduce((n, id) => n + (s.afterIds?.[id] ?? 0), 0);
     const e = r.runtime.ended;
-    if (e) add('Loops sounding behind the debrief (lost mission)', 'ambience and Hearth only', `${e.after} (${e.before} in the fight)`, e.outcome === 'defeat' && e.after <= 3);
+    if (e) add('Loops sounding behind the debrief (lost mission)', 'ambience and Hearth only', `${e.after} (up to ${e.before} in the fight)`, e.outcome === 'defeat' && e.after <= 3);
     add('Tower loops 4 s after selling every tower', '0', `${tl} (${s.after} loops of enemies, cores and ambience go on)`, tl === 0);
     const v0 = r.runtime.volumes[0], v5 = r.runtime.volumes.find((x) => x.slider === 0.5);
     add('Volume sliders', '0 silent, 0.5 about -12 dB', `${v0.master <= -90 ? 'silent' : f1(v0.master)}, ${f1(v5.master)} dB`, v0.master <= -90 && Math.abs(v5.master + 12) < 2);
@@ -474,7 +478,7 @@ function writeMd(r) {
     p(`- First gesture: context ${a.before.state.join('/')} with its clock at ${a.before.clock.map((c) => c.toFixed(2)).join('/')} s before a click, ${a.after.state.join('/')} after it.`,
       `- Selling ${s.sold} towers: ${s.before} loops before, ${s.after} after (${s.towersLeft} towers left${s.afterIds ? `: ${Object.entries(s.afterIds).map(([k, n]) => `${k} x${n}`).join(', ')}` : ''}), ${s.disposed} after the view is disposed.`, `- Paused: ${s.paused} loops keep sounding behind the low-pass (time-driven ones stop).`,
       `- Session: ${q.before.loops} looping sources in the fight, ${q.quit.loops} after quitting, ${q.after.loops} after the session is disposed.`,
-      ...(r.runtime.ended ? [`- Lost mission: ${r.runtime.ended.before} loops sounding just before the end, ${r.runtime.ended.after} behind the debrief 5 s later.`] : []));
+      ...(r.runtime.ended ? [`- Lost mission: up to ${r.runtime.ended.before} loops sounding in the fight, ${r.runtime.ended.after} behind the debrief 5 s later.`] : []));
   }
   if (r.sfx) p('## Every sound alone', 'Through the default mix (camera 100 m away, sound in the centre). One-shots: loudest 400 ms in LUFS; loops: integrated. Attack is the time to the loudest 5 ms, tail the time from there to -40 dB. Shares are percent of the power.', '',
     table(['Sound', 'Kind', 'Before LUFS', 'LUFS', 'Spread', 'Peak dBFS', 'True peak', 'Length s', 'Attack s', 'Tail s', 'Centre Hz', '<120', '120-2k', '2-8k', '>8k', 'DC', 'Flags'],

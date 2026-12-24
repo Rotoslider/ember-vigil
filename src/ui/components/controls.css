@@ -294,7 +294,7 @@
 .ev-root .ev-seg__opt { cursor: pointer; }
 .ev-seg--sm .ev-seg__opt { padding: 0 0.5625rem; font-size: var(--fs-micro); }
 .ev-seg__opt:hover:not(:disabled) { color: var(--text); }
-.ev-seg__opt.is-active { color: var(--tone-ink); font-weight: 700; }
+.ev-seg__opt.is-active, .ev-seg__opt.is-active:hover:not(:disabled) { color: var(--tone-ink); font-weight: 700; }
 .ev-seg__opt:disabled { opacity: 0.35; cursor: not-allowed; }
 .ev-seg__opt > svg, .ev-seg__opt > .ev-icon { font-size: 1.25em; }
 .ev-seg__thumb {

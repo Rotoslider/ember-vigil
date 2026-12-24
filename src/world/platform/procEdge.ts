@@ -130,3 +130,18 @@ export function lightPost(): GeoBuilder {
   g.box('hull_primary', 0, 1.3, -0.12, 0.2, 0.3, 0.12, 0.02);
   return g;
 }
+
+/** Lamp head of the path light (local space, model faces +Z). */
+export const PATH_LIGHT_LAMP: readonly [number, number, number] = [0, 0.86, 0.1];
+
+/** Knee-high path light: stands where a tall post would cover the units on the path behind it. */
+export function pathLight(): GeoBuilder {
+  const g = new GeoBuilder();
+  g.box('metal_dark', 0, 0.05, 0, 0.36, 0.1, 0.3, 0.02);
+  g.box('hull_secondary', 0, 0.42, -0.02, 0.16, 0.68, 0.14, 0.03);
+  g.box('hazard', 0, 0.2, 0.052, 0.1, 0.14, 0.01, 0.003);
+  g.box('hull_primary', 0, 0.86, 0.03, 0.44, 0.13, 0.26, 0.035);
+  g.box('@lamp', 0, 0.8, 0.09, 0.34, 0.035, 0.12, 0.01);
+  g.box('@lamp', 0, 0.855, 0.162, 0.32, 0.05, 0.012, 0.004);
+  return g;
+}

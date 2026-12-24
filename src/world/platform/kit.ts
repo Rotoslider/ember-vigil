@@ -2,7 +2,7 @@
  * The platform kit: every piece as a list of {geometry, material} parts ready for instancing.
  * For each piece the GLB (docs/ASSET_SPEC.md "Platform kit") is used when it exists; otherwise
  * the procedural fallback is selected automatically. A few pieces are always procedural
- * because the art kit has no equivalent (retaining wall, path kerb, pad bollard, court tile).
+ * because the art kit has no equivalent (retaining wall, path kerb, pad bollard, court tile, low dressing).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -15,8 +15,12 @@ import type { PlatformMaterials } from './materials';
 import * as deck from './procDeck';
 import * as edge from './procEdge';
 import * as blocks from './procBlocks';
+import * as low from './procLow';
 
 export const BLOCK_PIECES = ['block_a', 'block_b', 'block_c', 'block_d', 'block_e', 'block_f'] as const;
+/** Dressing for structure cells beside a path: nothing taller than LOW_MAX (procLow.ts). */
+export const LOW_PIECES = ['low_a', 'low_b', 'low_c', 'low_d', 'low_e', 'low_f'] as const;
+const DRESSING = new Set<string>([...BLOCK_PIECES, ...LOW_PIECES]);
 
 /** piece → GLB file name (without .glb), or null for always-procedural pieces. */
 const GLB_NAME: Record<string, string | null> = {
@@ -39,6 +43,8 @@ const GLB_NAME: Record<string, string | null> = {
   block_e: 'kit_block_e',
   block_f: 'kit_block_f',
   light_post: 'kit_light_post',
+  low_a: null, low_b: null, low_c: null, low_d: null, low_e: null, low_f: null,
+  path_light: null,
   floor_court: null,
   pad_bollard: null,
   path_kerb: null,
@@ -65,6 +71,13 @@ const PROCEDURAL: Record<string, () => GeoBuilder> = {
   pillar: edge.pillar,
   underside: edge.underside,
   light_post: edge.lightPost,
+  path_light: edge.pathLight,
+  low_a: low.lowCargo,
+  low_b: low.lowBattery,
+  low_c: low.lowManifold,
+  low_d: low.lowDrums,
+  low_e: low.lowTurbine,
+  low_f: low.lowCables,
   block_a: blocks.blockGenerator,
   block_b: blocks.blockTanks,
   block_c: blocks.blockContainers,
@@ -75,6 +88,8 @@ const PROCEDURAL: Record<string, () => GeoBuilder> = {
 
 export const KIT_PIECE_NAMES = Object.keys(PROCEDURAL);
 export const KIT_GLB_NAMES = Object.values(GLB_NAME).filter((n): n is string => n !== null);
+
+const LOW_PROP_NAMES = [...new Set(Object.values(low.LOW_PROPS).flat().map((p) => p.glb))];
 
 export interface KitPart {
   geometry: THREE.BufferGeometry;
@@ -155,6 +170,26 @@ function partsFromBuilder(g: GeoBuilder, mats: PlatformMaterials, muted: boolean
   return parts;
 }
 
+/** Shared scenery models standing on a low piece, in the muted paint of the structure blocks. */
+async function propParts(assets: AssetStoreApi, mats: PlatformMaterials, spots: readonly low.PropSpot[]): Promise<KitPart[]> {
+  const out: KitPart[] = [];
+  const m = new THREE.Matrix4();
+  for (const s of spots) {
+    if (!assets.has(s.glb)) continue;
+    try {
+      const parts = partsFromObject(await assets.load(s.glb), mats);
+      m.compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.rot), new THREE.Vector3(s.scale, s.scale, s.scale));
+      for (const p of parts) {
+        p.geometry.applyMatrix4(m);
+        p.geometry.computeBoundingBox();
+        p.geometry.computeBoundingSphere();
+        out.push({ ...p, material: mats.mute(p.material) });
+      }
+    } catch { /* the tray looks finished without it */ }
+  }
+  return out;
+}
+
 function finish(name: string, parts: KitPart[], fromGlb: boolean): KitPiece {
   const bounds = new THREE.Box3();
   let triangles = 0;
@@ -211,10 +246,10 @@ function measureLamp(piece: KitPiece): THREE.Vector3 | null {
 export async function loadKit(assets: AssetStoreApi, mats: PlatformMaterials, opts?: { forceProcedural?: boolean }): Promise<Kit> {
   const pieces = new Map<string, KitPiece>();
   const glbPieces: string[] = [];
-  if (!opts?.forceProcedural) await assets.preload(KIT_GLB_NAMES);
+  if (!opts?.forceProcedural) await assets.preload([...KIT_GLB_NAMES, ...LOW_PROP_NAMES]);
   for (const name of KIT_PIECE_NAMES) {
     const glb = GLB_NAME[name];
-    const muted = (BLOCK_PIECES as readonly string[]).includes(name);
+    const muted = DRESSING.has(name);
     let piece: KitPiece | null = null;
     if (glb && !opts?.forceProcedural && assets.has(glb)) {
       try {
@@ -229,7 +264,11 @@ export async function loadKit(assets: AssetStoreApi, mats: PlatformMaterials, op
         piece = null;
       }
     }
-    if (!piece) piece = finish(name, partsFromBuilder(PROCEDURAL[name](), mats, muted), false);
+    if (!piece) {
+      const parts = partsFromBuilder(PROCEDURAL[name](), mats, muted);
+      if (!opts?.forceProcedural) parts.push(...await propParts(assets, mats, low.LOW_PROPS[name] ?? []));
+      piece = finish(name, parts, false);
+    }
     pieces.set(name, piece);
   }
   const pad = pieces.get('pad_build') as KitPiece;

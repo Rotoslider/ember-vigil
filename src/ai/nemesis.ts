@@ -63,6 +63,9 @@ export interface RecallContext {
 const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const byDamage = (s: BattleSummary): BattleSummary['towers'] => [...s.towers].filter((t) => t.built > 0).sort((a, b) => b.damage - a.damage);
 
+/** "Sentries", "Drone Bays". */
+const many = (k: TowerKind): string => `${TOWERS[k].name}s`.replace(/([^aeiou])ys$/, '$1ies');
+
 /** Habits worth remembering, most telling first. Facts for the LLM and material for the template. */
 export function readHabits(s: BattleSummary): string[] {
   const out: string[] = [];
@@ -71,8 +74,8 @@ export function readHabits(s: BattleSummary): string[] {
   const built = used.reduce((n, t) => n + t.built, 0);
   if (used.length && total > 0) {
     const share = used[0].damage / total;
-    if (share > 0.45) out.push(`leaned on its ${TOWERS[used[0].kind].name}s for ${pct(share)} of the killing`);
-    else out.push(`spread its work between ${list(used.slice(0, 3).map((t) => `${TOWERS[t.kind].name}s`))}`);
+    if (share > 0.45) out.push(`leaned on its ${many(used[0].kind)} for ${pct(share)} of the killing`);
+    else out.push(`spread its work between ${list(used.slice(0, 3).map((t) => many(t.kind)))}`);
   }
   if (s.favouredArea) out.push(`kept most of its guns ${s.favouredArea}`);
   if (built >= 5 && !used.some((t) => t.kind === 'javelin') && !used.some((t) => t.kind === 'arc')) out.push('built nothing made for the sky');
