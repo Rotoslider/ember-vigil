@@ -72,9 +72,9 @@ export async function buildTerrain(map: MapDef, ctx: WorldBuildContext, footprin
     parts.push(tiles);
     disposables.push(mat);
     if (preset.water !== 'none' && hf.liquidLevel !== null) {
-      const lgeo = buildSheetGeometry(hf, hf.liquidLevel, 0.25, 1, 860);
+      const lgeo = buildSheetGeometry(hf, hf.liquidLevel, 0.25, ctx.quality === 'ultra' ? 1 : 2, 860);
       const lmat = createLiquidMaterial(preset.water, shared, trail);
-      for (const g of tileSheet(lgeo)) {
+      for (const g of tileSheet(lgeo, 180)) {
         const lmesh = new THREE.Mesh(g, lmat);
         lmesh.name = `terrain_${preset.water}`;
         lmesh.receiveShadow = true;

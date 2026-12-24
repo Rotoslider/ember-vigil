@@ -51,7 +51,11 @@ fx.commit();                                          // once per frame
 - A part attached separately leaves the whole-object handle; drive both when flashing the whole tower.
 - Dissolve and cloak use discard, so they work in the opaque pass; shadows dissolve and fade with them.
 - `TINT` indexes `uniforms.tintPalette` (slot `custom` is free). `uniforms.dissolveColor` / `flashColor` are global.
-- Wrapped geometries share GPU buffers with the source: drop them, never `dispose()` them.
+- Wrapped geometries share GPU buffers with the source: dispose the wrapper together with its mesh (never while others still update the shared buffers).
+- `materialTwin(mat, 'instanced')`: use it when the same library material is drawn by plain and by instanced meshes, or three
+  looks the program up again at every switch.
+- World-space materials seed their variation from the instance position, object-space ones from `gl_InstanceID`: instances of the
+  latter must keep their slot.
 - Building meshes by hand (not through `apply()` or the FX helpers) with foliage or bark: set
   `mesh.customDepthMaterial = (mat.userData.ev as EvMaterialInfo).shadowMaterial()` so shadows sway too.
 - Directional and spot shadows only; point-light shadows ignore wind, dissolve and cloak.

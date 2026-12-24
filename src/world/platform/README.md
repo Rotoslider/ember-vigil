@@ -16,6 +16,8 @@ Options: `pillarDepth`, `groundHeightAt`, `forceProcedural`, `seed`.
 - `kit.ts` piece table: GLB when present, else procedural (`procDeck/procEdge/procBlocks/procLandmarks`, built with `geo.ts`)
 - `assemble.ts` layout, then one InstancedMesh per piece and material
 - `materials.ts`, `power.ts` power-driven emissives; the same maths in GLSL and JS keeps lenses and real lights in step
+- `../staticMeshes.ts` LODs for kit pieces, Hearth and gates; merges the Hearth's and gates' static parts per material; replaces all
+  static casters by one baked shadow mesh once the simplifier is done (gyro rings keep their own, they turn)
 - `lights.ts` fixed pool of real lamp lights that follows the camera target, plus halos and light-pool decals
 - `guides.ts` animated path chevrons (cyan in, amber out); `overlays.ts` socket lights, bollards, build grid
 

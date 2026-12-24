@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../core/types';
 import type { StratagemUse, TowerKind } from '../core/types';
+import { ENEMIES, TOWERS } from '../data';
 import { damageEnemy } from './combat';
 import { internalsOf } from './sim';
 import { buildReady, group, has, mkSandbox, place, plan, run, runUntil, spawn } from './testkit';
@@ -69,9 +70,12 @@ describe('every tower kind does its job', () => {
     place(sim, e, 17, 13);
     place(sim, boss, 18, 13);
     run(sim, 0.2);
-    expect(e.slow).toBeCloseTo(0.3, 6);
-    expect(e.speedFactor).toBeCloseTo(0.7, 6);
-    expect(boss.slow).toBeCloseTo(0.15, 6);
+    const { slowPct, bossSlowMult } = TOWERS.stasis.levels[0].params!;
+    expect(slowPct).toBeGreaterThan(0);
+    expect(bossSlowMult).toBe(0.5);
+    expect(e.slow).toBeCloseTo(slowPct, 6);
+    expect(e.speedFactor).toBeCloseTo(1 - slowPct, 6);
+    expect(boss.slow).toBeCloseTo(slowPct * bossSlowMult, 6);
     expect(far.slow).toBe(0);
   });
 
@@ -114,9 +118,13 @@ describe('every tower kind does its job', () => {
     expect(of(ev, 'pulse').map((p) => p.hits).sort()).toEqual([1, 2]);
     expect(digger.burrowed).toBe(true);
     expect(walker.shock).toBeGreaterThan(0);
-    expect(walker.hp).toBeCloseTo(380 - 42 * 1.25, 4);
-    expect(digger.hp).toBeCloseTo(400 - 42 * 1.5 * 1.5, 4); // burrowedMult × seismic weakness
-    expect(second.hp).toBeCloseTo(380 - 42 * 1.25, 4);
+    const { damage } = TOWERS.quake.levels[0];
+    const params = TOWERS.quake.levels[0].params!;
+    const { husk, burrower } = ENEMIES;
+    expect(params.burrowedMult).toBeGreaterThan(1);
+    expect(walker.hp).toBeCloseTo(husk.hp - damage * husk.resist.seismic!, 4);
+    expect(digger.hp).toBeCloseTo(burrower.hp - damage * params.burrowedMult * burrower.resist.seismic!, 4); // burrowedMult × seismic weakness
+    expect(second.hp).toBeCloseTo(husk.hp - damage * husk.resist.seismic!, 4);
     expect(flyer.hp).toBe(flyer.maxHp);
     expect(duel('quake').tower.kills).toBeGreaterThan(0);
   });

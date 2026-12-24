@@ -9,6 +9,10 @@
    after the fade-in, and clear it just before the fade-out, so there is never a pop */
 .ev-screen[data-phase='enter'] .ev-panel__bg,
 .ev-screen[data-phase='enter'] .ev-shell__veil { animation: ev-frost-in 460ms var(--ease-out) var(--t-screen) both; }
+/* a revealing panel keeps its own fade in the list: dropping it here would restart it (a flash) when the phase ends */
+.ev-screen[data-phase='enter'] .ev-panel--reveal > .ev-panel__bg {
+  animation: ev-fade-in var(--t-slow) var(--ease-out) calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)) backwards, ev-frost-in 460ms var(--ease-out) var(--t-screen) both;
+}
 .ev-screen[data-phase='leave'] .ev-panel__bg,
 .ev-screen[data-phase='leave'] .ev-shell__veil { animation: ev-frost-out calc(var(--t-screen) * 0.2) linear both; }
 @keyframes ev-frost-out { to { backdrop-filter: blur(0) saturate(1) brightness(1); } }

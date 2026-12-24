@@ -42,25 +42,25 @@ export interface QualityTier {
 export const QUALITY_TIERS: Record<QualityLevel, QualityTier> = {
   low: {
     msaa: 0, shadowMapSize: 1024, cascades: 2, shadowBlockerTaps: 0, shadowPcfTaps: 8,
-    cascadeRatio: 3.2, lodPixels: 3.2,
+    cascadeRatio: 4, lodPixels: 4,
     aoScale: 0, aoSlices: 2, aoSteps: 3, bloomMips: 5, volScale: 0, volSteps: 12, dof: false, aa: 'fxaa',
     skyOctaves: 4, auroraSteps: 16, envSize: 64, maxPixelRatio: 1, renderScale: 0.8, sharpen: 0.35,
   },
   medium: {
     msaa: 2, shadowMapSize: 2048, cascades: 3, shadowBlockerTaps: 6, shadowPcfTaps: 12,
-    cascadeRatio: 2.6, lodPixels: 2.2,
+    cascadeRatio: 3.2, lodPixels: 3,
     aoScale: 0.5, aoSlices: 2, aoSteps: 4, bloomMips: 6, volScale: 0.5, volSteps: 20, dof: true, aa: 'smaa',
     skyOctaves: 5, auroraSteps: 24, envSize: 128, maxPixelRatio: 1.5, renderScale: 1, sharpen: 0.25,
   },
   high: {
     msaa: 4, shadowMapSize: 2048, cascades: 4, shadowBlockerTaps: 10, shadowPcfTaps: 18,
-    cascadeRatio: 2.1, lodPixels: 1.5,
+    cascadeRatio: 2.4, lodPixels: 2.2,
     aoScale: 1, aoSlices: 3, aoSteps: 5, bloomMips: 7, volScale: 0.5, volSteps: 32, dof: true, aa: 'smaa',
     skyOctaves: 6, auroraSteps: 36, envSize: 128, maxPixelRatio: 2, renderScale: 1, sharpen: 0.2,
   },
   ultra: {
     msaa: 4, shadowMapSize: 4096, cascades: 4, shadowBlockerTaps: 14, shadowPcfTaps: 28,
-    cascadeRatio: 1.7, lodPixels: 1.0,
+    cascadeRatio: 1.95, lodPixels: 1.0,
     aoScale: 1, aoSlices: 4, aoSteps: 6, bloomMips: 8, volScale: 0.5, volSteps: 48, dof: true, aa: 'smaa',
     skyOctaves: 7, auroraSteps: 48, envSize: 256, maxPixelRatio: 2, renderScale: 1, sharpen: 0.2,
   },

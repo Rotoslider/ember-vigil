@@ -8,4 +8,5 @@ Status: see bottom.
 Status: all files written; next: verify each tower in sandbox, README.
 Verified in the sandbox (private non-HMR vite; the shared one reloads pages whenever anyone saves): all 11 weapons fire,
 build / upgrade / jam / sell, resync, pick, dispose. Done: README, merged shadow casters.
-Next: when quake, mortar, javelin, arc, beacon, dronebay GLBs land, check their anim_* direction and fx_* names.
+rig-check: all 33 shipped models seen aiming and firing in `/dev/zoo.html?tower=<kind>&mk=<n>`; `realRigs.test.ts` checks their
+rig contract. Sentry Mk III alternates sides (rig.ts reorders four-barrel pods); beacon holo rings ride up and down.

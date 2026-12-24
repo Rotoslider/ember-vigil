@@ -34,6 +34,7 @@ setUiScale(1.15);                                  // optional user scale, 0.75â
 - Chamfered custom boxes: class `ev-cb`, then set `--cut-tl/tr/br/bl`, `--cb-bg`, `--cb-edge` on the element (see `hud/hud.css` `.ev-hud__slot`).
 - **Pointer**: everything is click-through by default. Panels and controls capture input; add `ev-hit` to your own interactive elements, `passthrough` to purely informational panels.
 - **Glass**: never put `opacity < 1`, `filter`, `mask` or `clip-path` on an ancestor of a Panel; it disables the blur. Animate entrances with `<Panel reveal={i}>`; for things without glass use `class="ev-reveal" style={{'--i': i}}`.
+- **Entrance animations fill `backwards`, never `both`**: a filling animation keeps its layer on the GPU, and at 4K Chrome began dropping panel edges and text.
 - Prefix CSS classes with `ev-` + your area. The reset has zero specificity, so a single class always wins.
 
 ## Components (props are documented in each file)

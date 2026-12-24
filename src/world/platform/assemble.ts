@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CELL, LEVEL_H } from '../../core/types';
 import { Rng } from '../../core/util';
+import { materialTwin } from '../../materials';
 import { BLOCK_PIECES, type Kit } from './kit';
 import { PlatformGrid, SIDE_DX, SIDE_DZ, sideAngle } from './grid';
 import { SKIRT_H } from './procEdge';
@@ -121,7 +122,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
       const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL;
       const r1 = hash2(cx, cz, seed), r2 = hash2(cx + 91, cz - 37, seed);
       const quarter = Math.floor(r1 * 4) * (Math.PI / 2);
-      const tint = 0.88 + 0.12 * r2;
+      const tint = 0.72 + 0.1 * r2;
       const ramp = grid.rampSide[i];
       const isPath = grid.isPath(cx, cz);
 
@@ -136,7 +137,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
           const ns = grid.isPath(cx, cz - 1) || grid.isPath(cx, cz + 1);
           rot = ew && !ns ? Math.PI / 2 : 0;
         }
-        b.add('floor_path', x, y, z, rot, 0.9 + 0.1 * r2);
+        b.add('floor_path', x, y, z, rot, 1.12 + 0.1 * r2);
       } else if (c === 'o') {
         b.add('floor_open', x, y, z, Math.floor(r1 * 2) * Math.PI, tint);
       } else if (c === 'B') {
@@ -166,7 +167,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         blockOf[i] = pick;
         lastBlock = pick;
         const rot = rng.int(0, 3) * (Math.PI / 2);
-        b.add(BLOCK_PIECES[pick], x, y, z, rot, 0.92 + 0.08 * r2);
+        b.add(BLOCK_PIECES[pick], x, y, z, rot, 0.86 + 0.14 * r2);
         if (pick === 5 && !(kit.pieces.get('block_f')?.fromGlb ?? false)) {
           for (const t of VENT_STACK_TOPS) vents.push(v.set(t[0], t[1], t[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(new THREE.Vector3(x, y, z)).clone());
         }
@@ -307,7 +308,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
     }
     const tinted = list.tint.some((t) => t !== 1);
     for (const part of piece.parts) {
-      const im = new THREE.InstancedMesh(part.geometry, part.material, count);
+      const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, tinted ? 'tinted' : 'instanced'), count);
       im.name = `kit:${name}:${part.material.name}`;
       (im.instanceMatrix.array as Float32Array).set(list.m);
       im.instanceMatrix.needsUpdate = true;

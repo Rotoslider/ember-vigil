@@ -21,6 +21,15 @@ Textures ping-pong: keep the uniform *objects*, do not copy `.value`.
 `liquid` (water/ice/lava) · `reactiveField` · `props` + `proceduralProps` + `propMaterial` · `groundCover` ·
 `life` (motes, fog banks, devils, lightning, lava glow + shimmer) · `orbital` (station + asteroids) · `biomes` (art direction).
 
+## What is drawn, and how much of it
+- Surface: 128-cell tiles over one vertex buffer; a tile drops to every 2nd / 4th / 8th vertex when height error and cell size stay
+  small on screen (`ERROR_PIXELS`, `CELL_PIXELS`); skirts close the cracks. Shadows come from separate half-resolution tiles.
+- Ground cover (`scatter.ts` `CoverField`): square chunks, three blade meshes by distance, density falling beyond `FALLOFF.full`
+  metres (groundCover.ts). The vertex shader shrinks instances before the cut and widens the rest; change both formulas together.
+  Cover never casts shadows.
+- Props (`PropField`): culled one by one whenever the camera moves, three levels of detail, coarser casters within `SHADOW_DISTANCE`.
+- Creep crystals are not drawn before the first creep.
+
 ## Props
 A rule lists candidate GLB names, tried with suffixes (`_a`, `_1`, `_01`, …). Existing GLBs replace the procedural
 stand-ins automatically. Shared landmarks (dropship, dish, crates, barrels) appear only once their GLB exists.

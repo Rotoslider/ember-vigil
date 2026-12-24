@@ -50,7 +50,7 @@
 /* ── staggered reveal ──────────────────────────────────────────────────────────────────────────
    Give siblings `class="ev-reveal" style="--i:N"`. Safe on elements WITHOUT glass inside; for glass
    use <Panel reveal={N}>. */
-.ev-reveal { animation: ev-rise-in var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
+.ev-reveal { isolation: isolate; animation: ev-rise-in var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
 .ev-reveal--left { animation-name: ev-slide-l-in; }
 .ev-reveal--right { animation-name: ev-slide-r-in; }
 .ev-reveal--down { animation-name: ev-drop-in; }

@@ -16,7 +16,7 @@ import {
 } from './atmosphere';
 import { RtsCameraRig } from './CameraRig';
 import { CascadedShadows } from './Csm';
-import { G, installShaderGlobals, setG } from './globals';
+import { G, installShaderGlobals, MAX_POINT_LIGHTS, pointLightData, setG, setGW } from './globals';
 import { lodView } from './lod';
 import { PostPipeline, type DebugView, type TonemapMode } from './PostPipeline';
 import { QUALITY_TIERS, type QualityTier } from './quality';
@@ -82,6 +82,7 @@ interface EnvScalars {
 }
 
 const _col = new THREE.Color();
+const _v = new THREE.Vector3();
 function scalarsOf(env: EnvSettings): EnvScalars {
   _col.set(env.fogColor);
   const len = Math.hypot(env.windDir.x, env.windDir.z) || 1;
@@ -292,8 +293,9 @@ class Engine implements RenderEngine {
     lodView.y = cam.position.y;
     lodView.z = cam.position.z;
     lodView.metresPerPixel = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5)) / this.post.height) * this.tier.lodPixels;
-    lodView.shadowTexel = this.csm.texelWorld[0];
+    lodView.shadowMapSize = this.tier.shadowMapSize;
     const hasDistortion = this.scanScene();
+    this.packLights();
 
     const prevAutoClear = r.autoClear;
     r.autoClear = false;
@@ -458,14 +460,37 @@ class Engine implements RenderEngine {
     setG(G.RAY_Z, -e[8], -e[9], -e[10], this.elapsed);
   }
 
-  /** Make every light reach the FX stage and report whether anything wants the distortion pass. */
+  private pointLights: THREE.PointLight[] = [];
+  /** Upload the lights that are on; every lit shader loops over exactly those. */
+  private packLights(): void {
+    const view = this.camera.matrixWorldInverse, d = pointLightData, list = this.pointLights;
+    let n = 0;
+    for (let i = 0; i < list.length && n < MAX_POINT_LIGHTS; i++) {
+      const l = list[i];
+      if (l.intensity <= 0) continue;
+      const o = n++ * 8;
+      _v.setFromMatrixPosition(l.matrixWorld).applyMatrix4(view);
+      d[o] = _v.x; d[o + 1] = _v.y; d[o + 2] = _v.z; d[o + 3] = l.distance;
+      d[o + 4] = l.color.r * l.intensity; d[o + 5] = l.color.g * l.intensity; d[o + 6] = l.color.b * l.intensity; d[o + 7] = l.decay;
+    }
+    setGW(G.MISC, Math.min(n, list.length));
+  }
+
+  /** Make every light reach the FX stage, collect the point lights, report whether anything wants the distortion pass. */
   private scanScene(): boolean {
     // every stage must see the same lights: three re-resolves all lit programs whenever the light setup changes
     const fxBits = (1 << LAYERS.FX) | (1 << LAYERS.DEBUG) | (1 << LAYERS.DISTORTION);
     const distBit = 1 << LAYERS.DISTORTION;
     let distortion = false;
+    this.pointLights.length = 0;
     this.scene.traverseVisible((o) => {
-      if ((o as THREE.Light).isLight) o.layers.mask |= fxBits;
+      if ((o as THREE.Light).isLight) {
+        o.layers.mask |= fxBits;
+        if ((o as THREE.PointLight).isPointLight) {
+          o.updateWorldMatrix(true, false);
+          this.pointLights.push(o as THREE.PointLight);
+        }
+      }
       else if (!distortion && (o.layers.mask & distBit) !== 0 && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine)) distortion = true;
     });
     return distortion;

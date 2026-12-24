@@ -6,7 +6,7 @@
 | File | Role |
 | --- | --- |
 | `index.ts` | loads models, precompiles shaders, updates in order drones → cores → projectiles → zones |
-| `rig.ts` | `RigBatch`: one InstancedMesh per (spin part, material); immediate mode `begin/push/end`; nested `spin*` nodes |
+| `rig.ts` | `RigBatch`: one InstancedMesh per material, posed on the GPU, plus one rest-pose shadow caster, LODs; immediate mode `begin/push/end`; nested `spin*` nodes |
 | `models.ts` | GLB if present, else a procedural model built from library materials |
 | `fxGlow.ts` | `GlowSprites` (halos with a minimum pixel size, optional see-through) and `GroundMarks` (depth-projected markings) |
 | `fxVolume.ts` | `CloudVolume`: raymarched, depth-clipped cloud (spore fog, EMP storm cell) |

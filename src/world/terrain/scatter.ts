@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { LAYERS } from '../../core/engine';
-import { lodView, requestLods, viewDistance, type LodSet } from '../../render';
+import { castWithLod, lodView, requestLods, viewDistance, type LodSet } from '../../render';
 
 /** Ground-cover density: everything up to `full` metres, then falling with distance to `min`. */
 export interface CoverFalloff { full: number; min: number }
@@ -25,9 +25,10 @@ attribute float aRank;
 float coverDensity(float d) { return d <= uCoverLod.x ? 1.0 : max(uCoverLod.y, pow(uCoverLod.x / d, 1.35)); }
 `;
 
-const CHUNK = 52;
+/** Side of a chunk, metres: small for dense cover, larger where a chunk would hold only a handful. */
+const chunkSize = (count: number): number => (count > 60000 ? 52 : 72);
 /** A coarser cover mesh takes over when a pixel covers this many metres. */
-const COVER_LOD_AT = [0.016, 0.042];
+const COVER_LOD_AT = [0.012, 0.042];
 
 interface Chunk { mesh: THREE.InstancedMesh; total: number; x: number; y: number; z: number; r: number }
 
@@ -39,6 +40,7 @@ export class CoverField {
     matrices: Float32Array, colors: Float32Array, count: number, private falloff: CoverFalloff, reach: number,
   ) {
     const cells = new Map<string, number[]>();
+    const CHUNK = chunkSize(count);
     for (let i = 0; i < count; i++) {
       const key = `${Math.floor(matrices[i * 16 + 12] / CHUNK)},${Math.floor(matrices[i * 16 + 14] / CHUNK)}`;
       const list = cells.get(key);
@@ -129,6 +131,8 @@ export class PropField {
   private x: Float32Array; private y: Float32Array; private z: Float32Array; private r: Float32Array; private scale: Float32Array;
   private matrices: Float32Array;
   private colors: Float32Array;
+  /** Distance of the nearest caster in units of its scale. */
+  private nearCaster = 0;
 
   constructor(private parent: THREE.Group, name: string, sources: PropPartSource[], list: THREE.Matrix4[], colors: Float32Array, private radius: number, private center: THREE.Vector3, castShadow: boolean) {
     const n = this.n = list.length;
@@ -162,11 +166,12 @@ export class PropField {
         parent.add(im);
         return im;
       };
-      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4 }), meshes: [], shadow: null };
+      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4, extraAttribute: 'aFx' }), meshes: [], shadow: null };
       for (let b = 0; b < BANDS; b++) part.meshes.push(make(`_lod${b}`));
       if (castShadow) {
         part.shadow = make('_shadow');
         part.shadow.castShadow = true;
+        castWithLod(part.shadow, part.lods, () => this.nearCaster);
         part.shadow.layers.set(LAYERS.SHADOW_ONLY);
       }
       this.parts.push(part);
@@ -178,7 +183,7 @@ export class PropField {
     const n = this.n, P = this.parts, planes = frustum.planes;
     const mpp = lodView.metresPerPixel;
     const counts = [0, 0, 0];
-    let casters = 0;
+    let casters = 0, near = Infinity;
     for (let i = 0; i < n; i++) {
       let out = -Infinity;
       for (let k = 0; k < 5; k++) { // near plane excluded: it is index 5
@@ -195,9 +200,11 @@ export class PropField {
       }
       if (d < maxShadowDistance) {
         const at = casters++;
+        near = Math.min(near, Math.max(0, d) / this.scale[i]);
         for (let p = 0; p < P.length; p++) { const s = P[p].shadow; if (s) this.put(s, at, i); }
       }
     }
+    this.nearCaster = Number.isFinite(near) ? near : 0;
     for (let p = 0; p < P.length; p++) {
       const part = P[p];
       for (let b = 0; b < BANDS; b++) {
@@ -206,7 +213,6 @@ export class PropField {
       }
       if (part.shadow) {
         this.flush(part.shadow, casters);
-        part.shadow.geometry.index = part.lods.forError(Math.max(PROP_LODS[1], lodView.shadowTexel * 1.5));
       }
     }
   }

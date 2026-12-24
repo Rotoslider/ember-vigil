@@ -259,7 +259,7 @@ export function buildLife(
     const layers = ctx.quality === 'low' ? 2 : 4;
     for (let i = 0; i < layers; i++) {
       const y = baseY + 0.7 + i * 0.8;
-      const geo = buildSheetGeometry(hf, y, -0.02, 3, fp.radius + 330);
+      const geo = buildSheetGeometry(hf, y, -0.02, ctx.quality === 'ultra' ? 3 : 4, fp.radius + 330);
       const mat = new THREE.ShaderMaterial({
         uniforms: {
           ...shared,
@@ -270,7 +270,7 @@ export function buildLife(
         vertexShader: FOG_VERT, fragmentShader: FOG_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       });
-      for (const g of tileSheet(geo, 160)) {
+      for (const g of tileSheet(geo, 300)) {
         const mesh = new THREE.Mesh(g, mat);
         mesh.name = `fog_bank_${i}`;
         mesh.renderOrder = 4 + i * 0.1;

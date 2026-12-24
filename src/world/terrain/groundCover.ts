@@ -21,7 +21,7 @@ const QUALITY_SCALE = { low: 0.25, medium: 0.5, high: 0.8, ultra: 1 } as const;
 
 /** Full density up to `full` metres from the camera, then thinning to `min` (see scatter.ts). */
 const FALLOFF: Record<QualityLevel, CoverFalloff> = {
-  low: { full: 45, min: 0.12 }, medium: { full: 60, min: 0.16 }, high: { full: 80, min: 0.2 }, ultra: { full: 105, min: 0.25 },
+  low: { full: 45, min: 0.12 }, medium: { full: 45, min: 0.14 }, high: { full: 55, min: 0.18 }, ultra: { full: 92, min: 0.25 },
 };
 
 const KIND: Record<CoverRule['kind'], { sway: number; impulse: number; flatten: number; rough: number; align: number; width: [number, number] }> = {

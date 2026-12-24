@@ -4,10 +4,10 @@
  * instance. Level of detail follows the nearest copy.
  */
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYERS } from '../../core/engine';
 import { shareGeometry, toFxMaterial } from '../../materials';
-import { requestLods, viewDistance, type LodSet } from '../../render';
+import { castWithLod, requestLods, viewDistance, type LodSet } from '../../render';
 import { mergeParts, RigTexture } from '../shared/rigTexture';
 
 interface AnimNode { parent: number; rest: THREE.Matrix4; axis: THREE.Vector3; speed: number }
@@ -99,15 +99,16 @@ export class RigBatch {
     if (casters.length) {
       // the shadow is cast by the rest pose: at this size nobody can tell a turned rotor from a still one
       for (const c of casters) for (const k of Object.keys(c.attributes)) if (k !== 'position') c.deleteAttribute(k);
-      const flat = casters.map((c) => (c.index ? c.toNonIndexed() : c));
-      const geo = casters.length > 1 ? mergeGeometries(flat) : flat[0];
-      if (geo) {
-        const merged = mergeVertices(geo, 1e-4);
+      const mixed = casters.some((c) => !c.index);
+      const merged = mergeGeometries(mixed ? casters.map((c) => (c.index ? c.toNonIndexed() : c)) : casters);
+      if (merged) {
         const mesh = this.caster = new THREE.InstancedMesh(shareGeometry(merged), new THREE.MeshBasicMaterial(), capacity);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.layers.set(LAYERS.SHADOW_ONLY);
         mesh.castShadow = true;
-        this.addPart(mesh, requestLods(merged, LODS, { shadow: true }, `actor_${name}:shadow`), 'shadow');
+        const lods = requestLods(merged, LODS, { shadow: true }, `actor_${name}:shadow`);
+        this.addPart(mesh, lods, 'shadow');
+        castWithLod(mesh, lods, () => this.near);
       }
     }
     this.world = this.nodes.map(() => new THREE.Matrix4());
@@ -158,7 +159,7 @@ export class RigBatch {
       const { mesh, lods } = this.parts[p];
       mesh.count = this.count;
       mesh.visible = this.count > 0;
-      if (mesh.visible) mesh.geometry.index = mesh === this.caster ? lods.forShadow(this.near) : lods.pick(this.near);
+      if (mesh.visible && mesh !== this.caster) mesh.geometry.index = lods.pick(this.near);
     }
     if (!this.count) return;
     this.tex.upload();

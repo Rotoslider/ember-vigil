@@ -39,6 +39,8 @@ export interface EnemyQuery {
   /** Heavy units' footfalls (large, huge, boss): strength 0–1 (1 = the Cantor). The event object is reused:
    *  copy what you keep. Returns an unsubscribe function. */
   onFootfall?(cb: (step: Readonly<{ id: number; kind: EnemyKind; x: number; y: number; z: number; strength: number }>) => void): () => void;
+  /** Size factor for a core carried by this enemy (small carriers show a smaller core); 1 for unknown ids. */
+  carryScale?(id: number): number;
 }
 
 /** Lookups provided by the tower system. */

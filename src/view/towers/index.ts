@@ -5,6 +5,7 @@ import { smoothstep } from '../../core/util';
 import { TOWERS } from '../../data';
 import type { SimEvent, TowerState } from '../../sim';
 import type { FrameInfo, TowerQuery, ViewContext, ViewSystem } from '../types';
+import { compileForScene } from '../../render';
 import { RigTexture } from '../shared/rigTexture';
 import { ModelBatch, warmupGroup } from './batch';
 import { Casings } from './casings';
@@ -141,10 +142,9 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
       await Promise.all(jobs);
       const warm = warmupGroup(models.values(), tex);
       group.add(warm);
-      try {
-        await Promise.race([ctx.engine.renderer.compileAsync(warm, ctx.engine.camera, ctx.engine.scene), new Promise((r) => setTimeout(r, 12000))]);
-      } catch (e) { console.warn('[view/towers] shader warm-up failed', e); }
+      await compileForScene(ctx.engine, group);
       group.remove(warm);
+      for (const m of warm.children) (m as THREE.InstancedMesh).geometry.dispose();
       ready = true;
       reconcile();
     },

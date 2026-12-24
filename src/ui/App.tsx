@@ -70,9 +70,9 @@ function useExpansionNotice({ state }: UiBridge): void {
     const before = was.current;
     was.current = status;
     if (before !== 'writing' || status === 'writing') return;
-    const at = state.screen.peek();
+    if (state.screen.peek() === 'expansions') return; // the desk shows it
     if (status === 'failed') {
-      if (at !== 'expansions') toast('ATLAS could not finish the expansion', { level: 'warn', ms: 6000 });
+      toast('ATLAS could not finish the expansion', { level: 'warn', ms: 6000 });
       return;
     }
     const made = state.campaigns.peek().filter((c) => c.origin === 'atlas').pop();

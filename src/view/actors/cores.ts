@@ -181,7 +181,7 @@ export class CoreActors {
         break;
       case 'carried':
         if (!ctx.query.enemies.anchor(c.carrierId, 'core_anchor', target, c.carryIdx)) target.lerpVectors(v.prev, v.cur, f.alpha);
-        decay = 8; wantScale = 1.05; spinRate = 2.2; glowGain = 1.15;
+        decay = 8; wantScale = 1.05 * (ctx.query.enemies.carryScale?.(c.carrierId) ?? 1); spinRate = 2.2; glowGain = 1.15;
         break;
       case 'dropped':
         target.lerpVectors(v.prev, v.cur, f.alpha);

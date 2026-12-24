@@ -7,7 +7,7 @@ events only trigger one-shots, so `resync()` and dropped events are safe.
 | --- | --- |
 | `index.ts` | System: loads 33 models, reconcile, event routing, construction scaffold, `TowerQuery`, resync / dispose |
 | `rig.ts` | Parses a GLB once into a `RigModel` (bones, parts, roles) plus a merged rest pose for the hologram |
-| `batch.ts` | `ModelBatch`: one InstancedMesh per mesh, shared per-bone matrices and per-tower FX; one merged shadow caster per bone |
+| `batch.ts` | `ModelBatch`: parts merged per material and posed on the GPU (`../shared/rigTexture.ts`: matrix + glow per part), one merged shadow caster, LODs by the nearest tower; a batch without towers frees its buffers after 30 s. `warmupGroup` compiles all tower shaders during loading |
 | `view.ts` | `TowerView`: aim, idle scan, recoil, spins, `anim_*`, glow, jam droop, build / sell animation |
 | `weapons.ts` | Muzzle flashes, tracers, beams, cones, fields, lightning, markers and their audio |
 | `holo.ts` | Construction hologram, pad / scan rings, arc charge orbs (immediate mode, FX layer) |

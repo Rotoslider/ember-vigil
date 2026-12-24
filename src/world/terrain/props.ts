@@ -88,6 +88,8 @@ export async function resolveVariants(
 
 /** Props farther than this cast no shadow, metres. */
 const SHADOW_DISTANCE = { low: 120, medium: 170, high: 240, ultra: 330 } as const;
+/** Low plants cast only on ultra: their shadows vanish in the undergrowth. */
+const SMALL = new Set(['fern', 'pod']);
 const QUALITY_SCALE = { low: 0.35, medium: 0.6, high: 0.85, ultra: 1 } as const;
 
 export async function buildProps(
@@ -184,7 +186,7 @@ export async function buildProps(
         if (pi === 0) bounds.copy(s0); else bounds.union(s0);
         disposables.push(part.geometry);
       });
-      culler.fields.push(new PropField(group, `prop_${rule.id}_${vi}`, v.parts, list, colors, bounds.radius, bounds.center, rule.id !== 'canopy'));
+      culler.fields.push(new PropField(group, `prop_${rule.id}_${vi}`, v.parts, list, colors, bounds.radius, bounds.center, rule.id !== 'canopy' && (ctx.quality === 'ultra' || !SMALL.has(rule.id))));
     });
   });
 

@@ -96,6 +96,9 @@ export interface HudAlert {
   id: number;
   text: string;
   level: 'info' | 'warn' | 'danger' | 'good';
+  /** Optional: what clicking the alert should show. 'core' = the most urgent core out of the Hearth;
+   *  a point = move the camera there (world metres). */
+  focus?: 'core' | { x: number; z: number };
 }
 
 export interface HudState {
@@ -167,6 +170,8 @@ export interface ExpansionState {
   progress: number; // 0–1
   log: string[];
   error: string | null;
+  /** The request being written (or that failed), so the screen can show it and retry after a reload. */
+  prompt?: string;
 }
 
 export interface UiState {

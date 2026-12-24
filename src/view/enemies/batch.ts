@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
-import { requestLods, viewDistance, type LodSet } from '../../render';
+import { castWithLod, requestLods, viewDistance, type LodSet } from '../../render';
 import type { Rig } from './rig';
-import { mergeParts, type RigTexture } from './rigTexture';
+import { casterMaterialFor, mergeParts, type RigTexture } from './rigTexture';
 import type { Unit } from './unit';
 
 /** Layer seen by the shadow cameras but not by the main camera. */
@@ -17,7 +17,10 @@ const SHADOW_LAYER = 13;
 const MIN_SHADOW_RADIUS = 0.09;
 
 /** Surface deviation of the simplified meshes, metres (before the unit's scale). */
-const ENEMY_LODS = [0.01, 0.03, 0.07, 0.14];
+const ENEMY_LODS = [0.01, 0.025, 0.05, 0.1];
+
+/** Eyes and crystals are how a player finds an enemy: emissive parts never vanish. */
+const glows = (m: THREE.Material): boolean => { const e = (m as THREE.MeshStandardMaterial).emissive; return !!e && e.r + e.g + e.b > 0; };
 
 interface Part {
   name: string;
@@ -48,6 +51,7 @@ export class EnemyBatch {
   private count = 0;
   /** Distance of the nearest unit written this frame. */
   private near = Infinity;
+  private shown = 0;
 
   constructor(readonly rig: Rig, capacity: number, private tex: RigTexture) {
     this.group.name = `enemies_${rig.kind}`;
@@ -79,7 +83,7 @@ export class EnemyBatch {
       const geometry = mergeParts(list, true), name = info?.name ?? material.name;
       this.parts.push({
         name, geometry, material: tex.material(toFxMaterial(material)), eyes: info?.name === 'eye', shadowOnly: false,
-        lods: requestLods(geometry, ENEMY_LODS, { groupAttribute: 'aBone' }, `enemy_${rig.kind}:${name}:${this.parts.length}`),
+        lods: requestLods(geometry, ENEMY_LODS, { groupAttribute: 'aBone', vanish: !glows(material) }, `enemy_${rig.kind}:${name}:${this.parts.length}`),
       });
     }
     if (casters.length && casterMaterial) {
@@ -87,7 +91,7 @@ export class EnemyBatch {
       const depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial() ?? new THREE.MeshDepthMaterial();
       const geometry = mergeParts(casters, false);
       this.parts.push({
-        name: 'shadow', geometry, material: tex.material(fx), depth: tex.material(depth), eyes: false, shadowOnly: true,
+        name: 'shadow', geometry, material: casterMaterialFor(casterMaterial.side), depth: tex.material(depth), eyes: false, shadowOnly: true,
         lods: requestLods(geometry, ENEMY_LODS, { groupAttribute: 'aBone', shadow: true }, `enemy_${rig.kind}:shadow`),
       });
     }
@@ -138,6 +142,7 @@ export class EnemyBatch {
         mesh.layers.set(SHADOW_LAYER);
         mesh.castShadow = true;
         mesh.customDepthMaterial = p.depth;
+        castWithLod(mesh, p.lods, () => this.shown);
       } else {
         mesh.receiveShadow = true;
         mesh.castShadow = false;
@@ -196,10 +201,14 @@ export class EnemyBatch {
     if (!on) return false;
     const near = Number.isFinite(this.near) ? this.near : 0;
     this.near = Infinity;
+    this.shown = near;
     for (let i = 0; i < this.meshes.length; i++) {
       const mesh = this.meshes[i], part = this.parts[i];
       mesh.count = this.high;
-      mesh.geometry.index = part.shadowOnly ? part.lods.forShadow(near) : part.lods.pick(near);
+      if (part.shadowOnly) continue;
+      const index = part.lods.pick(near);
+      mesh.geometry.index = index;
+      mesh.visible = index.count > 0;
     }
     this.fx.needsUpdate = this.eyeFx.needsUpdate = this.glow.needsUpdate = this.eyeGlow.needsUpdate = true;
     return true;

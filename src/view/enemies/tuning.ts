@@ -45,7 +45,7 @@ export const TUNING: Record<EnemyKind, Tuning> = {
   mender: t({ hover: 0.55, lean: 0.05, agility: 4, tailLag: 3.2, tailWave: 0.2, pulse: 0.5, pulseDepth: 0.45, death: 1.4 }),
   shade: t({ duty: 0.58, lift: 0.12, stride: 1, bob: 0.01, crouch: 0.1, roll: 0.025, agility: 11, tailWave: 0.14, pulse: 0.3 }),
   brood: t({ duty: 0.66, lift: 0.15, wave: 0.08, bob: 0.022, roll: 0.045, agility: 5, pulse: 0.8, pulseDepth: 0.4, death: 1.5, quake: 0.08 }),
-  wisp: t({ flap: 6.5, wingBias: -0.12, lean: 0.035, agility: 10, tailLag: 8, tailWave: 0.14, pulse: 1.5, death: 1.0 }),
+  wisp: t({ flap: 6.5, wingBias: -0.12, lean: 0.035, agility: 10, tailLag: 8, tailWave: 0.14, pulse: 1.5, death: 1.5 }),
   manta: t({ flap: 0.62, wingBias: -0.02, lean: 0.02, agility: 3, tailLag: 4, tailWave: 0.12, pulse: 0.4, death: 1.7 }),
   crusher: t({ duty: 0.7, lift: 0.14, wave: 0.12, bob: 0.02, roll: 0.03, pitch: 0.016, agility: 3, tailLag: 4, pulse: 0.25, death: 2.4, quake: 0.55 }),
   hexer: t({ hover: 0.6, lean: 0.045, agility: 4.5, tailLag: 3.5, tailWave: 0.16, pulse: 0.9, pulseDepth: 0.45, death: 1.3 }),

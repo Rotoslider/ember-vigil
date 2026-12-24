@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import type { QualityLevel, WorldApi, WorldBuildContext } from '../core/engine';
-import type { EnvSettings, MapDef, Vec3 } from '../core/types';
+import { LEVEL_H, type EnvSettings, type MapDef, type Vec3 } from '../core/types';
+import { compileForScene, type RenderEngine } from '../render';
 import { buildPlatform } from './platform';
 import type { PlatformHandle } from './platform';
 import { BIOME_PRESETS, buildTerrain } from './terrain';
@@ -29,6 +30,7 @@ export interface BuildWorldOptions {
  */
 export const WORLD_LIGHTS: Record<QualityLevel, number> = { low: 16, medium: 24, high: 32, ultra: 32 };
 const LIGHT_STEP = 8;
+const TIERS: readonly QualityLevel[] = ['low', 'medium', 'high', 'ultra'];
 
 function countPointLights(root: THREE.Object3D): number {
   let n = 0;
@@ -47,6 +49,10 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
   const env = envForMap(map);
   if (opts.applyEnv !== false) ctx.engine.setEnvironment(env);
 
+  // callers may ask for more than the engine is set to draw; the lower tier wins
+  const engine = ctx.engine as WorldBuildContext['engine'] & Partial<Pick<RenderEngine, 'quality' | 'setShadowBounds'>>;
+  if (engine.quality && TIERS.indexOf(engine.quality) < TIERS.indexOf(ctx.quality)) ctx = { ...ctx, quality: engine.quality };
+
   opts.onProgress?.('terrain', 0.05);
   const terrain = await buildTerrain(map, ctx);
   opts.onProgress?.('platform', 0.55);
@@ -55,6 +61,11 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
     lightBudget: WORLD_LIGHTS[ctx.quality] - countPointLights(terrain.root),
   });
   root.add(terrain.root, platform.root);
+  // spend the shadow cascades on the playfield: only this slab of heights needs close-up resolution
+  const { levels, cells, baseY } = platform.footprint;
+  let top = baseY;
+  for (let i = 0; i < cells.length; i++) if (cells[i]) top = Math.max(top, levels[i] * LEVEL_H);
+  engine.setShadowBounds?.(baseY - 9, top + 12);
   const lights = countPointLights(root);
   const want = Math.max(WORLD_LIGHTS[ctx.quality], Math.ceil(lights / LIGHT_STEP) * LIGHT_STEP);
   for (let i = lights; i < want; i++) {
@@ -62,6 +73,10 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
     pad.position.y = -1e4;
     root.add(pad);
   }
+  // compile while the world is still off stage, so a loading screen that keeps rendering never waits for a shader
+  opts.onProgress?.('shaders', 0.8);
+  root.updateMatrixWorld(true);
+  await compileForScene(ctx.engine, root, ctx.engine.scene.children.filter((o) => o.name.startsWith('world:')));
   ctx.engine.scene.add(root);
   ctx.vfx?.setWeather(env.weather, env.weatherIntensity, env.windDir);
   opts.onProgress?.('done', 1);

@@ -14,6 +14,7 @@ import { Overlays } from './overlays';
 import { animate, wrapPi, type PoseEnv } from './pose';
 import { buildProxy } from './proxy';
 import { parseRig, type Rig } from './rig';
+import { compileForScene } from '../../render';
 import { RigTexture } from './rigTexture';
 import { CARRY_SCALE } from './tuning';
 import { LIFE, Unit } from './unit';
@@ -123,9 +124,7 @@ class EnemyViewSystem implements EnemySystem {
     this.layout();
     // compile every material variant now instead of on the first spawn
     for (const b of this.batchList) b.warm(true);
-    try {
-      await Promise.race([engine.renderer.compileAsync(this.root, engine.camera, engine.scene), new Promise((r) => setTimeout(r, 12000))]);
-    } catch (e) { console.warn('[view/enemies] shader warm-up failed', e); }
+    await compileForScene(engine, this.root);
     for (const b of this.batchList) b.warm(false);
     this.ready = true;
     this.resync();

@@ -6,6 +6,7 @@
   min-width: 0;
   pointer-events: auto;
   filter: none;
+  isolation: isolate;
   --panel-pad: var(--sp-4);
   --panel-bg: var(--glass);
   --panel-filter: var(--glass-filter);
@@ -96,10 +97,14 @@
 .ev-panel__foot::before { content: ''; position: absolute; left: var(--hair); right: var(--hair); top: 0; height: var(--hair); background: color-mix(in srgb, var(--steel-400) 14%, transparent); }
 .ev-panel--pad-none > .ev-panel__foot { padding-left: var(--sp-4); padding-right: var(--sp-4); }
 
-/* reveal: transform on the box, opacity per layer (keeps backdrop blur alive) */
-.ev-panel--reveal { animation: ev-rise var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
+/* fixed paint order, whether or not a reveal animation is running */
+.ev-panel > * { isolation: isolate; }
+
+/* reveal: transform on the box, opacity per layer (keeps backdrop blur alive). `backwards`, never `both`: a filling
+   animation keeps every layer on the GPU for good, and at 4K Chrome then starts dropping some of them */
+.ev-panel--reveal { animation: ev-rise var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
 .ev-panel--reveal.ev-panel--from-down { animation-name: ev-drop; }
 .ev-panel--reveal.ev-panel--from-left { animation-name: ev-slide-l; }
 .ev-panel--reveal.ev-panel--from-right { animation-name: ev-slide-r; }
-.ev-panel--reveal > * { animation: ev-fade-in var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
+.ev-panel--reveal > * { animation: ev-fade-in var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
 .ev-panel--reveal > .ev-panel__edge { animation-name: ev-flicker-in; animation-timing-function: linear; animation-duration: 520ms; }

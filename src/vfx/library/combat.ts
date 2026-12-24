@@ -175,7 +175,7 @@ export const COMBAT: Record<string, EffectDef> = {
   stasis_field: {
     color: COL.stasis, radius: 8,
     emitters: [
-      { p: T.GRING_T, tint: true, rate: 0.9, life: 2.2, size: 16.6, onGround: true, alpha: 0.5, rot: 0 },
+      { p: T.GRING_T, tint: true, rate: 0.9, life: 2.2, size: 16.6, onGround: true, alpha: 0.26, rot: 0 },
       { p: T.MOTE_T, tint: true, rate: 34, shape: 'disc', rad: [1, 8], y: [0.2, 3.2], out: [-0.5, -0.1], up: [-0.05, 0.12], life: [1.6, 3.0], size: [0.06, 0.12] },
       { p: T.FLARE_T, tint: true, rate: 7, shape: 'disc', rad: [0.5, 7.5], y: [0.3, 3], life: [0.5, 1.0], size: [0.3, 0.6], alpha: 0.8 },
       { p: T.HAZE_T, tint: true, rate: 3.5, shape: 'disc', rad: [0, 6], y: [0.4, 1.4], life: [2.5, 4], size: [4, 6.5], alpha: 0.18 },
@@ -283,14 +283,14 @@ export const COMBAT: Record<string, EffectDef> = {
   beacon_pulse: {
     color: COL.gold, radius: 8,
     emitters: [
-      { p: T.GRING_T, tint: true, n: 1, life: 0.9, size: 16.5, onGround: true, rot: 0 },
-      { p: T.GRING_T, tint: true, n: 1, life: 0.9, size: 16.5, onGround: true, delay: 0.16, alpha: 0.5, rot: 0 },
+      { p: T.GRING_T, tint: true, n: 1, life: 0.9, size: 16.5, onGround: true, alpha: 0.2, rot: 0 },
+      { p: T.GRING_T, tint: true, n: 1, life: 0.9, size: 16.5, onGround: true, delay: 0.16, alpha: 0.09, rot: 0 },
       { p: T.RING_T, tint: true, n: 1, life: 0.5, size: 3.2 },
       { p: T.FLARE_T, tint: true, n: 1, life: 0.3, size: 2.6 },
       { p: T.MOTE_RISE_T, tint: true, n: 26, shape: 'disc', rad: [0.5, 7], up: [0.6, 2.2], life: [0.8, 1.5], size: [0.06, 0.11], onGround: true, y: [0.1, 0.6], delay: 0.15 },
-      { p: T.GROUND_GLOW_T, tint: true, n: 1, life: 0.8, size: 10, onGround: true, alpha: 0.5 },
+      { p: T.GROUND_GLOW_T, tint: true, n: 1, life: 0.8, size: 10, onGround: true, alpha: 0.2 },
     ],
-    lights: [{ color: 'tint', intensity: 80, radius: 10, life: 0.4 }],
+    lights: [{ color: 'tint', intensity: 36, radius: 10, life: 0.4 }],
   },
   drone_thruster: {
     color: COL.green, dir: [0, -1, 0],

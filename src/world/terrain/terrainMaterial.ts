@@ -53,7 +53,7 @@ export const REACTIVE_SURFACE_GLSL = /* glsl */ `
     float heat = rf.w;
     float burn = smoothstep(0.1, 0.5, sc + (dA.r * 0.6 + dB.g * 0.4 - 0.5) * 0.3);
     float halo = smoothstep(0.02, 0.2, sc) * (1.0 - smoothstep(0.22, 0.6, sc));
-    albedo = mix(albedo, vec3(0.3, 0.285, 0.27), halo * 0.38);
+    albedo = mix(albedo, albedo * 0.45 + vec3(0.03, 0.028, 0.026), halo * 0.55);
     albedo = mix(albedo, vec3(0.017, 0.015, 0.014) + 0.03 * dA.a, burn * 0.95);
     rough = mix(rough, 0.96, burn);
     float flick = 0.62 + 0.38 * sin(uReactiveTime * 8.0 + dB.r * 37.0 + dA.g * 11.0);
@@ -160,7 +160,7 @@ float nMixA = 1.0, nStr = 0.5;
   albedo *= 1.0 - ripM * 0.1 * ripH;
 #elif BIOME == 3
   // ───────────── CALDERA: basalt, ash, glowing cracks near lava
-  float heat = clamp((1.0 - smoothstep(0.0, 1.5, above + (dB.r - 0.5) * 1.2)) + special + smoothstep(0.7, 0.86, dD.g * 0.6 + dC.g * 0.5) * 0.6, 0.0, 1.0);
+  float heat = clamp((1.0 - smoothstep(0.0, 0.9, above + (dB.r - 0.5) * 1.2)) * smoothstep(0.36, 0.62, dC.r * 0.55 + dD.g * 0.45) + special + smoothstep(0.7, 0.86, dD.g * 0.6 + dC.g * 0.5) * 0.6, 0.0, 1.0);
   float ashM = smoothstep(0.5, 0.75, macro + (cav - 0.5) * 0.4 + (dB.g - 0.5) * 0.4 + Ng.y * 0.25 - 0.2) * (1.0 - heat) * smoothstep(0.3, 0.1, slope);
   vec3 rockC = mix(uColRock, uColRockAlt, smoothstep(0.35, 0.75, dB.r + (dA.r - 0.5) * 0.4));
   rockC = mix(rockC, uColAccent * 0.6, smoothstep(0.66, 0.82, dC.r * 0.6 + dD.r * 0.5) * 0.6);
@@ -174,10 +174,10 @@ float nMixA = 1.0, nStr = 0.5;
   float crack = (1.0 - smoothstep(0.0, crackW, dB.b)) * 0.9 + (1.0 - smoothstep(0.0, crackW * 0.8, dA.b)) * 0.5 * heat;
   float fl = 0.7 + 0.3 * sin(uTime * 1.3 + dC.r * 20.0 + P.x * 0.13);
   float glowI = crack * heat * heat * fl;
-  emis += mix(vec3(0.9, 0.08, 0.0), vec3(1.0, 0.62, 0.16), smoothstep(0.3, 1.1, glowI)) * glowI * 5.0;
+  emis += mix(vec3(0.9, 0.08, 0.0), vec3(1.0, 0.62, 0.16), smoothstep(0.3, 1.1, glowI)) * glowI * 3.6;
   // lava light spilling onto the banks
-  float spill = exp(-max(above, 0.0) * 0.55) * smoothstep(-0.5, 0.3, above);
-  emis += albedo * uColGlow * spill * 3.0 + uColGlow * spill * 0.05;
+  float spill = exp(-max(above, 0.0) * 0.9) * smoothstep(-0.5, 0.3, above);
+  emis += albedo * uColGlow * spill * 2.0 + uColGlow * spill * 0.05;
   albedo = mix(albedo, vec3(0.02, 0.008, 0.005), smoothstep(0.3, -0.6, above));
 #else
   albedo = uColRock;

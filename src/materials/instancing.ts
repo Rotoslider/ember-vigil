@@ -36,6 +36,30 @@ export function toFxMaterial(material: THREE.Material): THREE.Material {
   return info ? info.toFx() : material;
 }
 
+const twins = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
+/**
+ * The same material under a second identity, for meshes of another kind (`tag`: instanced, tinted…). three keeps one
+ * program per material: drawing plain and instanced meshes with the same object makes it look the program up again at
+ * every switch. Uniform objects stay shared, so global effects reach the twin; later edits of the original do not.
+ */
+export function materialTwin<T extends THREE.Material>(src: T, tag: string): T {
+  let m = twins.get(src);
+  if (!m) twins.set(src, m = new Map());
+  let t = m.get(tag) as T | undefined;
+  if (t) return t;
+  const keep = src.userData;
+  src.userData = {}; // Material.copy() would push the library handles through JSON
+  t = src.clone() as T;
+  src.userData = keep;
+  t.userData = keep;
+  const s = src as T & { defines?: Record<string, unknown> };
+  if (s.defines) (t as T & { defines?: Record<string, unknown> }).defines = { ...s.defines };
+  t.onBeforeCompile = src.onBeforeCompile;
+  t.customProgramCacheKey = src.customProgramCacheKey;
+  m.set(tag, t);
+  return t;
+}
+
 function swapToFx(mesh: THREE.Mesh): void {
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(toFxMaterial) : toFxMaterial(mesh.material);
   const first = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;

@@ -110,7 +110,7 @@ export class PlatformLights {
   private order: number[] = [];
   /** Peak intensity (candela) of one lamp-post light at full power. */
   lampIntensity = 46;
-  hearthIntensity = 160;
+  hearthIntensity = 105;
 
   constructor(private lamps: readonly LampAnchor[], grid: PlatformGrid, private power: PowerState, private opts: PlatformLightsOptions) {
     this.group.name = 'platform_lights';

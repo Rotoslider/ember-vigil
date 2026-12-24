@@ -5,6 +5,7 @@
  *  - BuildGridOverlay: the holographic placement grid with hover highlight.
  */
 import * as THREE from 'three';
+import { materialTwin } from '../../materials';
 import { CELL } from '../../core/types';
 import { damp } from '../../core/util';
 import type { PadSite } from './assemble';
@@ -63,7 +64,7 @@ void main() {
     float idle = ring * mix(0.25, 1.0, dash) * breathe * (1.0 - occ) * 0.55;
     float sq = max(ap.x, ap.y) - 1.5;
     float bracket = lineMask(sq, 0.028, aa) * smoothstep(1.02, 1.1, min(ap.x, ap.y));
-    a = idle + bracket * mix(0.3 * breathe, 2.2, occ) + wave;
+    a = idle + bracket * mix(0.3 * breathe, 0.9, occ) + wave;
   } else {
     // open floor: a hex outline lights up under a seated tower
     float hd = max(ap.y * 0.8660254 + ap.x * 0.5, ap.x);
@@ -167,7 +168,7 @@ export class SiteOverlay {
       const count = this.padSlots.length * 4;
       if (count > 0) {
         for (const part of piece.parts) {
-          const im = new THREE.InstancedMesh(part.geometry, part.material, count);
+          const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, 'instanced'), count);
           im.name = `kit:pad_bollard:${part.material.name}`;
           im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           im.castShadow = part.castShadow;

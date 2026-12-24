@@ -62,6 +62,8 @@ export class RigTexture {
     const patched = src as T & { defines?: Record<string, unknown> };
     if (patched.defines) (twin as T & { defines?: Record<string, unknown> }).defines = { ...patched.defines };
     twin.name = `${src.name}_rig`;
+    // three would draw see-through skins twice and look their program up twice per frame
+    twin.forceSinglePass = true;
     const uniform = this.uniform;
     const key = src.customProgramCacheKey(), stride = this.stride;
     twin.customProgramCacheKey = () => `${key}|evRig${stride}`;
@@ -96,6 +98,14 @@ ${stride === 4 ? `float evRigGlow() {
     for (const m of this.twins.values()) m.dispose();
     this.twins.clear();
   }
+}
+
+const casterMaterials = new Map<THREE.Side, THREE.Material>();
+/** Shadow-only meshes are never shaded: one trivial material per side keeps their real one from being compiled for nothing. */
+export function casterMaterialFor(side: THREE.Side): THREE.Material {
+  let m = casterMaterials.get(side);
+  if (!m) casterMaterials.set(side, m = new THREE.MeshBasicMaterial({ side }));
+  return m;
 }
 
 /** Merge rig parts that share a material: positions stay part-local, `aBone` says which matrix moves a vertex. */

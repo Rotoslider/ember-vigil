@@ -69,6 +69,7 @@
 .ev-toast--danger { animation: ev-toast-in 360ms var(--ease-out) both, ev-toast-alarm 0.9s var(--ease-in-out) 360ms 3; }
 @keyframes ev-toast-alarm { 50% { filter: brightness(1.5) drop-shadow(0 0 0.75rem var(--red-400)); } }
 .ev-toast__flash { position: absolute; inset: 0; background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--tone-hi) 60%, transparent) 40%, transparent); animation: ev-fade-out 520ms var(--ease-out) both; pointer-events: none; mix-blend-mode: screen; }
-.ev-toaster { position: absolute; right: var(--safe); bottom: calc(var(--safe) + 3.5rem); z-index: var(--z-toast); pointer-events: none; }
+/* the middle of the footer row: the one place no menu screen uses */
+.ev-toaster { position: absolute; left: 0; right: 0; bottom: var(--safe); z-index: var(--z-toast); display: grid; justify-items: center; pointer-events: none; }
 .ev-toast__pick { display: inline-flex; align-items: center; gap: 0.3125rem; margin-left: 0.5rem; padding-left: 0.75rem; border-left: var(--hair) solid color-mix(in srgb, var(--tone) 45%, transparent); font-family: var(--font-label); font-weight: 600; font-size: var(--fs-xs); color: var(--tone-hi); }
 .ev-toast--click:hover { filter: brightness(1.25); }

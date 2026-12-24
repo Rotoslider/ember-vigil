@@ -5,7 +5,7 @@ import type { Screen } from '../../core/ui';
 import { Badge, KeyHint, NumberTicker, Panel, Portrait } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
-import { cx, fmtCompact, useBridge } from '../lib';
+import { cx, fmtCompact, fmtPct, useBridge } from '../lib';
 import { BIOME, EmberField, Logo, biomeStyle, medalCounts, menuMemory, missionBiome, nextMissionOf, useSpatialNav } from './parts';
 import './title.css';
 
@@ -22,12 +22,12 @@ const MENU: [Screen, string, string, IconName][] = [
 function Memory({ lines }: { lines: string[] }): VNode {
   const { state } = useBridge();
   const [i, setI] = useState(0);
+  const k = lines.length ? i % lines.length : 0;
   useEffect(() => {
     if (lines.length < 2) return;
-    const t = setInterval(() => setI((n) => n + 1), 7000);
-    return () => clearInterval(t);
-  }, [lines.length]);
-  const k = lines.length ? i % lines.length : 0;
+    const t = setTimeout(() => setI((n) => n + 1), Math.max(7000, 2500 + (lines[k]?.length ?? 0) * 50)); // long memories need longer
+    return () => clearTimeout(t);
+  }, [lines, k]);
   return (
     <Panel class="ev-title__memory" tone="violet" reveal={8} revealFrom="right" kicker="Nemesis" title="The Chorus remembers"
       icon={<Icon name="memory" />} actions={lines.length > 0 && <Badge tone="violet">{lines.length} {lines.length === 1 ? 'memory' : 'memories'}</Badge>}>
@@ -46,6 +46,7 @@ export function Title(): VNode {
   const { state, commands: cmd } = useBridge();
   const ai = state.ai.value;
   const prof = state.profile.value;
+  const job = state.expansion.value;
   const core = state.campaigns.value.find((c) => c.origin === 'core');
   const next = nextMissionOf(core, prof);
   const started = prof.completedMissions.length > 0;
@@ -71,11 +72,11 @@ export function Title(): VNode {
           <Icon name="forward" size={1.5} class="ev-continue__go" />
         </button>
         {MENU.map(([s, label, hint, icon], i) => (
-          <button key={s} type="button" class="ev-menuitem ev-hit ev-reveal ev-reveal--left" style={{ '--i': i + 6 }}
+          <button key={s} type="button" class={cx('ev-menuitem ev-hit ev-reveal ev-reveal--left', s === 'expansions' && job.status === 'writing' && 'is-busy')} style={{ '--i': i + 6 }}
             onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); cmd.goto(s); }}>
             <Icon name={icon} size={1.375} />
             <span class="ev-menuitem__label">{label}</span>
-            <span class="ev-menuitem__hint">{hint}</span>
+            <span class="ev-menuitem__hint">{s === 'expansions' && job.status === 'writing' ? `ATLAS is writing, ${fmtPct(job.progress)}` : hint}</span>
           </button>
         ))}
       </nav>

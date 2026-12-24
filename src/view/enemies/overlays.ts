@@ -251,7 +251,7 @@ export class Overlays {
     }), MAX_BARS, { iPos: 4, iData: 4, iKind: 4 }, 'enemy_bars');
     this.bars.mesh.renderOrder = 60;
 
-    const sphere = new THREE.IcosahedronGeometry(1, 13);
+    const sphere = new THREE.IcosahedronGeometry(1, 9);
     this.domeU.uDepthP = engine.depthParams;
     this.domes = new Pool(sphere, new THREE.ShaderMaterial({
       uniforms: this.domeU, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...PREMUL,

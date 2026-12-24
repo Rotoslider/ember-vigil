@@ -1,8 +1,10 @@
 /** Battle feedback and interaction visuals (see README.md). */
+import { compileForScene } from '../../render';
 import type { SimEvent } from '../../sim';
 import type { FrameInfo, InteractionState, ViewContext, ViewSystem } from '../types';
 import { Economy } from './economy';
 import { EnemyFx } from './enemyFx';
+import { EnemyGlow } from './enemyGlow';
 import { Interaction } from './interaction';
 import { Schedule, ViewCull, type FeedbackPart } from './shared';
 import { Stakes } from './stakes';
@@ -21,13 +23,14 @@ export function createFeedbackSystem(ctx: ViewContext): ViewSystem & FeedbackApi
   const enemies = new EnemyFx(ctx, cull, later);
   const economy = new Economy(ctx, cull, world, later);
   const interaction = new Interaction(ctx);
-  const parts: FeedbackPart[] = [enemies, world, economy, stakes];
+  const parts: FeedbackPart[] = [enemies, world, economy, stakes, new EnemyGlow(ctx)];
 
   return {
     async init() {
       world.init();
       stakes.init();
       interaction.init();
+      await compileForScene(ctx.engine, ctx.root);
     },
     setInteraction: (s) => interaction.set(s),
     onEvents(events: readonly SimEvent[], frame: FrameInfo) {

@@ -112,7 +112,7 @@ vec4 f1 = texture2D(uDetail, q1 * 3.7), f2 = texture2D(uDetail, q2 * 3.7);
 vec4 ff = mix(f1, f2, wgt);
 float hotCore = smoothstep(0.15, 1.9, depth);
 float crustN = smoothstep(0.0, 0.34, cc.b) * 0.75 + smoothstep(0.05, 0.4, ff.b) * 0.25;
-float temp = (1.0 - crustN) * 1.25 + hotCore * 0.5 + (cc.r - 0.5) * 0.7 + (texture2D(uDetail, P.xz * 0.009 + 0.3).r - 0.5) * 1.1 + wv.z * 0.8 - 0.42;
+float temp = (1.0 - crustN) * 1.25 + hotCore * 0.5 + (cc.r - 0.5) * 0.7 + (texture2D(uDetail, P.xz * 0.009 + 0.3).r - 0.5) * 1.1 + wv.z * 0.8 - 0.52;
 temp += 0.1 * sin(uTime * 0.7 + cc.g * 14.0);
 temp = clamp(temp, 0.0, 1.5);
 vec3 glow = mix(vec3(0.5, 0.02, 0.0), vec3(1.0, 0.2, 0.01), smoothstep(0.15, 0.55, temp));
@@ -124,7 +124,7 @@ vec3 Nw = normalize(vec3((c1.b - cc.g) * 0.0, 1.0, 0.0) + vec3(dFdx(crustN), 0.0
 diffuseColor = vec4(albedo, smoothstep(-0.05, 0.06, depth));
 float tRough = mix(0.5, 0.85, ff.a);
 vec3 tNrmW = Nw;
-vec3 tEmis = glow * lum * 2.6;
+vec3 tEmis = glow * lum * 2.1;
 `;
 
 export function createLiquidMaterial(kind: WaterKind, shared: SharedUniforms, trail: THREE.Vector4): THREE.MeshStandardMaterial {

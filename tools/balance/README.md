@@ -55,46 +55,46 @@ Use `--pairs` for exactly these five rows.
 
 ## Measured (study set, 17 maps × 4 seeds, 20 waves)
 
-| Difficulty | Bot | Current data: wins / cores / flawless | With the patch: wins / cores / flawless |
-|---|---|---|---|
-| Recruit | novice | 100% / 94% / 79% | 97% / 74% / 40% |
-| Warden | competent | 100% / 98% / 91% | 99% / 85% / 65% |
-| Veteran | competent | 100% / 90% / 72% | 84% / 59% / 24% |
-| Nightmare | competent | 90% / 69% / 44% | 51% / 27% / 3% |
-| Nightmare | expert | 100% / 88% / 69% | 72% / 43% / 13% |
+| Difficulty | Bot | Before the patch: wins / cores / flawless | Patch alone | Shipped (patch + Crusher 108 + Wisp tier 3) |
+|---|---|---|---|---|
+| Recruit | novice | 100% / 94% / 79% | 97% / 74% / 40% | 99% / 77% / 44% |
+| Warden | competent | 100% / 98% / 91% | 99% / 85% / 65% | 100% / 85% / 63% |
+| Veteran | competent | 100% / 90% / 72% | 84% / 59% / 24% | 88% / 59% / 21% |
+| Nightmare | competent | 90% / 69% / 44% | 51% / 27% / 3% | 56% / 30% / 1% |
+| Nightmare | expert | 100% / 88% / 69% | 72% / 43% / 13% | 71% / 43% / 13% |
 
-**Current data is too easy from Warden up.** The order of the ladder is right; the steps are too small.
+The old data was too easy from Warden up. The shipped data meets every target except the last one: the competent bot
+still wins about half of its Nightmare games (50.5% over 272 games, seeds 1 to 16) where it should lose more than it wins.
 
-Per map with the patch (wins, cores kept). Generated maps are medium, number = seed:
+Per map with the shipped data (wins, cores kept). Generated maps are medium, number = seed:
 
 | map | recruit novice | warden comp. | veteran comp. | nightmare comp. | nightmare expert |
 |---|---|---|---|---|---|
-| sample | 4/4 64% | 4/4 88% | 2/4 28% | 1/4 11% | 2/4 29% |
-| serpentine:4 | 4/4 42% | 4/4 59% | 1/4 12% | 0/4 0% | 0/4 0% |
-| serpentine:21 | 4/4 94% | 4/4 100% | 4/4 97% | 4/4 82% | 4/4 100% |
-| spiral:4 | 4/4 100% | 4/4 100% | 4/4 97% | 3/4 21% | 3/4 54% |
-| spiral:21 | 4/4 92% | 4/4 100% | 4/4 72% | 3/4 50% | 4/4 50% |
-| crossroads:4 | 2/4 25% | 4/4 56% | 0/4 0% | 0/4 0% | 0/4 0% |
-| crossroads:21 | 4/4 83% | 4/4 100% | 4/4 59% | 3/4 36% | 4/4 46% |
-| twin_lanes:4 | 4/4 92% | 4/4 100% | 4/4 100% | 4/4 57% | 4/4 79% |
-| twin_lanes:21 | 4/4 61% | 4/4 59% | 3/4 34% | 2/4 7% | 1/4 7% |
-| open_field:4 | 4/4 56% | 4/4 100% | 4/4 69% | 1/4 14% | 2/4 14% |
-| open_field:21 | 4/4 47% | 3/4 47% | 3/4 31% | 0/4 0% | 4/4 39% |
-| islands:4 | 4/4 67% | 4/4 62% | 4/4 56% | 0/4 0% | 2/4 18% |
-| islands:21 | 4/4 67% | 4/4 72% | 4/4 56% | 1/4 4% | 3/4 39% |
-| gauntlet_loop:4 | 4/4 100% | 4/4 100% | 4/4 59% | 3/4 43% | 4/4 64% |
-| gauntlet_loop:21 | 4/4 100% | 4/4 100% | 4/4 100% | 4/4 54% | 4/4 89% |
-| ring:4 | 4/4 92% | 4/4 100% | 4/4 72% | 3/4 36% | 4/4 54% |
-| ring:21 | 4/4 75% | 4/4 100% | 4/4 62% | 3/4 39% | 4/4 54% |
+| sample | 4/4 61% | 4/4 72% | 4/4 41% | 1/4 4% | 2/4 29% |
+| serpentine:4 | 4/4 53% | 4/4 75% | 2/4 25% | 0/4 0% | 0/4 0% |
+| serpentine:21 | 4/4 100% | 4/4 100% | 4/4 97% | 4/4 64% | 4/4 82% |
+| spiral:4 | 4/4 100% | 4/4 100% | 4/4 97% | 4/4 61% | 4/4 82% |
+| spiral:21 | 4/4 89% | 4/4 100% | 4/4 66% | 4/4 57% | 3/4 46% |
+| crossroads:4 | 4/4 50% | 4/4 47% | 1/4 3% | 0/4 0% | 0/4 0% |
+| crossroads:21 | 4/4 83% | 4/4 100% | 4/4 81% | 4/4 46% | 4/4 54% |
+| twin_lanes:4 | 4/4 97% | 4/4 100% | 4/4 88% | 4/4 75% | 4/4 79% |
+| twin_lanes:21 | 4/4 64% | 4/4 62% | 4/4 41% | 0/4 0% | 1/4 14% |
+| open_field:4 | 4/4 58% | 4/4 100% | 4/4 53% | 0/4 0% | 1/4 14% |
+| open_field:21 | 3/4 39% | 4/4 59% | 3/4 31% | 0/4 0% | 3/4 32% |
+| islands:4 | 4/4 67% | 4/4 62% | 3/4 44% | 0/4 0% | 2/4 25% |
+| islands:21 | 4/4 67% | 4/4 72% | 3/4 41% | 3/4 32% | 4/4 32% |
+| gauntlet_loop:4 | 4/4 92% | 4/4 100% | 4/4 56% | 4/4 36% | 4/4 57% |
+| gauntlet_loop:21 | 4/4 100% | 4/4 100% | 4/4 97% | 4/4 64% | 4/4 89% |
+| ring:4 | 4/4 100% | 4/4 97% | 4/4 78% | 3/4 25% | 4/4 54% |
+| ring:21 | 4/4 92% | 4/4 100% | 4/4 69% | 3/4 39% | 4/4 50% |
 
 The map matters more than one step of difficulty. `crossroads:4` and `serpentine:4` are brutal, `gauntlet_loop:21` and
 `serpentine:21` are gentle; skirmish generation has no notion of map difficulty yet.
 
 ## recommended-data.patch
 
-`git apply tools/balance/recommended-data.patch` (not applied). `src/data` tests pass with it. Five assertions in
-`src/sim/combat.test.ts` and `src/sim/sim.test.ts` hard-code old numbers (stasis slow ×2, quake damage, elite hp, sentry
-Mk II cost) and need updating, as do the generated tables in `src/data/README.md`.
+Applied to `src/data`; the file is kept as a record. The sim tests that hard-coded old numbers now read the tables, and
+`src/data/readme.gen.ts` rewrites the tables in `src/data/README.md`.
 
 | Edit | Why |
 |---|---|
@@ -120,12 +120,41 @@ early game collapses (15 wins of 40 in an earlier ban test, against 39).
 
 Enemy worth with the patch (30% of the threat moved to one kind; lower = hurts more than its price): husk, brood, shade 0.78,
 dart, warder 0.77, mender, thrall 0.76, hexer, burrower, wisp 0.75, *as scripted 0.74*, skitter 0.73, manta 0.69,
-crusher 0.67. Only Manta and Crusher stand out, both within about two errors; Crusher 100 → 108 is worth trying next.
+crusher 0.67. Only Manta and Crusher stand out, both within about two errors.
+
+## After the patch
+
+**Crusher threat and bounty 100 → 108: shipped.** `worth.ts enemies --only crusher --seeds 4` (68 games a row): the Crusher mix
+went from 0.65 to 0.70 ± 0.03, with the scripted mix at 0.71 and 0.72.
+
+**Wisp tier 4 → 3: shipped.** The debut moves from the wave-5 surge to wave 4. Adaptive director, 51 games a row:
+
+| | first flight, tier 4 → 3 | cores lost in that wave |
+|---|---|---|
+| Warden, novice | 9.1 → 4.2 wisps | 0.16 → 0.02 |
+| Veteran, competent | 6.4 → 3.4 | 0.41 → 0.02 |
+| Nightmare, competent | 5.4 → 3.5 | 0.90 → 0.14 |
+
+Tiers 5 and 6 brought bigger first flights (9 to 16). The largest debut at tier 3 is still 11, and the HeuristicDirector
+(unbound) can open with 30 or more at any tier: data has no way to cap a count, that needs a rule in `src/director`.
+
+**A harder Nightmare: tried, not shipped.** 272 games a cell (seeds 1 to 16), error about ±3 points:
+
+| Nightmare only | competent wins | expert wins |
+|---|---|---|
+| as shipped (budget 1.25, count 1.2) | 50.5% | 71% |
+| budget 1.4, count 1.35 | 47.5% | 69% |
+| budget 1.5, count 1.45 | 50.5% | 68% |
+| hull 1.65 → 1.75 | 44% | 61% |
+
+A bigger budget pays for itself in bounty and does nothing measurable; lower interest (0.004 to 0.005) did not either in smaller
+runs. The study set is adaptive, so it does not test `enemyCount`, which only scales scripted waves. Hull is the lever that
+works, but 1.75 puts the expert at the bottom of its 60 to 80% band; around 1.70 is the value to try if this row matters.
 
 ## Things the bot taught us
 
-- **The first flyers are the first killer.** With surges on wave 5 a dozen or more Wisps arrive at once (tier 4); a player with ground-only
-  towers loses every core in one wave. Preview and VESTA should shout about it.
+- **The first flyers are the first killer.** At tier 4 up to 20 Wisps debuted in the wave-5 surge; a player with ground-only
+  towers loses every core in one wave. Tier 3 makes it a handful on wave 4 (see above). Preview and VESTA should shout about it.
 - **Husks before Lances.** c1m3's stand-in (Husks, four tower kinds) is lost by the expert on Nightmare and mostly lost by the
   competent bot on Veteran, before and after the patch. Go easy on early Husks when authoring it.
 - **Bosses are the main leak.** On most maps nothing else reaches the Hearth, then the Cantor walks out with three cores.

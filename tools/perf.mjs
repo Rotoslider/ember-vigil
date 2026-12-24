@@ -16,6 +16,7 @@
  *   --passes              GPU time per render pass
  *   --shot dir            save a screenshot per biome
  *   --soak 600            instead: run this many game seconds at 4x and report growth of heap / geometries / textures
+ *   --leaks               instead: build and dispose the world + mission view four times, reporting what stays behind
  *   --url "a=b&c=d"       extra query parameters for the page
  *   --root dir            serve another copy of the source tree (before/after comparisons)
  *   --json file           write the raw numbers
@@ -32,7 +33,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const opt = { biomes: 'verdant,glacier,dunes,caldera,orbital', quality: 'ultra', size: '2560x1440', cam: 'gameplay', t: 90, enemies: 150, towers: 30, frames: 90, draws: 0, soak: 0, url: '', shot: '', json: '', root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') };
-const flags = { cpu: false, passes: false };
+const flags = { cpu: false, passes: false, leaks: false };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i].replace(/^--/, '');
@@ -50,6 +51,8 @@ const browser = await chromium.launch({
   channel: 'chrome', headless: true,
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--enable-precise-memory-info', '--js-flags=--expose-gc'],
 });
+
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { fs.rmSync(cacheDir, { recursive: true, force: true }); void browser.close().finally(() => process.exit(1)); });
 
 /** Runs in the page: top up the battle, stop the loop. */
 async function setup({ enemies, towers }) {
@@ -82,8 +85,8 @@ async function measure({ frames, draws, passes }) {
   const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
   const js = {};
   const wrap = (o, k, name) => { const f = o[k].bind(o); o[k] = (...a) => { const t = performance.now(); try { return f(...a); } finally { js[name] = (js[name] ?? 0) + performance.now() - t; } }; };
-  // settle: finish loads, compile everything in view
-  for (let i = 0; i < 40; i++) { engine.renderFrame(1 / 60); await sleep(i < 10 ? 60 : 5); }
+  // settle: finish loads and LOD jobs, compile everything in view
+  for (let i = 0; i < 40; i++) { if (i === 12) await sleep(2500); engine.renderFrame(1 / 60); await sleep(i < 10 ? 60 : 5); }
   if (!D.__wrapped) { D.__wrapped = js; wrap(sim, 'step', 'sim'); wrap(view, 'frame', 'view'); wrap(world, 'update', 'world'); wrap(vfx, 'update', 'vfx'); wrap(engine, 'renderFrame', 'total'); }
   const acc = D.__wrapped;
   for (const k of Object.keys(acc)) acc[k] = 0;
@@ -104,6 +107,7 @@ async function measure({ frames, draws, passes }) {
     tris: tris / frames, maxTris, calls: calls / frames, gpuMs: gpu.length ? gpu.sort((a, b) => a - b)[gpu.length >> 1] : null, timer: !!ext,
     js: Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, v / frames])),
     programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures,
+    cascades: engine.csm ? `${engine.csm.active} splits ${engine.csm.splits.map((v) => v.toFixed(0)).join('/')} texel ${engine.csm.texelWorld.map((v) => v.toFixed(3)).join('/')}` : '',
     size: `${engine.stats.width}x${engine.stats.height}`,
   };
   if (passes && engine.gpuPasses) out.passes = { ...engine.gpuPasses };
@@ -134,7 +138,9 @@ async function measure({ frames, draws, passes }) {
     for (const m of mats) { if (m.__key) m.customProgramCacheKey = m.__key; else delete m.customProgramCacheKey; delete m.__key; }
     r.renderBufferDirect = orig;
     out.relinks = relinks;
-    out.objects = 0; engine.scene.traverse(() => out.objects++);
+    const own = {};
+    out.objects = 0; engine.scene.traverse((o) => { out.objects++; own[ownerOf(o)] = (own[ownerOf(o)] ?? 0) + 1; });
+    out.auto = own;
     const all = [...table].map(([key, e]) => ({ key, ...e }));
     const byPass = {};
     for (const e of all) { const p = byPass[e.key.split('|')[0]] ??= { calls: 0, tris: 0 }; p.calls += e.calls; p.tris += e.tris; }
@@ -177,6 +183,32 @@ async function soak({ seconds }) {
   return rows;
 }
 
+/** Runs in the page: build, draw and dispose the world and the mission view repeatedly. */
+async function leaks() {
+  const D = window.__dev, { engine, assets, materials, vfx, audio, sim, map } = D;
+  const { buildWorld } = await import('/src/world/index.ts');
+  const { createMissionView } = await import('/src/view/index.ts');
+  const { DEFAULT_SETTINGS } = await import('/src/core/types.ts');
+  engine.stop();
+  const m = engine.renderer.info, rows = [];
+  const snap = (what) => { globalThis.gc?.(); let n = 0; engine.scene.traverse(() => n++); rows.push({ what, geometries: m.memory.geometries, textures: m.memory.textures, programs: m.programs.length, objects: n, heapMB: +(performance.memory.usedJSHeapSize / 1e6).toFixed(0) }); };
+  const draw = async (n) => { for (let i = 0; i < n; i++) { engine.renderFrame(1 / 60); await new Promise((f) => setTimeout(f, 0)); } };
+  snap('page as loaded');
+  D.view.dispose(); await draw(3); snap('view disposed');
+  D.world.dispose(); vfx.clear(); await draw(3); snap('world disposed');
+  for (let k = 0; k < 4; k++) {
+    const world = await buildWorld(map, { engine, assets, materials, vfx, quality: engine.quality });
+    const view = await createMissionView({ engine, world, assets, materials, vfx, audio, sim, settings: { ...DEFAULT_SETTINGS } });
+    await view.init(); view.resync();
+    const frame = { dt: 1 / 60, gameDt: 1 / 60, alpha: 0, time: sim.state.time, speed: 1, paused: false };
+    for (let i = 0; i < 40; i++) { sim.step(); view.frame(sim.drainEvents(), frame); world.update(1 / 60, i / 60); vfx.update(1 / 60); await draw(1); }
+    snap(`mission ${k + 1} running`);
+    view.dispose(); await draw(2); snap(`mission ${k + 1} view disposed`);
+    world.dispose(); vfx.clear(); await draw(2); snap(`mission ${k + 1} world disposed`);
+  }
+  return rows;
+}
+
 function summarizeProfile(profile) {
   const self = new Map();
   const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
@@ -192,7 +224,7 @@ function summarizeProfile(profile) {
     const m = self.get(u) ?? { ms: 0, fns: new Map() };
     m.ms += dt; m.fns.set(fn || '(anon)', (m.fns.get(fn || '(anon)') ?? 0) + dt); self.set(u, m);
   });
-  return { total, files: [...self].sort((a, b) => b[1].ms - a[1].ms).slice(0, 22).map(([file, m]) => ({ file, ms: m.ms, top: [...m.fns].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, v]) => `${f} ${v.toFixed(1)}`) })) };
+  return { total, files: [...self].sort((a, b) => b[1].ms - a[1].ms).slice(0, 22).map(([file, m]) => ({ file, ms: m.ms, top: [...m.fns].sort((a, b) => b[1] - a[1]).slice(0, file === 'three' || file === '(native)' ? 14 : 4).map(([f, v]) => `${f} ${v.toFixed(1)}`) })) };
 }
 
 const results = {};
@@ -201,11 +233,18 @@ try {
   for (const biome of opt.biomes.split(',')) {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => console.log(`[pageerror] ${String(e.stack || e).slice(0, 600)}`));
-    page.on('console', (m) => { if (m.type() === 'error') console.log(`[console.error] ${m.text().slice(0, 300)}`); });
+    page.on('console', (m) => { if (m.type() === 'error' || /^\[(?!vite)/.test(m.text())) console.log(`[console.error] ${m.text().slice(0, 300)}`); });
     const t0 = Date.now();
     await page.goto(`${base}/dev/mission.html?biome=${biome}&t=${opt.soak ? 0 : opt.t}&speed=${opt.soak ? 4 : 1}&cam=${opt.cam}&quality=${opt.quality}&wquality=${opt.quality}${opt.url ? `&${opt.url}` : ''}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 180000 });
     const loadMs = Date.now() - t0;
+    if (flags.leaks) {
+      const rows = await page.evaluate(leaks);
+      console.log(`\n== leaks ${biome} ${opt.quality}`); console.table(rows);
+      results[biome] = rows;
+      await page.close();
+      continue;
+    }
     if (opt.soak) {
       const rows = await page.evaluate(soak, { seconds: opt.soak });
       console.log(`\n== soak ${biome} ${opt.quality}`); console.table(rows);
@@ -228,12 +267,12 @@ try {
     console.log(`\n== ${biome}  ${opt.quality}  ${res.size}  cam=${opt.cam}  enemies ${res.enemies}  towers ${res.towers}  (load ${(loadMs / 1000).toFixed(1)} s)`);
     console.log(`  triangles ${(res.tris / 1e6).toFixed(2)} M (max ${(res.maxTris / 1e6).toFixed(2)})   calls ${Math.round(res.calls)}   GPU ${f1(res.gpuMs)} ms   fps ${res.fps.toFixed(0)} (worst frame ${res.worst.toFixed(0)} ms)`);
     console.log(`  JS/frame ${Object.entries(res.js).map(([k, v]) => `${k} ${f1(v)}`).join('  ')}`);
-    console.log(`  programs ${res.programs}  geometries ${res.geometries}  textures ${res.textures}`);
+    console.log(`  programs ${res.programs}  geometries ${res.geometries}  textures ${res.textures}  cascades ${res.cascades}`);
     if (res.passes) console.log(`  GPU passes ${Object.entries(res.passes).map(([k, v]) => `${k} ${f1(v)}`).join('  ')}`);
     if (res.byPass) {
       console.log(`  by pass: ${Object.entries(res.byPass).map(([k, v]) => `${k} ${(v.tris / 1e6).toFixed(2)}M/${v.calls}`).join('  ')}`);
       console.log(`  owners (calls/k tris): ${res.owners.map((d) => `${d.key} ${d.calls}/${Math.round(d.tris / 1e3)}k`).join(', ')}`);
-      console.log(`  scene objects ${res.objects}   program lookups/frame ${Object.values(res.relinks).reduce((a, b) => a + b, 0)}: ${Object.entries(res.relinks).sort((a, b) => b[1] - a[1]).slice(0, 14).map((e) => e.join(' ')).join(', ')}`);
+      console.log(`  scene objects ${res.objects} (${Object.entries(res.auto).sort((a, b) => b[1] - a[1]).slice(0, 9).map((e) => e.join(' ')).join(', ')})   program lookups/frame ${Object.values(res.relinks).reduce((a, b) => a + b, 0)}: ${Object.entries(res.relinks).sort((a, b) => b[1] - a[1]).slice(0, 14).map((e) => e.join(' ')).join(', ')}`);
       for (const d of res.draws) console.log(`    ${(d.tris / 1e3).toFixed(0).padStart(7)}k  ${String(d.calls).padStart(4)}  ${d.key}`);
       console.log(`    by calls: ${res.drawsByCalls.map((d) => `${d.key} ${d.calls}`).join(', ')}`);
     }

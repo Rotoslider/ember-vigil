@@ -8,10 +8,12 @@ import type { HeightField } from './heightfield';
 /** Grid cells per tile side. */
 const TILE = 128;
 const STRIDES = [1, 2, 4, 8];
-/** A grid cell may cover this many (tier-scaled) pixels before the tile drops to every second vertex. */
-const CELL_PIXELS: Record<QualityLevel, number> = { ultra: 7, high: 7, medium: 6, low: 5 };
+/** A coarser cell may cover this many (tier-scaled) pixels at most: shading normals live on the vertices. */
+const CELL_PIXELS: Record<QualityLevel, number> = { ultra: 30, high: 45, medium: 45, low: 45 };
+/** …and the surface may move by this many. */
+const ERROR_PIXELS: Record<QualityLevel, number> = { ultra: 1.3, high: 4, medium: 7, low: 9 };
 
-interface Tile { mesh: THREE.Mesh; box: THREE.Box3; cell: number; levels: THREE.BufferAttribute[] }
+interface Tile { mesh: THREE.Mesh; box: THREE.Box3; cell: number; levels: THREE.BufferAttribute[]; errors: number[] }
 
 /**
  * One vertex buffer for the whole field, one index buffer per tile and stride. Tiles carry a skirt (their border
@@ -76,6 +78,20 @@ export function buildTerrainTiles(hf: HeightField, material: THREE.Material, qua
       }
       return new THREE.BufferAttribute(Uint32Array.from(idx), 1);
     });
+    // typical height error of each stride: mean + 2 sigma over the vertices it drops
+    const errors = STRIDES.map((st) => {
+      if (st === 1) return 0;
+      let sum = 0, sq = 0, m = 0;
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+        const ia = i - ((i - i0) % st), ja = j - ((j - j0) % st), ib = Math.min(i1, ia + st), jb = Math.min(j1, ja + st);
+        const fx = (i - ia) / (ib - ia), fz = (j - ja) / (jb - ja);
+        const top = h[ja * n + ia] * (1 - fx) + h[ja * n + ib] * fx, bot = h[jb * n + ia] * (1 - fx) + h[jb * n + ib] * fx;
+        const e = Math.abs(h[j * n + i] - (top * (1 - fz) + bot * fz));
+        sum += e; sq += e * e; m++;
+      }
+      const mean = sum / m;
+      return mean + 2 * Math.sqrt(Math.max(0, sq / m - mean * mean));
+    });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', position);
     geo.setAttribute('normal', normal);
@@ -89,18 +105,20 @@ export function buildTerrainTiles(hf: HeightField, material: THREE.Material, qua
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
-    tiles.push({ mesh, box, cell, levels });
+    tiles.push({ mesh, box, cell, levels, errors });
   }
 
   // Shadow casters: bigger tiles at half resolution. Only slopes that face away from the sun cast (three renders back
   // faces into shadow maps), so the coarser surface cannot shade the ground it stands on.
   const casterMaterial = new THREE.MeshBasicMaterial();
   const casters: THREE.Mesh[] = [];
-  const CT = TILE * 2, CS = 2;
+  const CT = TILE * 2;
   for (let j0 = 0; j0 < cells; j0 += CT) for (let i0 = 0; i0 < cells; i0 += CT) {
     const i1 = Math.min(cells, i0 + CT), j1 = Math.min(cells, j0 + CT);
     const idx: number[] = [];
     const box = new THREE.Box3(), v = new THREE.Vector3();
+    const cell = Math.min((xs[i1] - xs[i0]) / (i1 - i0), (zs[j1] - zs[j0]) / (j1 - j0));
+    const CS = cell < 0.75 && quality !== 'low' ? 2 : 4;
     for (let j = j0; j < j1; j += CS) for (let i = i0; i < i1; i += CS) {
       const ie = Math.min(i1, i + CS), je = Math.min(j1, j + CS);
       const a = j * n + i, b = j * n + ie, c = je * n + i, e = je * n + ie;
@@ -127,9 +145,9 @@ export function buildTerrainTiles(hf: HeightField, material: THREE.Material, qua
       eye.set(lodView.x, lodView.y, lodView.z);
       for (let i = 0; i < tiles.length; i++) {
         const t = tiles[i];
-        const allowed = t.box.distanceToPoint(eye) * lodView.metresPerPixel * CELL_PIXELS[quality];
+        const pixel = t.box.distanceToPoint(eye) * lodView.metresPerPixel;
         let l = 0;
-        while (l < STRIDES.length - 1 && t.cell * STRIDES[l + 1] <= allowed) l++;
+        while (l < STRIDES.length - 1 && t.cell * STRIDES[l + 1] <= pixel * CELL_PIXELS[quality] && t.errors[l + 1] <= pixel * ERROR_PIXELS[quality]) l++;
         t.mesh.geometry.index = t.levels[l];
       }
     },

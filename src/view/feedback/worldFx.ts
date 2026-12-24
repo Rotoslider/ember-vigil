@@ -48,8 +48,10 @@ export class WorldFx implements FeedbackPart {
 
   init(): void {
     const { vfx, world, audio, sim } = this.ctx;
-    // Rings, splats and bouncing sparks need to know where the deck is.
-    (vfx as { setGroundSampler?(fn: (x: number, z: number) => number): void }).setGroundSampler?.((x, z) => world.heightAt(x, z));
+    // Rings, splats, burns and bouncing sparks need to know where the deck is; past its edge they land on the terrain below.
+    const w = world as typeof world & { platform?: { isOnPlatform?(x: number, z: number): boolean }; terrain?: { heightAt?(x: number, z: number): number } };
+    const groundAt = (x: number, z: number): number => (w.platform?.isOnPlatform?.(x, z) === false ? w.terrain?.heightAt?.(x, z) : undefined) ?? world.heightAt(x, z);
+    (vfx as { setGroundSampler?(fn: (x: number, z: number) => number): void }).setGroundSampler?.(groundAt);
     for (const [id, a] of Object.entries(world.anchors.entrances)) {
       const pos = a.clone();
       this.portals.set(id, { fx: vfx.loop('portal_idle', pos), pos, surge: 0 });

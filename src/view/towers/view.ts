@@ -50,6 +50,7 @@ export class TowerView implements BatchMember {
   private spin = new Float32Array(0);
   private spinRate = 1;
   private animV = 0;
+  private bobT = 0;
   // light
   /** Set to 1 on each shot; decays quickly. */
   fired = 0;
@@ -262,6 +263,11 @@ export class TowerView implements BatchMember {
       case 'lance': this.animV = damp(this.animV, t.firing ? 0.25 + 0.75 * t.charge : 0, 9, dt); break;
       case 'beacon': case 'arc': case 'stasis': this.animV = damp(this.animV, t.state === 'active' ? 1 : 0, 2, dt); break;
       default: this.animV = damp(this.animV, engaged ? 1 : 0, 5, dt);
+    }
+    if (t.kind === 'beacon') { // the holo rings ride up and down one after the other
+      this.bobT += dt * 1.6;
+      for (let i = 0; i < M.anims.length; i++) this.pose(M.anims[i], this.animV * (0.5 + 0.5 * Math.sin(this.bobT + i * 1.3)));
+      return;
     }
     for (const a of M.anims) this.pose(a, this.animV);
   }

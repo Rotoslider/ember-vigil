@@ -5,12 +5,12 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LAYERS } from '../core/engine';
+import { LAYERS, type QualityLevel } from '../core/engine';
 import { lodView, requestLods, viewDistance, type LodSet } from '../render';
 
 const ERRORS = [0.012, 0.035, 0.08];
-/** Shadow casters may deviate this much, metres. */
-const SHADOW_ERROR = 0.05;
+/** Shadow casters may deviate this much, metres (about one shadow texel at the gameplay camera). */
+const SHADOW_ERROR: Record<QualityLevel, number> = { ultra: 0.05, high: 0.07, medium: 0.1, low: 0.14 };
 
 function shallowGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -29,7 +29,8 @@ export class StaticLods {
   /** Give a static mesh levels of detail. World matrices must be final. */
   add(mesh: THREE.Mesh): void {
     if (Array.isArray(mesh.material) || mesh.geometry.getAttribute('position').count < 60) return;
-    const lods = requestLods(mesh.geometry, ERRORS);
+    const e = (mesh.material as THREE.MeshStandardMaterial).emissive as THREE.Color | undefined;
+    const lods = requestLods(mesh.geometry, ERRORS, { vanish: !!e && e.r + e.g + e.b === 0 });
     mesh.geometry = shallowGeometry(mesh.geometry);
     mesh.updateWorldMatrix(true, false);
     this.items.push({ mesh, lods, scale: mesh.matrixWorld.getMaxScaleOnAxis() });
@@ -64,7 +65,9 @@ export class StaticLods {
     this.x = lodView.x; this.y = lodView.y; this.z = lodView.z; this.mpp = lodView.metresPerPixel;
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
-      it.mesh.geometry.index = it.lods.forError((this.distance(it.mesh) * lodView.metresPerPixel) / it.scale);
+      const index = it.lods.forError((this.distance(it.mesh) * lodView.metresPerPixel) / it.scale);
+      it.mesh.geometry.index = index;
+      it.mesh.visible = index.count > 0;
     }
   }
 }
@@ -119,22 +122,26 @@ export class ShadowBake {
   private casters: { mesh: THREE.Mesh; lods: LodSet }[] = [];
   private baked: THREE.Mesh | null = null;
   private dead = false;
+  private error: number;
+
+  constructor(quality: QualityLevel) { this.error = SHADOW_ERROR[quality]; }
 
   /** Register a static mesh; it keeps casting by itself until the bake is ready. */
   add(mesh: THREE.Mesh): void {
     if (!mesh.castShadow || mesh.layers.mask === 0) return;
     mesh.updateWorldMatrix(true, false);
-    this.casters.push({ mesh, lods: requestLods(mesh.geometry, [SHADOW_ERROR], { shadow: true }) });
+    this.casters.push({ mesh, lods: requestLods(mesh.geometry, [this.error], { shadow: true }) });
   }
 
   async finish(parent: THREE.Object3D): Promise<void> {
     await Promise.all(this.casters.map((c) => c.lods.ready));
     if (this.dead || !this.casters.length) return;
+    parent.updateWorldMatrix(true, true);
     const v = new THREE.Vector3(), world = new THREE.Matrix4(), inst = new THREE.Matrix4();
     let nv = 0, ni = 0;
     // only the vertices a simplified index still uses are copied
     const plans = this.casters.map(({ mesh, lods }) => {
-      const index = lods.forError(SHADOW_ERROR), P = mesh.geometry.getAttribute('position');
+      const index = lods.forError(this.error), P = mesh.geometry.getAttribute('position');
       const remap = new Int32Array(P.count).fill(-1), used: number[] = [];
       for (let i = 0; i < index.count; i++) { const q = index.getX(i); if (remap[q] < 0) { remap[q] = used.length; used.push(q); } }
       const im = mesh as THREE.InstancedMesh, copies = im.isInstancedMesh ? im.count : 1;

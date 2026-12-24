@@ -143,10 +143,10 @@ function partsFromObject(obj: THREE.Object3D, mats: PlatformMaterials): KitPart[
   return parts;
 }
 
-function partsFromBuilder(g: GeoBuilder, mats: PlatformMaterials): KitPart[] {
+function partsFromBuilder(g: GeoBuilder, mats: PlatformMaterials, muted: boolean): KitPart[] {
   const parts: KitPart[] = [];
   for (const [slot, geometry] of g.build()) {
-    parts.push({ geometry, material: mats.resolve(slot), castShadow: !slot.startsWith('@') });
+    parts.push({ geometry, material: muted ? mats.resolveMuted(slot) : mats.resolve(slot), castShadow: !slot.startsWith('@') });
   }
   return parts;
 }
@@ -210,11 +210,13 @@ export async function loadKit(assets: AssetStoreApi, mats: PlatformMaterials, op
   if (!opts?.forceProcedural) await assets.preload(KIT_GLB_NAMES);
   for (const name of KIT_PIECE_NAMES) {
     const glb = GLB_NAME[name];
+    const muted = (BLOCK_PIECES as readonly string[]).includes(name);
     let piece: KitPiece | null = null;
     if (glb && !opts?.forceProcedural && assets.has(glb)) {
       try {
         const obj = await assets.load(glb);
         const parts = partsFromObject(obj, mats);
+        if (muted) for (const p of parts) p.material = mats.mute(p.material);
         if (parts.length) {
           piece = finish(name, parts, true);
           glbPieces.push(name);
@@ -223,7 +225,7 @@ export async function loadKit(assets: AssetStoreApi, mats: PlatformMaterials, op
         piece = null;
       }
     }
-    if (!piece) piece = finish(name, partsFromBuilder(PROCEDURAL[name](), mats), false);
+    if (!piece) piece = finish(name, partsFromBuilder(PROCEDURAL[name](), mats, muted), false);
     pieces.set(name, piece);
   }
   const pad = pieces.get('pad_build') as KitPiece;

@@ -125,6 +125,8 @@ export function parseRig(root: THREE.Object3D, kind: TowerKind, mark: number, st
 
   const order = (a: number, b: number): number => suffix(bones[a].name) - suffix(bones[b].name) || a - b;
   barrels.sort(order); muzzles.sort(order); ejects.sort(order); vents.sort(order);
+  // twin pods (Sentry Mk III: 1 2 | 3 4 from left to right) fire side to side, not pod by pod
+  if (barrels.length === 4 && muzzles.length === 4) for (const a of [barrels, muzzles]) [a[1], a[2]] = [a[2], a[1]];
 
   const { geometry: holo, height } = mergeRest(bones, parts, yaw);
   return { kind, mark, name: root.name, standin, bones, parts, yaw, pitch, barrels, muzzles, spins, anims, glows, ejects, vents, fxMain, byName, height, holo };
@@ -139,30 +141,6 @@ export function makeSkeleton(model: RigModel): THREE.Object3D[] {
     if (b.parent >= 0) out[b.parent].add(o);
     out.push(o);
   }
-  return out;
-}
-
-/** One position + normal geometry from several meshes of the same bone (shadow casters need no materials). */
-export function mergeLocal(geos: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
-  let nv = 0, ni = 0;
-  for (const g of geos) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni);
-  const v = new THREE.Vector3();
-  let o = 0, k = 0;
-  for (const g of geos) {
-    const P = g.attributes.position, N = g.attributes.normal;
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).toArray(pos, (o + i) * 3);
-      if (N) v.fromBufferAttribute(N, i).toArray(nor, (o + i) * 3);
-    }
-    if (g.index) for (let i = 0; i < g.index.count; i++) idx[k++] = g.index.getX(i) + o;
-    else for (let i = 0; i < P.count; i++) idx[k++] = i + o;
-    o += P.count;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  out.setIndex(new THREE.BufferAttribute(idx, 1));
   return out;
 }
 

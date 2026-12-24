@@ -180,7 +180,7 @@ export function dismissToast(id: number | string): void {
 export function Toaster(): VNode {
   return (
     <div class="ev-toaster">
-      <ToastStack items={toasts.value} onDismiss={dismissToast} align="end" newest="bottom" />
+      <ToastStack items={toasts.value} onDismiss={dismissToast} align="center" newest="bottom" />
     </div>
   );
 }

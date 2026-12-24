@@ -5,7 +5,7 @@
  *   ?tower=<kind>&mk=1..3    that tower built, aiming and firing at pacing targets; look('rail3') swaps it   &target=<enemy kind> jam=1
  *   ?all=enemies             line-up of all 15 kinds pacing up and down (carry/elite/shielded apply)
  *   ?all=towers              11 kinds x 3 marks, traffic running between the rows
- *   &view=side|34|front|rear|top  &dist=<m>  &speed=<x>  &biome=...  &systems=...
+ *   &view=side|34|front|rear|top|wide|free  &dist=<m>  &speed=<x>  &biome=...  &systems=...
  *   &look=<enemy kind>|<tower kind><mk>   which exhibit the camera follows in a line-up
  *   &solo=1                  only the followed exhibit of an enemy line-up is on the range
  *   &manual=1                no render loop: the page only advances through __dev.step(seconds)
@@ -80,10 +80,13 @@ function plan(): SpawnGroup[] {
   if (mode === 'tower') return [group(targetKind, 4), group('wisp', 3)];
   return [group('thrall', 14), group('husk', 4, 0.5), group('wisp', 8, 0.2)];
 }
-function nextWave(): void {
+let armed = -1;
+/** Plan the coming wave before the countdown can start one of the sim's own. */
+function arm(): void {
   const index = sim.state.wave.index + 1;
+  if (index === armed) return;
+  armed = index;
   sim.setWavePlan({ index, groups: plan(), stratagems: [], source: 'script' });
-  sim.callNextWave();
 }
 
 const doomed = new Set<number>();
@@ -107,7 +110,8 @@ const spanZ = [CELL * 1.6, CELL * 5.4];
 /** Everything the sim would not do on its own: keep the exhibits alive, loaded and on their marks. */
 function direct(): void {
   const es = sim.state.enemies;
-  if (!es.length && !sim.state.wave.inProgress) nextWave();
+  arm();
+  if (!es.length && !sim.state.wave.inProgress) sim.callNextWave();
   const slow = Number(params.get('slow') ?? 0);
   for (const e of es) {
     if (e.dead || doomed.has(e.id)) continue;
@@ -125,7 +129,8 @@ function direct(): void {
       paces.set(e.id, p);
       e.px = p.x; e.pz = p.z;
       p.x += p.dir * ENEMIES[e.kind].speed * (1 - e.slow) * SIM_DT;
-      if (p.x > c + 9) p.dir = -1; else if (p.x < c - 9) p.dir = 1;
+      const span = sim.state.towers[0]?.kind === 'mortar' ? 20 : 9; // the mortar has a dead zone
+      if (p.x > c + span) p.dir = -1; else if (p.x < c - span) p.dir = 1;
       p.yaw += ((p.dir * Math.PI) / 2 - p.yaw) * Math.min(1, 6 * SIM_DT);
       e.x = p.x; e.z = p.z; e.heading = p.yaw; e.mode = 'advance'; e.laneS = 0; e.stuckT = 0;
     } else if (mode === 'towers') {
@@ -164,22 +169,22 @@ function load(e: EnemyState): void {
 }
 
 // ── towers
+arm();
 const spots = new Map<string, TowerState>();
 function build(kind: TowerKind, mk: number, cx: number, cz: number): void {
   const id = sim.build(kind, cx, cz);
   if (id === null) { console.warn(`zoo: cannot build ${kind} at ${cx},${cz}`, sim.canBuild(kind, cx, cz).reason); return; }
   const get = (): TowerState => sim.state.towers.find((t) => t.id === id)!;
   for (let l = 1; l < mk; l++) {
-    while (get().state !== 'active') sim.step();
+    for (let guard = 0; get().state !== 'active' && guard < 2000; guard++) { sim.step(); direct(); }
     sim.upgrade(id);
   }
   spots.set(`${kind}${mk}`, get());
 }
 if (mode === 'tower' && oneTower) build(oneTower, Number(params.get('mk') ?? 1), 14, pathZ - 1);
 if (mode === 'towers') TOWER_KINDS.forEach((k, i) => { for (let m = 1; m <= 3; m++) build(k, m, 2 + i * 3, m * 2); });
-if (!flag('raw')) for (const t of sim.state.towers) { let guard = 0; while (t.state !== 'active' && guard++ < 2000) sim.step(); }
+if (!flag('raw')) for (const t of sim.state.towers) { let guard = 0; while (t.state !== 'active' && guard++ < 2000) { sim.step(); direct(); } }
 
-nextWave();
 const pre = Number(params.get('t') ?? (mode === 'enemy' ? 30 / ENEMIES[oneEnemy ?? 'thrall'].speed + 1 : mode === 'enemies' ? 2 : 6));
 for (let i = 0; i < pre / SIM_DT; i++) { sim.step(); direct(); }
 sim.drainEvents();
@@ -190,6 +195,8 @@ view.resync();
 let angle = params.get('view') ?? '34';
 let zoom = Number(params.get('dist') ?? 0);
 let followId = 0;
+/** Mission time until which the camera stays where a unit was killed. */
+let hold = 0;
 const aim = new THREE.Vector3();
 const off = new THREE.Vector3();
 const lastAim = new THREE.Vector3(midX, 1, laneZ);
@@ -199,10 +206,17 @@ const free = angle === 'free';
 if (!free) {
   h.engine.cameraRig.setEnabled(false);
   h.engine.cameraRig.update = () => {
+    if (angle === 'wide') { // the whole line-up in one frame
+      const len = mode === 'enemies' ? slotX : W * CELL;
+      aim.set(len / 2, 0, map.height * CELL * 0.45);
+      cam.position.set(aim.x, len * (zoom || 0.36), aim.z + len * 0.62);
+      cam.lookAt(aim);
+      return;
+    }
     let dist = zoom, yaw = 0;
     if (mode === 'enemy' || mode === 'enemies') {
       const kind = mode === 'enemy' ? oneEnemy ?? 'thrall' : asEnemy(focus) ?? 'thrall';
-      const alive = sim.state.enemies.filter((e) => e.kind === kind);
+      const alive = sim.state.time < hold ? [] : sim.state.enemies.filter((e) => e.kind === kind);
       const e = alive.find((q) => q.id === followId) ?? alive[Math.floor(alive.length / 2)];
       if (e) {
         followId = e.id;
@@ -258,10 +272,12 @@ const step = (seconds: number, fps = 60): void => { for (let i = Math.max(1, Mat
 Object.assign(window.__dev as Record<string, unknown>, {
   sim, world, view, vfx, audio, map, step,
   look: (name: string, v?: string, d?: number) => {
+    if (name !== focus) hold = 0;
     if (mode === 'tower' && name) swap(name);
     focus = name; followId = 0; if (v) angle = v; zoom = d ?? 0;
   },
   kill: (kind?: EnemyKind) => {
+    hold = sim.state.time + 7;
     for (const e of sim.state.enemies) if (!kind || e.kind === kind) { doomed.add(e.id); e.shield = 0; e.maxHp = 100; e.hp = 0.1; e.burn = 1; e.burnDps = 1e4; }
   },
   shock: (s: number) => { for (const e of sim.state.enemies) e.shock = s; },

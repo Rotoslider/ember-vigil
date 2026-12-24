@@ -1,5 +1,6 @@
 /** Placement ghost: the real tower model drawn as a hologram on the hovered cell. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYERS } from '../../core/engine';
 import type { TowerKind } from '../../core/types';
 import { damp } from '../../core/util';
@@ -42,6 +43,7 @@ void main(){
 
 export class PlacementGhost {
   private readonly models = new Map<TowerKind, THREE.Group>();
+  private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly loading = new Set<TowerKind>();
   private readonly holo: THREE.ShaderMaterial;
   private readonly depth: THREE.ShaderMaterial;
@@ -84,18 +86,26 @@ export class PlacementGhost {
     if (this.disposed) return;
     const g = new THREE.Group();
     src.updateMatrixWorld(true);
+    const parts: THREE.BufferGeometry[] = [];
     src.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as unknown as THREE.Sprite).isSprite) return;
+      const p = m.geometry.clone();
+      for (const a of Object.keys(p.attributes)) if (a !== 'position' && a !== 'normal') p.deleteAttribute(a);
+      parts.push(p.applyMatrix4(m.matrixWorld));
+    });
+    const mixed = parts.some((p) => !p.index);
+    const geo = parts.length ? mergeGeometries(mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts) : null;
+    if (geo) {
+      this.geometries.push(geo);
       for (const [mat, order] of [[this.depth, 5], [this.holo, 6]] as const) {
-        const c = new THREE.Mesh(m.geometry, mat);
+        const c = new THREE.Mesh(geo, mat);
         c.matrixAutoUpdate = false;
-        c.matrix.copy(m.matrixWorld);
         c.renderOrder = order;
         c.layers.set(LAYERS.FX);
         g.add(c);
       }
-    });
+    }
     g.visible = false;
     this.root.add(g);
     this.models.set(kind, g);
@@ -149,6 +159,8 @@ export class PlacementGhost {
     this.ctx.root.remove(this.root);
     this.holo.dispose();
     this.depth.dispose();
-    this.models.clear(); // geometry belongs to the asset store
+    for (const g of this.geometries) g.dispose();
+    this.geometries.length = 0;
+    this.models.clear();
   }
 }

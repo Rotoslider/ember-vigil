@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { LAYERS } from '../../core/engine';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
-import { requestLods, viewDistance, type LodSet } from '../../render';
-import { mergeParts, type RigTexture } from '../shared/rigTexture';
+import { castWithLod, requestLods, viewDistance, type LodSet } from '../../render';
+import { casterMaterialFor, mergeParts, type RigTexture } from '../shared/rigTexture';
 import type { RigModel } from './rig';
 
 /** What a batch needs from a tower occupying one of its slots. */
@@ -19,6 +19,9 @@ export interface BatchMember {
 /** Surface deviation of the simplified meshes, metres. */
 export const TOWER_LODS = [0.012, 0.035, 0.08, 0.16];
 
+/** Frames an empty batch keeps its meshes. */
+const RETIRE_FRAMES = 1800;
+
 const noRaycast = (): void => undefined;
 
 function dyn(array: Float32Array, size: number): THREE.InstancedBufferAttribute {
@@ -26,6 +29,9 @@ function dyn(array: Float32Array, size: number): THREE.InstancedBufferAttribute 
   a.setUsage(THREE.DynamicDrawUsage);
   return a;
 }
+
+/** Emissive parts carry the read of a tower at any distance and never vanish. */
+const glows = (m: THREE.Material): boolean => { const e = (m as THREE.MeshStandardMaterial).emissive; return !!e && e.r + e.g + e.b > 0; };
 
 interface Merged { geometry: THREE.BufferGeometry; material: THREE.Material; depth: THREE.Material | undefined; lods: LodSet; shadow: boolean }
 
@@ -42,6 +48,8 @@ export class ModelBatch {
   private glow: Float32Array[] = [];
   private base = 0;
   private fixedDirty = true;
+  private near = 0;
+  private idle = 0;
 
   constructor(readonly model: RigModel, private parent: THREE.Object3D, private tex: RigTexture, private relayout: () => void) {}
 
@@ -84,14 +92,14 @@ export class ModelBatch {
       const geometry = mergeParts(list, true);
       out.push({
         geometry, material: this.tex.material(toFxMaterial(material)), depth: undefined, shadow: false,
-        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone' }, `${M.name}:${out.length}`),
+        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone', vanish: !glows(material) }, `${M.name}:${out.length}`),
       });
     }
     if (casterMaterial) {
       const geometry = mergeParts(casters, false), fx = toFxMaterial(casterMaterial);
       depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial() ?? new THREE.MeshDepthMaterial();
       out.push({
-        geometry, material: this.tex.material(fx), depth: this.tex.material(depth), shadow: true,
+        geometry, material: casterMaterialFor(casterMaterial.side), depth: this.tex.material(depth), shadow: true,
         lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone', shadow: true }, `${M.name}:shadow`),
       });
     }
@@ -122,6 +130,7 @@ export class ModelBatch {
       if (p.shadow) {
         mesh.layers.set(LAYERS.SHADOW_ONLY);
         mesh.customDepthMaterial = p.depth;
+        castWithLod(mesh, p.lods, () => this.near);
       }
       this.meshes.push({ mesh, lods: p.lods, shadow: p.shadow });
       this.parent.add(mesh);
@@ -164,8 +173,11 @@ export class ModelBatch {
     if (this.cap === 0) return false;
     if (n === 0) {
       for (let i = 0; i < this.meshes.length; i++) this.meshes[i].mesh.visible = false;
+      // a model nobody uses any more (everything upgraded or sold) gives its buffers back
+      if (++this.idle > RETIRE_FRAMES) this.dispose();
       return false;
     }
+    this.idle = 0;
     let near = Infinity;
     const stride = this.bones.length;
     for (let k = 0; k < n; k++) {
@@ -181,9 +193,12 @@ export class ModelBatch {
     for (let i = 0; i < this.meshes.length; i++) {
       const { mesh, lods, shadow } = this.meshes[i];
       mesh.count = n;
-      mesh.visible = true;
-      mesh.geometry.index = shadow ? lods.forShadow(near) : lods.pick(near);
+      if (shadow) { mesh.visible = true; continue; }
+      const index = lods.pick(near);
+      mesh.geometry.index = index;
+      mesh.visible = index.count > 0;
     }
+    this.near = near;
     this.fixedDirty = false;
     this.fx.needsUpdate = true;
     return true;

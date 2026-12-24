@@ -1,6 +1,7 @@
 /** Actor system: Ember cores, Warden drones, shells and missiles, timed zones. See README.md. */
 import * as THREE from 'three';
 import { TOWERS } from '../../data';
+import { compileForScene } from '../../render';
 import type { ActorQuery, ViewContext, ViewSystem } from '../types';
 import type { ActorShared } from './common';
 import { CoreActors } from './cores';
@@ -54,11 +55,7 @@ export function createActorSystem(ctx: ViewContext): ViewSystem & { query: Actor
       zones = new ZoneActors(sh);
       // compile everything now: the first EMP or orbital strike must not hitch
       zones.setPrewarm(true);
-      const { renderer, scene, camera } = ctx.engine;
-      const layers = camera.layers.mask;
-      camera.layers.enableAll();
-      try { await renderer.compileAsync(root, camera, scene); } catch { /* compiled lazily instead */ }
-      camera.layers.mask = layers;
+      await compileForScene(ctx.engine, root);
       zones.setPrewarm(false);
     },
 

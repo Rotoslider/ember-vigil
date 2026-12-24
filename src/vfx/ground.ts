@@ -168,7 +168,7 @@ void main(){
     float rays = smoothstep(0.5, 0.95, angF)*smoothstep(1.0, 0.45, r)*smoothstep(0.4, 0.55, r);
     float soot = smoothstep(0.95, 0.35, r + (n.g - 0.5)*0.3)*0.6;
     a = clamp(pit*0.92 + soot*(0.6 + 0.4*nf.g) + rays*0.55 + rim*0.5, 0.0, 1.0)*0.9;
-    col = mix(vec3(0.03, 0.027, 0.025), vec3(0.2, 0.17, 0.14), rim*0.8*(0.5 + nf.r)) ;
+    col = mix(vec3(0.03, 0.027, 0.025), vec3(0.12, 0.1, 0.085), rim*0.8*(0.5 + nf.r)) ;
     col = mix(col, vec3(0.012), pit*0.8);
     float heat = exp(-age/1.6);
     float cracks = smoothstep(0.86, 1.04, n.a*0.6 + nf.a*0.5)*smoothstep(0.55, 0.05, r);

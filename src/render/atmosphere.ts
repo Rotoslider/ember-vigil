@@ -101,12 +101,12 @@ function mk(n: Partial<SkyLookNums>, c: Partial<SkyLookCols> = {}): SkyLook {
 }
 
 export const SKY_LOOKS: Record<SkyPreset, SkyLook> = {
-  clear: mk({ sunLight: 1.32, ambient: 0.72, shafts: 0.12, haze: 0.8, saturation: 1.16, contrast: 1.12, temperature: 0.03, exposure: 1.12 }, { lift: [0.0, 0.003, 0.008], gain: [1.02, 1.0, 0.98] }),
+  clear: mk({ sunLight: 1.32, ambient: 0.72, shafts: 0.1, haze: 0.8, saturation: 1.14, contrast: 1.18, temperature: 0.02, exposure: 1.1 }, { lift: [0.0, 0.003, 0.008], gain: [1.02, 1.0, 0.98] }),
   overcast: mk(
     {
       flat: 0.88, cloudCover: 0.97, cloudDensity: 1.0, cloudSoft: 0.34, cloudScale: 0.8, cirrus: 0, stars: 0.05, milkyWay: 0,
-      sunDisc: 0.015, sunGlow: 0.35, sunLight: 0.34, ambient: 1.15, shadowSoft: 0.16, fogMul: 1.25, fogFalloff: 0.012, fogSky: 0.8,
-      shafts: 0.12, haze: 1.6, cloudShadow: 0, exposure: 1.08, saturation: 0.95, contrast: 1.1, temperature: -0.06, vignette: 0.36,
+      sunDisc: 0.015, sunGlow: 0.35, sunLight: 0.5, ambient: 1.1, shadowSoft: 0.16, fogMul: 1.25, fogFalloff: 0.012, fogSky: 0.8,
+      shafts: 0.06, haze: 1.6, cloudShadow: 0, exposure: 1.16, saturation: 1.04, contrast: 1.2, temperature: -0.06, vignette: 0.36,
     },
     { flatZenith: [0.36, 0.4, 0.45], flatHorizon: [0.58, 0.61, 0.64], cloudLit: [0.62, 0.65, 0.69], cloudShade: [0.3, 0.33, 0.38], lightTint: [0.9, 0.95, 1.0], gamma: [0.99, 1.0, 1.02] },
   ),
@@ -114,8 +114,8 @@ export const SKY_LOOKS: Record<SkyPreset, SkyLook> = {
     {
       flat: 0.96, cloudCover: 0.86, cloudDensity: 1.0, cloudSoft: 0.16, cloudScale: 0.72, cloudSpeed: 3.2, cirrus: 0, stars: 0, milkyWay: 0,
       lightning: 1, sunDisc: 0.25, sunGlow: 0.7, sunLight: 1.0, ambient: 1.2, shadowSoft: 0.05, fogMul: 1.2, fogFalloff: 0.014, fogSky: 0.85,
-      shafts: 0.8, haze: 0.9, cloudShadow: 0.72, cloudShadowCover: 0.53, exposure: 1.2, bloom: 1.15,
-      saturation: 0.82, contrast: 1.12, temperature: -0.16, tint: 0.03, vignette: 0.46,
+      shafts: 0.2, haze: 0.9, cloudShadow: 0.5, cloudShadowCover: 0.56, exposure: 1.36, bloom: 1.15,
+      saturation: 0.96, contrast: 1.2, temperature: -0.1, tint: 0.01, vignette: 0.42,
     },
     {
       flatZenith: [0.07, 0.085, 0.11], flatHorizon: [0.14, 0.18, 0.225], cloudLit: [0.3, 0.35, 0.41], cloudShade: [0.12, 0.15, 0.2],
@@ -133,20 +133,20 @@ export const SKY_LOOKS: Record<SkyPreset, SkyLook> = {
   ashfall: mk(
     {
       flat: 0.93, ash: 1, cloudCover: 0.78, cloudDensity: 1.0, cloudSoft: 0.3, cloudScale: 0.62, cloudSpeed: 0.7, cirrus: 0, stars: 0, milkyWay: 0,
-      sunDisc: 0.5, sunGlow: 1.1, sunLight: 1.0, ambient: 0.95, shadowSoft: 0.07, fogMul: 1.2, fogFalloff: 0.012, fogSky: 0.9,
-      shafts: 0.75, haze: 1.2, cloudShadow: 0.5, cloudShadowCover: 0.58, exposure: 1.12, bloom: 1.25,
-      saturation: 0.9, contrast: 1.14, temperature: 0.07, tint: 0.04, vignette: 0.45,
+      sunDisc: 0.5, sunGlow: 1.1, sunLight: 0.74, ambient: 1.05, shadowSoft: 0.07, fogMul: 1.2, fogFalloff: 0.012, fogSky: 0.9,
+      shafts: 0.3, haze: 1.2, cloudShadow: 0.4, cloudShadowCover: 0.6, exposure: 1.18, bloom: 1.25,
+      saturation: 1.04, contrast: 1.18, temperature: -0.02, tint: 0.0, vignette: 0.42,
     },
     {
       flatZenith: [0.1, 0.08, 0.08], flatHorizon: [0.36, 0.14, 0.055], cloudLit: [0.5, 0.26, 0.15], cloudShade: [0.12, 0.08, 0.075],
-      lightTint: [1.0, 0.7, 0.48], fogTint: [1.0, 0.82, 0.68], lift: [0.012, 0.004, 0.0], gamma: [1.03, 1.0, 0.96], gain: [1.05, 0.98, 0.9],
+      lightTint: [1.0, 0.86, 0.76], fogTint: [1.0, 0.72, 0.56], lift: [0.0, 0.0, 0.004], gamma: [1.0, 1.0, 1.0], gain: [1.02, 0.99, 0.97],
     },
   ),
   dusk: mk(
     {
       elevLock: 0.9, elevTarget: 5.5, cloudCover: 0.46, cloudDensity: 0.85, cloudSoft: 0.24, cirrus: 0.6, stars: 0.5, milkyWay: 0.2,
-      sunGlow: 1.05, sunLight: 1.9, ambient: 0.75, shadowSoft: 0.04, fogMul: 0.95, fogSky: 0.75, shafts: 0.65, haze: 1.1,
-      cloudShadow: 0.3, exposure: 1.25, bloom: 1.2, saturation: 0.98, contrast: 1.14, temperature: 0.0, tint: 0.0, vignette: 0.42,
+      sunGlow: 1.05, sunLight: 2.0, ambient: 1.0, shadowSoft: 0.04, fogMul: 0.95, fogSky: 0.75, shafts: 0.2, haze: 1.1,
+      cloudShadow: 0.3, exposure: 1.3, bloom: 1.2, saturation: 1.04, contrast: 1.18, temperature: -0.04, tint: 0.0, vignette: 0.4,
     },
     {
       tintZenith: [1.25, 1.15, 1.5], tintHorizon: [0.72, 0.78, 1.1], lightTint: [1.0, 1.12, 1.25], cloudLit: [1.0, 0.5, 0.36], cloudShade: [0.3, 0.22, 0.4],
@@ -163,8 +163,8 @@ export const SKY_LOOKS: Record<SkyPreset, SkyLook> = {
   ),
   space: mk(
     {
-      space: 1, skyMul: 0, cloudCover: 0, cloudDensity: 0, cirrus: 0, stars: 1.5, starsAlways: 1, milkyWay: 1.2, nebula: 1, planet: 1,
-      sunDisc: 2.2, sunGlow: 0.55, sunLight: 1.15, ambient: 1.25, shadowSoft: 0.012, fogMul: 0.06, fogFalloff: 0.002, fogSky: 1,
+      space: 1, skyMul: 0, elevLock: 1, elevTarget: 30, cloudCover: 0, cloudDensity: 0, cirrus: 0, stars: 1.5, starsAlways: 1, milkyWay: 1.2, nebula: 0.8, planet: 1,
+      sunDisc: 2.2, sunGlow: 0.55, sunLight: 1.45, ambient: 1.25, shadowSoft: 0.012, fogMul: 0.06, fogFalloff: 0.002, fogSky: 1,
       shafts: 0.12, haze: 0, cloudShadow: 0, exposure: 1.0, nightBoost: 0, bloom: 1.2, saturation: 1.05, contrast: 1.1, vignette: 0.42,
     },
     { lightTint: [1.0, 0.98, 0.95], fogTint: [0.4, 0.5, 0.8], lift: [0.0, 0.0, 0.004], gain: [1.0, 1.0, 1.02] },

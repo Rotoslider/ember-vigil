@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { CELL, SELL_REFUND } from '../core/types';
 import type { MapDef } from '../core/types';
-import { TECH } from '../data';
+import { DIFFICULTY, ENEMIES, TECH, TOWERS } from '../data';
 import { runBench } from './bench';
 import type { BenchResult } from './bench';
 import { damageEnemy } from './combat';
@@ -239,7 +239,7 @@ describe('damage model', () => {
     const ctx = internalsOf(sim);
     const base = spawn(sim, 'thrall');
     const elite = spawn(sim, 'thrall', 'A', { elite: true });
-    expect(base.maxHp).toBeCloseTo(110 * 1.2 * 1.15, 6);
+    expect(base.maxHp).toBeCloseTo(ENEMIES.thrall.hp * DIFFICULTY.veteran.enemyHp * 1.15, 6);
     expect(elite.maxHp).toBeCloseTo(base.maxHp * 2.5, 6);
     expect(base.armor).toBe(1 + 4);
     const flux = sim.state.flux;
@@ -264,8 +264,9 @@ describe('damage model', () => {
     run(sim, 1);
     expect(e.burn).toBeGreaterThan(0);
     expect(e.burnDps).toBe(8);
-    expect(e.slow).toBeCloseTo(0.55, 6);
-    expect(e.speedFactor).toBeCloseTo(0.45, 6);
+    const { slowPct } = TOWERS.stasis.levels[2].params!;
+    expect(e.slow).toBeCloseTo(slowPct, 6);
+    expect(e.speedFactor).toBeCloseTo(1 - slowPct, 6);
     expect(sim.state.towers.find((t) => t.id === scorch)!.firing).toBe(true);
     expect(sim.state.towers.find((t) => t.id === stasis)!.damage).toBe(0);
   });
@@ -273,11 +274,13 @@ describe('damage model', () => {
 
 describe('towers: commands and economy', () => {
   it('build time, upgrade, targeting and sell refund', () => {
+    const [mk1, mk2, mk3] = TOWERS.sentry.levels;
+    const spent = mk1.cost + mk2.cost;
     const sim = mkSim({ startFlux: 1000 });
     const flux = sim.state.flux;
     const id = sim.build('sentry', 16, 12)!;
     const t = sim.state.towers[0];
-    expect(sim.state.flux).toBe(flux - 100);
+    expect(sim.state.flux).toBe(flux - mk1.cost);
     expect(t.state).toBe('building');
     run(sim, 1);
     expect(t.progress).toBeCloseTo(0.5, 1);
@@ -290,17 +293,17 @@ describe('towers: commands and economy', () => {
     expect(sim.upgrade(id)).toBe(false);
     run(sim, 3.1);
     expect(t.level).toBe(1);
-    expect(t.range).toBe(18);
+    expect(t.range).toBe(mk2.range);
     const info = sim.towerStats(id)!;
-    expect(info.spent).toBe(250);
-    expect(info.sellValue).toBe(Math.floor(250 * SELL_REFUND));
-    expect(info.upgradeCost).toBe(320);
-    expect(info.next!.range).toBe(20);
+    expect(info.spent).toBe(spent);
+    expect(info.sellValue).toBe(Math.floor(spent * SELL_REFUND));
+    expect(info.upgradeCost).toBe(mk3.cost);
+    expect(info.next!.range).toBe(mk3.range);
     sim.setTargeting(id, 'strong');
     expect(t.targeting).toBe('strong');
     const before = sim.state.flux;
     expect(sim.sell(id)).toBe(true);
-    expect(sim.state.flux).toBe(before + 187);
+    expect(sim.state.flux).toBe(before + Math.floor(spent * SELL_REFUND));
     expect(sim.state.towers.length).toBe(0);
     expect(sim.towerAt(16, 12)).toBe(0);
     expect(mkSim({ mutators: ['no_refunds'] }).sell(1)).toBe(false);

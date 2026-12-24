@@ -5,6 +5,7 @@ import { ENEMIES } from '../../data';
 import type { EnemyState } from '../../sim';
 import { animate, type PoseEnv } from './pose';
 import { loadRigTree } from './realRig.testkit';
+import { beginDeath, updateCorpse } from './life';
 import { parseRig } from './rig';
 import { LEG, Unit } from './unit';
 
@@ -68,6 +69,27 @@ describe('shipped enemy models', () => {
       expect(low).toBeGreaterThan(-0.05 * rig.legLen);
       expect(across).toBeGreaterThan(0);
       expect(gap).toBeGreaterThan(0.05 * rig.legLen);
+    });
+  }
+
+  for (const kind of ENEMY_KINDS) {
+    const tree = loadRigTree(ENEMIES[kind].model);
+    it.skipIf(!tree)(`${kind}: the corpse comes to rest on the ground and stays in sight`, () => {
+      const rig = parseRig(kind, tree!, false);
+      const u = new Unit(enemy(kind), rig, false);
+      for (let i = 0; i < 60; i++) walk(u, ENEMIES[kind].speed);
+      beginDeath(u, 'thermal', 0);
+      let landed = 0, t = 0, lowest = 9;
+      while (!updateCorpse(u, 1 / 60, 1 / 60, 0) && t < 10) {
+        animate(u, 1 / 60, env);
+        t += 1 / 60;
+        if (u.landed && !landed) landed = t;
+        lowest = Math.min(lowest, p(u, rig.body, 1));
+      }
+      console.log(`${kind.padEnd(8)} lands ${landed.toFixed(2)} s, body centre rests at ${p(u, rig.body, 1).toFixed(2)} m, gone after ${t.toFixed(2)} s`);
+      expect(landed).toBeGreaterThan(0);
+      expect(landed).toBeLessThan(u.deathDur * 0.75);
+      expect(lowest).toBeGreaterThan(0);
     });
   }
 });

@@ -18,16 +18,32 @@ function ih(x: number, y: number, s: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Unit gradients (cos, sin) of one tiling lattice. */
+const lattices = new Map<number, Float64Array>();
+function lattice(period: number, s: number): Float64Array {
+  const key = period * 1024 + s;
+  let g = lattices.get(key);
+  if (!g) {
+    g = new Float64Array(period * period * 2);
+    for (let y = 0; y < period; y++) for (let x = 0; x < period; x++) {
+      const a = ih(x, y, s) * Math.PI * 2, o = (y * period + x) * 2;
+      g[o] = Math.cos(a); g[o + 1] = Math.sin(a);
+    }
+    lattices.set(key, g);
+  }
+  return g;
+}
+
 function perlinTile(x: number, y: number, period: number, s: number): number {
   const xi = Math.floor(x), yi = Math.floor(y);
   const fx = x - xi, fy = y - yi;
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-  const g = (ix: number, iy: number, dx: number, dy: number): number => {
-    const a = ih(((ix % period) + period) % period, ((iy % period) + period) % period, s) * Math.PI * 2;
-    return Math.cos(a) * dx + Math.sin(a) * dy;
-  };
-  const a = g(xi, yi, fx, fy), b = g(xi + 1, yi, fx - 1, fy);
-  const c = g(xi, yi + 1, fx, fy - 1), d = g(xi + 1, yi + 1, fx - 1, fy - 1);
+  const G = lattice(period, s);
+  const x0 = ((xi % period) + period) % period, x1 = x0 + 1 === period ? 0 : x0 + 1;
+  const y0 = (((yi % period) + period) % period) * period, y1 = y0 + period === period * period ? 0 : y0 + period;
+  const i = (y0 + x0) * 2, j = (y0 + x1) * 2, k = (y1 + x0) * 2, l = (y1 + x1) * 2;
+  const a = G[i] * fx + G[i + 1] * fy, b = G[j] * (fx - 1) + G[j + 1] * fy;
+  const c = G[k] * fx + G[k + 1] * (fy - 1), d = G[l] * (fx - 1) + G[l + 1] * (fy - 1);
   return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 1.4;
 }
 
@@ -106,11 +122,12 @@ export function getDetailTextures(renderer: THREE.WebGLRenderer): DetailTextures
     t.needsUpdate = true;
     return t;
   };
+  lattices.clear();
   const tex: DetailTextures = {
     detail: mk(detail), normal: mk(normal),
     dispose() {
-      if (!cached) return;
-      if (--cached.refs <= 0) { cached.tex.detail.dispose(); cached.tex.normal.dispose(); cached = null; }
+      // frees the GPU copies only: the pixels stay for the next world, and three uploads them again on first use
+      if (cached && --cached.refs <= 0) { cached.refs = 0; cached.tex.detail.dispose(); cached.tex.normal.dispose(); }
     },
   };
   cached = { tex, refs: 1 };

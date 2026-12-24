@@ -168,7 +168,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
 
   // ── static scenery: levels of detail in the main view, one merged caster for the shadows
   const lods = new StaticLods();
-  const shadows = new ShadowBake();
+  const shadows = new ShadowBake(ctx.quality);
   root.updateMatrixWorld(true);
   const addStatic = (o: THREE.Object3D, moving = false): void => {
     const spin = moving || spinners.some((s) => s.node === o);
@@ -184,6 +184,20 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
   addStatic(hearthObj);
   for (const p of byCell.values()) addStatic(p.object);
   void shadows.finish(root);
+  // each gyro ring of the Hearth casts through one merged mesh that turns with it
+  const ringShadows: ShadowBake[] = [];
+  hearthObj.traverse((o) => {
+    if (!/^spin/i.test(o.name) || (o as THREE.Mesh).isMesh) return;
+    const bake = new ShadowBake(ctx.quality);
+    const collect = (c: THREE.Object3D): void => {
+      if (c !== o && /^spin/i.test(c.name) && !(c as THREE.Mesh).isMesh) return;
+      if ((c as THREE.Mesh).isMesh) bake.add(c as THREE.Mesh);
+      c.children.forEach(collect);
+    };
+    collect(o);
+    ringShadows.push(bake);
+    void bake.finish(o);
+  });
 
   // ── lights, guides, overlays
   const guides = buildGuides(grid, power);
@@ -289,6 +303,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
       if (disposed) return;
       disposed = true;
       shadows.dispose();
+      for (const r of ringShadows) r.dispose();
       lods.dispose();
       for (const g of mergedGeos) g.dispose();
       guides.dispose();

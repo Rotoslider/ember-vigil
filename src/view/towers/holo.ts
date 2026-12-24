@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { LAYERS } from '../../core/engine';
+import { requestLods, viewDistance, type LodSet } from '../../render';
 import type { RigModel } from './rig';
 
 const HOLO_VERT = /* glsl */ `
@@ -60,11 +61,26 @@ function fxMesh(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, ord
 }
 
 const HOLO_CAP = 24;
-interface HoloSet { depth: THREE.InstancedMesh; color: THREE.InstancedMesh; data: THREE.InstancedBufferAttribute; n: number }
+interface HoloSet { lods: LodSet; near: number; depth: THREE.InstancedMesh; color: THREE.InstancedMesh; data: THREE.InstancedBufferAttribute; n: number }
+
+function holoMaterials(uniforms: Record<string, THREE.IUniform>): [THREE.Material, THREE.Material] {
+  return [
+    new THREE.ShaderMaterial({ vertexShader: HOLO_VERT, fragmentShader: 'varying float vH; varying vec3 vP; void main(){ if (vH > vP.x) discard; gl_FragColor = vec4(0.0); }', uniforms, colorWrite: false, depthWrite: true, transparent: true }),
+    new THREE.ShaderMaterial({ vertexShader: HOLO_VERT, fragmentShader: HOLO_FRAG, uniforms, ...additive }),
+  ];
+}
 
 export class Holograms {
   private sets = new Map<RigModel, HoloSet>();
-  constructor(private parent: THREE.Object3D) {}
+  /** Two empty meshes whose only job is to have the hologram shaders compiled during loading and kept. */
+  private warm: THREE.InstancedMesh[];
+  constructor(private parent: THREE.Object3D) {
+    const geo = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['aTop', 1]] as const) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+    geo.setAttribute('aHolo', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+    this.warm = holoMaterials({ uTime, uColor: { value: new THREE.Color() } }).map((m) => fxMesh(geo, m, 1, 1));
+    parent.add(...this.warm);
+  }
 
   private set(model: RigModel, color: string): HoloSet {
     let s = this.sets.get(model);
@@ -72,23 +88,25 @@ export class Holograms {
     const uniforms = { uTime, uColor: { value: new THREE.Color(color).lerp(new THREE.Color('#38e0ff'), 0.45).multiplyScalar(1.5) } };
     const data = new THREE.InstancedBufferAttribute(new Float32Array(HOLO_CAP * 4), 4);
     data.setUsage(THREE.DynamicDrawUsage);
+    const lods = requestLods(model.holo, [0.02, 0.05, 0.1], { groupAttribute: 'aTop' }, `${model.name}:holo`);
     const geo = model.holo;
     geo.setAttribute('aHolo', data);
     // depth first, so only the nearest shell of the hologram glows
-    const dMat = new THREE.ShaderMaterial({ vertexShader: HOLO_VERT, fragmentShader: 'varying float vH; varying vec3 vP; void main(){ if (vH > vP.x) discard; gl_FragColor = vec4(0.0); }', uniforms, colorWrite: false, depthWrite: true, transparent: true });
-    const cMat = new THREE.ShaderMaterial({ vertexShader: HOLO_VERT, fragmentShader: HOLO_FRAG, uniforms, ...additive });
+    const [dMat, cMat] = holoMaterials(uniforms);
     const depth = fxMesh(geo, dMat, HOLO_CAP, 1), col = fxMesh(geo, cMat, HOLO_CAP, 2);
     col.instanceMatrix = depth.instanceMatrix;
     this.parent.add(depth, col);
-    s = { depth, color: col, data, n: 0 };
+    s = { depth, color: col, data, n: 0, lods, near: Infinity };
     this.sets.set(model, s);
     return s;
   }
 
-  begin(time: number): void { uTime.value = time; for (const s of this.sets.values()) s.n = 0; }
+  begin(time: number): void { uTime.value = time; for (const s of this.sets.values()) { s.n = 0; s.near = Infinity; } }
   push(model: RigModel, color: string, root: THREE.Matrix4, scanY: number, alpha: number, yaw: number, seed: number): void {
     const s = this.set(model, color);
     if (s.n >= HOLO_CAP) return;
+    const e = root.elements;
+    s.near = Math.min(s.near, viewDistance(e[12], e[13], e[14]));
     root.toArray(s.depth.instanceMatrix.array as Float32Array, s.n * 16);
     s.data.setXYZW(s.n, scanY, alpha, yaw, seed);
     s.n++;
@@ -97,10 +115,12 @@ export class Holograms {
     for (const s of this.sets.values()) {
       s.depth.count = s.color.count = s.n;
       s.depth.visible = s.color.visible = s.n > 0;
+      if (s.n) s.depth.geometry.index = s.lods.pick(s.near);
       if (s.n) { s.depth.instanceMatrix.needsUpdate = true; s.data.needsUpdate = true; }
     }
   }
   dispose(): void {
+    for (const m of this.warm) { this.parent.remove(m); (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
     for (const s of this.sets.values()) {
       this.parent.remove(s.depth, s.color);
       (s.depth.material as THREE.Material).dispose(); (s.color.material as THREE.Material).dispose();

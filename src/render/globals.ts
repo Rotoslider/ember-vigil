@@ -51,7 +51,7 @@ export const G = {
   CLOUD2: 14,
   /** rgb fog colour looking up, a = max fog opacity. */
   FOG_ZENITH: 15,
-  /** x lightning flash 0–1 (adds to key light), y clear radius of the distance fog around the lens (m), zw spare. */
+  /** x lightning flash 0–1 (adds to key light), y clear radius of the distance fog around the lens (m), z spare, w number of lit point lights. */
   MISC: 16,
 } as const;
 
@@ -77,6 +77,37 @@ export function setGXYZ(slot: number, x: number, y: number, z: number): void {
   evGlobals[i + 1] = y;
   evGlobals[i + 2] = z;
 }
+
+/**
+ * All point lights in one uniform array, two vec4 each: view-space position + range, colour × intensity + decay.
+ * three would set four uniforms per light on every program switch (thousands of GL calls a frame with 40 lights);
+ * this is one call. The engine fills it before each frame, for the frame's camera.
+ */
+export const MAX_POINT_LIGHTS = 48;
+export const pointLightData = new Float32Array(MAX_POINT_LIGHTS * 8);
+const POINT_STRUCT_UNIFORM = 'uniform PointLight pointLights[ NUM_POINT_LIGHTS ];';
+/**
+ * A real loop instead of three's unrolled copies: with 40 lights the unrolled BRDF made every lit shader so long that
+ * linking them took most of the loading time. Runs over the lights that are on (MISC.w) and skips those out of range.
+ * Point lights with shadow maps are not supported.
+ */
+const POINT_LIGHT_LOOP = /* glsl */ `
+	for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+
+		if ( float( i ) >= evG[ 16 ].w ) break;
+		vec4 evPl = evPoint[ 2 * i ];
+		vec3 evTo = evPl.xyz - geometryPosition;
+		if ( evPl.w > 0.0 && dot( evTo, evTo ) >= evPl.w * evPl.w ) continue;
+		pointLight.position = evPl.xyz;
+		pointLight.distance = evPl.w;
+		pointLight.color = evPoint[ 2 * i + 1 ].rgb;
+		pointLight.decay = evPoint[ 2 * i + 1 ].w;
+
+		getPointLightInfo( pointLight, geometryPosition, directLight );
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+
+	}
+`;
 
 // ───────────────────────────────────────────────────────────── GLSL
 
@@ -369,10 +400,13 @@ export function installShaderGlobals(): void {
   if (a >= 0 && b > a) {
     chunks.lights_pars_begin = chunks.lights_pars_begin + LIGHTS_PARS_EXTRA;
     chunks.lights_fragment_begin = lf.slice(0, a) + DIR_LIGHT_LOOP + lf.slice(b);
-    // point lights out of range (most of the pool, most of the screen) skip the whole BRDF
-    const lit = /(getPointLightInfo\( pointLight, geometryPosition, directLight \);[\s\S]*?)(RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);)/;
-    if (lit.test(chunks.lights_fragment_begin)) chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(lit, '$1if ( directLight.visible ) { $2 }');
-    else warn('point light loop');
+    const pf = chunks.lights_fragment_begin;
+    const from = pf.indexOf('#pragma unroll_loop_start\n\tfor ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {');
+    const to = pf.indexOf('#pragma unroll_loop_end', from);
+    if (from >= 0 && to > from && chunks.lights_pars_begin.includes(POINT_STRUCT_UNIFORM)) {
+      chunks.lights_pars_begin = chunks.lights_pars_begin.replace(POINT_STRUCT_UNIFORM, 'uniform vec4 evPoint[ 2 * NUM_POINT_LIGHTS ];');
+      chunks.lights_fragment_begin = pf.slice(0, from) + POINT_LIGHT_LOOP + pf.slice(to + '#pragma unroll_loop_end'.length);
+    } else warn('point light loop');
   } else warn('lights_fragment_begin');
 
   // soft basic shadows
@@ -385,11 +419,12 @@ export function installShaderGlobals(): void {
   const lib = THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, { value: unknown }> }>;
   for (const key of Object.keys(lib)) {
     const u = lib[key]?.uniforms;
-    if (u) u.evG = { value: evGlobals };
+    if (u) { u.evG = { value: evGlobals }; u.evPoint = { value: pointLightData }; }
   }
   const ulib = THREE.UniformsLib as unknown as Record<string, Record<string, { value: unknown }>>;
   ulib.fog.evG = { value: evGlobals };
   ulib.lights.evG = { value: evGlobals };
+  ulib.lights.evPoint = { value: pointLightData };
 }
 
 installShaderGlobals();

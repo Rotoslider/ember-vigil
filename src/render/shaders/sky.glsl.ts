@@ -139,13 +139,13 @@ vec3 nebula( vec3 d ) {
 	float mask = smoothstep( 0.4, 0.72, fbm3( d * 0.85 + 11.0, 3 ) );
 	float dens = smoothstep( 0.36, 0.8, n ) * mask;
 	float fil = pow( 1.0 - abs( 2.0 * fbm3( q2 * 2.9 + 1.3, 5 ) - 1.0 ), 5.0 );
-	vec3 cA = vec3( 0.62, 0.07, 0.66 );
-	vec3 cB = vec3( 0.04, 0.42, 0.62 );
-	vec3 cC = vec3( 1.0, 0.5, 0.18 );
+	vec3 cA = vec3( 0.2, 0.09, 0.42 );
+	vec3 cB = vec3( 0.03, 0.2, 0.42 );
+	vec3 cC = vec3( 0.75, 0.3, 0.34 );
 	vec3 c = mix( cA, cB, smoothstep( 0.32, 0.68, w1 ) );
 	c = mix( c, cC, pow( dens, 3.0 ) * 0.75 );
 	float dark = 1.0 - 0.7 * smoothstep( 0.5, 0.75, fbm3( q2 * 2.1 - 7.0, 4 ) );
-	return c * ( dens * 0.34 + fil * dens * 0.55 ) * dark;
+	return c * ( dens * 0.3 + fil * dens * 0.32 ) * dark;
 }
 
 // ── planet (orbit) ──────────────────────────────────────────────────────
@@ -172,27 +172,28 @@ vec4 planet( vec3 d ) {
 		float ndl = dot( N, sun );
 		float day = smoothstep( -0.1, 0.22, ndl );
 		float h = fbm3( sp * 2.4 + 4.0, 7 );
-		h += ( fbm3( sp * 9.0 + 1.0, 4 ) - 0.5 ) * 0.12;
+		h += ( fbm3( sp * 9.0 + 1.0, 6 ) - 0.5 ) * 0.2;
 		float land = smoothstep( 0.515, 0.55, h );
 		float lat = abs( dot( sp, vec3( 0.9, -0.43, 0.05 ) ) ); // axis roughly across the line of sight: poles sit near the limb
-		vec3 ocean = mix( vec3( 0.01, 0.06, 0.2 ), vec3( 0.03, 0.24, 0.4 ), smoothstep( 0.36, 0.52, h ) );
-		vec3 landC = mix( vec3( 0.1, 0.15, 0.06 ), vec3( 0.34, 0.26, 0.15 ), smoothstep( 0.55, 0.7, h ) );
-		landC = mix( landC, vec3( 0.46, 0.4, 0.3 ), fbm3( sp * 14.0, 3 ) * 0.55 );
+		vec3 ocean = mix( vec3( 0.006, 0.024, 0.075 ), vec3( 0.014, 0.085, 0.15 ), smoothstep( 0.36, 0.52, h ) );
+		vec3 landC = mix( vec3( 0.045, 0.06, 0.035 ), vec3( 0.17, 0.125, 0.08 ), smoothstep( 0.55, 0.7, h ) );
+		landC = mix( landC, vec3( 0.21, 0.175, 0.13 ), fbm3( sp * 14.0, 3 ) * 0.55 );
 		vec3 surf = mix( ocean, landC, land );
 		float ice = smoothstep( 0.74, 0.86, lat + ( h - 0.5 ) * 0.5 );
 		surf = mix( surf, vec3( 0.82, 0.88, 0.94 ), ice );
 		// cloud deck: warped fbm, drifting faster than the surface
 		vec3 cq = sp * 3.4 + vec3( uTime * 0.004, 0.0, uTime * 0.002 );
 		float cw = fbm3( cq + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 7 );
-		float cl = smoothstep( 0.55, 0.8, cw );
+		cw += ( fbm3( sp * 17.0 + cw * 5.0, 5 ) - 0.5 ) * 0.34;
+		float cl = smoothstep( 0.55, 0.86, cw );
 		float clShadow = smoothstep( 0.55, 0.8, fbm3( cq + sun * 0.035 + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 5 ) );
 		vec3 V = - uPlanetDir;
 		vec3 H = normalize( sun + V );
 		float diff = max( ndl, 0.0 );
-		float spec = pow( max( dot( N, H ), 0.0 ), 120.0 ) * ( 1.0 - land ) * ( 1.0 - cl ) * 3.0;
-		vec3 sunC = uSunColor * 0.8;
+		float spec = pow( max( dot( N, H ), 0.0 ), 120.0 ) * ( 1.0 - land ) * ( 1.0 - cl ) * 0.5;
+		vec3 sunC = uSunColor * 0.42;
 		col = surf * sunC * diff * day * ( 1.0 - clShadow * 0.45 * ( 1.0 - cl ) ) + sunC * spec * day;
-		col = mix( col, sunC * ( 0.12 + 0.88 * diff ) * day * vec3( 0.72, 0.76, 0.84 ) * ( 0.55 + 0.6 * cw ), cl * 0.9 );
+		col = mix( col, sunC * ( 0.12 + 0.88 * diff ) * day * vec3( 0.72, 0.76, 0.84 ) * ( 0.1 + 0.34 * cw ), cl * 0.85 );
 		// terminator: warm scattering band
 		col += vec3( 1.0, 0.32, 0.08 ) * smoothstep( 0.2, 0.0, abs( ndl - 0.02 ) ) * 0.05 * ( 0.4 + cl );
 		// night side: the Chorus spreading across the continents

@@ -1,6 +1,7 @@
 /** Spent brass thrown out by Sentry guns: one InstancedMesh, tiny CPU ballistics, one bounce. */
 import * as THREE from 'three';
 import type { MaterialLibraryApi } from '../../core/engine';
+import { materialTwin } from '../../materials';
 
 const CAP = 256;
 const LIFE = 1.3;
@@ -13,7 +14,7 @@ export class Casings {
   private live = 0;
   constructor(private parent: THREE.Object3D, materials: MaterialLibraryApi) {
     const g = new THREE.CylinderGeometry(0.045, 0.05, 0.2, 8);
-    this.mesh = new THREE.InstancedMesh(g, materials.get('copper'), CAP);
+    this.mesh = new THREE.InstancedMesh(g, materialTwin(materials.get('copper'), 'instanced'), CAP);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.raycast = () => undefined;

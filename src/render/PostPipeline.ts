@@ -60,8 +60,8 @@ export class PostPipeline implements PostFxApi {
   readonly tune = {
     aoRadius: 1.7, aoPower: 1.55, aoStrength: 1.0,
     bloomThreshold: 1.0, bloomKnee: 0.65, bloomBase: 0.85,
-    chroma: 0.0022, grain: 0.024, shaftDensity: 0.35, shaftAniso: 0.45, shaftMaxDist: 190,
-    dofMaxRadius: 11,
+    chroma: 0.0012, grain: 0.011, shaftDensity: 0.35, shaftAniso: 0.45, shaftMaxDist: 190,
+    dofMaxRadius: 8,
   };
 
   private tier: QualityTier;

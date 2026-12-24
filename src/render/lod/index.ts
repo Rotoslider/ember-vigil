@@ -13,8 +13,8 @@ export const lodView = {
   x: 0, y: 0, z: 0,
   /** Metres covered by one pixel per metre of distance, times the tier's bias. */
   metresPerPixel: 0.0006,
-  /** Smallest shadow-map texel in metres (0 = unknown): casters need no more detail than that. */
-  shadowTexel: 0,
+  /** Texels along one side of a shadow cascade: casters need no more detail than one of them. */
+  shadowMapSize: 2048,
 };
 
 /** Distance from the camera to a point. */
@@ -28,13 +28,14 @@ export class LodSet {
   readonly ready: Promise<void>;
   private last = 0;
 
-  constructor(base: THREE.BufferAttribute, work: Promise<Uint32Array[]>, errors: readonly number[], vertices: number) {
+  constructor(base: THREE.BufferAttribute, work: Promise<Uint32Array[]>, errors: readonly number[], vertices: number, vanish: boolean) {
     this.levels.push({ error: 0, index: base });
     this.ready = work.then((lists) => {
       let prev = base.count;
       lists.forEach((l, i) => {
         // a level that saves less than a fifth is not worth a buffer
-        if (l.length > prev * 0.8 || l.length === 0) return;
+        // (nothing left at all: only parts that may vanish get an empty level)
+        if (prev === 0 || l.length > prev * 0.8 || (l.length === 0 && !vanish)) return;
         prev = l.length;
         this.levels.push({ error: errors[i], index: new THREE.BufferAttribute(vertices > 65535 ? l : Uint16Array.from(l), 1) });
       });
@@ -58,10 +59,17 @@ export class LodSet {
     return this.levels[i].index;
   }
 
-  /** Level for shadow casting: no finer than the shadow map can hold. */
-  forShadow(distance: number): THREE.BufferAttribute {
-    return this.forError(Math.max(distance * lodView.metresPerPixel * 1.5, lodView.shadowTexel));
+  /** Level for casting into a cascade: no finer than its map can hold or the camera can tell. */
+  forShadow(distance: number, cascade: THREE.Camera): THREE.BufferAttribute {
+    const c = cascade as THREE.OrthographicCamera;
+    const texel = c.isOrthographicCamera ? (c.right - c.left) / lodView.shadowMapSize : 0;
+    return this.forError(Math.max(distance * lodView.metresPerPixel * 1.5, texel * 1.25));
   }
+}
+
+/** Let a shadow caster choose its level for every cascade it is drawn into. `distance` = nearest copy to the camera. */
+export function castWithLod(mesh: THREE.Mesh, lods: LodSet, distance: () => number): void {
+  mesh.onBeforeShadow = (_renderer, _object, _camera, shadowCamera) => { mesh.geometry.index = lods.forShadow(distance(), shadowCamera); };
 }
 
 // ───────────────────────────────────────────────────────────── worker pool
@@ -108,11 +116,27 @@ function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, siz
   return out;
 }
 
+type Attr = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+/** Extra attributes hold masks that shaders threshold: a small step in them shows, so they count tenfold. */
+const EXTRA_GAIN = 10;
+/** The first three components of one or two attributes, per vertex. */
+function interleave(a: Attr, b: Attr | null): Float32Array {
+  const A = floats(a, 3);
+  if (!b) return A;
+  const B = floats(b, 3).map((v) => v * EXTRA_GAIN), out = new Float32Array(A.length * 2);
+  for (let i = 0; i < a.count; i++) { out.set(A.subarray(i * 3, i * 3 + 3), i * 6); out.set(B.subarray(i * 3, i * 3 + 3), i * 6 + 3); }
+  return out;
+}
+
 export interface LodOptions {
   /** Attribute naming the rig bone of each vertex. */
   groupAttribute?: string;
   /** Ignore normals (shadow casters). */
   shadow?: boolean;
+  /** A second vec3 attribute to preserve along with the vertex colour. */
+  extraAttribute?: string;
+  /** The mesh may disappear once all of it is smaller than the allowed error (never for lights and eyes). */
+  vanish?: boolean;
   /** Weight of vertex colour changes, metres per full step (default 0.05; raise it where colours carry the look). */
   colorWeight?: number;
 }
@@ -133,12 +157,13 @@ export function requestLods(geo: THREE.BufferGeometry, errors: readonly number[]
   if (hit) return hit;
   const nor = opts.shadow ? null : geo.getAttribute('normal');
   const col = opts.shadow ? null : geo.getAttribute('color') ?? null;
+  const extra = opts.shadow || !opts.extraAttribute ? null : geo.getAttribute(opts.extraAttribute) ?? null;
   const grp = opts.groupAttribute ? geo.getAttribute(opts.groupAttribute) : null;
   const set = new LodSet(base, run({
     position: floats(pos, 3), normal: nor ? floats(nor, 3) : null,
-    detail: col ? floats(col, 3) : null, detailSize: 3, detailWeight: opts.colorWeight ?? 0.05, group: grp ? floats(grp, 1) : null,
+    detail: col ? interleave(col, extra) : null, detailSize: extra ? 6 : 3, detailWeight: opts.colorWeight ?? 0.05, group: grp ? floats(grp, 1) : null,
     index: Uint32Array.from(base.array), errors: [...errors],
-  }), errors, pos.count);
+  }), errors, pos.count, opts.vanish === true);
   if (full) named.set(full, set);
   else {
     let m = cache.get(geo);
