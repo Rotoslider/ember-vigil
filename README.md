@@ -11,6 +11,10 @@ off the map.
 - **11 towers, three marks each**, 15 enemy kinds, three abilities, a tech tree, mutators.
 - **Campaign** of 13 hand-built missions over five biomes (jungle, glacier, desert canyon, volcanic
   foundry, orbital station), **skirmish** on generated maps, four difficulties (Recruit to Nightmare).
+- **Replay**: a new skirmish map every day ("Today's vigil"), challenge codes that give a friend the
+  same map and rules, 14 mutators, endless runs, and expansions: whole new campaigns written on request.
+- A colour-blind mode with second cues, subtitles for every spoken line, and a "Hold frame rate"
+  setting that lowers the battlefield resolution when the graphics card falls behind.
 - **AI characters that actually think** (optional; you choose where they run):
   - **VESTA**, your tactical advisor: ask her anything by typing or by voice, or give her build
     orders in plain language.

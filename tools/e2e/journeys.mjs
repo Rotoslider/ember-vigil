@@ -1212,7 +1212,9 @@ async function services(t) {
     await fill(FAKE_KEY);
     await t.key('Tab');
     await sleep(1500);
-    t.check(provider.seen.length === sent, 'the key was sent before anybody pressed a button');
+    // The screen may ask a server for its lists once the address stands, without a key: that request can fall into this pause.
+    const keyed = provider.seen.slice(sent).filter((r) => r.sent === 'a key');
+    t.check(keyed.length === 0, `the key was sent before anybody pressed a button: ${keyed.map((r) => `${r.method} ${r.path}`).join(', ')}`);
     await t.press(/^Ask this server for its voices/);
     const rook = t.view.getByRole('combobox', { name: 'Voice of ROOK' });
     await t.until('a voice for ROOK', async () => (await rook.inputValue()) === 'birch');

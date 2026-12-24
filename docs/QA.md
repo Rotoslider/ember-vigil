@@ -24,23 +24,26 @@ npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 
 | Journey | What is played | Minutes* |
 |---|---|---|
-| `first-run` | boot, title, map with one open mission, a locked one explains itself, briefing with voice, loading, VESTA's first words | 1.3 |
-| `impatient` | clicks through everything before it has loaded; restarts, abandons and leaves during loading | 1.4 |
-| `by-hand` | c1m1 on Warden: build, refusal, select, upgrade, targeting, sell, pause, speed, wave, camera, tooltips, pause menu, settings, core pip; bot to victory; debrief; mission 2 open, Insight banked | 3.6 |
-| `defeat` | no towers until the last core is gone, defeat screen, clean retry, abandon | 1.9 |
-| `rewind` | a core is lost, `R` twice, everything as it was, battle goes on | 1.3 |
-| `tech` | two perks, seen on the build card, still there after a reload | 2.1 |
-| `skirmish` | three biomes, sizes and sets of mutators; one Unbound, one map drawn by ATLAS; three waves each | 4.7 |
-| `arsenal` | all eleven towers by key, walls that may not seal the road, the three abilities | 2.3 |
-| `endless` | past wave 24 at 8×, frame time every five waves | 5.0 |
-| `expansions` | a campaign written live, its first mission, reload; the desk and ATLAS skirmishes without a model | 3.9 |
-| `vesta` | question, build order, impossible order, push to talk; the same without a model | 2.0 |
-| `settings` | every option acts, survives a reload and is restored to its default | 2.5 |
-| `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.7 |
-| `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 4.1 |
-| `all-missions` | all 13 missions at 8× to victory or defeat in one sitting, then the ending | 47.9 |
+| `first-run` | boot, title, map with one open mission, a locked one explains itself, briefing with voice, loading, VESTA's first words | 0.5 |
+| `impatient` | clicks through everything before it has loaded; restarts, abandons and leaves during loading | 0.6 |
+| `by-hand` | c1m1 on Warden: build, refusal, select, upgrade, targeting, sell, pause, speed, wave, camera, tooltips, pause menu, settings, core pip; bot to victory; debrief; mission 2 open, Insight banked | 2.5 |
+| `defeat` | no towers until the last core is gone, defeat screen, clean retry, abandon | 1.2 |
+| `rewind` | a core is lost, `R` twice, everything as it was, battle goes on | 0.7 |
+| `tech` | two perks, seen on the build card, still there after a reload | 0.8 |
+| `skirmish` | three biomes, sizes and sets of mutators; one Unbound, one map drawn by ATLAS; three waves each | 2.9 |
+| `arsenal` | all eleven towers by key, walls that may not seal the road, the three abilities | 1.5 |
+| `endless` | past wave 24 at 8×, frame time every five waves | 3.0 |
+| `expansions` | a campaign written live, its first mission, reload; the desk and ATLAS skirmishes without a model | 2.3 |
+| `vesta` | question, build order, impossible order, push to talk; the same without a model | 1.0 |
+| `settings` | every option acts, survives a reload and is restored to its default | 1.1 |
+| `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.8 |
+| `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 1.9 |
+| `all-missions` | all 13 missions at 8× to victory or defeat in one sitting, then the ending | 36.7 |
 
-\* 2026-12-24, all journeys in one command: 150 checks, none failed, 84 minutes on a machine that was six times oversubscribed (load 60 to 75 on 12 cores). Expect a good deal less on an idle one.
+\* 2026-12-24, all journeys in one command on an idle machine, on the final tree: 59 minutes, 171 checks. 167 passed in that run. The
+other four were one check of `services` and three steps that depend on it: the check counted a list request that carried no key as "the key
+was sent". It now counts only requests that carry a key, and `services` then passed five times in a row (21 of 21). The run under heavy load
+earlier that day took 84 minutes.
 
 ## Found and fixed
 
@@ -65,21 +68,29 @@ What a new player would notice
 
 ## Still open, by how much it would bother a player
 
-1. **Speed of loading and frame rate were not judged.** During this work the machine ran at a load of 60 to 95 on 12 cores.
-   First boot to a finished title took 13 to 28 s in the better moments, a mission 5 to 15 s; 8× battles ran at 80 to 130 ms a frame. Measure on an idle machine.
-2. **After a battle was rescued from a lost graphics context, story lines and "New contact" alerts already heard play again.**
-3. **Colour-blind mode changes one colour** (a refused building site), although its text promises more.
-4. **ATLAS writes three to five missions.** Whoever asks for two gets three.
-5. The `all-missions` page grew no faster than its maps: about 1 GB of JavaScript heap from the first mission to the thirteenth.
+1. **No online AI provider was ever called.** There were no keys. What the game sends them follows their documentation and was tried
+   against stand-ins; each provider needs one press of **Test** with a real key. The browser's own voices and recognition were tried with
+   stand-ins only, because headless Chrome has neither.
+2. **4K on ultra is not a steady 60 frames a second**: 49 to 59 in live play, against 39 to 43 before the performance pass, measured while
+   other programs used the card. At 2560×1440 it holds 60 in a heavy battle. The graphics driver's adaptive power mode lowers the card's
+   clock under partial load; "Prefer maximum performance" should help and is the owner's setting to change. Tables: `src/render/NOTES.md`.
+3. **ATLAS writes three to five missions.** Whoever asks for two gets three.
+4. The `all-missions` page grows by about 150 MB of JavaScript heap from the first mission to the thirteenth (920 MB to at most 1,080 MB).
    Longer sittings were not tried.
-6. Eight times speed exists only in the URL (`speed=8`); the speed selector then shows nothing selected.
-7. A real microphone was not tried: push to talk was tested with Chrome's artificial one, whose beep the recognizer took for "you".
+5. A real microphone was not tried: push to talk was tested with Chrome's artificial one.
+6. Nobody has listened: voices, music and effects were checked by measurement and by a speech recogniser, not by ear.
+7. Windows, macOS and browsers other than Chrome were not tried.
 
-The bot lost these on Warden, which says more about the bot than about the missions: c2m2, c2m3, c3m2, c3m3, c4m1, c4m2, c4m3. Balance is measured by `tools/balance`.
+Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
+changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.
+
+In the final run the bot won all thirteen missions on Warden. Loading a mission took 3 to 5 s, the first boot 10 s, and battles at 8× ran
+at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/balance`.
 
 ## The first hour: a checklist for the owner
 
-1. `npm run build`, `npm start`, open http://127.0.0.1:8787. The badges at the top right of the title should say Mind, Voices, Hearing: online.
+1. `npm run build`, `npm start`, open http://127.0.0.1:8787. The badges at the top right of the title should show your three services as ready
+   (they come from `config/ai.local.json`). **Settings, Minds, AI services** shows where each comes from and lets you test them.
 2. Press a key, **Begin the vigil**. Do you hear VESTA, and does the text keep pace with her?
 3. In the battle follow the hints: `1`, click a lit pad, two or three more, `N`. Look around with `W A S D`, `Q E`, the wheel and a right-drag.
 4. Point at a Skitter. Click a Sentry, press `U`, then `T`.
@@ -88,11 +99,10 @@ The bot lost these on Warden, which says more about the bot than about the missi
 7. Win, read what the Chorus was thinking, go on to **The Long Grass**. Spend the Insight under Tech.
 8. Skirmish: **Ask ATLAS** for something odd, **Chorus Unbound**, Night Raid.
 9. Expansions: commission a campaign and play on; a notice says when it is ready (about one to two minutes).
-10. `F3` shows the frame rate. Send the number at 4K in a late wave along with anything that felt slow.
+10. `F3` shows the frame rate, and the resolution when "Hold frame rate" has lowered it. Note the number in a late wave along with anything that felt slow.
 
 ## What the full run did not cover
 
-The Insight figure on the campaign card and the way a build learns its model names changed while it was under way; `first-run`
-and `resilience` were run again with them and passed. Other work on skirmish, map generation, the director, the simulation, the
-AI client and input landed in the tree towards its end. On that state (02:20) only `first-run` and `by-hand` were run, and passed.
-Run `npm run e2e` once more when the tree is quiet.
+`skirmish`, `expansions` and `vesta` used the owner's local language model; no journey uses an online provider. `services` runs against a
+stand-in on localhost with a made-up key. Sound is never listened to: journeys check that a voice was requested and that the voice chain
+carries a signal.
