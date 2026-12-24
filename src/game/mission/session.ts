@@ -22,7 +22,7 @@ import { createMissionHud, emptyHud } from './hud';
 import type { HudInputs } from './hud';
 import { createMissionInput } from './input';
 import { buildOutcome } from './outcome';
-import { refusalText } from './stats';
+import { coreAtPip, refusalText } from './stats';
 
 /** Sim steps allowed per rendered frame; beyond that the game slows down instead of spiralling. */
 const MAX_STEPS = 16;
@@ -86,9 +86,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       onProgress: (stage, f) => progress(stage === 'terrain' ? 'Surveying terrain' : stage === 'platform' ? 'Raising the platform' : 'Station online', 0.05 + f * 0.55),
     });
     vfx.setWeather(baseEnv.weather, baseEnv.weatherIntensity, baseEnv.windDir);
-    const groundVfx = vfx as typeof vfx & { setGroundSampler?(fn: (x: number, z: number) => number): void };
-    const worldForVfx = world;
-    groundVfx.setGroundSampler?.((x, z) => worldForVfx.heightAt(x, z));
+    // vfx gets its ground sampler from the feedback system (view/feedback/worldFx.ts), which knows where the deck ends.
     view = await createMissionView({ engine, world, assets, materials, vfx, audio, sim, settings: liveSettings });
     progress('Arming the batteries', 0.65);
     await view.init((done, total) => progress('Arming the batteries', 0.65 + (0.25 * done) / Math.max(1, total)));
@@ -237,7 +235,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
     talk(start) { if (start) refuse('Voice channel is offline'); },
     focusHearth() { cancelIntro(); rig.focus(builtWorld.anchors.hearth, { distance: 44 }); },
     focusCore(index) {
-      const c = s.cores[index];
+      const c = coreAtPip(s.cores, index);
       if (!c || c.state === 'home' || c.state === 'lost') return;
       cancelIntro();
       rig.focus({ x: c.x, y: c.y, z: c.z }, { distance: 38 });
@@ -379,13 +377,16 @@ export async function createMissionSession(services: Services, launch: MissionLa
           break;
         // The comms module raises these alerts when it is attached.
         case 'coreGrabbed':
-          if (!hasModules) hud.pushAlert('Core taken', 'warn');
+          if (!hasModules) hud.pushAlert('Core taken', 'warn', 'core');
+          break;
+        case 'coreDropped':
+          if (!hasModules) hud.pushAlert('Core dropped', 'info', 'core');
           break;
         case 'coreLost':
-          if (!hasModules) hud.pushAlert(`Core lost, ${e.remaining} left`, 'danger');
+          if (!hasModules) hud.pushAlert(`Core lost, ${e.remaining} left`, 'danger', 'core');
           break;
         case 'enemySpawn':
-          if (!hasModules && ENEMIES[e.kind].size === 'boss') hud.pushAlert(`${ENEMIES[e.kind].name} has entered the field`, 'danger');
+          if (!hasModules && ENEMIES[e.kind].size === 'boss') hud.pushAlert(`${ENEMIES[e.kind].name} has entered the field`, 'danger', { x: e.x, z: e.z });
           break;
         default:
           break;

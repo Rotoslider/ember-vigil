@@ -1,4 +1,8 @@
-/** Voices outside missions: the UI asks for one briefing or debrief line at a time. */
+/**
+ * Voices outside missions: the UI asks for one briefing or debrief line at a time. How long a line may wait for
+ * its voice is the screen's decision (src/ui/screens/parts/narration.ts): it calls stop() when it stops waiting,
+ * so a voice never joins a line that is already being read.
+ */
 import type { AiClient } from '../../core/ai';
 import type { AudioApi } from '../../core/engine';
 import type { DialogueLine } from '../../core/types';
@@ -14,12 +18,15 @@ export interface Narrator {
   setVoices(on: boolean): void;
 }
 
+/** Longer than any screen waits. */
+const VOICE_WAIT_MS = 60_000;
+
 export function createNarrator(ai: AiClient, audio: AudioApi, state: UiState, voices: boolean): Narrator {
   let index = 0;
   let warm: AbortController | null = null;
   let on = voices;
   const voice = new VoiceDirector({
-    client: ai, audio, voices,
+    client: ai, audio, voices, ttsWaitMs: VOICE_WAIT_MS,
     onSubtitle: (s) => { state.menuSpeaking.value = s.voiced ? { speaker: s.speaker, line: index } : null; },
     onSubtitleEnd: () => { state.menuSpeaking.value = null; },
   });

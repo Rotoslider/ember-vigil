@@ -10,6 +10,15 @@ export interface Speech {
   audio: Buffer;
   cache: 'hit' | 'miss';
   engine: TtsEngine;
+  /** Cache file name of the requested take, without the extension. */
+  key: string;
+}
+
+export interface SpeakOptions {
+  /** Nobody is waiting to hear it (warm-ups, baking): lines a player waits for go first. */
+  background?: boolean;
+  /** Synthesise again even if the line is cached, and replace the cached take. */
+  fresh?: boolean;
 }
 
 const MAX_TEXT = 2000;
@@ -22,12 +31,14 @@ const PLAIN_ENGINE = /chatterbox|fatterbox|fallback|plain/i;
 
 interface Job {
   waiters: number;
+  /** Somebody wants to hear it now. A background job is promoted when such a request joins it. */
+  urgent: boolean;
   promise: Promise<Speech>;
 }
 
 export class TtsService {
   private jobs = new Map<string, Job>();
-  private queue: Array<() => void> = [];
+  private queue: Array<{ job: Job; go: () => void }> = [];
   private running = 0;
   private failures = 0;
   private restUntil = 0;
@@ -60,7 +71,7 @@ export class TtsService {
   }
 
   /** Cached lines are served even while the bridge is down or not configured. */
-  async speak(text: string, speaker: string, cue: string | undefined, signal: AbortSignal): Promise<Speech> {
+  async speak(text: string, speaker: string, cue: string | undefined, signal: AbortSignal, opts: SpeakOptions = {}): Promise<Speech> {
     const voices = this.cfg.voices;
     const voice = Object.hasOwn(voices, speaker) ? voices[speaker] : voices.system;
     if (!voice) throw new HttpError(400, `no voice configured for speaker "${speaker}"`);
@@ -71,12 +82,13 @@ export class TtsService {
     const key = ttsCacheKey(voice.engine, voice.voice, input);
     let job = this.jobs.get(key);
     if (!job) {
-      const created: Job = { waiters: 0, promise: Promise.resolve() as never };
-      created.promise = this.produce(voice, text, input, key, created).finally(() => this.jobs.delete(key));
+      const created: Job = { waiters: 0, urgent: false, promise: Promise.resolve() as never };
+      created.promise = this.produce(voice, text, input, key, created, opts.fresh === true).finally(() => this.jobs.delete(key));
       created.promise.catch(() => undefined); // every waiter may have left
       this.jobs.set(key, created);
       job = created;
     }
+    if (!opts.background) job.urgent = true;
     return this.join(job, signal);
   }
 
@@ -101,15 +113,15 @@ export class TtsService {
     });
   }
 
-  private async produce(voice: VoiceConfig, text: string, input: string, key: string, job: Job): Promise<Speech> {
-    const cached = await this.readCache(key);
-    if (cached) return { audio: cached, cache: 'hit', engine: voice.engine };
+  private async produce(voice: VoiceConfig, text: string, input: string, key: string, job: Job, fresh: boolean): Promise<Speech> {
+    const cached = fresh ? null : await this.readCache(key);
+    if (cached) return { audio: cached, cache: 'hit', engine: voice.engine, key };
 
     const plainInput = engineText('plain', text);
     const plainKey = ttsCacheKey('plain', voice.voice, plainInput);
     const plainCached = async (): Promise<Speech | null> => {
       const audio = voice.engine === 'expressive' ? await this.readCache(plainKey) : null;
-      return audio && { audio, cache: 'hit', engine: 'plain' };
+      return audio && { audio, cache: 'hit', engine: 'plain', key };
     };
     if (!this.enabled) {
       const stale = await plainCached();
@@ -117,7 +129,7 @@ export class TtsService {
       throw new HttpError(503, 'no TTS configured');
     }
 
-    await this.acquire();
+    await this.acquire(job);
     try {
       if (job.waiters === 0) throw new HttpError(499, 'client went away');
       if (voice.engine === 'expressive' && Date.now() >= this.restUntil) {
@@ -126,7 +138,7 @@ export class TtsService {
           this.failures = 0;
           // Filed under the engine that really spoke, so the line gets its better take another time.
           await this.writeCache(engine === 'expressive' ? key : plainKey, audio);
-          return { audio, cache: 'miss', engine };
+          return { audio, cache: 'miss', engine, key };
         } catch (err) {
           console.warn(`[tts] expressive failed, using plain: ${errorText(err)}`);
           if (++this.failures >= MAX_FAILURES) {
@@ -139,7 +151,7 @@ export class TtsService {
       if (known) return known;
       const { audio } = await this.synth('plain', voice.voice, plainInput);
       await this.writeCache(plainKey, audio);
-      return { audio, cache: 'miss', engine: 'plain' };
+      return { audio, cache: 'miss', engine: 'plain', key };
     } catch (err) {
       if (err instanceof HttpError) throw err;
       throw new HttpError(503, `TTS unavailable: ${errorText(err)}`);
@@ -164,18 +176,19 @@ export class TtsService {
     return { audio, engine: spoke };
   }
 
-  private async acquire(): Promise<void> {
+  private async acquire(job: Job): Promise<void> {
     if (this.running < Math.max(1, this.cfg.concurrency)) {
       this.running++;
       return;
     }
     if (this.queue.length >= MAX_QUEUE) throw new HttpError(503, 'TTS queue is full');
-    await new Promise<void>((resolve) => this.queue.push(resolve)); // release() hands its slot over
+    await new Promise<void>((go) => this.queue.push({ job, go })); // release() hands its slot over
   }
 
   private release(): void {
-    const next = this.queue.shift();
-    if (next) next();
+    const at = Math.max(0, this.queue.findIndex((q) => q.job.urgent));
+    const [next] = this.queue.splice(at, 1);
+    if (next) next.go();
     else this.running--;
   }
 

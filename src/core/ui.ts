@@ -226,6 +226,8 @@ export interface UiCommands {
   focusHearth(): void;
   /** Move the camera to a core (index into hud.cores order) that is carried or loose. */
   focusCore(index: number): void;
+  /** Move the camera to a point of the field (world metres), e.g. HudAlert.focus. */
+  focusPoint(x: number, z: number): void;
   // meta
   buyTech(id: string): void;
   updateSettings(patch: Partial<Settings>): void;

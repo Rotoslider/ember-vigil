@@ -371,7 +371,7 @@ export class Advisor {
    */
   async intel(ctx: WaveContext, plan: WavePlan, accuracy: number): Promise<DialogueLine> {
     const acc = clamp(finite(accuracy) ?? 1, 0, 1);
-    const preview = previewOf(plan, acc, new Rng(ctx.seed ^ 0x1e7e1));
+    const preview = previewOf(plan, acc, new Rng(ctx.seed ^ 0x1e7e1), ctx);
     const top = [...preview].sort((a, b) => b.count * ENEMIES[b.kind].threat - a.count * ENEMIES[a.kind].threat).slice(0, 4);
     const fallback = intelFallback(top, ctx, acc);
     if (!this.useLlm || !top.length) return fallback;

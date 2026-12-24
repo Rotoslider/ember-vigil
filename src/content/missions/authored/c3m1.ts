@@ -1,10 +1,19 @@
 /**
  * c3m1 "Footprints": crossroads, 34x26, drawn by hand (started from generateMap crossroads/medium seeds 11 and 12).
- * - Plaza: 7x7 open floor that all three roads cross; a maze here works on every road at once. Its mouths are fixed.
+ * - Plaza: 7x7 open floor around an old foundation; all three roads cross it, so a maze here works on every road at once.
+ *   The north and south roads enter near its eastern side and spend only a few cells on it.
  * - Dark stretch: the southern road runs along row 22, out of reach of any Beacon that also covers the plaza.
  * - North shelf and Hearth dais are one L-shaped plateau; the north road comes down from it and climbs back up.
  * - The way out runs behind the Hearth to the north-east, 14 cells, with few pads.
+ * - The air lane follows the dark southern road, away from the plaza, so the sky needs its own guns.
  * Waves: Shades slip in unannounced in wave index 2, are absent from the surge (4), then trail every visible group.
+ *
+ * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m1 --pairs --seeds 8):
+ *   recruit   novice     wins 8/8  cores 8.4/9 (93%)  per seed 6 9 8 9 8 9 9 9
+ *   warden    competent  wins 8/8  cores 7.6/8 (95%)  per seed 8 7 8 8 6 8 8 8
+ *   veteran   competent  wins 7/8  cores 5.1/8 (64%)  per seed 5 8 8 4 4 0 4 8
+ *   nightmare competent  wins 1/8  cores 0.1/7 (1%)  per seed 0 0 0 1 0 0 0 0
+ *   nightmare expert     wins 6/8  cores 3.1/7 (44%)  per seed 5 0 2 1 0 4 7 6
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -76,7 +85,7 @@ export const map: MapDef = {
   ],
   hearth: { x: 25, z: 12 },
   airLanes: [
-    { id: 'air1', points: [{ x: 0, z: 22 }, { x: 6, z: 14 }, { x: 15, z: 9 }, { x: 21, z: 9.5 }, { x: 25.5, z: 12.5 }, { x: 33, z: 18 }] },
+    { id: 'air1', points: [{ x: 7, z: 25 }, { x: 16, z: 23.5 }, { x: 24, z: 21 }, { x: 28, z: 17 }, { x: 25.5, z: 12.5 }, { x: 25, z: 6 }, { x: 33, z: 1 }] },
   ],
   env: { sky: 'clear', timeOfDay: 16.8, sunAzimuthDeg: 250, fogDensity: 0.004, fogColor: '#e2c79a', exposure: 1.1, weather: 'dust', weatherIntensity: 0.15, windDir: { x: 1, z: 0 }, windStrength: 0.35 },
   meta: {
@@ -140,9 +149,9 @@ export const waves: WavePlan[] = [
     index: 5, source: 'script',
     intent: 'A quick, light probe.',
     groups: [
-      { kind: 'dart', count: 9, interval: 0.9, delay: 0, entrance: 'A' },
-      { kind: 'thrall', count: 9, interval: 1.45, delay: 4, entrance: 'C' },
-      { kind: 'wisp', count: 7, interval: 0.8, delay: 16, entrance: 'air1' },
+      { kind: 'dart', count: 8, interval: 1, delay: 0, entrance: 'A' },
+      { kind: 'thrall', count: 8, interval: 1.6, delay: 4, entrance: 'C' },
+      { kind: 'wisp', count: 8, interval: 0.7, delay: 17, entrance: 'air1' },
     ],
     stratagems: [],
   },
@@ -150,10 +159,10 @@ export const waves: WavePlan[] = [
     index: 6, source: 'script',
     intent: 'Hold their eyes on the west road, then walk the dark one.',
     groups: [
-      { kind: 'thrall', count: 12, interval: 1, delay: 0, entrance: 'B' },
-      { kind: 'husk', count: 3, interval: 2.8, delay: 3, entrance: 'B' },
-      { kind: 'skitter', count: 16, interval: 0.4, delay: 7, entrance: 'A' },
-      { kind: 'shade', count: 7, interval: 1.4, delay: 25, entrance: 'C' },
+      { kind: 'thrall', count: 10, interval: 1.25, delay: 0, entrance: 'B' },
+      { kind: 'husk', count: 3, interval: 3.6, delay: 4, entrance: 'B' },
+      { kind: 'dart', count: 8, interval: 0.7, delay: 11, entrance: 'A' },
+      { kind: 'shade', count: 6, interval: 1.45, delay: 28, entrance: 'C' },
     ],
     stratagems: [],
   },
@@ -161,11 +170,11 @@ export const waves: WavePlan[] = [
     index: 7, source: 'script',
     intent: 'Mended plate from the north; the quiet ones follow in its tracks.',
     groups: [
-      { kind: 'husk', count: 5, interval: 2.3, delay: 0, entrance: 'A' },
-      { kind: 'mender', count: 2, interval: 2.6, delay: 3, entrance: 'A' },
-      { kind: 'thrall', count: 12, interval: 0.9, delay: 3, entrance: 'B' },
-      { kind: 'dart', count: 7, interval: 0.65, delay: 12, entrance: 'C' },
-      { kind: 'shade', count: 6, interval: 1.3, delay: 26, entrance: 'A' },
+      { kind: 'husk', count: 4, interval: 3, delay: 0, entrance: 'A' },
+      { kind: 'mender', count: 2, interval: 3.4, delay: 4, entrance: 'A' },
+      { kind: 'thrall', count: 10, interval: 1.2, delay: 4, entrance: 'B' },
+      { kind: 'dart', count: 6, interval: 0.85, delay: 13, entrance: 'C' },
+      { kind: 'shade', count: 5, interval: 1.7, delay: 29, entrance: 'A' },
     ],
     stratagems: [
       { kind: 'relay_runners', time: 30, entrance: 'B' },
@@ -175,11 +184,11 @@ export const waves: WavePlan[] = [
     index: 8, source: 'script',
     intent: 'Shades on the south road under a noisy sky.',
     groups: [
-      { kind: 'wisp', count: 12, interval: 0.5, delay: 0, entrance: 'air1' },
-      { kind: 'skitter', count: 24, interval: 0.35, delay: 3, entrance: 'B' },
-      { kind: 'thrall', count: 14, interval: 0.85, delay: 5, entrance: 'C' },
-      { kind: 'husk', count: 4, interval: 2.6, delay: 7, entrance: 'B' },
-      { kind: 'shade', count: 10, interval: 1.05, delay: 28, entrance: 'C' },
+      { kind: 'wisp', count: 18, interval: 0.3, delay: 0, entrance: 'air1' },
+      { kind: 'wisp', count: 14, interval: 0.3, delay: 19, entrance: 'air1' },
+      { kind: 'thrall', count: 10, interval: 1.1, delay: 6, entrance: 'C' },
+      { kind: 'husk', count: 4, interval: 2.55, delay: 7, entrance: 'B' },
+      { kind: 'shade', count: 8, interval: 1.35, delay: 31, entrance: 'C' },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 40, cell: { x: 18, z: 13 } },
@@ -189,13 +198,13 @@ export const waves: WavePlan[] = [
     index: 9, source: 'script',
     intent: 'Night. Three roads, and somebody on each of them you did not count.',
     groups: [
-      { kind: 'husk', count: 7, interval: 1.8, delay: 0, entrance: 'B' },
-      { kind: 'thrall', count: 14, interval: 0.7, delay: 2, entrance: 'A' },
-      { kind: 'warder', count: 1, interval: 0.6, delay: 6, entrance: 'B' },
-      { kind: 'dart', count: 9, interval: 0.55, delay: 13, entrance: 'C' },
-      { kind: 'shade', count: 7, interval: 0.95, delay: 24, entrance: 'B' },
-      { kind: 'shade', count: 7, interval: 0.95, delay: 26, entrance: 'A' },
-      { kind: 'shade', count: 7, interval: 0.95, delay: 22, entrance: 'C' },
+      { kind: 'husk', count: 6, interval: 2.4, delay: 0, entrance: 'B' },
+      { kind: 'thrall', count: 12, interval: 0.95, delay: 2, entrance: 'A' },
+      { kind: 'warder', count: 2, interval: 4, delay: 7, entrance: 'B' },
+      { kind: 'dart', count: 12, interval: 0.5, delay: 14, entrance: 'C' },
+      { kind: 'shade', count: 6, interval: 1.3, delay: 27, entrance: 'B' },
+      { kind: 'shade', count: 6, interval: 1.3, delay: 29, entrance: 'A' },
+      { kind: 'shade', count: 6, interval: 1.3, delay: 25, entrance: 'C' },
     ],
     stratagems: [
       { kind: 'relay_runners', time: 45, entrance: 'A' },
@@ -206,11 +215,11 @@ export const waves: WavePlan[] = [
     index: 10, source: 'script',
     intent: 'A thin night patrol, feeling for gaps in the light.',
     groups: [
-      { kind: 'shade', count: 14, interval: 1.3, delay: 0, entrance: 'C' },
-      { kind: 'thrall', count: 19, interval: 0.8, delay: 3, entrance: 'A' },
-      { kind: 'dart', count: 14, interval: 0.6, delay: 12, entrance: 'B' },
-      { kind: 'wisp', count: 14, interval: 0.5, delay: 20, entrance: 'air1' },
-      { kind: 'mender', count: 3, interval: 2.6, delay: 7, entrance: 'A' },
+      { kind: 'shade', count: 10, interval: 1.8, delay: 0, entrance: 'C' },
+      { kind: 'husk', count: 2, interval: 4.5, delay: 4, entrance: 'A', elite: true },
+      { kind: 'dart', count: 14, interval: 0.55, delay: 13, entrance: 'B' },
+      { kind: 'wisp', count: 28, interval: 0.25, delay: 23, entrance: 'air1' },
+      { kind: 'mender', count: 2, interval: 3.6, delay: 8, entrance: 'A' },
     ],
     stratagems: [
       { kind: 'emp_storm', time: 44, cell: { x: 18, z: 13 } },
@@ -220,13 +229,14 @@ export const waves: WavePlan[] = [
     index: 11, source: 'script',
     intent: 'Warders at the front, and Shades walking inside their domes.',
     groups: [
-      { kind: 'warder', count: 4, interval: 2.5, delay: 0, entrance: 'B' },
-      { kind: 'husk', count: 6, interval: 1.5, delay: 2, entrance: 'B' },
-      { kind: 'shade', count: 10, interval: 0.75, delay: 5, entrance: 'B' },
-      { kind: 'thrall', count: 17, interval: 0.55, delay: 3, entrance: 'A' },
-      { kind: 'warder', count: 2, interval: 2.5, delay: 6, entrance: 'C' },
-      { kind: 'shade', count: 10, interval: 0.75, delay: 9, entrance: 'C' },
-      { kind: 'skitter', count: 24, interval: 0.25, delay: 15, entrance: 'A' },
+      { kind: 'warder', count: 3, interval: 4, delay: 0, entrance: 'B' },
+      { kind: 'husk', count: 5, interval: 2.4, delay: 2, entrance: 'B' },
+      { kind: 'shade', count: 8, interval: 1.2, delay: 5, entrance: 'B' },
+      { kind: 'husk', count: 2, interval: 4, delay: 4, entrance: 'A', elite: true },
+      { kind: 'warder', count: 2, interval: 4, delay: 7, entrance: 'C' },
+      { kind: 'shade', count: 8, interval: 1.2, delay: 11, entrance: 'C' },
+      { kind: 'dart', count: 14, interval: 0.4, delay: 18, entrance: 'A' },
+      { kind: 'wisp', count: 24, interval: 0.25, delay: 23, entrance: 'air1' },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 36, cell: { x: 18, z: 13 } },
@@ -238,16 +248,17 @@ export const waves: WavePlan[] = [
     intent: 'Twenty on the road. Believe the footprints.',
     taunt: 'We have walked round you so many times. Tonight we come in.',
     groups: [
-      { kind: 'husk', count: 10, interval: 1.25, delay: 0, entrance: 'A' },
-      { kind: 'mender', count: 2, interval: 2.5, delay: 4, entrance: 'A' },
-      { kind: 'warder', count: 2, interval: 3, delay: 3, entrance: 'C' },
-      { kind: 'thrall', count: 25, interval: 0.5, delay: 2, entrance: 'C' },
-      { kind: 'husk', count: 2, interval: 2.5, delay: 11, entrance: 'B', elite: true },
-      { kind: 'dart', count: 15, interval: 0.35, delay: 14, entrance: 'B' },
-      { kind: 'wisp', count: 15, interval: 0.35, delay: 18, entrance: 'air1' },
-      { kind: 'shade', count: 10, interval: 0.7, delay: 26, entrance: 'A' },
-      { kind: 'shade', count: 10, interval: 0.7, delay: 27, entrance: 'B' },
-      { kind: 'shade', count: 6, interval: 1, delay: 30, entrance: 'C', elite: true },
+      { kind: 'husk', count: 8, interval: 2, delay: 0, entrance: 'A' },
+      { kind: 'mender', count: 2, interval: 4, delay: 5, entrance: 'A' },
+      { kind: 'warder', count: 2, interval: 4.8, delay: 4, entrance: 'C' },
+      { kind: 'thrall', count: 20, interval: 0.55, delay: 2, entrance: 'C' },
+      { kind: 'husk', count: 4, interval: 2.4, delay: 13, entrance: 'B', elite: true },
+      { kind: 'dart', count: 18, interval: 0.35, delay: 16, entrance: 'B' },
+      { kind: 'wisp', count: 24, interval: 0.25, delay: 14, entrance: 'air1' },
+      { kind: 'wisp', count: 32, interval: 0.25, delay: 34, entrance: 'air1' },
+      { kind: 'shade', count: 8, interval: 1.1, delay: 31, entrance: 'A' },
+      { kind: 'shade', count: 8, interval: 1.1, delay: 32, entrance: 'B' },
+      { kind: 'shade', count: 6, interval: 1.2, delay: 36, entrance: 'C', elite: true },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 40, cell: { x: 18, z: 13 } },

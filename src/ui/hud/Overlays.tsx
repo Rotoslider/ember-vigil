@@ -4,18 +4,30 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { AlertStack, Button, Keycap, Modal, Toggle } from '../components';
 import { Icon } from '../icons';
 import { cx, fmtInt, fmtTime, useBridge } from '../lib';
+import type { HudAlert, HudState } from '../../core/ui';
 import { runAction, urgentCore } from './keys';
+import type { HudAction } from './keys';
 import { useHud } from './local';
 
-/** Alerts carry no target, only text: these are the ones about a core. */
+/** For alerts without a `focus`: the text says whether they are about a core. */
 export const isCoreAlert = (text: string): boolean => /\bcore\b/i.test(text);
+
+/** What clicking an alert does, or null when it leads nowhere (any more). */
+export function alertAction(a: HudAlert | undefined, cores: HudState['cores']): HudAction | null {
+  if (!a) return null;
+  if (a.focus && a.focus !== 'core') return { do: 'point', x: a.focus.x, z: a.focus.z };
+  if (!a.focus && (a.level === 'good' || !isCoreAlert(a.text))) return null;
+  const index = urgentCore(cores);
+  return index < 0 ? null : { do: 'core', index };
+}
 
 export function Alerts(): VNode {
   const items = useHud((h) => h.alerts);
   const bridge = useBridge();
-  const target = useHud((h) => urgentCore(h.cores));
-  return <AlertStack items={items} max={4} class="ev-hud__alert-stack" canPick={(a) => target >= 0 && a.level !== 'good' && isCoreAlert(String(a.text))}
-    onPick={() => runAction(bridge, { do: 'core', index: target })} pickLabel="Look" />;
+  const cores = useHud((h) => h.cores);
+  const action = (id: number | string): HudAction | null => alertAction(items.find((a) => a.id === id), cores);
+  return <AlertStack items={items} max={4} class="ev-hud__alert-stack" canPick={(a) => action(a.id) !== null}
+    onPick={(a) => { const act = action(a.id); if (act) runAction(bridge, act); }} pickLabel="Look" />;
 }
 
 /** Red breathing glow at the screen edges while cores are being carried off, and a hard flash when one is lost. */

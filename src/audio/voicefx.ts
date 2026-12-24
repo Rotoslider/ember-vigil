@@ -157,6 +157,9 @@ interface Line {
   buffer: Promise<AudioBuffer | null>;
   resolve: () => void;
   finished: boolean;
+  /** Goes on from the line before (no opening blip), or has another piece coming (no closing one). */
+  joined: boolean;
+  more: boolean;
   src: AudioBufferSourceNode | null;
   chain: { input: AudioNode; stop(): void } | null;
   fade: GainNode | null;
@@ -183,7 +186,8 @@ export class VoiceManager {
     this.scratch = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
   }
 
-  play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean }): VoicePlayback {
+  /** `joined` / `more`: pieces of one transmission, played without radio blips in between. */
+  play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean; joined?: boolean; more?: boolean }): VoicePlayback {
     let resolve!: () => void;
     const done = new Promise<void>((r) => (resolve = r));
     const buffer = this.ctx
@@ -193,7 +197,7 @@ export class VoiceManager {
         console.warn('[audio] could not decode voice line', e);
         return null;
       });
-    const line: Line = { speaker, buffer, resolve, finished: false, src: null, chain: null, fade: null };
+    const line: Line = { speaker, buffer, resolve, finished: false, joined: opts?.joined === true, more: opts?.more === true, src: null, chain: null, fade: null };
     if (opts?.interrupt) this.stopAll();
     this.queue.push(line);
     if (!this.now) void this.next();
@@ -220,7 +224,8 @@ export class VoiceManager {
     const ctx = this.ctx;
     this.mixer.setDuck(1);
     const comms = line.speaker !== 'cantor';
-    if (comms) this.blip('comms_open');
+    const opens = comms && !line.joined;
+    if (opens) this.blip('comms_open');
     const fade = ctx.createGain();
     fade.connect(this.tap);
     const chain = buildVoiceChain(ctx, line.speaker, { dry: fade, room: this.mixer.voiceRoom, cathedral: this.mixer.voiceCathedral });
@@ -231,10 +236,10 @@ export class VoiceManager {
     line.chain = chain;
     line.fade = fade;
     src.onended = () => {
-      if (comms && !line.finished) this.blip('comms_close');
+      if (comms && !line.more && !line.finished) this.blip('comms_close');
       this.finish(line, false);
     };
-    src.start(ctx.currentTime + (comms ? 0.09 : 0.02));
+    src.start(ctx.currentTime + (opens ? 0.09 : 0.02));
   }
 
   private finish(line: Line, cut: boolean): void {

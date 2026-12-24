@@ -3,16 +3,26 @@
  * heuristic director can use the same functions on its own output without an import cycle.
  */
 import { STRATAGEM_KINDS } from '../core/types';
-import type { SpawnGroup, StratagemKind, StratagemUse, TowerReport, Vec2, WaveContext, WavePlan } from '../core/types';
+import type { EnemyKind, SpawnGroup, StratagemKind, StratagemUse, TowerReport, Vec2, WaveContext, WavePlan } from '../core/types';
 import { clamp } from '../core/util';
-import { ELITE, ENEMIES, STRATAGEMS, TOWERS, tierForWave, towerTotalCost, unitThreat } from '../data';
+import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, tierForWave, towerTotalCost, unitThreat } from '../data';
 import { groupCost } from './budget';
+import { fillBudget, isSupport, makeGroup } from './compose';
 import {
-  PLAN_LIMITS, defaultInterval, groupEnd, isBoss, isFlyer, maxWaveDuration, minInterval, round2,
+  FIRST_FLIGHT_CAP, PLAN_LIMITS, defaultInterval, groupEnd, isBoss, isFlyer, maxWaveDuration, minInterval, round2,
 } from './limits';
 
 /** WaveContext carries no map size; pass it here when known and cell targets are checked exactly. */
 export type SizedWaveContext = WaveContext & { mapSize?: { width: number; height: number } };
+
+/** The sim adds how many flyers the whole mission has sent (SimWaveContext); without it the last wave's record decides. */
+export type FlightWaveContext = WaveContext & { flyersSent?: number };
+
+/** True while the Warden has never been sent a flyer in this mission. */
+export function isFirstFlight(ctx: FlightWaveContext): boolean {
+  if (ctx.flyersSent !== undefined) return !(ctx.flyersSent > 0);
+  return !Object.entries(ctx.enemyPerformance ?? {}).some(([k, p]) => ENEMIES[k as EnemyKind]?.flying && (p?.sent ?? 0) > 0);
+}
 
 export const safeBudget = (v: number): number => (v > 0 && Number.isFinite(v) ? v : 0);
 
@@ -173,9 +183,47 @@ export function fitDuration(groups: SpawnGroup[], waveIndex: number, issues: str
   });
 }
 
-/** Kind/entrance legality is the caller's job; everything numeric is settled here. */
-export function legalizeGroups(groups: SpawnGroup[], budget: number, waveIndex: number, issues: string[] = []): SpawnGroup[] {
-  const clamped = groups.slice(0, PLAN_LIMITS.maxGroups).map((g) => clampGroup(g, waveIndex));
+/**
+ * A mission's first flyers come as a handful, never a swarm (FIRST_FLIGHT_CAP). The largest flocks give way
+ * first, bosses last, and what they cost goes to the ground troops of the same wave, up to `budget`.
+ */
+export function capFirstFlight(groups: SpawnGroup[], budget: number, ctx: WaveContext, issues: string[] = []): SpawnGroup[] {
+  if (!isFirstFlight(ctx)) return groups;
+  const cap = FIRST_FLIGHT_CAP[ctx.difficulty] ?? FIRST_FLIGHT_CAP.warden;
+  const flyers = (list: readonly SpawnGroup[]): number => list.reduce((s, g) => s + (isFlyer(g.kind) ? g.count : 0), 0);
+  const sent = flyers(groups);
+  if (sent <= cap) return groups;
+  issues.push(`first flyers of the mission: ${sent} cut to ${cap}`);
+  const cost = (list: readonly SpawnGroup[]): number => list.reduce((s, g) => s + groupCost(g), 0);
+  const purse = Math.min(cost(groups), safeBudget(budget));
+  const list = groups.map((g) => ({ ...g }));
+  for (let over = sent - cap; over > 0; over--) {
+    let big: SpawnGroup | undefined;
+    for (const g of list) if (isFlyer(g.kind) && g.count > 0 && (!big || (isBoss(big.kind) && !isBoss(g.kind)) || (!isBoss(g.kind) && g.count >= big.count))) big = g;
+    if (big) big.count--;
+  }
+  const kept = list.filter((g) => g.count > 0);
+  const air = kept.filter((g) => isFlyer(g.kind));
+  const ground = kept.filter((g) => !isFlyer(g.kind));
+  const left = purse - cost(air);
+  if (!ground.some((g) => !isBoss(g.kind) && !isSupport(g.kind)) && kept.length < PLAN_LIMITS.maxGroups) {
+    // Nobody walks in this plan: a dozen or so foot soldiers take the flyers' place.
+    const portal = ctx.entrances?.[0]?.id;
+    const walkers = availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies ?? [])
+      .filter((k) => !isFlyer(k) && !isBoss(k) && !isSupport(k) && unitThreat(k) <= left - cost(ground));
+    const fit = (k: EnemyKind): number => Math.abs((left - cost(ground)) / unitThreat(k) - 12);
+    if (portal !== undefined && walkers.length) ground.push(makeGroup(walkers.reduce((a, b) => (fit(b) < fit(a) ? b : a)), 1, 0, portal));
+  }
+  fillBudget(ground, left, { groupCap: PLAN_LIMITS.maxGroupCount });
+  return [...air, ...ground];
+}
+
+/** Kind/entrance legality is the caller's job; everything numeric is settled here. With `ctx` the first-flight cap applies. */
+export function legalizeGroups(
+  groups: SpawnGroup[], budget: number, waveIndex: number, issues: string[] = [], ctx?: WaveContext,
+): SpawnGroup[] {
+  let clamped = groups.slice(0, PLAN_LIMITS.maxGroups).map((g) => clampGroup(g, waveIndex));
+  if (ctx) clamped = capFirstFlight(clamped, budget, ctx, issues);
   const fitted = fitDuration(trimGroups(clamped, budget, issues), waveIndex, issues);
   return fitted.sort((a, b) => a.delay - b.delay);
 }
@@ -192,7 +240,7 @@ export function emergencyGroup(ctx: WaveContext): SpawnGroup {
     if (!best || unitThreat(kind) < unitThreat(best.kind)) best = { kind, count: 1, interval: defaultInterval(kind), delay: 0, entrance };
   }
   best ??= { kind: 'skitter', count: 1, interval: defaultInterval('skitter'), delay: 0, entrance: portal ?? 'A' };
-  const max = isBoss(best.kind) ? 1 : 12;
+  const max = isBoss(best.kind) ? 1 : isFlyer(best.kind) && isFirstFlight(ctx) ? FIRST_FLIGHT_CAP[ctx.difficulty] ?? 4 : 12;
   best.count = clamp(Math.floor(safeBudget(ctx.budget) / unitThreat(best.kind)), 1, max);
   return best;
 }
@@ -202,9 +250,9 @@ export function emergencyGroup(ctx: WaveContext): SpawnGroup {
 const unlocked = (kind: StratagemKind, ctx: WaveContext): boolean =>
   STRATAGEMS[kind].minWave <= tierForWave(ctx.waveIndex, ctx.waveCount) + 1e-6;
 
-/** Allowed by the mission and old enough to be used this wave. */
+/** Allowed by the mission and old enough to be used this wave. An Air Raid is never the first the Warden sees of flyers: no intel announces it. */
 export function usableStratagems(ctx: WaveContext): StratagemKind[] {
-  return STRATAGEM_KINDS.filter((k) => ctx.allowedStratagems.includes(k) && unlocked(k, ctx));
+  return STRATAGEM_KINDS.filter((k) => ctx.allowedStratagems.includes(k) && unlocked(k, ctx) && !(k === 'air_raid' && isFirstFlight(ctx)));
 }
 
 function busiestEntrance(groups: readonly SpawnGroup[]): string | undefined {
@@ -232,6 +280,7 @@ export function legalizeStratagems(
     const drop = (why: string): void => void issues.push(`stratagem ${u.kind} dropped: ${why}`);
     if (!ctx.allowedStratagems.includes(u.kind)) { drop('not allowed here'); continue; }
     if (!unlocked(u.kind, ctx)) { drop('too early in the mission'); continue; }
+    if (u.kind === 'air_raid' && isFirstFlight(ctx)) { drop('the Warden has not met a flyer yet'); continue; }
     if (out.length >= PLAN_LIMITS.maxStratagems) { drop('too many'); continue; }
     const same = out.filter((o) => o.kind === u.kind).length;
     if (same >= (u.kind === 'enrage' ? 1 : PLAN_LIMITS.maxSameStratagem)) { drop('repeated'); continue; }

@@ -38,7 +38,7 @@ overlaid by the environment. Read at startup.
 | `EV_DATA_DIR` | where `cache/` and `store/` live (default `data/`) |
 
 `off` or an empty value in a URL variable disables that service. Further optional keys, with defaults
-in `config.ts`: `tts.concurrency` (1), `tts.maxCacheMb` (1024), `stt.model`, `stt.apiKey`.
+in `config.ts`: `tts.concurrency` (1), `tts.maxCacheMb` (4096; the baked script needs about 700), `stt.model`, `stt.apiKey`.
 
 There is no authentication. The server listens on loopback and refuses foreign `Origin` and `Host`
 headers; setting `EV_HOST` to a LAN address exposes the store and the AI services to that network.
@@ -51,7 +51,7 @@ The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{erro
 |---|---|
 | `GET /api/status` | Probes with 2.5 s timeouts, cached 10 s; `?refresh=1` probes again. |
 | `POST /api/chat` | Beyond the contract: `think` (default false) and `timeoutMs`; the reply has `truncated: true` if it hit `maxTokens`. 503 off, 504 timeout, 502 other failures. |
-| `POST /api/tts` | WAV with `X-Cache: hit\|miss` and `X-TTS-Engine: expressive\|plain`. |
+| `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain` and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line) and `fresh: true` (new take, replaces the cached one). |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
 | `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |

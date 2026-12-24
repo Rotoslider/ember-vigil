@@ -2,7 +2,7 @@
  * Waves: countdown and early call, spawn groups, the ten Chorus stratagems, wave clear, the built-in
  * fallback planner and the WaveContext battlefield report.
  */
-import { CELL, DAMAGE_TYPES, SIM_DT, STRATAGEM_KINDS } from '../core/types';
+import { CELL, DAMAGE_TYPES, ENEMY_KINDS, SIM_DT, STRATAGEM_KINDS } from '../core/types';
 import type { EnemyKind, SpawnGroup, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
 import { Rng } from '../core/util';
 import {
@@ -14,7 +14,7 @@ import type { Ctx, StratRuntime, WaveRuntime } from './ctx';
 import { deepClone, emit, newWaveStats } from './ctx';
 import { ESCORT, spawnEnemy } from './enemies';
 import { RULES } from './rules';
-import type { EnemyState, TowerState, WavePreviewEntry } from './types';
+import type { EnemyState, SimWaveContext, TowerState, WavePreviewEntry } from './types';
 import { addZone } from './zones';
 
 Object.assign(ESCORT, {
@@ -482,7 +482,19 @@ export function allowedStratagems(ctx: Ctx, index: number): StratagemKind[] {
   return STRATAGEM_KINDS.filter((k) => STRATAGEMS[k].minWave <= tier && (!allow || allow.includes(k)));
 }
 
-export function waveContext(ctx: Ctx, waveIndex: number): WaveContext {
+/** Flyers of the mission so far: those that spawned and those the running wave still owes. */
+function flyersSent(ctx: Ctx): number {
+  let n = 0;
+  const by = ctx.state.stats.byEnemy;
+  for (const k of ENEMY_KINDS) if (ENEMIES[k].flying) n += by[k].spawned;
+  const rt = ctx.priv.wave;
+  if (!ctx.state.wave.inProgress) return n;
+  rt.groups.forEach((g, i) => { const kind = rt.plan?.groups[i]?.kind; if (kind && ENEMIES[kind].flying) n += g.left; });
+  for (const e of rt.extras) if (ENEMIES[e.kind].flying) n += e.left;
+  return n;
+}
+
+export function waveContext(ctx: Ctx, waveIndex: number): SimWaveContext {
   const s = ctx.state;
   const g = ctx.grid;
   const o = ctx.opts;
@@ -519,7 +531,7 @@ export function waveContext(ctx: Ctx, waveIndex: number): WaveContext {
     .sort((a, b) => b.kills - a.kills || a.z - b.z || a.x - b.x)
     .slice(0, 6);
   const scripted = scriptedFor(ctx, waveIndex);
-  const out: WaveContext = {
+  const out: SimWaveContext = {
     missionId: o.missionId ?? o.map.id,
     mapName: o.map.name,
     biome: o.map.biome,
@@ -537,6 +549,7 @@ export function waveContext(ctx: Ctx, waveIndex: number): WaveContext {
     damageByType,
     killsByTower: { ...acc.killsByTower },
     enemyPerformance,
+    flyersSent: flyersSent(ctx),
     lanePressure,
     cores: { ...s.coreCounts },
     playerFlux: Math.floor(s.flux),

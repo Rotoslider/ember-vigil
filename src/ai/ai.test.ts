@@ -14,7 +14,7 @@ import { CONTEXTS, makeContext, makeDigest, makeSummary } from './fixtures';
 import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory } from './nemesis';
 import { checkCommands, isQuestion, parseOrder, quickOrder } from './orders';
 import { cleanCue, clampSentences, toLine, wordCount } from './text';
-import { VOICE_PRIORITY, VoiceDirector, subtitleMs, wavMs, type Subtitle } from './voice';
+import { VOICE_PRIORITY, VoiceDirector, speechParts, subtitleMs, wavMs, type Subtitle } from './voice';
 
 type Answer = string | null | ((req: ChatRequest) => string | null | Promise<string | null>);
 
@@ -420,6 +420,48 @@ describe('VoiceDirector', () => {
     const tts = vi.fn(async () => null);
     expect(await setup(tts).v.prewarm(lines)).toBe(0);
     expect(tts).toHaveBeenCalledTimes(3);
+  });
+  it('cuts live lines into sentences worth waiting for', () => {
+    expect(speechParts('Two Javelins on the north road would close it. The Wisps come over the ridge. I would sell the Scorch first.')).toHaveLength(3);
+    expect(speechParts('Yes, Warden. The gate is ours.')).toEqual(['Yes, Warden. The gate is ours.']);
+    expect(speechParts('It returns 2.5 times the flux, e.g. on the bend.')).toHaveLength(1);
+  });
+  it('speaks a live line sentence by sentence under one subtitle, without waiting for the end', async () => {
+    const asked: string[] = [];
+    const slow = async (r: { text: string }): Promise<ArrayBuffer> => {
+      asked.push(r.text);
+      await new Promise((res) => setTimeout(res, asked.length * 400));
+      return wav(1000);
+    };
+    const { v, audio, shown, ended } = setup(slow, 1000);
+    const done = v.speak(line('The north road is thin tonight. I would put a Lance on the bend.'), { live: true });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(audio.played).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await done).toBe('voiced');
+    expect(asked).toEqual(['The north road is thin tonight.', 'I would put a Lance on the bend.']);
+    expect(audio.played).toHaveLength(2);
+    expect(shown).toHaveLength(1);
+    expect(ended).toHaveLength(1);
+  });
+  it('can be cut between two sentences', async () => {
+    const tts = vi.fn((r: { text: string }) => (r.text.startsWith('One') ? Promise.resolve(wav(100)) : new Promise<ArrayBuffer | null>(() => undefined)));
+    const { v, ended } = setup(tts);
+    const done = v.speak(line('One of the gates is open. The other gate is not.'), { live: true });
+    await vi.advanceTimersByTimeAsync(300);
+    v.clear();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await done).toBe('cut');
+    expect(ended).toHaveLength(1);
+  });
+  it('asks again, urgently, for a warm-up that is suddenly needed', async () => {
+    const tts = vi.fn((r: { background?: boolean }) => (r.background ? new Promise<ArrayBuffer | null>(() => undefined) : Promise.resolve(wav(100))));
+    const { v } = setup(tts as AiClient['tts']);
+    void v.prewarm([line('Here.')]);
+    const done = v.speak(line('Here.'));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await done).toBe('voiced');
+    expect(tts).toHaveBeenCalledTimes(2);
   });
   it('reads WAV lengths', () => {
     expect(wavMs(wav(500))).toBeCloseTo(500);

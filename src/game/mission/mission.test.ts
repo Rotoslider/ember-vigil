@@ -5,7 +5,7 @@ import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
 import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { CampaignDef, MissionDef, Profile } from '../../core/types';
 import type { HudState } from '../../core/ui';
-import { TOWERS } from '../../data';
+import { ENEMIES, TOWERS } from '../../data';
 import { createSim } from '../../sim';
 import type { MissionLaunch, Services } from '../types';
 import { createAutoplay } from './autoplay';
@@ -14,7 +14,7 @@ import { createMissionHud, emptyHud } from './hud';
 import type { HudInputs } from './hud';
 import { buildOutcome } from './outcome';
 import { nearestPathDir } from './paths';
-import { mergePreview, refusalText, statRows } from './stats';
+import { coreAtPip, mergePreview, refusalText, statRows } from './stats';
 
 const mission: MissionDef = {
   id: 'm1', chapter: 1, index: 0, name: 'Test', map: SAMPLE_MAP_A, waves: [], directorMode: 'script', startFlux: 900,
@@ -71,6 +71,55 @@ describe('hud', () => {
     expect(t.signal.value.alerts).toHaveLength(0);
   });
 
+  it('build cards explain the tower, with tech and mutators in the numbers', () => {
+    const cards = (tech: string[], mutators: string[]): HudState['buildMenu'] => {
+      const hud = signal<HudState>(emptyHud());
+      createMissionHud({ ui: { hud } } as unknown as Services, launch, mkSim({ tech, mutators }), false).sync(idle);
+      return hud.value.buildMenu;
+    };
+    const plain = cards([], []);
+    for (const c of plain) {
+      expect(c.description, c.kind).toBe(TOWERS[c.kind].description);
+      expect(c.stats!.length, c.kind).toBeGreaterThan(1);
+      for (const r of c.stats!) expect(`${r.value}${r.next ?? ''}`, c.kind).not.toMatch(/NaN|undefined|Infinity/);
+    }
+    const value = (list: HudState['buildMenu'], kind: string, label: string): number => parseFloat(list.find((c) => c.kind === kind)!.stats!.find((r) => r.label === label)!.value);
+    expect(value(plain, 'mortar', 'Damage')).toBe(TOWERS.mortar.levels[0].damage);
+    const tuned = cards(['ord_shaped_charges', 'ord_plasma_tuning'], []);
+    expect(value(tuned, 'mortar', 'Damage')).toBe(Math.round(TOWERS.mortar.levels[0].damage * 1.1));
+    // a built tower shows the same Mk I numbers as its card
+    const sim = mkSim({ allowedTowers: [...TOWER_KINDS], tech: ['ord_shaped_charges'] });
+    const id = sim.build('mortar', 8, 6) ?? sim.build('mortar', 7, 5);
+    expect(statRows(sim.towerPreview('mortar'))).toEqual(statRows(sim.towerStats(id!)!).map(({ label, value }) => ({ label, value })));
+  });
+
+  it('knows the size of the wave and the full countdown, also after a rewind', () => {
+    const t = mkHud();
+    t.hud.sync(idle);
+    expect(t.signal.value.wave).toMatchObject({ waveSize: 0, countdownTotal: 20 });
+    t.sim.callNextWave();
+    const snap = t.sim.snapshot();
+    const size = t.sim.state.wave.total_units;
+    for (let i = 0; i < 300; i++) t.sim.step();
+    t.hud.sync(idle);
+    expect(t.signal.value.wave.waveSize).toBe(size);
+    expect(size).toBeGreaterThanOrEqual(t.signal.value.wave.enemiesRemaining);
+    t.sim.restore(snap);
+    t.hud.resync();
+    t.hud.sync(idle);
+    expect(t.signal.value.wave).toMatchObject({ waveSize: size, enemiesRemaining: size, countdownTotal: 20 });
+  });
+
+  it('alerts carry their target, and a repeated one looks at the latest', () => {
+    const t = mkHud();
+    t.hud.pushAlert('Sentry jammed', 'warn', { x: 1, z: 2 });
+    t.hud.pushAlert('Sentry jammed', 'warn', { x: 8, z: 9 });
+    t.hud.pushAlert('Core taken', 'warn', 'core');
+    t.hud.pushAlert('Not enough flux', 'warn');
+    t.hud.sync(idle);
+    expect(t.signal.value.alerts.map((a) => a.focus)).toEqual([{ x: 8, z: 9 }, 'core', undefined]);
+  });
+
   it('module intel wins until its wave starts; the sim preview waits for a grace period', () => {
     const t = mkHud(true);
     t.hud.update(0.1, idle);
@@ -100,10 +149,18 @@ describe('presentation helpers', () => {
     });
   });
   it('merges previews across entrances but keeps elites apart', () => {
+    const named = { name: ENEMIES.skitter.name, description: ENEMIES.skitter.description };
     expect(mergePreview([
       { kind: 'skitter', count: 4, elite: false, entrance: 'A' }, { kind: 'skitter', count: 6, elite: false, entrance: 'B' }, { kind: 'skitter', count: 1, elite: true, entrance: 'A' },
-    ])).toEqual([{ kind: 'skitter', count: 10 }, { kind: 'skitter', count: 1, elite: true }]);
+    ])).toEqual([{ kind: 'skitter', count: 10, ...named }, { kind: 'skitter', count: 1, elite: true, ...named }]);
     expect(refusalText('would block the path')).toMatch(/seal/);
+  });
+  it('finds the core behind a HUD pip: home, loose, carried, lost', () => {
+    const cores = structuredClone(mkSim().state.cores).slice(0, 6);
+    (['carried', 'home', 'towed', 'lost', 'dropped', 'home'] as const).forEach((state, i) => { cores[i].state = state; });
+    expect(cores.map((_, i) => coreAtPip(cores, i)?.state)).toEqual(['home', 'home', 'towed', 'dropped', 'carried', 'lost']);
+    expect(coreAtPip(cores, 4)).toBe(cores[0]);
+    expect(coreAtPip(cores, 6)).toBeUndefined();
   });
   it('finds the direction of the closest path segment', () => {
     const out = { x: 0, z: 0 };

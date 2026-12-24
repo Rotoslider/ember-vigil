@@ -6,7 +6,7 @@ import type { TerrainPart } from './buildTerrain';
 import type { HeightField } from './heightfield';
 
 /** Grid cells per tile side. */
-const TILE = 128;
+const TILE = 64;
 const STRIDES = [1, 2, 4, 8];
 /** A coarser cell may cover this many (tier-scaled) pixels at most: shading normals live on the vertices. */
 const CELL_PIXELS: Record<QualityLevel, number> = { ultra: 30, high: 45, medium: 45, low: 45 };
@@ -112,13 +112,13 @@ export function buildTerrainTiles(hf: HeightField, material: THREE.Material, qua
   // faces into shadow maps), so the coarser surface cannot shade the ground it stands on.
   const casterMaterial = new THREE.MeshBasicMaterial();
   const casters: THREE.Mesh[] = [];
-  const CT = TILE * 2;
+  const CT = TILE * 4;
   for (let j0 = 0; j0 < cells; j0 += CT) for (let i0 = 0; i0 < cells; i0 += CT) {
     const i1 = Math.min(cells, i0 + CT), j1 = Math.min(cells, j0 + CT);
     const idx: number[] = [];
     const box = new THREE.Box3(), v = new THREE.Vector3();
     const cell = Math.min((xs[i1] - xs[i0]) / (i1 - i0), (zs[j1] - zs[j0]) / (j1 - j0));
-    const CS = cell < 0.75 && quality !== 'low' ? 2 : 4;
+    const CS = cell < 0.75 && quality === 'ultra' ? 2 : 4;
     for (let j = j0; j < j1; j += CS) for (let i = i0; i < i1; i += CS) {
       const ie = Math.min(i1, i + CS), je = Math.min(j1, j + CS);
       const a = j * n + i, b = j * n + ie, c = je * n + i, e = je * n + ie;

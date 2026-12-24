@@ -159,7 +159,7 @@ export function validateWavePlan(raw: unknown, ctx: WaveContext): ValidationResu
       issues.push('reply is not a JSON object: heuristic plan used');
       return done(fallback(ctx), false);
     }
-    const groups = legalizeGroups(readGroups(o.groups, ctx, issues), ctx.budget, ctx.waveIndex, issues);
+    const groups = legalizeGroups(readGroups(o.groups, ctx, issues), ctx.budget, ctx.waveIndex, issues, ctx);
     if (!groups.length) {
       issues.push('no usable groups: heuristic plan used');
       return done(fallback(ctx), false);

@@ -8,7 +8,7 @@
  */
 import type {
   AbilityKind, DamageType, DifficultyId, EnemyKind, MapDef, StratagemKind, TargetingMode, TowerKind,
-  Vec3, WavePlan,
+  Vec3, WaveContext, WavePlan,
 } from '../core/types';
 
 // ───────────────────────────────────────────────────────────── options
@@ -433,6 +433,26 @@ export interface BuildCheck {
   cost: number;
 }
 
+/** Effective numbers of one mark (tech and mutators applied). */
+export interface TowerNumbers {
+  range: number;
+  /** Per hit, or per second when fireInterval is 0 (continuous attacks). */
+  hitDamage: number;
+  fireInterval: number;
+  dps: number;
+  /** Damage multiplier in force for this kind (already in hitDamage and dps; applies to burns too). */
+  damageMult: number;
+}
+
+/** The part of TowerInfo that exists before the tower does. */
+export type TowerPreview = Pick<TowerInfo, 'kind' | 'level' | 'range' | 'minRange' | 'hitDamage' | 'fireInterval' | 'dps' | 'damageMult' | 'next'>;
+
+/** A WaveContext plus what the directors need and the contract has no field for. */
+export interface SimWaveContext extends WaveContext {
+  /** Flyers sent in the whole mission, the running wave included (`enemyPerformance` covers a single wave). */
+  flyersSent: number;
+}
+
 export interface TowerInfo {
   id: number;
   kind: TowerKind;
@@ -450,8 +470,10 @@ export interface TowerInfo {
   hitDamage: number;
   fireInterval: number;
   dps: number;
+  /** Damage multiplier of tech and mutators, already in the numbers above. */
+  damageMult: number;
   /** Same numbers after the next upgrade, or null at Mk III. */
-  next: { range: number; hitDamage: number; fireInterval: number; dps: number } | null;
+  next: TowerNumbers | null;
   upgradeCost: number | null;
   canUpgrade: boolean;
   sellValue: number;

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { AiClient, ChatResult } from '../core/ai';
 import { BIOMES, type MapDef, type SkirmishConfig } from '../core/types';
 import { SAMPLE_MAP_A } from '../dev/sampleMaps';
+import { Rng } from '../core/util';
+import { SKY_LOOKS, makeAtmoFrame, resolveAtmosphere } from '../render/atmosphere';
+import { BIOME_PRESETS } from '../world/terrain/biomes';
 import { looseJson } from './atlas';
+import { pickEnv } from './env';
 import {
   ARCHETYPES, MAP_SIZES, MAP_SIZE_NAMES, atlasDesignMap, atlasGenerateMap, coverageMap, distanceToHearth, distanceToNearestExit,
   emergencyMap, findChokes, findRamps, generateMap, generateMapTraced, readWish, repairMap, validateMap,
@@ -114,6 +118,17 @@ describe('generateMap', () => {
       expect(trace.fallback, `seed ${s * 7919}`).toBe(false);
     }
   }, 60000);
+
+  it('leaves caldera fog to the biome preset and keeps every other sky thin enough to see through', () => {
+    for (const biome of BIOMES) for (let s = 0; s < 60; s++) {
+      const env = { ...BIOME_PRESETS[biome].env, ...pickEnv(biome, new Rng(s * 131 + 7)) };
+      if (biome === 'caldera') expect(pickEnv(biome, new Rng(s * 131 + 7)).fogDensity).toBeUndefined();
+      const seen = resolveAtmosphere({ look: SKY_LOOKS[env.sky], timeOfDay: env.timeOfDay, sunAzimuthDeg: env.sunAzimuthDeg, fogDensity: env.fogDensity, fogColor: [0.4, 0.4, 0.4], exposure: 1 }, makeAtmoFrame());
+      // a blizzard may close in; nothing may hide the far side of a map
+      expect(seen.fogDensity, `${biome} ${env.mood}`).toBeLessThan(biome === 'caldera' || biome === 'orbital' ? 0.0015 : 0.0076);
+    }
+    expect(repairMap({ ...generateMap({ seed: 3, biome: 'caldera', size: 'small' }), env: { fogDensity: 0.01 } }).env?.fogDensity).toBeUndefined();
+  });
 
   it('the emergency layout validates at every size', () => {
     for (const size of MAP_SIZE_NAMES) expect(errs(emergencyMap(5, 'orbital', size))).toBe('');

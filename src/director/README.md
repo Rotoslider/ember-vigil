@@ -16,6 +16,7 @@ Imports `src/core` and `src/data` only. Tests: `npx vitest run src/director`.
 | `generateScriptedWaves(opts) → WavePlan[]` | Baseline script |
 | `describePlan(plan)`, `previewOf(plan, accuracy, rng)`, `totalEnemies(plan)` | Logs/LLM text, Warden intel, unit count |
 | `analyzeDefense(ctx) → DefenseProfile` | Named insights, per-kind weakness, lane appeal (useful in an LLM prompt or for advisor intel) |
+| `isFirstFlight(ctx)`, `FIRST_FLIGHT_CAP` | Has the Warden ever been sent a flyer; most flyers in the first wave that has any |
 | `usableStratagems(ctx)` | Allowed and unlocked this wave — offer only these to the LLM |
 | `PLAN_LIMITS`, `maxWaveDuration(waveIndex)`, `minInterval(kind)`, `TAUNTS`, `pickTaunt` | Limits and Cantor lines |
 
@@ -30,6 +31,11 @@ const { plan, issues, ok } = reply?.json
 
 ## Rules that are easy to miss
 
+- **First flight.** Until the mission has sent its first flyer, `legalizeGroups(…, ctx)` caps the flyers of a wave
+  (recruit 3, warden 4, veteran 6, nightmare 8), gives what they cost to the ground troops, and refuses `air_raid`.
+  Heuristic, adaptive and LLM plans all pass through it; `ScriptedDirector` stays verbatim. "Ever sent" is
+  `ctx.flyersSent`, which the sim fills: `enemyPerformance` covers the last wave only and is just the fallback.
+  Pass `ctx` to `previewOf` as well, so those flyers are always announced, with their true count.
 - **Difficulty scaling happens once.** `ctx.scripted` must already be scaled:
   `scaleScriptedPlan(mission.waves[w], difficulty)`. The runner must not scale what a director
   returns, whatever its `source`. `generateScriptedWaves` budgets already include the difficulty;

@@ -44,7 +44,11 @@ const twins = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
  */
 export function materialTwin<T extends THREE.Material>(src: T, tag: string): T {
   let m = twins.get(src);
-  if (!m) twins.set(src, m = new Map());
+  if (!m) {
+    const made = m = new Map<string, THREE.Material>();
+    twins.set(src, made);
+    src.addEventListener('dispose', () => { for (const x of made.values()) x.dispose(); made.clear(); });
+  }
   let t = m.get(tag) as T | undefined;
   if (t) return t;
   const keep = src.userData;

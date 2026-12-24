@@ -69,5 +69,7 @@ export function sampleMapForBiome(biome: MapDef['biome']): MapDef {
     caldera: { sky: 'ashfall', timeOfDay: 13, weather: 'embers', weatherIntensity: 0.6, fogColor: '#4a2a22' },
     orbital: { sky: 'space', timeOfDay: 12, weather: 'none', weatherIntensity: 0, fogDensity: 0.0005 },
   };
-  return { ...SAMPLE_MAP_A, id: `sample_${biome}`, biome, env: { ...SAMPLE_MAP_A.env, ...env[biome] } };
+  const { fogDensity, ...base } = SAMPLE_MAP_A.env ?? {};
+  // caldera keeps the preset's fog: any more on top of the ash and the map turns milky
+  return { ...SAMPLE_MAP_A, id: `sample_${biome}`, biome, env: { ...base, ...(biome === 'caldera' ? {} : { fogDensity }), ...env[biome] } };
 }

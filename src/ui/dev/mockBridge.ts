@@ -282,8 +282,8 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     voiceLevel: signal(0),
     menuSpeaking: signal<{ speaker: Speaker; line: number } | null>(null),
     expansion: signal<ExpansionState>(
-      variant === 'failed' ? { status: 'failed', progress: 0.4, log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
-        : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null } : { status: 'idle', progress: 0, log: [], error: null }),
+      variant === 'failed' ? { status: 'failed', progress: 0.4, prompt: 'A frozen moon the Chorus reached first', log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
+        : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null, prompt: 'A frozen moon the Chorus reached first' } : { status: 'idle', progress: 0, log: [], error: null }),
   };
 
   const calls: MockBridge['calls'] = [];
@@ -366,7 +366,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     },
     generateExpansion: (prompt) => {
       const fails = /fail/i.test(prompt); // ask for a failure to see one
-      state.expansion.value = { status: 'writing', progress: 0, log: [], error: null };
+      state.expansion.value = { status: 'writing', progress: 0, log: [], error: null, prompt };
       const step = (): void => {
         const e = state.expansion.value;
         const progress = Math.min(1, e.progress + 0.05);
@@ -469,6 +469,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     },
     stopVoice: () => { voiceToken++; state.menuSpeaking.value = null; },
     focusCore: () => {},
+    focusPoint: (x, z) => alert(`Camera · ${Math.round(x)}, ${Math.round(z)}`, 'info'),
   };
 
   // wrap every command to record (and optionally log) the call

@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "shot": "node tools/shot.mjs",
-    "models": "node tools/build-models.mjs"
+    "models": "node tools/build-models.mjs",
+    "voices": "tsx tools/voices.ts"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

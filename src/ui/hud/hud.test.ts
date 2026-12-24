@@ -4,10 +4,10 @@ import type { MockBridge } from '../dev/mockBridge';
 import type { HudState } from '../../core/ui';
 import { featuredLine } from './Comms';
 import { enemyIntel, towerIntel } from './intel';
-import { coreFocusOrder, corePips, resolveKey, runAction, stepSpeed, upgradeState, urgentCore } from './keys';
+import { coreIsOut, corePips, resolveKey, runAction, stepSpeed, upgradeState, urgentCore } from './keys';
 import type { HudAction, KeyLike } from './keys';
 import { disarm, sameData } from './local';
-import { isCoreAlert } from './Overlays';
+import { alertAction, isCoreAlert } from './Overlays';
 import { overlapArea, placePanel } from './place';
 import { waveWindow } from './Wave';
 
@@ -62,10 +62,8 @@ describe('cores', () => {
     expect(corePips(c)).toEqual(['home', 'home', 'loose', 'carried', 'carried', 'lost']);
     expect(corePips({ total: 3, home: 1, loose: 0, carried: 0, lost: 0 })).toEqual(['home', 'lost', 'lost']);
   });
-  it('focuses the clicked pip last, and only cores that are out', () => {
-    expect(coreFocusOrder(c, 0)).toBeNull();
-    expect(coreFocusOrder(c, 5)).toBeNull();
-    expect(coreFocusOrder(c, 3)).toEqual([0, 1, 2, 4, 5, 3]);
+  it('focuses only cores that are out, the carried ones first', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].filter((i) => coreIsOut(c, i))).toEqual([2, 3, 4]);
     expect(corePips(c)[urgentCore(c)]).toBe('carried');
     expect(urgentCore({ ...c, carried: 0 })).toBe(2);
     expect(urgentCore({ total: 6, home: 6, loose: 0, carried: 0, lost: 0 })).toBe(-1);
@@ -73,6 +71,15 @@ describe('cores', () => {
   it('recognises alerts about cores', () => {
     for (const t of ['Core taken', 'Core lost, 3 left', 'The last core is lost']) expect(isCoreAlert(t)).toBe(true);
     for (const t of ['Wave 3 cleared', 'Recall Pulse recharging: 4 s']) expect(isCoreAlert(t)).toBe(false);
+  });
+  it('an alert leads where its focus says; the text only decides without one', () => {
+    const none = { total: 6, home: 5, loose: 0, carried: 0, lost: 1 };
+    expect(alertAction({ id: 1, text: 'The Seraph has entered the field', level: 'danger', focus: { x: 4, z: 9 } }, none)).toEqual({ do: 'point', x: 4, z: 9 });
+    expect(alertAction({ id: 1, text: 'Taken', level: 'warn', focus: 'core' }, c)).toEqual({ do: 'core', index: 3 });
+    expect(alertAction({ id: 1, text: 'Taken', level: 'warn', focus: 'core' }, none)).toBeNull();
+    expect(alertAction({ id: 1, text: 'Core taken', level: 'warn' }, c)).toEqual({ do: 'core', index: 3 });
+    expect(alertAction({ id: 1, text: 'Core returned', level: 'good' }, c)).toBeNull();
+    expect(alertAction({ id: 1, text: 'Not enough flux', level: 'warn' }, c)).toBeNull();
   });
 });
 

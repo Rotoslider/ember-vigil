@@ -4,8 +4,16 @@
  * - The west and east arcs are open floor, three wide. Close one and its gate has to walk all the way round the north.
  * - Pads are scarce beside the spoke (broken blocks) and generous on the ring; the northern ones are for the sky and for
  *   the long way round.
- * - The Seraph follows the ring west, south and east before it turns in to the cage. The second lane comes from the north.
+ * - The Seraph comes in from the north and follows the ring west, south and east over the towers before it turns in to the
+ *   cage. The second lane comes from the north-east.
  * Waves: Crusher alone (5), Crusher with Menders (9), Mantas in numbers (13), a light wave (14), the Seraph (15).
+ *
+ * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m3 --pairs --seeds 8):
+ *   recruit   novice     wins 8/8  cores 6.0/9 (67%)  per seed 7 2 7 9 6 5 5 7
+ *   warden    competent  wins 8/8  cores 7.3/8 (91%)  per seed 8 8 8 8 6 4 8 8
+ *   veteran   competent  wins 8/8  cores 4.5/8 (56%)  per seed 6 6 6 5 1 2 6 4
+ *   nightmare competent  wins 2/8  cores 0.8/7 (11%)  per seed 0 3 0 0 0 0 0 3
+ *   nightmare expert     wins 8/8  cores 3.4/7 (49%)  per seed 5 3 4 3 3 1 3 5
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -80,7 +88,7 @@ export const map: MapDef = {
   ],
   hearth: { x: 18, z: 12 },
   airLanes: [
-    { id: 'air1', points: [{ x: 24, z: 0 }, { x: 15, z: 3 }, { x: 8, z: 7 }, { x: 5.5, z: 13 }, { x: 7, z: 19 }, { x: 12, z: 22.5 }, { x: 18.5, z: 23.5 }, { x: 25, z: 22.5 }, { x: 30, z: 19 }, { x: 31, z: 14 }, { x: 27, z: 10.5 }, { x: 18.5, z: 12.5 }, { x: 9, z: 15 }, { x: 0, z: 21 }] },
+    { id: 'air1', points: [{ x: 24, z: 0 }, { x: 15, z: 3 }, { x: 8, z: 7 }, { x: 5.5, z: 13 }, { x: 7, z: 19 }, { x: 12, z: 22.5 }, { x: 18.5, z: 23.5 }, { x: 25, z: 22.5 }, { x: 30, z: 19 }, { x: 31, z: 14 }, { x: 27, z: 10.5 }, { x: 18.5, z: 12.5 }, { x: 13, z: 16.5 }, { x: 8, z: 21 }, { x: 4, z: 27 }] },
     { id: 'air2', points: [{ x: 37, z: 1 }, { x: 27, z: 1.5 }, { x: 20, z: 4 }, { x: 18.5, z: 12.5 }, { x: 13, z: 27 }] },
   ],
   env: { sky: 'dusk', timeOfDay: 18.9, sunAzimuthDeg: 275, fogDensity: 0.008, fogColor: '#a2694f', exposure: 0.95, weather: 'dust', weatherIntensity: 0.2, windDir: { x: -0.4, z: 0.9 }, windStrength: 0.2 },
@@ -154,10 +162,10 @@ export const waves: WavePlan[] = [
     index: 6, source: 'script',
     intent: 'Small things, quickly, while you mend.',
     groups: [
-      { kind: 'skitter', count: 29, interval: 0.4, delay: 0, entrance: 'B' },
+      { kind: 'skitter', count: 26, interval: 0.4, delay: 0, entrance: 'B' },
       { kind: 'brood', count: 2, interval: 6.8, delay: 4, entrance: 'A' },
-      { kind: 'wisp', count: 9, interval: 0.75, delay: 17, entrance: 'air2' },
-      { kind: 'thrall', count: 11, interval: 1.2, delay: 7, entrance: 'A' },
+      { kind: 'wisp', count: 8, interval: 0.75, delay: 17, entrance: 'air2' },
+      { kind: 'thrall', count: 10, interval: 1.2, delay: 7, entrance: 'A' },
     ],
     stratagems: [],
   },
@@ -179,7 +187,7 @@ export const waves: WavePlan[] = [
     index: 8, source: 'script',
     intent: 'The first gliders, following the ring.',
     groups: [
-      { kind: 'manta', count: 2, interval: 4.5, delay: 2, entrance: 'air1' },
+      { kind: 'manta', count: 3, interval: 3, delay: 2, entrance: 'air1' },
       { kind: 'brood', count: 3, interval: 4.5, delay: 0, entrance: 'B' },
       { kind: 'thrall', count: 14, interval: 0.9, delay: 4, entrance: 'A' },
       { kind: 'mender', count: 2, interval: 3, delay: 7, entrance: 'A' },
@@ -197,7 +205,7 @@ export const waves: WavePlan[] = [
       { kind: 'husk', count: 5, interval: 2.25, delay: 4, entrance: 'A' },
       { kind: 'thrall', count: 16, interval: 0.75, delay: 7, entrance: 'A' },
       { kind: 'shade', count: 7, interval: 1.15, delay: 25, entrance: 'B' },
-      { kind: 'wisp', count: 8, interval: 0.6, delay: 21, entrance: 'air2' },
+      { kind: 'wisp', count: 14, interval: 0.3, delay: 21, entrance: 'air2' },
     ],
     stratagems: [
       { kind: 'shield_escort', time: 12, entrance: 'B' },
@@ -207,10 +215,10 @@ export const waves: WavePlan[] = [
     index: 10, source: 'script',
     intent: 'A long low tide, with room to breathe behind it.',
     groups: [
-      { kind: 'thrall', count: 24, interval: 0.85, delay: 0, entrance: 'A' },
-      { kind: 'skitter', count: 36, interval: 0.3, delay: 9, entrance: 'B' },
-      { kind: 'dart', count: 14, interval: 0.6, delay: 19, entrance: 'A' },
-      { kind: 'manta', count: 2, interval: 3.75, delay: 14, entrance: 'air2' },
+      { kind: 'thrall', count: 20, interval: 0.85, delay: 0, entrance: 'A' },
+      { kind: 'skitter', count: 30, interval: 0.3, delay: 9, entrance: 'B' },
+      { kind: 'dart', count: 12, interval: 0.6, delay: 19, entrance: 'A' },
+      { kind: 'manta', count: 3, interval: 2.25, delay: 14, entrance: 'air2' },
     ],
     stratagems: [],
   },
@@ -220,10 +228,11 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'brood', count: 5, interval: 3.25, delay: 0, entrance: 'A' },
       { kind: 'warder', count: 2, interval: 3.9, delay: 2, entrance: 'A' },
-      { kind: 'husk', count: 8, interval: 1.7, delay: 0, entrance: 'B' },
+      { kind: 'husk', count: 7, interval: 1.7, delay: 0, entrance: 'B' },
       { kind: 'warder', count: 2, interval: 3.9, delay: 2, entrance: 'B' },
       { kind: 'mender', count: 2, interval: 3.25, delay: 5, entrance: 'B' },
-      { kind: 'shade', count: 9, interval: 0.9, delay: 25, entrance: 'A' },
+      { kind: 'shade', count: 8, interval: 0.9, delay: 25, entrance: 'A' },
+      { kind: 'manta', count: 5, interval: 1.3, delay: 18, entrance: 'air1' },
     ],
     stratagems: [
       { kind: 'emp_storm', time: 30, cell: { x: 18, z: 21 } },
@@ -236,9 +245,10 @@ export const waves: WavePlan[] = [
       { kind: 'crusher', count: 1, interval: 2.5, delay: 0, entrance: 'A' },
       { kind: 'crusher', count: 1, interval: 2.5, delay: 5, entrance: 'B' },
       { kind: 'mender', count: 2, interval: 2.6, delay: 3, entrance: 'A' },
-      { kind: 'thrall', count: 21, interval: 0.65, delay: 7, entrance: 'B' },
-      { kind: 'dart', count: 14, interval: 0.5, delay: 18, entrance: 'A' },
-      { kind: 'shade', count: 9, interval: 0.9, delay: 28, entrance: 'B' },
+      { kind: 'husk', count: 3, interval: 2.6, delay: 7, entrance: 'B', elite: true },
+      { kind: 'dart', count: 16, interval: 0.35, delay: 18, entrance: 'A' },
+      { kind: 'manta', count: 4, interval: 1.3, delay: 17, entrance: 'air2' },
+      { kind: 'shade', count: 8, interval: 0.9, delay: 28, entrance: 'B' },
     ],
     stratagems: [],
   },
@@ -247,10 +257,10 @@ export const waves: WavePlan[] = [
     intent: 'A sky full of gliders. Consider it a courtesy.',
     taunt: 'Look up, Warden. We thought that you should have some notice.',
     groups: [
-      { kind: 'manta', count: 5, interval: 2.1, delay: 0, entrance: 'air2' },
-      { kind: 'manta', count: 5, interval: 2.1, delay: 7, entrance: 'air1' },
-      { kind: 'wisp', count: 19, interval: 0.35, delay: 17, entrance: 'air2' },
-      { kind: 'thrall', count: 17, interval: 0.7, delay: 5, entrance: 'A' },
+      { kind: 'manta', count: 8, interval: 1.05, delay: 0, entrance: 'air2' },
+      { kind: 'manta', count: 8, interval: 1.05, delay: 7, entrance: 'air1' },
+      { kind: 'wisp', count: 30, interval: 0.25, delay: 17, entrance: 'air2' },
+      { kind: 'thrall', count: 16, interval: 0.7, delay: 5, entrance: 'A' },
       { kind: 'husk', count: 5, interval: 2.1, delay: 3, entrance: 'B' },
     ],
     stratagems: [],
@@ -259,9 +269,9 @@ export const waves: WavePlan[] = [
     index: 14, source: 'script',
     intent: 'Hardly anyone. The whole station is listening.',
     groups: [
-      { kind: 'thrall', count: 31, interval: 1.2, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 7, interval: 4, delay: 6, entrance: 'B' },
-      { kind: 'skitter', count: 26, interval: 0.6, delay: 20, entrance: 'B' },
+      { kind: 'thrall', count: 24, interval: 1.2, delay: 0, entrance: 'A' },
+      { kind: 'husk', count: 5, interval: 4, delay: 6, entrance: 'B' },
+      { kind: 'skitter', count: 20, interval: 0.6, delay: 20, entrance: 'B' },
     ],
     stratagems: [],
   },
@@ -270,13 +280,15 @@ export const waves: WavePlan[] = [
     intent: 'Feet first, to pull your eyes down. Then the Seraph wakes.',
     taunt: 'It was only waiting for somebody to come back. Do not get up.',
     groups: [
-      { kind: 'husk', count: 8, interval: 1.7, delay: 0, entrance: 'A' },
-      { kind: 'thrall', count: 20, interval: 0.55, delay: 2, entrance: 'B' },
+      { kind: 'husk', count: 4, interval: 2.1, delay: 0, entrance: 'A', elite: true },
+      { kind: 'thrall', count: 12, interval: 0.55, delay: 2, entrance: 'B' },
       { kind: 'warder', count: 2, interval: 4.2, delay: 3, entrance: 'A' },
       { kind: 'mender', count: 2, interval: 3.5, delay: 4, entrance: 'B' },
       { kind: 'crusher', count: 1, interval: 2.5, delay: 9, entrance: 'B' },
       { kind: 'seraph', count: 1, interval: 8, delay: 17, entrance: 'air1' },
       { kind: 'wisp', count: 6, interval: 0.7, delay: 20, entrance: 'air1' },
+      { kind: 'wisp', count: 24, interval: 0.25, delay: 34, entrance: 'air2' },
+      { kind: 'manta', count: 4, interval: 1.05, delay: 41, entrance: 'air2' },
     ],
     stratagems: [],
   },

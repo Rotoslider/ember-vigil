@@ -2,11 +2,11 @@
 import type { VNode } from 'preact';
 import type { DebriefData } from '../../core/ui';
 import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS } from '../../data';
-import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, ThinkingDots, TypeText } from '../components';
+import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, TypeText } from '../components';
 import { AbilityIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtTime, useBridge } from '../lib';
 import { MEDAL_COLORS, SPEAKERS } from '../theme';
-import { DIFF_TONE, EmberField, cap, diffName, useNarration, usePrimaryKey, useSpatialNav } from './parts';
+import { DIFF_TONE, EmberField, cap, diffName, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './debrief.css';
 
 const MEDAL_NAME = { none: 'No medal', bronze: 'Bronze vigil', silver: 'Silver vigil', gold: 'Gold vigil' } as const;
@@ -25,7 +25,7 @@ function Lines({ d }: { d: DebriefData }): VNode | null {
       <Portrait who={line.speaker} size={4.25} level={state.voiceLevel} speaking={n.voiced || n.phase === 'type'} />
       <span class="ev-col ev-gap-1 ev-grow">
         <span class="ev-row ev-gap-3"><span class="ev-t-label ev-t-tone">{s.name}</span>{d.lines.length > 1 && <span class="ev-debrief__of">{n.at + 1} of {d.lines.length}</span>}</span>
-        <span class="ev-t-body ev-t-bright">{n.phase === 'read' ? line.text : n.phase === 'type' ? <TypeText key={n.key} text={line.text} cps={n.cps} onDone={n.onTyped} /> : <ThinkingDots />}</span>
+        <span class="ev-t-body ev-t-bright">{n.phase === 'read' ? line.text : n.phase === 'type' ? <TypeText key={n.key} text={line.text} cps={n.cps} onDone={n.onTyped} /> : <Incoming on={n.incoming} />}</span>
       </span>
     </button>
   );

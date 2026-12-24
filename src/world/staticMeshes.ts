@@ -10,7 +10,7 @@ import { lodView, requestLods, viewDistance, type LodSet } from '../render';
 
 const ERRORS = [0.012, 0.035, 0.08];
 /** Shadow casters may deviate this much, metres (about one shadow texel at the gameplay camera). */
-const SHADOW_ERROR: Record<QualityLevel, number> = { ultra: 0.05, high: 0.07, medium: 0.1, low: 0.14 };
+const SHADOW_ERROR: Record<QualityLevel, number> = { ultra: 0.07, high: 0.1, medium: 0.14, low: 0.18 };
 
 function shallowGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();

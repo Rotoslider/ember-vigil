@@ -143,6 +143,26 @@ describe('tts', () => {
     expect(peak).toBe(1);
   });
 
+  it('does lines a player waits for before background ones, and promotes a warm-up that is needed now', async () => {
+    reply = (_q, res) => void setTimeout(() => wav(res), 30);
+    const ask = (text: string, background?: boolean): Promise<Response> => post('/tts', { text, speaker: 'system', background });
+    const said = [ask('first', true)];
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    said.push(ask('warm 1', true), ask('warm 2', true));
+    await new Promise((r) => setTimeout(r, 5));
+    said.push(ask('warm 2'));
+    await Promise.all(said);
+    expect(seen.map((s) => JSON.parse(s.body).input)).toEqual(['first', 'warm 2', 'warm 1']);
+  });
+
+  it('makes a new take on request, under the same key', async () => {
+    reply = (_q, res) => wav(res, 'drama3');
+    const key = (await post('/tts', line)).headers.get('x-tts-key');
+    const again = await post('/tts', { ...line, fresh: true });
+    expect([again.headers.get('x-cache'), again.headers.get('x-tts-key')]).toEqual(['miss', key]);
+    expect(seen).toHaveLength(2);
+  });
+
   it('falls back to plain without the cue, and retries expressive for that line later', async () => {
     reply = (req, res) => (req.url?.includes('drama') ? json(res, 500, {}) : wav(res));
     const first = await post('/tts', line);

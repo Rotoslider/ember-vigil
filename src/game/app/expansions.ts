@@ -1,15 +1,20 @@
 /** ATLAS expansions: outline → maps → waves → CampaignDef, saved as 'expansions/<id>' and listed on boot. */
 import type { AiClient } from '../../core/ai';
 import type { CampaignDef, ChapterDef, MapDef, MissionDef } from '../../core/types';
-import { hashString } from '../../core/util';
+import type { ExpansionState } from '../../core/ui';
+import { clamp01, hashString } from '../../core/util';
 import { writeExpansion } from '../../ai';
 import type { ExpansionMission, ExpansionOutline } from '../../ai';
 import { missionInsightBase } from '../../data';
 import { generateScriptedWaves } from '../../director';
 import { atlasGenerateMap, generateMap, validateMap } from '../../mapgen';
+import { withoutCalderaFog } from './campaign';
 
 const PREFIX = 'expansions/';
 const DOC_VERSION = 1;
+/** The commission being written or last failed; not under PREFIX, which lists finished campaigns. */
+const JOB_KEY = 'expansion-job';
+const JOB_LOG = 20;
 /** Share of the progress bar spent on the outline (about a minute) before the maps begin. */
 const OUTLINE_SHARE = 0.55;
 /** The outline has no progress of its own: the bar approaches its share with this time constant. */
@@ -104,7 +109,27 @@ export async function loadExpansions(ai: AiClient): Promise<CampaignDef[]> {
       return null;
     }
   }));
-  return docs.filter((d) => d !== null).sort((a, b) => b.created.localeCompare(a.created)).map((d) => ({ ...d.campaign, origin: 'atlas' as const }));
+  return docs.filter((d) => d !== null).sort((a, b) => b.created.localeCompare(a.created)).map((d) => ({ ...d.campaign, missions: d.campaign.missions.map(withoutCalderaFog), origin: 'atlas' as const }));
+}
+
+/** Remember the commission across a reload (at the start and when it fails); null once it is written. */
+export async function saveJob(ai: AiClient, job: ExpansionState | null): Promise<void> {
+  try {
+    if (job) await ai.store.set(JOB_KEY, { ...job, log: job.log.slice(-JOB_LOG) });
+    else await ai.store.remove(JOB_KEY);
+  } catch (e) { console.warn('[app] the commission could not be remembered', e); }
+}
+
+/** A commission that failed, or that a reload cut short: always 'failed', so the screen offers to try again. */
+export async function loadJob(ai: AiClient): Promise<ExpansionState | null> {
+  const raw = await ai.store.get<Partial<Record<keyof ExpansionState, unknown>>>(JOB_KEY);
+  if (!raw || typeof raw !== 'object' || typeof raw.prompt !== 'string' || !raw.prompt.trim()) return null;
+  return {
+    status: 'failed', prompt: raw.prompt.trim(),
+    progress: typeof raw.progress === 'number' && Number.isFinite(raw.progress) ? clamp01(raw.progress) : 0,
+    log: Array.isArray(raw.log) ? raw.log.filter((l): l is string => typeof l === 'string').slice(-JOB_LOG) : [],
+    error: raw.status === 'failed' && typeof raw.error === 'string' ? raw.error : 'The page closed while ATLAS was writing. Try again to start over.',
+  };
 }
 
 function isPlayable(c: CampaignDef): boolean {

@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import type { WorldBuildContext } from '../../core/engine';
+import { materialTwin } from '../../materials';
+import { ShadowBake, StaticLods } from '../staticMeshes';
 import { CELL, LEVEL_H, levelAt, type MapDef } from '../../core/types';
 import { hashString, Rng } from '../../core/util';
 import type { TerrainPart } from './buildTerrain';
@@ -45,12 +47,14 @@ export async function buildOrbital(
   const disposables: { dispose(): void }[] = [matStation, matRock];
   const groundY = fp.deckMin - SLAB - KEEL;
 
+  const lods = new StaticLods();
+  const bake = new ShadowBake(ctx.quality);
   const instanced = (v: PropVariant, list: THREE.Matrix4[], name: string, shadow = true): THREE.InstancedMesh[] => {
     const out: THREE.InstancedMesh[] = [];
     for (const part of v.parts) {
       disposables.push(part.geometry);
       if (!list.length) continue;
-      const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
+      const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, 'tinted'), list.length);
       im.name = name;
       list.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color().setScalar(rng.range(0.85, 1.1))); });
       im.castShadow = shadow;
@@ -58,6 +62,9 @@ export async function buildOrbital(
       im.computeBoundingSphere();
       group.add(im);
       out.push(im);
+      // the station never moves; asteroids tumble and only get levels of detail
+      if (name !== 'asteroids') bake.add(im);
+      lods.add(im);
     }
     return out;
   };
@@ -211,6 +218,7 @@ export async function buildOrbital(
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
   const meshes = new Set(tumblers.map((t) => t.mesh));
+  void bake.finish(group);
   let power = 1;
   return {
     heightAt: () => groundY,
@@ -218,6 +226,7 @@ export async function buildOrbital(
     setPower(level) { power = level; },
     update(dt, elapsed) {
       life.update?.(dt, elapsed);
+      lods.update(dt);
       for (const t of tumblers) {
         const a = elapsed * t.orbit, ca = Math.cos(a), sa = Math.sin(a);
         p.set(fp.cx + t.pos.x * ca - t.pos.z * sa, t.pos.y, fp.cz + t.pos.x * sa + t.pos.z * ca);
@@ -232,6 +241,8 @@ export async function buildOrbital(
     },
     dispose() {
       life.dispose();
+      bake.dispose();
+      lods.dispose();
       group.removeFromParent();
       group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
       for (const d of disposables) d.dispose();

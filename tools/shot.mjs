@@ -82,18 +82,33 @@ let crashed = false;
 let errors = 0;
 try {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  // A DHCP renewal or interface change on the host makes Chrome abort every in-flight request
+  // (ERR_NETWORK_CHANGED), even to localhost; the page then never finishes loading. Reload when that happens.
+  let netChanged = 0;
   page.on('console', (m) => {
     const t = m.type();
+    const text = m.text();
+    if (text.includes('ERR_NETWORK_CHANGED')) { if (netChanged++ === 0) console.log('[warn] the network changed while loading'); return; }
     if (t === 'error') errors++;
-    if (!opt.quiet && (t === 'error' || t === 'warning')) console.log(`[console.${t}] ${m.text().slice(0, 600)}`);
+    if (!opt.quiet && (t === 'error' || t === 'warning')) console.log(`[console.${t}] ${text.slice(0, 600)}`);
   });
   page.on('pageerror', (e) => { errors++; console.log(`[pageerror] ${String(e.stack || e).slice(0, 1200)}`); });
   page.on('crash', () => { crashed = true; console.log('[crash] page crashed'); });
-  await page.goto(url, { waitUntil: 'load', timeout: 60000 });
-  try {
-    await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout });
-  } catch {
+  for (let attempt = 0; ; attempt++) {
+    netChanged = 0;
+    if (attempt === 0) await page.goto(url, { waitUntil: 'load', timeout: 60000 }).catch((e) => { if (!String(e).includes('ERR_NETWORK_CHANGED')) throw e; netChanged++; });
+    else { console.log(`[warn] reloading (attempt ${attempt + 1})`); await page.reload({ waitUntil: 'load', timeout: 60000 }).catch(() => { netChanged++; }); }
+    let ready = false;
+    const deadline = Date.now() + opt.timeout;
+    while (Date.now() < deadline && !(netChanged && attempt < 3)) {
+      ready = await page.evaluate(() => window.__ready === true).catch(() => false);
+      if (ready) break;
+      await page.waitForTimeout(250);
+    }
+    if (ready) break;
+    if (netChanged && attempt < 3) { await page.waitForTimeout(1500); continue; }
     console.log(`[warn] window.__ready not set after ${opt.timeout} ms — capturing anyway`);
+    break;
   }
   for (const js of opt.evals) {
     try {

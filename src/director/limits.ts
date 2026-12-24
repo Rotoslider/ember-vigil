@@ -1,5 +1,5 @@
 /** Hard limits every plan obeys, whoever wrote it. */
-import type { EnemyKind, EnemySize } from '../core/types';
+import type { DifficultyId, EnemyKind, EnemySize } from '../core/types';
 import { ENEMIES } from '../data';
 import { clamp } from '../core/util';
 
@@ -18,6 +18,9 @@ export const PLAN_LIMITS = {
   intentChars: 120,
   reasoningChars: 420,
 } as const;
+
+/** Most flyers in the first wave of a mission that has any: the Warden may not own a gun that looks up yet. */
+export const FIRST_FLIGHT_CAP: Record<DifficultyId, number> = { recruit: 3, warden: 4, veteran: 6, nightmare: 8 };
 
 const MIN_INTERVAL: Record<EnemySize, number> = { small: 0.25, medium: 0.5, large: 0.9, huge: 2.5, boss: 8 };
 

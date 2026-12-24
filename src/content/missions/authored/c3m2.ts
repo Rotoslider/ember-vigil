@@ -1,11 +1,19 @@
 /**
  * c3m2 "The Singing Sand": serpentine, 40x26, drawn by hand (started from generateMap serpentine/large seed 5).
- * - One long road: down off the north ridge, through a sunken 8x6 open basin, round the eastern bend and back to the lee.
+ * - One long road: along the north ridge, down through a sunken 8x6 open basin, round a bend and back west to the lee.
  * - The west gate joins at the foot of the ridge, just before the basin, so everything on foot crosses the basin.
  * - Basin: open floor two steps below the ridge; build a maze or leave it empty and burst Broods there.
- * - Back plateaus (level 2) in the south hold the Mortar ground, 6 to 10 cells from the road, outside its minimum range.
- * - Two ways out, both 18 cells from the Hearth. Air lanes from the east and the south-west cross over the cage.
- * Waves: one Brood alone (2), storm swarms (5 to 8), one Manta alone (6), at most five Broods in a group on Warden.
+ * - Three raised back plateaus (two south, one east) are the Mortar ground: high, and set back from the road.
+ * - Two ways out, both 14 cells from the Hearth. Air lanes from the east and the west swing round the south, off the basin,
+ *   and cross over the cage. (Lanes over the basin made the mission far too easy.)
+ * Waves: one Brood alone (2), storm swarms (5 to 8), one Manta alone (6), Mantas on both lanes (11, 12); never more than five Broods in a wave on Warden.
+ *
+ * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m2 --pairs --seeds 8):
+ *   recruit   novice     wins 8/8  cores 7.5/10 (75%)  per seed 6 5 8 4 9 10 8 10
+ *   warden    competent  wins 8/8  cores 8.6/9 (96%)  per seed 6 9 9 9 9 9 9 9
+ *   veteran   competent  wins 8/8  cores 7.1/9 (79%)  per seed 4 4 9 7 9 9 9 6
+ *   nightmare competent  wins 1/8  cores 0.1/8 (1%)  per seed 0 0 0 0 0 0 1 0
+ *   nightmare expert     wins 7/8  cores 4.9/8 (61%)  per seed 4 5 8 8 4 4 0 6
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
@@ -19,22 +27,22 @@ export const map: MapDef = {
     '.....B=BB#.#BB##.##BB##BB=BB.BB=B.......',
     '.....B=B...........##...#=======#.......',
     '......=...##..B.#.##.##...B####.........',
-    '.....#=....#...ooooooooB............##..',
-    '...#BB=BB###BB.oooooooo.B............#..',
-    '.E==============ooooooo.BB#.##BB.#......',
-    '..##B#.BB..#BB#ooooooo=============#....',
-    '...............oooooooo#BB#..###BB=#....',
-    '..............#oooooooo...#BB#...B=.....',
-    '..##..........B.....#.#....B#.....=B....',
-    '...#...##....B#B##.##.BB..##BB##BB=#....',
-    '........##...#=====================.....',
-    '..............=B.##BB#.#...BB.##.....#..',
-    '...##.......BB=B.....................#..',
-    '.............B=.........................',
-    '......##BB###B=B.B###.BB###.BB.#.#......',
+    '.....#=....#...ooooooooB................',
+    '...#BB=BB###BB.oooooooo............##...',
+    '.E==============ooooooo.BB#B........#...',
+    '...#B#.BB#.#BB#ooooooo=====#..#.........',
+    '...............oooooooo.##=...BB#.......',
+    '..............#oooooooo#B#=B..#B#..##...',
+    '..##..........B#.##..##.##=#............',
+    '...#...##....B#B#.....B..B=BB...........',
+    '........##...#=============.............',
+    '.............#=B.##BB#.#BB#..........#..',
+    '...##.......BB=......................#..',
+    '..............=.........................',
+    '......##BB###B=B#B...#BB##.#BB..........',
     '.....X=============HH=============X.....',
-    '.......#####BB#..BBHHBB#...#.#.##.......',
-    '...................##...................',
+    '......##....BB###BBHHBB##.###.###.......',
+    '....................#...................',
     '.........#BB#...........#BBB#......##...',
     '..........#B#....##......#BB#.......#...',
     '........................................',
@@ -50,10 +58,10 @@ export const map: MapDef = {
     '1111111111111000000000011111111100000000',
     '1111111111111000000000011111111100000000',
     '1111111111111000000000011111111100000000',
-    '1111111111111000000000011111111100000000',
-    '1111111111111000000000011111111100000000',
-    '1111111111111000000000011111111100000000',
-    '0000000011111000000000001111111000000000',
+    '1111111111111000000000011111122220000000',
+    '1111111111111000000000011111122220000000',
+    '1111111111111000000000011111122220000000',
+    '0000000011111000000000001111022220000000',
     '0000000011111000000000000000000000000000',
     '0000000011111000000000000000000000000000',
     '0000000011111000000000000000000000000000',
@@ -77,8 +85,8 @@ export const map: MapDef = {
   ],
   hearth: { x: 19, z: 20 },
   airLanes: [
-    { id: 'air1', points: [{ x: 39, z: 7 }, { x: 32, z: 7 }, { x: 27, z: 12 }, { x: 24, z: 17 }, { x: 19.5, z: 20.5 }, { x: 8, z: 25 }] },
-    { id: 'air2', points: [{ x: 0, z: 24 }, { x: 5, z: 17 }, { x: 11, z: 12 }, { x: 16, z: 14 }, { x: 19.5, z: 20.5 }, { x: 31, z: 25 }] },
+    { id: 'air1', points: [{ x: 39, z: 9 }, { x: 35, z: 15 }, { x: 29, z: 21 }, { x: 24, z: 22.5 }, { x: 19.5, z: 20.5 }, { x: 16, z: 25 }] },
+    { id: 'air2', points: [{ x: 0, z: 13 }, { x: 3, z: 18 }, { x: 8, z: 22.5 }, { x: 14, z: 23 }, { x: 19.5, z: 20.5 }, { x: 26, z: 17 }, { x: 39, z: 17 }] },
   ],
   env: { sky: 'clear', timeOfDay: 11.5, sunAzimuthDeg: 170, fogDensity: 0.005, fogColor: '#ead2a2', exposure: 1.15, weather: 'dust', weatherIntensity: 0.3, windDir: { x: 0.9, z: 0.4 }, windStrength: 0.5 },
   meta: {
@@ -121,7 +129,7 @@ export const waves: WavePlan[] = [
     intent: 'Plate on the long road, a few wisps to test the sky.',
     groups: [
       { kind: 'husk', count: 3, interval: 4.5, delay: 0, entrance: 'A' },
-      { kind: 'skitter', count: 17, interval: 0.55, delay: 8, entrance: 'B' },
+      { kind: 'skitter', count: 16, interval: 0.55, delay: 8, entrance: 'B' },
       { kind: 'wisp', count: 4, interval: 1.1, delay: 23, entrance: 'air1' },
     ],
     stratagems: [],
@@ -141,9 +149,9 @@ export const waves: WavePlan[] = [
     index: 5, source: 'script',
     intent: 'The storm brings the small ones.',
     groups: [
-      { kind: 'skitter', count: 30, interval: 0.3, delay: 0, entrance: 'B' },
-      { kind: 'skitter', count: 23, interval: 0.35, delay: 10, entrance: 'A' },
-      { kind: 'thrall', count: 14, interval: 1, delay: 5, entrance: 'A' },
+      { kind: 'skitter', count: 26, interval: 0.35, delay: 0, entrance: 'B' },
+      { kind: 'skitter', count: 20, interval: 0.4, delay: 11, entrance: 'A' },
+      { kind: 'thrall', count: 12, interval: 1.1, delay: 5, entrance: 'A' },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 20, cell: { x: 18, z: 13 } },
@@ -154,9 +162,9 @@ export const waves: WavePlan[] = [
     intent: 'A wide shadow in the dust, alone in the sky.',
     groups: [
       { kind: 'manta', count: 1, interval: 0.9, delay: 5, entrance: 'air1' },
-      { kind: 'thrall', count: 14, interval: 0.9, delay: 12, entrance: 'A' },
-      { kind: 'husk', count: 5, interval: 2.3, delay: 15, entrance: 'B' },
-      { kind: 'skitter', count: 24, interval: 0.35, delay: 21, entrance: 'B' },
+      { kind: 'thrall', count: 12, interval: 1.1, delay: 13, entrance: 'A' },
+      { kind: 'husk', count: 4, interval: 2.8, delay: 16, entrance: 'B' },
+      { kind: 'skitter', count: 20, interval: 0.4, delay: 23, entrance: 'B' },
     ],
     stratagems: [],
   },
@@ -164,10 +172,10 @@ export const waves: WavePlan[] = [
     index: 7, source: 'script',
     intent: 'Swarm in the storm: Broods to break, runners to profit.',
     groups: [
-      { kind: 'brood', count: 3, interval: 4.2, delay: 0, entrance: 'A' },
-      { kind: 'skitter', count: 36, interval: 0.25, delay: 6, entrance: 'B' },
-      { kind: 'dart', count: 12, interval: 0.55, delay: 16, entrance: 'B' },
-      { kind: 'shade', count: 6, interval: 1.1, delay: 24, entrance: 'B' },
+      { kind: 'brood', count: 3, interval: 5.6, delay: 0, entrance: 'A' },
+      { kind: 'skitter', count: 30, interval: 0.3, delay: 7, entrance: 'B' },
+      { kind: 'dart', count: 12, interval: 0.55, delay: 18, entrance: 'B' },
+      { kind: 'shade', count: 6, interval: 1.3, delay: 27, entrance: 'B' },
     ],
     stratagems: [
       { kind: 'decoy_feint', time: 10, entrance: 'A' },
@@ -178,11 +186,12 @@ export const waves: WavePlan[] = [
     index: 8, source: 'script',
     intent: 'Warded plate, walking slowly through the last of the storm.',
     groups: [
-      { kind: 'husk', count: 7, interval: 1.8, delay: 0, entrance: 'A' },
-      { kind: 'warder', count: 2, interval: 3, delay: 2, entrance: 'A' },
-      { kind: 'thrall', count: 18, interval: 0.65, delay: 5, entrance: 'B' },
-      { kind: 'mender', count: 2, interval: 3, delay: 8, entrance: 'A' },
-      { kind: 'wisp', count: 12, interval: 0.5, delay: 22, entrance: 'air2' },
+      { kind: 'husk', count: 6, interval: 2.25, delay: 0, entrance: 'A' },
+      { kind: 'warder', count: 2, interval: 3.75, delay: 3, entrance: 'A' },
+      { kind: 'dart', count: 14, interval: 0.45, delay: 5, entrance: 'B' },
+      { kind: 'mender', count: 2, interval: 3.75, delay: 9, entrance: 'A' },
+      { kind: 'manta', count: 2, interval: 2.25, delay: 18, entrance: 'air1' },
+      { kind: 'wisp', count: 14, interval: 0.25, delay: 25, entrance: 'air2' },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 40, cell: { x: 30, z: 13 } },
@@ -192,12 +201,12 @@ export const waves: WavePlan[] = [
     index: 9, source: 'script',
     intent: 'Broods under a Warder. Do not let it reach the basin whole.',
     groups: [
-      { kind: 'brood', count: 4, interval: 3, delay: 0, entrance: 'B' },
-      { kind: 'warder', count: 2, interval: 3.6, delay: 2, entrance: 'B' },
-      { kind: 'husk', count: 7, interval: 1.8, delay: 3, entrance: 'A' },
-      { kind: 'thrall', count: 16, interval: 0.65, delay: 6, entrance: 'A' },
-      { kind: 'shade', count: 9, interval: 0.85, delay: 21, entrance: 'B' },
-      { kind: 'wisp', count: 9, interval: 0.5, delay: 19, entrance: 'air1' },
+      { kind: 'brood', count: 4, interval: 3.75, delay: 0, entrance: 'B' },
+      { kind: 'warder', count: 2, interval: 4.5, delay: 2, entrance: 'B' },
+      { kind: 'husk', count: 6, interval: 2.25, delay: 4, entrance: 'A' },
+      { kind: 'thrall', count: 14, interval: 0.85, delay: 7, entrance: 'A' },
+      { kind: 'shade', count: 8, interval: 1.05, delay: 23, entrance: 'B' },
+      { kind: 'manta', count: 3, interval: 1.5, delay: 18, entrance: 'air1' },
     ],
     stratagems: [
       { kind: 'shield_escort', time: 14, entrance: 'B' },
@@ -207,10 +216,10 @@ export const waves: WavePlan[] = [
     index: 10, source: 'script',
     intent: 'Sunset. A thin line and a little wing.',
     groups: [
-      { kind: 'wisp', count: 18, interval: 0.4, delay: 0, entrance: 'air1' },
-      { kind: 'manta', count: 2, interval: 3.6, delay: 8, entrance: 'air2' },
-      { kind: 'thrall', count: 21, interval: 0.7, delay: 3, entrance: 'B' },
-      { kind: 'dart', count: 13, interval: 0.55, delay: 13, entrance: 'A' },
+      { kind: 'wisp', count: 22, interval: 0.3, delay: 0, entrance: 'air1' },
+      { kind: 'manta', count: 5, interval: 1.2, delay: 9, entrance: 'air2' },
+      { kind: 'thrall', count: 8, interval: 0.95, delay: 4, entrance: 'B' },
+      { kind: 'dart', count: 10, interval: 0.7, delay: 14, entrance: 'A' },
     ],
     stratagems: [],
   },
@@ -218,12 +227,12 @@ export const waves: WavePlan[] = [
     index: 11, source: 'script',
     intent: 'Gliders on both lanes, plate beneath them.',
     groups: [
-      { kind: 'manta', count: 4, interval: 2.2, delay: 3, entrance: 'air1' },
-      { kind: 'manta', count: 4, interval: 2.2, delay: 12, entrance: 'air2' },
-      { kind: 'husk', count: 9, interval: 1.45, delay: 0, entrance: 'B' },
-      { kind: 'mender', count: 2, interval: 2.75, delay: 5, entrance: 'B' },
-      { kind: 'skitter', count: 38, interval: 0.25, delay: 11, entrance: 'A' },
-      { kind: 'warder', count: 1, interval: 0.55, delay: 3, entrance: 'B' },
+      { kind: 'manta', count: 6, interval: 0.9, delay: 3, entrance: 'air1' },
+      { kind: 'manta', count: 5, interval: 0.9, delay: 14, entrance: 'air2' },
+      { kind: 'husk', count: 3, interval: 2.1, delay: 0, entrance: 'B', elite: true },
+      { kind: 'mender', count: 2, interval: 3.5, delay: 5, entrance: 'B' },
+      { kind: 'skitter', count: 16, interval: 0.25, delay: 12, entrance: 'A' },
+      { kind: 'warder', count: 1, interval: 0.7, delay: 3, entrance: 'B' },
     ],
     stratagems: [
       { kind: 'emp_storm', time: 26, cell: { x: 18, z: 10 } },
@@ -233,12 +242,13 @@ export const waves: WavePlan[] = [
     index: 12, source: 'script',
     intent: 'Broods below, gliders above, and something quiet behind.',
     groups: [
-      { kind: 'brood', count: 5, interval: 2.75, delay: 0, entrance: 'B' },
-      { kind: 'manta', count: 4, interval: 2.2, delay: 6, entrance: 'air2' },
-      { kind: 'manta', count: 4, interval: 2.2, delay: 16, entrance: 'air1' },
-      { kind: 'husk', count: 7, interval: 1.45, delay: 3, entrance: 'A' },
-      { kind: 'warder', count: 2, interval: 3.3, delay: 2, entrance: 'A' },
-      { kind: 'shade', count: 12, interval: 0.7, delay: 25, entrance: 'B' },
+      { kind: 'brood', count: 5, interval: 3.5, delay: 0, entrance: 'B' },
+      { kind: 'manta', count: 5, interval: 0.9, delay: 7, entrance: 'air2' },
+      { kind: 'manta', count: 5, interval: 0.9, delay: 19, entrance: 'air1' },
+      { kind: 'husk', count: 3, interval: 2.1, delay: 3, entrance: 'A', elite: true },
+      { kind: 'warder', count: 2, interval: 4.2, delay: 2, entrance: 'A' },
+      { kind: 'shade', count: 8, interval: 0.9, delay: 27, entrance: 'B' },
+      { kind: 'wisp', count: 20, interval: 0.25, delay: 31, entrance: 'air2' },
     ],
     stratagems: [
       { kind: 'spore_fog', time: 22, cell: { x: 18, z: 13 } },
@@ -250,16 +260,18 @@ export const waves: WavePlan[] = [
     intent: 'Everything on foot, everything on the wing.',
     taunt: 'All of the choir, Warden. Listen how well they keep time.',
     groups: [
-      { kind: 'husk', count: 9, interval: 1.2, delay: 0, entrance: 'A' },
-      { kind: 'husk', count: 2, interval: 3, delay: 6, entrance: 'B', elite: true },
-      { kind: 'brood', count: 5, interval: 3, delay: 2, entrance: 'B' },
-      { kind: 'warder', count: 3, interval: 2.5, delay: 3, entrance: 'A' },
-      { kind: 'mender', count: 3, interval: 2.5, delay: 5, entrance: 'A' },
-      { kind: 'thrall', count: 22, interval: 0.5, delay: 8, entrance: 'B' },
-      { kind: 'manta', count: 4, interval: 2, delay: 11, entrance: 'air1' },
-      { kind: 'manta', count: 4, interval: 2, delay: 17, entrance: 'air2' },
-      { kind: 'wisp', count: 15, interval: 0.3, delay: 26, entrance: 'air2' },
-      { kind: 'dart', count: 13, interval: 0.35, delay: 27, entrance: 'B' },
+      { kind: 'husk', count: 4, interval: 1.55, delay: 0, entrance: 'A' },
+      { kind: 'husk', count: 3, interval: 2.6, delay: 7, entrance: 'B', elite: true },
+      { kind: 'brood', count: 5, interval: 3.9, delay: 2, entrance: 'B' },
+      { kind: 'warder', count: 3, interval: 3.25, delay: 3, entrance: 'A' },
+      { kind: 'mender', count: 3, interval: 3.25, delay: 5, entrance: 'A' },
+      { kind: 'thrall', count: 10, interval: 0.5, delay: 8, entrance: 'B' },
+      { kind: 'manta', count: 7, interval: 0.9, delay: 12, entrance: 'air1' },
+      { kind: 'manta', count: 6, interval: 0.9, delay: 23, entrance: 'air2' },
+      { kind: 'wisp', count: 22, interval: 0.25, delay: 15, entrance: 'air2' },
+      { kind: 'wisp', count: 28, interval: 0.25, delay: 35, entrance: 'air1' },
+      { kind: 'shade', count: 5, interval: 1, delay: 33, entrance: 'B', elite: true },
+      { kind: 'dart', count: 12, interval: 0.45, delay: 30, entrance: 'B' },
     ],
     stratagems: [
       { kind: 'shield_escort', time: 16, entrance: 'B' },

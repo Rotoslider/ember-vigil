@@ -270,7 +270,7 @@ export function buildLife(
         vertexShader: FOG_VERT, fragmentShader: FOG_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       });
-      for (const g of tileSheet(geo, 300)) {
+      for (const g of tileSheet(geo, 420)) {
         const mesh = new THREE.Mesh(g, mat);
         mesh.name = `fog_bank_${i}`;
         mesh.renderOrder = 4 + i * 0.1;

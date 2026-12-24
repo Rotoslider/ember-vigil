@@ -9,12 +9,14 @@ import { pace } from './parts/narration';
 import type { PaceInput } from './parts/narration';
 
 describe('narration pace', () => {
-  const p = (x: Partial<PaceInput>): ReturnType<typeof pace> => pace({ phase: 'read', expect: true, speaking: false, heard: false, sinceAsk: 0, sincePhase: 0, sinceVoice: 1e6, chars: 100, last: false, ...x });
+  const p = (x: Partial<PaceInput>): ReturnType<typeof pace> => pace({ phase: 'read', expect: true, speaking: false, heard: false, missed: false, sinceAsk: 0, sincePhase: 0, sinceVoice: 1e6, chars: 100, last: false, ...x });
   it('holds the text for the voice, but not for long', () => {
     expect(p({ phase: 'wait', sinceAsk: 300 })).toBeNull();
     expect(p({ phase: 'wait', sinceAsk: 300, speaking: true })).toBe('type');
-    expect(p({ phase: 'wait', sinceAsk: 2100 })).toBe('type');
-    expect(p({ phase: 'wait', expect: false })).toBe('type');
+    expect(p({ phase: 'wait', sinceAsk: 7000 })).toBeNull();
+    expect(p({ phase: 'wait', sinceAsk: 8100 })).toBe('mute');
+    expect(p({ phase: 'wait', sinceAsk: 3100, missed: true })).toBe('mute');
+    expect(p({ phase: 'wait', expect: false })).toBe('mute');
   });
   it('never moves on while someone speaks, and soon after they stop', () => {
     expect(p({ speaking: true, heard: true, sincePhase: 1e6, sinceAsk: 1e6 })).toBeNull();
@@ -22,11 +24,10 @@ describe('narration pace', () => {
     expect(p({ heard: true, sinceVoice: 900 })).toBe('next');
     expect(p({ phase: 'type', heard: true })).toBe('finish');
   });
-  it('gives a silent line time to be read, and a late voice time to arrive', () => {
+  it('gives a silent line time to be read', () => {
     expect(p({ expect: false, sincePhase: 2000 })).toBeNull();
     expect(p({ expect: false, sincePhase: 4000 })).toBe('next');
-    expect(p({ sincePhase: 4000, sinceAsk: 5000 })).toBeNull();
-    expect(p({ sincePhase: 4000, sinceAsk: 6000 })).toBe('next');
+    expect(p({ sincePhase: 4000, sinceAsk: 5000 })).toBe('next');
     expect(p({ expect: false, sincePhase: 1e6, last: true })).toBeNull();
   });
 });

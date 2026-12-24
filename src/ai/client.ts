@@ -9,6 +9,11 @@ export interface ThinkingChatRequest extends ChatRequest {
   think?: boolean;
 }
 
+/** `background` marks speech nobody is waiting for: the server does lines a player waits for first. */
+export interface SpeechRequest extends TtsRequest {
+  background?: boolean;
+}
+
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
 const STATUS_TTL_MS = 10_000;
 const STATUS_TIMEOUT_MS = 6_000;
@@ -320,8 +325,8 @@ export function createAiClient(base: string = API_BASE): AiClient {
       return parsed ? { ...result, json: parsed } : result;
     },
 
-    tts(req: TtsRequest): Promise<ArrayBuffer | null> {
-      const init = jsonInit('POST', { text: req.text, speaker: req.speaker, cue: req.cue });
+    tts(req: SpeechRequest): Promise<ArrayBuffer | null> {
+      const init = jsonInit('POST', { text: req.text, speaker: req.speaker, cue: req.cue, background: req.background });
       return call('/tts', init, TTS_TIMEOUT_MS, async (res) =>
         res.ok && res.headers.get('content-type')?.startsWith('audio/') ? res.arrayBuffer() : null,
       );

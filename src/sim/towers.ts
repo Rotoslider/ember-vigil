@@ -10,7 +10,7 @@ import { angleDelta, emit, hyp2, hyp3, turnToward } from './ctx';
 import { removeDronesOf } from './drones';
 import { aimY, spawnProjectile } from './projectiles';
 import { RULES } from './rules';
-import type { BuildCheck, BuildRefusal, EnemyState, TowerInfo, TowerState } from './types';
+import type { BuildCheck, BuildRefusal, EnemyState, TowerInfo, TowerNumbers, TowerPreview, TowerState } from './types';
 
 // local aliases: imported bindings are noticeably slower than locals in hot loops under some loaders
 const TDEFS = TOWERS;
@@ -153,28 +153,37 @@ export function sell(ctx: Ctx, towerId: number): boolean {
   return true;
 }
 
+/** What a mark really does in this mission: tech and mutators applied. */
+function markNumbers(ctx: Ctx, kind: TowerKind, level: number, rangeBuff = 0): TowerNumbers {
+  const lv = TDEFS[kind].levels[level];
+  const mult = towerDamageMult(ctx, kind);
+  const rate = ctx.fx.towerFireRateMult;
+  return {
+    range: lv.range * ctx.fx.towerRangeMult * (1 + rangeBuff),
+    hitDamage: lv.damage * mult * (lv.fireInterval > 0 ? 1 : rate), // continuous attacks: damage per second
+    fireInterval: lv.fireInterval / rate,
+    dps: towerDps(kind, level) * mult * rate,
+    damageMult: mult,
+  };
+}
+
+/** The numbers a new tower of this kind would have (Mk I), for build cards. */
+export function towerPreview(ctx: Ctx, kind: TowerKind): TowerPreview {
+  return { kind, level: 0, minRange: TDEFS[kind].levels[0].minRange ?? 0, ...markNumbers(ctx, kind, 0), next: null };
+}
+
 export function towerInfo(ctx: Ctx, towerId: number): TowerInfo | null {
   const t = ctx.towerById.get(towerId);
   if (!t) return null;
   const def = TDEFS[t.kind];
-  const mult = towerDamageMult(ctx, t.kind);
-  const rate = ctx.fx.towerFireRateMult;
-  const at = (level: number) => {
-    const lv = def.levels[level];
-    return {
-      range: lv.range * ctx.fx.towerRangeMult * (1 + t.rangeBuff),
-      hitDamage: lv.damage * mult,
-      fireInterval: lv.fireInterval / rate,
-      dps: towerDps(t.kind, level) * mult * rate,
-    };
-  };
+  const at = (level: number): TowerNumbers => markNumbers(ctx, t.kind, level, t.rangeBuff);
   const cur = at(t.level);
   const upgradable = t.level < 2 && t.state !== 'upgrading';
   return {
     id: t.id, kind: t.kind, name: def.name, level: t.level, state: t.state, progress: t.progress,
     targeting: t.targeting, targetingModes: TARGETING_MODES.slice(), kills: t.kills, damage: t.damage,
     range: cur.range, minRange: def.levels[t.level].minRange ?? 0, hitDamage: cur.hitDamage,
-    fireInterval: cur.fireInterval, dps: cur.dps,
+    fireInterval: cur.fireInterval, dps: cur.dps, damageMult: cur.damageMult,
     next: t.level < 2 ? at(t.level + 1) : null,
     upgradeCost: upgradable ? towerCost(ctx, t.kind, t.level + 1, true) : null,
     canUpgrade: canUpgrade(ctx, t),
@@ -542,6 +551,9 @@ function attackLob(ctx: Ctx, t: TowerState): void {
   fireEvent(ctx, t, tx, ty, tz, e.id, 1);
 }
 
+/** Launch cells of the Javelin pod per mark (the `muzzle<n>` nodes of tower_javelin_mk1–3.glb): volleys walk through all of them. */
+const JAVELIN_CELLS = [6, 6, 12] as const;
+
 function attackMissile(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
   if (t.cooldown > 0) t.cooldown -= DT;
@@ -559,6 +571,7 @@ function attackMissile(ctx: Ctx, t: TowerState): void {
   t.cooldown = lv.fireInterval / rateOf(ctx, t);
   t.lockT = 0;
   const salvo = towerParam(t.kind, t.level, 'salvo', 1);
+  const cells = JAVELIN_CELLS[t.level] ?? JAVELIN_CELLS[0];
   const speed = towerParam(t.kind, t.level, 'missileSpeed', 32);
   const dmg = lv.damage * towerDamageMult(ctx, t.kind);
   excl.length = 0;
@@ -573,7 +586,7 @@ function attackMissile(ctx: Ctx, t: TowerState): void {
   const sy = t.y + RULES.muzzleHeight + 0.4;
   for (let n = 0; n < salvo; n++) {
     const tg = targets[n % targets.length];
-    t.muzzle = (t.muzzle + 1) % Math.max(1, salvo * 2);
+    t.muzzle = (t.muzzle + 1) % cells;
     // launch up and outward, fanned per missile, then home
     const a = t.yaw + (n - (salvo - 1) / 2) * 0.35;
     const vx = Math.sin(a) * 0.55;

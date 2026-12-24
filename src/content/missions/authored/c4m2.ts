@@ -1,3 +1,19 @@
+/**
+ * c4m2, Dead Air (Hearth Eleven)
+ *
+ * Hand-drawn 40x28 'twin_lanes' map. Two-cell lanes nine cells apart; the pads at the edges of the middle strip are in reach
+ * of a Hexer pulse, the ones in its centre are not, and the outer ramparts serve one lane only. Gate C joins the south lane
+ * late. Both lanes empty into a 10x6 open yard before the Hearth slab; exits north and south.
+ *
+ * Bot results (tools/balance --pairs --seeds 8, no tech): wins, cores kept, cores per seed
+ *   recruit   novice     8/8  6.9/9   4 9 3 9 5 9 7 9
+ *   warden    competent  8/8  7.8/8   8 8 7 7 8 8 8 8
+ *   veteran   competent  6/8  3.3/8   5 5 4 0 3 5 0 4
+ *   nightmare competent  0/8  0.0/7   0 0 0 0 0 0 0 0
+ *   nightmare expert     4/8  2.0/7   0 4 0 0 2 6 0 4
+ *
+ * The lone elite Crusher of wave 11 usually takes its two cores on Veteran.
+ */
 import type { MapDef, WavePlan } from '../../../core/types';
 
 export const map: MapDef = {

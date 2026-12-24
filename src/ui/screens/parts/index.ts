@@ -6,3 +6,4 @@ export type { EmberFieldProps } from './EmberField';
 export { Planet } from './Planet';
 export { MapPreview } from './MapPreview';
 export { useNarration } from './narration';
+export { Incoming } from './Incoming';

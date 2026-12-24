@@ -7,9 +7,10 @@
  * In every early Husk wave the Skitters and Thralls come first: they pay for the answer to the Husk.
  *
  * Bot, 12 seeds (wins, cores kept):
- *   recruit novice 12/12 11.0/11 | warden competent 12/12 9.2/10 | veteran competent 9/12 3.5/10
- *   nightmare competent 0/12 0.0/9 | nightmare expert 10/12 4.1/9
- * On the ladder, except that Veteran keeps 35% of the cores where the target is about 60%.
+ *   recruit novice 12/12 10.9/11 | warden competent 12/12 8.6/10 | veteran competent 10/12 4.8/10
+ *   nightmare competent 1/12 0.1/9 | nightmare expert 11/12 5.0/9
+ * Warden is on target. Veteran wins often enough but keeps 48% of the cores (target about 60%); the Nightmare expert does
+ * a little better than its target.
  *
  * Every group sets `elite` on purpose: without the field the sim rolls whole groups elite once elites unlock (ELITE.firstWave).
  */
@@ -30,7 +31,7 @@ export const map: MapDef = {
     '....=#B##B#B=##B#=B#........##..',
     '...#=B###B##=B#.#=B#...##...###.',
     '...B=========B#.#=B##BB##BB####.',
-    '...##B#######B#oo=oo#BB##B#####.',
+    '...##BB#BB#BBB#oo=oo#BB##B#####.',
     '....###BB#BB##.ooooo##.B##B####.',
     '....##BBBBBB#.Boooo=========HH#.',
     '....##BBBBBB#.#ooooo#B##BB#BHH#.',

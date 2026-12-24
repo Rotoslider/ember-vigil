@@ -64,7 +64,7 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
     const beacons = sim.state.towers.filter((t) => t.kind === 'beacon' && t.state === 'active');
     const accuracy = intelAccuracy(launch.difficulty, beacons, services.profile().tech);
     // Same seed as Advisor.intel(), so VESTA talks about the numbers on screen.
-    const preview = previewOf(plan, accuracy, new Rng(ctx.seed ^ 0x1e7e1));
+    const preview = previewOf(plan, accuracy, new Rng(ctx.seed ^ 0x1e7e1), ctx);
     hub.preview = preview;
     hud.setPreview(preview.map((e): HudWave['preview'][number] => ({ ...e, name: ENEMIES[e.kind].name, description: ENEMIES[e.kind].description })));
     hud.setIntent(intentText(preview, accuracy));

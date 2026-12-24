@@ -21,7 +21,8 @@ Every screen outside a mission, on top of the VIGIL OS library (`../README.md`).
 - `Logo` (`width` rem, `ignite`), `EmberCore`, `EmberField` (sparks, optional `burst`), `Planet` (CPU-painted once per biome, cached), `MapPreview` (schematic of any `MapDef`; "Survey pending" when it has no cells).
 - `meta.ts`: biome and difficulty presentation, mission status, medals. `menuMemory` keeps the chosen difficulty and mission between screens.
 - `narration.ts`: `useNarration({ screen, id, lines, delay?, loop? })` reads lines aloud and keeps text, portrait and voice together. It calls
-  `speakLine` / `stopVoice` and follows `menuSpeaking`; the pure `pace()` holds the timing. The text waits up to 2 s for a voice; without one, reading time sets the pace.
+  `speakLine` / `stopVoice` and follows `menuSpeaking`; the pure `pace()` holds the timing. The text is held for the voice, under "Incoming transmission" (`Incoming.tsx`), for up to 8 s (3 s after a miss). After that the voice is
+  called off with `stopVoice` before the text types, so it never joins a line half-way; the next line is voiced again.
   It stops when `state.screen` changes, **not** on unmount: the outgoing screen outlives the change by 0.4 s and would cut off the next screen's first line.
 - `nav.ts`: `useSpatialNav()` moves focus with the arrows. `usePrimaryKey(fn)` binds Enter to the main action unless the focus was placed by keyboard. Do not use `:focus-visible` for that: Chrome turns it on for a mouse-focused button as soon as a key goes down.
 

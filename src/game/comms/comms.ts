@@ -2,8 +2,9 @@
 import { VOICE_PRIORITY, type AdvisorSituation } from '../../ai';
 import { BARKS, enemySeen, towerBuilt, type BarkSituation } from '../../content';
 import type { DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, TowerKind } from '../../core/types';
-import { ENEMIES, STRATAGEMS } from '../../data';
+import { ENEMIES, STRATAGEMS, TOWERS } from '../../data';
 import type { SimEvent } from '../../sim';
+import type { AlertHud } from '../mission';
 import type { MissionModule, MissionRuntime } from '../types';
 import { BeatRunner, linesInOrder } from './beats';
 import { DigestBuilder, canSee } from './digest';
@@ -18,6 +19,8 @@ const PREWARM_WAIT_MS = 5000;
 /** After a scripted beat, the Advisor does not mention the same thing for this long (real seconds). */
 const COVER_SEC = 15;
 const INTEL_AFTER = 7;
+/** Real seconds between two alerts about a jammed tower. */
+const JAM_ALERT_EVERY = 10;
 /** The final words may take this long; the session gives modules 10 s. */
 const FAREWELL_MS = 8500;
 /** Lines that must be instant even though no script contains them. */
@@ -40,7 +43,8 @@ function coveredBy(t: DialogueTrigger): string[] {
 }
 
 export async function createCommsModule(rt: MissionRuntime): Promise<MissionModule> {
-  const { sim, hud, launch, services } = rt;
+  const { sim, launch, services } = rt;
+  const hud = rt.hud as AlertHud;
   const { mission } = launch;
   const { ui, ai } = services;
   const hub = acquireHub(rt);
@@ -59,6 +63,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
   let intelAt = -1;
   let intelTold = -1;
   let busy = 0;
+  let jamAlertAt = 0;
 
   hub.filter = (meta) => !over && (covered.get(meta.situation) ?? -1) < clock;
 
@@ -84,7 +89,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       play(runner.seen(e.kind));
       if (known.has(e.kind)) continue;
       known.add(e.kind);
-      if (ENEMIES[e.kind].size !== 'boss') hud.pushAlert(`New contact: ${ENEMIES[e.kind].name}`, 'info');
+      if (ENEMIES[e.kind].size !== 'boss') hud.pushAlert(`New contact: ${ENEMIES[e.kind].name}`, 'info', { x: e.x, z: e.z });
     }
   }
 
@@ -92,16 +97,18 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     if (e.type === 'gameOver') hub.silence(); // the verdict does not wait behind chatter
     const scripted = play(runner.match(e));
     switch (e.type) {
-      case 'coreGrabbed': hud.pushAlert('Core taken', 'warn'); break;
-      case 'coreLost': hud.pushAlert(e.remaining > 0 ? `Core lost, ${e.remaining} left` : 'The last core is lost', 'danger'); break;
+      case 'coreGrabbed': hud.pushAlert('Core taken', 'warn', 'core'); break;
+      case 'coreDropped': hud.pushAlert('Core dropped', 'info', 'core'); break;
+      case 'coreLost': hud.pushAlert(e.remaining > 0 ? `Core lost, ${e.remaining} left` : 'The last core is lost', 'danger', 'core'); break;
       case 'enemySpawn':
-        if (ENEMIES[e.kind].size === 'boss') hud.pushAlert(`${ENEMIES[e.kind].name} has entered the field`, 'danger');
+        if (ENEMIES[e.kind].size === 'boss') hud.pushAlert(`${ENEMIES[e.kind].name} has entered the field`, 'danger', { x: e.x, z: e.z });
         break;
       case 'stratagem': {
         // Storms and hexes warn first; the others only have a start.
         const warned = e.kind === 'emp_storm' || e.kind === 'tower_hex' || e.kind === 'burrow_strike';
         if (e.phase !== (warned ? 'warn' : 'start')) break;
-        hud.pushAlert(`Stratagem: ${STRATAGEMS[e.kind].name}`, 'warn');
+        // Enrage is everywhere at once; the others happen somewhere.
+        hud.pushAlert(`Stratagem: ${STRATAGEMS[e.kind].name}`, 'warn', e.kind === 'enrage' ? undefined : { x: e.x, z: e.z });
         notify('stratagem');
         break;
       }
@@ -114,7 +121,15 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
         if (e.level === 0 && !builtKinds.has(e.kind)) { builtKinds.add(e.kind); notify(towerBuilt(e.kind)); }
         else if (e.level > 0) notify(e.level === 2 ? 'towerMaxed' : 'towerUpgraded');
         break;
-      case 'towerJammed': notify('towerJammed'); break;
+      case 'towerJammed': {
+        notify('towerJammed');
+        // Storms and hexes have announced themselves. Hexers jam tower after tower: one alert covers a spell of it.
+        const t = e.source === 'hexer' || e.source === 'seraph' ? sim.state.towers.find((k) => k.id === e.id) : undefined;
+        if (!t || clock < jamAlertAt) break;
+        jamAlertAt = clock + JAM_ALERT_EVERY;
+        hud.pushAlert(`${TOWERS[t.kind].name} jammed`, 'warn', { x: t.x, z: t.z });
+        break;
+      }
       case 'bossPhase': notify('bossPhase'); break;
       case 'enemyDeath': if (ENEMIES[e.kind].size === 'boss') notify('bossKilled'); break;
       case 'abilityUsed': notify(e.kind === 'orbital_lance' ? 'orbitalLance' : e.kind === 'overclock' ? 'overclock' : 'recallPulse'); break;
@@ -203,8 +218,8 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
   const script = linesInOrder(mission.dialogue);
   const urgent = URGENT.flatMap((s) => [...(BARKS[s].vesta ?? [])]);
   const opening = script.slice(0, 4);
-  const first = voice.prewarm(opening, { signal: stop.signal });
-  void first.then((n) => { if (n || !opening.length) void hub.warm([...script.slice(4), ...urgent], stop.signal); });
+  const first = voice.prewarm(opening, { signal: stop.signal, urgent: true });
+  void first.then((n) => { if (n || !opening.length) void hub.warm([...script.slice(4), ...urgent, ...mission.debriefWin, ...mission.debriefLoss], stop.signal); });
   let bootTimer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([first, new Promise((r) => { bootTimer = setTimeout(r, PREWARM_WAIT_MS); })]);
   clearTimeout(bootTimer);

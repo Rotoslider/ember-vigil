@@ -70,7 +70,7 @@ export class CommsHub {
       onLine: (line, meta) => {
         if (this.filter && !this.filter(meta)) return;
         const urgent = meta.priority >= 3;
-        void this.say(line, { priority: urgent ? ALERT_PRIORITY : VOICE_PRIORITY.comms, interrupt: urgent, maxWaitMs: 6000, fromAdvisor: true });
+        void this.say(line, { priority: urgent ? ALERT_PRIORITY : VOICE_PRIORITY.comms, interrupt: urgent, maxWaitMs: 6000, fromAdvisor: true, live: meta.source === 'llm' });
       },
     });
     this.advisor.reset(knownKinds(services.profile().codex));
@@ -103,7 +103,7 @@ export class CommsHub {
   answer(line: DialogueLine): void {
     this.rt.hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
     const priority = VOICE_PRIORITY.reply + Math.min(0.9, ++this.replies / 1000);
-    void this.say(line, { priority, interrupt: this.stories === 0, fromAdvisor: true, shown: true });
+    void this.say(line, { priority, interrupt: this.stories === 0, fromAdvisor: true, shown: true, live: true });
   }
 
   /** Fetch speech that will be needed later, one line at a time, only while nobody waits for a voice (TTS is single-stream). */

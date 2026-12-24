@@ -20,6 +20,7 @@ export type HudAction =
   | { do: 'ability'; kind: AbilityKind }
   | { do: 'speed'; dir: 1 | -1 }
   | { do: 'core'; index: number }
+  | { do: 'point'; x: number; z: number }
   | { do: 'cancel' | 'pause' | 'upgrade' | 'sell' | 'targeting' | 'callWave' | 'rewind' | 'hearth' | 'comms' | 'talk' | 'fps' };
 
 export interface KeyLike { code: string; key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
@@ -93,15 +94,10 @@ export function corePips(c: Cores): CoreState[] {
   while (out.length < c.total) out.push('lost');
   return out;
 }
-/**
- * Which `focusCore` calls bring the camera to pip `index`; null when that core is not out in the field.
- * The HUD knows how many cores are out, not which: the session ignores indices of cores that are at home,
- * so every index is offered and the one that was asked for goes last and wins if it is valid.
- */
-export function coreFocusOrder(c: Cores, index: number): number[] | null {
-  const pips = corePips(c);
-  if (pips[index] !== 'loose' && pips[index] !== 'carried') return null;
-  return [...pips.keys()].filter((i) => i !== index).concat(index);
+/** Is the core behind pip `index` out in the field? `focusCore` takes the same index (HUD order). */
+export function coreIsOut(c: Cores, index: number): boolean {
+  const pip = corePips(c)[index];
+  return pip === 'loose' || pip === 'carried';
 }
 /** The pip to look at when an alert about a core is clicked: a carried one first. -1 when none is out. */
 export const urgentCore = (c: Cores): number => (c.carried > 0 ? c.home + c.loose : c.loose > 0 ? c.home : -1);
@@ -209,12 +205,15 @@ export function runAction(bridge: UiBridge, a: HudAction, quiet = false): void {
       cmd.focusHearth();
       return;
     case 'core': {
-      const order = coreFocusOrder(hud.cores, a.index);
-      if (!order) return;
+      if (!coreIsOut(hud.cores, a.index)) return;
       ok();
-      for (const i of order) cmd.focusCore(i);
+      cmd.focusCore(a.index);
       return;
     }
+    case 'point':
+      ok();
+      cmd.focusPoint(a.x, a.z);
+      return;
     case 'comms':
       focusComms();
       return;

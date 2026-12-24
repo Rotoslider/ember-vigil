@@ -5,7 +5,7 @@
  */
 import type { AbilityKind, Speaker, TowerKind } from '../../core/types';
 import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
-import type { CommsEntry, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, HudWave } from '../../core/ui';
+import type { CommsEntry, HudAbility, HudAlert, HudSelection, HudStatRow, HudState, HudTowerOption, HudWave } from '../../core/ui';
 import { ABILITIES, ENEMIES, TOWERS } from '../../data';
 import type { Sim } from '../../sim';
 import type { HudController, MissionLaunch, Services } from '../types';
@@ -36,7 +36,15 @@ export interface HudInputs {
   anchor: { x: number; y: number } | null;
 }
 
-export interface MissionHud extends HudController {
+/**
+ * HudController with alert targets. The contract in src/game/types.ts is frozen without the third argument,
+ * so modules that have a target cast to this.
+ */
+export interface AlertHud extends HudController {
+  pushAlert(text: string, level: HudAlert['level'], focus?: HudAlert['focus']): void;
+}
+
+export interface MissionHud extends AlertHud {
   /** Real-time tick: expires alerts, syncs at 10 Hz, moves the selection anchor every frame. */
   update(dt: number, input: HudInputs): void;
   /** Write the signal now (after a command). */
@@ -93,13 +101,18 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
     else simIntent = sim.getWavePlan(next)?.intent ?? '';
   }
 
+  /** Tech and mutators are fixed for the mission, so a card's text never changes. */
+  const cards = new Map<TowerKind, { description: string; stats: HudStatRow[] }>(
+    TOWER_KINDS.map((kind) => [kind, { description: TOWERS[kind].description, stats: statRows(sim.towerPreview(kind)) }]),
+  );
+
   function buildMenu(prev: HudTowerOption[]): HudTowerOption[] {
     return stableList(prev, TOWER_KINDS.map((kind) => {
       const def = TOWERS[kind];
       const cost = sim.canBuild(kind, -1, -1).cost;
       return {
         kind, name: def.name, role: def.role, cost, color: def.color, hotkey: TOWER_HOTKEYS[kind],
-        affordable: s.flux >= cost, unlocked: sim.options.allowedTowers.includes(kind),
+        affordable: s.flux >= cost, unlocked: sim.options.allowedTowers.includes(kind), ...cards.get(kind),
       };
     }));
   }
@@ -142,6 +155,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       index: w.index + 1, total: w.total, inProgress: w.inProgress, countdown: Math.round(w.countdown * 10) / 10,
       enemiesAlive: w.alive, enemiesRemaining: w.remaining, preview: preview ?? (useSim ? simPreview : EMPTY_PREVIEW),
       intent: intent ?? (useSim ? simIntent : ''), canCallEarly: w.canCallEarly && !w.inProgress && s.outcome === 'playing', earlyBonus: Math.round(w.earlyBonus),
+      waveSize: w.total_units, countdownTotal: w.countdownTotal,
     };
     return same(prev, next) ? prev : next;
   }
@@ -161,10 +175,14 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   }
 
   const hud: MissionHud = {
-    pushAlert(text, level) {
+    pushAlert(text, level, focus) {
       const last = alerts[alerts.length - 1];
-      if (last && last.text === text) { alertExpiry.set(last.id, clock + ALERT_LIFE[level]); return; }
-      const a: HudAlert = { id: nextId++, text, level };
+      if (last && last.text === text) {
+        alertExpiry.set(last.id, clock + ALERT_LIFE[level]);
+        if (focus && focus !== last.focus) { alerts = [...alerts.slice(0, -1), { ...last, focus }]; dirty = true; } // look at the latest one
+        return;
+      }
+      const a: HudAlert = focus ? { id: nextId++, text, level, focus } : { id: nextId++, text, level };
       alertExpiry.set(a.id, clock + ALERT_LIFE[level]);
       alerts = [...alerts, a].slice(-MAX_ALERTS);
       dirty = true;

@@ -11,8 +11,8 @@ import { analyzeDefense, laneFraction, onLane, plural, travelTime } from './anal
 import type { DefenseProfile, Insight } from './analysis';
 import { groupCost } from './budget';
 import { fillBudget, isSupport, makeElite, makeGroup, startNow } from './compose';
-import { PLAN_LIMITS, isBoss, isFlyer, maxWaveDuration } from './limits';
-import { cleanText, emergencyGroup, keyTower, legalizeGroups, legalizeStratagems, safeBudget, topKillZone, towerCluster, usableStratagems } from './sanitize';
+import { FIRST_FLIGHT_CAP, PLAN_LIMITS, isBoss, isFlyer, maxWaveDuration } from './limits';
+import { cleanText, emergencyGroup, isFirstFlight, keyTower, legalizeGroups, legalizeStratagems, safeBudget, topKillZone, towerCluster, usableStratagems } from './sanitize';
 import { pickTaunt } from './taunts';
 import type { TauntKey } from './taunts';
 
@@ -105,15 +105,23 @@ export function composeGroups(
   const top: Insight | undefined = profile.insights.find((i) => Object.entries(i.kinds).some(([k, v]) => v > 0 && all.has(k as EnemyKind)));
   const fighter = (k: EnemyKind): boolean => !isSupport(k) && affordable(k);
   const sure = !!top && top.strength * aggr > 0.4;
-  const best = argmax(all, fighter);
+  // The first flyers of a mission are a probe beside a ground wave, never what the wave is built on.
+  let wings = isFirstFlight(ctx) ? FIRST_FLIGHT_CAP[ctx.difficulty] ?? FIRST_FLIGHT_CAP.warden : Infinity;
+  const walks = wings < Infinity && [...all.keys()].some((k) => !isFlyer(k) && fighter(k));
+  const leads = (k: EnemyKind): boolean => fighter(k) && !(walks && isFlyer(k));
+  const best = argmax(all, leads);
   let lead = best;
   if (!(sure && rng.chance(0.45 + cunning)) && !rng.chance(0.3)) {
-    lead = weighted(rng, [...all].filter(([k]) => fighter(k))) ?? best;
+    lead = weighted(rng, [...all].filter(([k]) => leads(k))) ?? best;
   }
   const picks: EnemyKind[] = lead ? [lead] : [];
   const bodies = tier < 2 ? 1 : 1 + rng.int(0, 1) + (tier >= 10 ? 1 : 0);
   for (let i = 0; i < bodies; i++) {
     const k = weighted(rng, [...all].filter(([q]) => fighter(q) && !picks.includes(q)));
+    if (k) picks.push(k);
+  }
+  if (walks && picks.slice(1).every(isFlyer)) {
+    const k = weighted(rng, [...all].filter(([q]) => leads(q) && !picks.includes(q)));
     if (k) picks.push(k);
   }
   const mainLane = ctx.entrances.length
@@ -147,7 +155,8 @@ export function composeGroups(
   let carry = 0;
   picks.forEach((k, i) => {
     const purse = (left * weights[i]) / sum + carry;
-    const n = Math.min(44, Math.floor(purse / unitThreat(k)));
+    const n = Math.min(44, Math.floor(purse / unitThreat(k)), isFlyer(k) ? wings : Infinity);
+    if (isFlyer(k)) wings -= n;
     carry = purse - n * unitThreat(k);
     if (n < 1) return;
     const fast = ENEMIES[k].speed >= 6;
@@ -175,9 +184,10 @@ export function composeGroups(
     }
   });
 
-  fillBudget(groups, total, { elites: tier >= 8 });
+  const probe = walks ? groups.filter((g) => isFlyer(g.kind)) : [];
+  fillBudget(groups.filter((g) => !probe.includes(g)), total - probe.reduce((s, g) => s + groupCost(g), 0), { elites: tier >= 8 });
   startNow(groups);
-  return { groups: legalizeGroups(groups, total, ctx.waveIndex), lead, mainLane };
+  return { groups: legalizeGroups(groups, total, ctx.waveIndex, [], ctx), lead, mainLane };
 }
 
 /** Threat walking through each entrance. */

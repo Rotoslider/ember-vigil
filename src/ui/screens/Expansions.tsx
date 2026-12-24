@@ -1,6 +1,5 @@
 /** Expansions: campaigns ATLAS has written, and a desk to commission another. */
 import type { VNode } from 'preact';
-import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignDef } from '../../core/types';
 import { Badge, Button, Panel, Portrait, ProgressBar, ScreenShell, ScrollArea, TextInput, TypeText } from '../components';
@@ -16,9 +15,6 @@ function Log({ lines }: { lines: readonly string[] }): VNode {
   return <div class="ev-exp__log">{lines.slice(from).map((l, i) => <p key={from + i} class={from + i === lines.length - 1 ? 'is-new' : ''}>{from + i === lines.length - 1 ? <TypeText text={l} cps={80} /> : l}</p>)}</div>;
 }
 
-/** The wish being written. Kept here because the player may leave the screen, and the bridge does not repeat it. */
-const lastWish = signal('');
-
 export function Expansions(): VNode {
   const { state, commands: cmd } = useBridge();
   const [prompt, setPrompt] = useState('');
@@ -28,6 +24,7 @@ export function Expansions(): VNode {
   const ai = state.ai.value;
   const job = state.expansion.value;
   const writing = job.status === 'writing';
+  const wish = job.prompt ?? '';
   // open what has just been written
   const was = useRef(job.status);
   useEffect(() => {
@@ -38,7 +35,6 @@ export function Expansions(): VNode {
   const send = (text = prompt): void => {
     const p = text.trim();
     if (!p || writing || !ai.llm) return;
-    lastWish.value = p;
     cmd.generateExpansion(p);
     setPrompt('');
   };
@@ -58,7 +54,7 @@ export function Expansions(): VNode {
             </div>
             {writing ? (
               <div class="ev-col ev-gap-4">
-                {lastWish.value && <p class="ev-t-body ev-t-bright">“{lastWish.value}”</p>}
+                {wish && <p class="ev-t-body ev-t-bright">“{wish}”</p>}
                 <ProgressBar tone="green" value={job.progress} indeterminate={job.progress <= 0} label="Writing" valueText={fmtPct(job.progress)} />
                 <Log lines={job.log} />
               </div>
@@ -69,9 +65,10 @@ export function Expansions(): VNode {
                     <Icon name="warning" size={1.75} />
                     <div class="ev-col ev-gap-2 ev-grow">
                       <b>The commission failed</b><p>{job.error ?? 'ATLAS stopped before the campaign was finished.'}</p>
+                      {wish && <p class="ev-t-bright">“{wish}”</p>}
                       {job.log.length > 0 && <small>Last heard: {job.log[job.log.length - 1]}</small>}
                     </div>
-                    {lastWish.value && <Button size="sm" tone="red" icon={<Icon name="restart" />} disabled={!ai.llm} onClick={() => send(lastWish.value)}>Try again</Button>}
+                    {wish && <Button size="sm" tone="red" icon={<Icon name="restart" />} disabled={!ai.llm} onClick={() => send(wish)}>Try again</Button>}
                   </div>
                 )}
                 <TextInput block rows={5} maxLength={600} tone="green" value={prompt} disabled={!ai.llm} onInput={setPrompt} onSubmit={() => send()} aria-label="Campaign idea" placeholder="Four missions on a frozen moon. The Chorus got there first." />

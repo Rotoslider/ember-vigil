@@ -229,13 +229,14 @@ export const COMBAT: Record<string, EffectDef> = {
   missile_launch: {
     color: COL.amber,
     emitters: [
-      { p: T.FLASH_T, tint: true, n: 1, life: 0.12, size: 2.0 },
-      { p: T.STAR_T, tint: true, n: 1, life: 0.1, size: 2.4 },
+      // a salvo fires up to 12 of these within a second from one pod: each one is kept small so the pod does not white out
+      { p: T.FLASH_T, tint: true, n: 1, life: 0.1, size: 1.3, alpha: 0.7 },
+      { p: T.STAR_T, tint: true, n: 1, life: 0.09, size: 1.7, alpha: 0.7 },
       { p: T.FIRE, n: 5, cone: [150, 180], speed: [4, 10], life: [0.25, 0.45], size: [0.5, 0.9] },
       { p: T.SMOKE_GREY, n: 10, cone: [130, 180], speed: [2, 7], life: [0.9, 1.7], size: [0.6, 1.2] },
       { p: T.SPARK, n: 10, cone: [140, 180], speed: [5, 14], life: [0.3, 0.7], size: 0.045 },
     ],
-    lights: [{ color: 'tint', intensity: 160, radius: 10, life: 0.15 }],
+    lights: [{ color: 'tint', intensity: 55, radius: 9, life: 0.12 }],
   },
   missile_trail: {
     color: COL.amber,

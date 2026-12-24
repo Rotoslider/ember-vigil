@@ -1,6 +1,6 @@
 /** createSim(): wires the modules into the fixed-step loop, the command surface and checkpoints. */
 import { SIM_DT } from '../core/types';
-import type { AbilityKind, TargetingMode, TowerKind, Vec2, WaveContext, WavePlan } from '../core/types';
+import type { AbilityKind, TargetingMode, TowerKind, Vec2, WavePlan } from '../core/types';
 import { Rng } from '../core/util';
 import {
   DIFFICULTY, INTEREST, computeScore, interestGain, interestRate, mutatorEffects, mutatorScoreMult, resolveEffects,
@@ -15,9 +15,9 @@ import { beginEnemyTick, rebuildBuckets, updateEnemies } from './enemies';
 import { Grid } from './grid';
 import { updateProjectiles } from './projectiles';
 import { RULES } from './rules';
-import { TARGETING_MODES, build, canBuild, sell, towerInfo, updateTowers, upgrade } from './towers';
+import { TARGETING_MODES, build, canBuild, sell, towerInfo, towerPreview, updateTowers, upgrade } from './towers';
 import type {
-  BuildCheck, HitRecord, SimEvent, SimOptions, SimSnapshot, SimState, SimSummary, TowerInfo, WavePreviewEntry,
+  BuildCheck, HitRecord, SimEvent, SimOptions, SimSnapshot, SimState, SimSummary, SimWaveContext, TowerInfo, TowerPreview, WavePreviewEntry,
 } from './types';
 import {
   callNextWave, emptyWaveRuntime, finishWaveTick, initWaves, resolvePlan, setWavePlan, updateWaves, waveContext, wavePreview,
@@ -43,7 +43,7 @@ export interface Sim {
   useAbility(kind: AbilityKind, x: number, z: number, dirX?: number, dirZ?: number): boolean;
   callNextWave(): boolean;
 
-  getWaveContext(waveIndex: number): WaveContext;
+  getWaveContext(waveIndex: number): SimWaveContext;
   /** Supply/replace the plan of a future wave (ignored for waves that already started). Used verbatim. */
   setWavePlan(plan: WavePlan): void;
   /** The plan that will run / ran for a wave (explicit, scripted-scaled or fallback), or null out of range. */
@@ -56,6 +56,8 @@ export interface Sim {
   /** Route Hearth → nearest exit (what a carrier will walk). */
   exitPreview(): Vec2[];
   towerStats(towerId: number): TowerInfo | null;
+  /** What a new tower of this kind would do (Mk I, tech and mutators applied). */
+  towerPreview(kind: TowerKind): TowerPreview;
   /** Tower id standing on a cell (0 = none). */
   towerAt(cx: number, cz: number): number;
   /** Surface height (m) at a world position, ramps included. */
@@ -277,6 +279,7 @@ export function createSim(opts: SimOptions): Sim {
     },
     exitPreview: () => grid.trace(grid.hearthCells[0], grid.toExit),
     towerStats: (towerId) => towerInfo(ctx, towerId),
+    towerPreview: (kind) => towerPreview(ctx, kind),
     towerAt: (cx, cz) => (grid.inside(cx, cz) ? grid.towerAt[cz * grid.w + cx] : 0),
     heightAt: (x, z) => grid.heightAt(x, z),
     summary(): SimSummary {

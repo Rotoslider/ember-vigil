@@ -45,7 +45,7 @@ export const DEFAULT_CONFIG: ServerConfig = {
     voicesPath: '/v1/voices',
     timeoutMs: 30_000,
     concurrency: 1,
-    maxCacheMb: 1024,
+    maxCacheMb: 4096,
     voices: {},
   },
   stt: { url: '', format: 'openai', model: 'whisper-1', apiKey: '', timeoutMs: 20_000 },

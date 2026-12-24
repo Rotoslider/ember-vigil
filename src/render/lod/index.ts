@@ -60,16 +60,17 @@ export class LodSet {
   }
 
   /** Level for casting into a cascade: no finer than its map can hold or the camera can tell. */
-  forShadow(distance: number, cascade: THREE.Camera): THREE.BufferAttribute {
+  forShadow(distance: number, cascade: THREE.Camera, least = 0): THREE.BufferAttribute {
     const c = cascade as THREE.OrthographicCamera;
     const texel = c.isOrthographicCamera ? (c.right - c.left) / lodView.shadowMapSize : 0;
-    return this.forError(Math.max(distance * lodView.metresPerPixel * 1.5, texel * 1.25));
+    return this.forError(Math.max(distance * lodView.metresPerPixel * 1.5, texel * 1.25, least));
   }
 }
 
-/** Let a shadow caster choose its level for every cascade it is drawn into. `distance` = nearest copy to the camera. */
-export function castWithLod(mesh: THREE.Mesh, lods: LodSet, distance: () => number): void {
-  mesh.onBeforeShadow = (_renderer, _object, _camera, shadowCamera) => { mesh.geometry.index = lods.forShadow(distance(), shadowCamera); };
+/** Let a shadow caster choose its level for every cascade it is drawn into. `distance` = nearest copy to the camera,
+ *  `least` = deviation that is always fine, metres. */
+export function castWithLod(mesh: THREE.Mesh, lods: LodSet, distance: () => number, least = 0): void {
+  mesh.onBeforeShadow = (_renderer, _object, _camera, shadowCamera) => { mesh.geometry.index = lods.forShadow(distance(), shadowCamera, least); };
 }
 
 // ───────────────────────────────────────────────────────────── worker pool

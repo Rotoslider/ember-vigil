@@ -65,8 +65,11 @@ const outline = await writeExpansion(ai, wish, { onLog });
 
 **Voice**
 - Call `AudioApi.resume()` from a user gesture first. A line that never ends is dropped after its length plus 4 s.
-- A line waits 5 s for its speech, then goes out as a subtitle. `prewarm()` scripted lines during loading;
+- A line waits 5 s for its speech, then goes out as a subtitle. `prewarm()` scripted lines during loading (background requests, which the server
+  serves after lines somebody waits for);
   barks used in emergencies are worth it too (`BARKS.coreLost`, `lastCore`, `firstCoreTaken`, `bossSpawn`).
+- `speak(line, { live: true })` for text a model has just written: it is fetched and played sentence by sentence, so the first is heard
+  sooner. Never for scripted lines: those are baked whole (`npm run voices`, docs/VOICES.md) and would miss the cache.
 - Only one owner: do not call `audio.voice.play` elsewhere, or lines will cut each other off.
 
 **Expansions**

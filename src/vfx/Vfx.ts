@@ -173,7 +173,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     this.tracers = new Tracers(this.line);
     this.beams = new Beams(this.line);
     this.shock = new Shockwaves(this.line);
-    this.decals = new Decals(this.line);
+    this.decals = new Decals(this.line, this.shared);
     this.texts = new FloatingText(uTime);
     this.lights = new LightPool(engine.scene, opts.lightBudget ?? 8, flashPos, flashCol);
     this.root.name = 'vfx';

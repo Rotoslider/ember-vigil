@@ -22,9 +22,10 @@ import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
 import type { Backdrop } from './backdrop';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, loadAuthored, nextOpenMission } from './campaign';
 import { createCurtain, showNotice } from './curtain';
-import { createExpansion, loadExpansions, saveExpansion } from './expansions';
+import { createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
 import { createLoadingFeed } from './loading';
 import type { LoadingFeed } from './loading';
+import { linesInOrder } from '../comms/beats';
 import { createNarrator } from './narrator';
 import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
@@ -223,7 +224,8 @@ export async function startApp(): Promise<void> {
     if (!ref || !isUnlocked(ref, state.profile.peek())) { uiSound('error'); return; }
     state.briefing.value = briefingFor(ref, difficulty, state.profile.peek());
     goMenu('briefing');
-    narrator?.prewarm(ref.mission.briefing);
+    // then the opening of the mission itself, so that launching does not wait for it
+    narrator?.prewarm([...ref.mission.briefing, ...linesInOrder(ref.mission.dialogue).slice(0, 8)]);
   }
 
   // ─────────────────────────────────────────────── launching
@@ -445,7 +447,8 @@ export async function startApp(): Promise<void> {
   async function generateExpansion(prompt: string): Promise<void> {
     const wish = prompt.trim();
     if (!wish || state.expansion.peek().status === 'writing') return;
-    state.expansion.value = { status: 'writing', progress: 0, log: [], error: null };
+    state.expansion.value = { status: 'writing', progress: 0, log: [], error: null, prompt: wish };
+    void saveJob(ai, state.expansion.peek());
     // The Expansions screen may also follow `loading`; leave that alone while a mission is using it.
     const mirror = (): void => {
       if (launching || state.screen.peek() === 'loading') return;
@@ -465,10 +468,13 @@ export async function startApp(): Promise<void> {
       });
       state.campaigns.value = [...state.campaigns.peek().filter((c) => c.id !== made.id), made];
       if (!(await saveExpansion(ai, made))) console.warn('[app] the expansion could not be saved; it is available until the page closes');
-      patch({ ...IDLE_EXPANSION, progress: 1 });
+      state.expansion.value = { ...IDLE_EXPANSION, progress: 1 };
+      mirror();
+      void saveJob(ai, null);
     } catch (e) {
       console.error('[app] expansion failed', e);
       patch({ status: 'failed', error: 'ATLAS lost the thread. Try again, or ask for something else.' });
+      void saveJob(ai, state.expansion.peek());
     }
   }
 
@@ -479,6 +485,11 @@ export async function startApp(): Promise<void> {
       if (live()) (session?.commands[name] as ((...a: unknown[]) => void) | undefined)?.(...args);
     }) as MissionCommands[K];
   }
+  const focusPoint: UiCommands['focusPoint'] = (x, z) => {
+    if (!live() || !session) return;
+    const { world, focusCamera } = session.runtime;
+    focusCamera({ x, y: world.heightAt(x, z), z });
+  };
   const commands: UiCommands = {
     goto, openBriefing, startMission, startSkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
     generateExpansion: (prompt) => void generateExpansion(prompt),
@@ -494,7 +505,7 @@ export async function startApp(): Promise<void> {
     setTargeting: toSession('setTargeting'), deselect: toSession('deselect'), aimAbility: toSession('aimAbility'),
     setSpeed: toSession('setSpeed'), togglePause: toSession('togglePause'), setPauseMenu: toSession('setPauseMenu'),
     callNextWave: toSession('callNextWave'), rewindCheckpoint: toSession('rewindCheckpoint'), askAdvisor: toSession('askAdvisor'),
-    talk: toSession('talk'), focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'),
+    talk: toSession('talk'), focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'), focusPoint,
   };
   const bridge: UiBridge = { state, commands };
   if (params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = params.mission || params.skirmish ? 'loading' : 'title';
@@ -574,6 +585,9 @@ export async function startApp(): Promise<void> {
   void loadExpansions(ai).then((list) => {
     if (list.length) state.campaigns.value = [...state.campaigns.peek(), ...list.filter((c) => !findCampaign(c.id))];
   }, (e) => console.warn('[app] expansions could not be listed', e));
+  void loadJob(ai).then((job) => {
+    if (job && state.expansion.peek() === IDLE_EXPANSION) state.expansion.value = job;
+  }, (e) => console.warn('[app] the last commission could not be read', e));
   const findCampaign = (id: string): boolean => state.campaigns.peek().some((c) => c.id === id);
 
   void (async () => {

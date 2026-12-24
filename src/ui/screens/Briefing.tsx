@@ -3,11 +3,11 @@ import type { VNode } from 'preact';
 import { DAMAGE_TYPES } from '../../core/types';
 import type { EnemyDef, EnemyKind, TowerKind } from '../../core/types';
 import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
-import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, ThinkingDots, Tooltip, TypeText } from '../components';
+import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, Tooltip, TypeText } from '../components';
 import { DamageIcon, EnemyIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
 import { SPEAKERS } from '../theme';
-import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, useNarration, usePrimaryKey, useSpatialNav } from './parts';
+import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './briefing.css';
 
 function weakness(e: EnemyDef): string {
@@ -68,7 +68,7 @@ export function Briefing(): VNode {
               <Portrait key={line.speaker} who={line.speaker} size={13} level={state.voiceLevel} speaking={n.voiced || n.phase === 'type'} class="ev-brief__face" />
               <span class="ev-brief__speech">
                 <span class="ev-brief__who"><b>{sp.name}</b><small>{sp.role}</small>{n.voiced && <i class="ev-lamp ev-lamp--pulse" />}</span>
-                <span class={cx('ev-brief__text', text.length > 210 && 'is-long')}>{n.phase === 'read' ? text : n.phase === 'type' ? <TypeText key={n.key} text={text} cps={n.cps} onDone={n.onTyped} /> : <ThinkingDots />}</span>
+                <span class={cx('ev-brief__text', text.length > 210 && 'is-long')}>{n.phase === 'read' ? text : n.phase === 'type' ? <TypeText key={n.key} text={text} cps={n.cps} onDone={n.onTyped} /> : <Incoming on={n.incoming} />}</span>
               </span>
               {!last && n.phase === 'read' && <span class="ev-brief__more"><Icon name="forward" /></span>}
             </button>

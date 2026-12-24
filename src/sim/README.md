@@ -65,7 +65,7 @@ interface Sim {
   useAbility(kind, x, z, dirX?, dirZ?): boolean;   // world metres; dir only for orbital_lance
   callNextWave(): boolean;                  // only during a countdown; pays the early bonus
 
-  getWaveContext(waveIndex): WaveContext;
+  getWaveContext(waveIndex): SimWaveContext; // WaveContext + flyersSent (whole mission; enemyPerformance is one wave)
   setWavePlan(plan: WavePlan): void;        // future waves only; used verbatim (no scaling)
   getWavePlan(waveIndex): WavePlan | null;  // what will run / ran
   wavePreview(waveIndex): WavePreviewEntry[] | null;   // null under Fog of War
@@ -73,6 +73,7 @@ interface Sim {
   pathPreview(entranceId): Vec2[];          // entrance → Hearth, cell centres in world units
   exitPreview(): Vec2[];                    // Hearth → nearest exit
   towerStats(towerId): TowerInfo | null;    // effective range/damage/dps, next mark, costs, sell value
+  towerPreview(kind): TowerPreview;         // the same numbers for a tower not built yet (Mk I)
   towerAt(cx, cz): number;                  // tower id on a cell, 0 = none
   heightAt(x, z): number;                   // deck height incl. ramps
   summary(): SimSummary;                    // for MissionResult

@@ -22,7 +22,7 @@ Textures ping-pong: keep the uniform *objects*, do not copy `.value`.
 `life` (motes, fog banks, devils, lightning, lava glow + shimmer) · `orbital` (station + asteroids) · `biomes` (art direction).
 
 ## What is drawn, and how much of it
-- Surface: 128-cell tiles over one vertex buffer; a tile drops to every 2nd / 4th / 8th vertex when height error and cell size stay
+- Surface: 64-cell tiles over one vertex buffer; a tile drops to every 2nd / 4th / 8th vertex when height error and cell size stay
   small on screen (`ERROR_PIXELS`, `CELL_PIXELS`); skirts close the cracks. Shadows come from separate half-resolution tiles.
 - Ground cover (`scatter.ts` `CoverField`): square chunks, three blade meshes by distance, density falling beyond `FALLOFF.full`
   metres (groundCover.ts). The vertex shader shrinks instances before the cut and widens the rest; change both formulas together.

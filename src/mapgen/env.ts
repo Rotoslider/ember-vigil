@@ -11,7 +11,8 @@ interface Mood {
   time: [number, number];
   weather: WeatherKind[];
   intensity: [number, number];
-  fog: [number, number];
+  /** Density range; absent = the biome's own preset (caldera: anything on top of its ash turns the map milky). */
+  fog?: [number, number];
   fogColors: string[];
   exposure: [number, number];
   wind: [number, number];
@@ -41,11 +42,11 @@ const MOODS: Record<BiomeId, Mood[]> = {
     { label: 'hazy morning', sky: 'overcast', time: [7, 10], weather: ['dust'], intensity: [0.2, 0.45], fog: [0.007, 0.011], fogColors: ['#c8b79a', '#bfae94'], exposure: [0.95, 1.05], wind: [0.25, 0.5], weight: 1 },
   ],
   caldera: [
-    { label: 'ashfall under a red sky', sky: 'ashfall', time: [12, 16], weather: ['ash', 'embers'], intensity: [0.4, 0.75], fog: [0.007, 0.012], fogColors: ['#4a2a22', '#55302a'], exposure: [0.95, 1.1], wind: [0.2, 0.5], weight: 3 },
-    { label: 'ember night', sky: 'night', time: [21.5, 27], weather: ['embers'], intensity: [0.45, 0.8], fog: [0.006, 0.01], fogColors: ['#2b1614', '#31181a'], exposure: [1.1, 1.3], wind: [0.15, 0.4], weight: 2.5 },
-    { label: 'eruption storm', sky: 'storm', time: [14, 20], weather: ['ash'], intensity: [0.7, 1], fog: [0.01, 0.015], fogColors: ['#3b2a2c', '#40282a'], exposure: [0.9, 1.0], wind: [0.6, 0.95], weight: 1.5 },
-    { label: 'sulphur dusk', sky: 'dusk', time: [17.5, 19.2], weather: ['embers', 'ash'], intensity: [0.25, 0.55], fog: [0.006, 0.011], fogColors: ['#7a4a2c', '#86522e'], exposure: [0.95, 1.1], wind: [0.2, 0.5], weight: 2 },
-    { label: 'a rare clear day over the rim', sky: 'clear', time: [10, 15], weather: ['embers', 'none'], intensity: [0.1, 0.3], fog: [0.004, 0.007], fogColors: ['#8a6a5c', '#93705e'], exposure: [0.9, 1.0], wind: [0.2, 0.4], weight: 1 },
+    { label: 'ashfall under a red sky', sky: 'ashfall', time: [12, 16], weather: ['ash', 'embers'], intensity: [0.4, 0.75], fogColors: ['#4a2a22', '#55302a'], exposure: [0.95, 1.1], wind: [0.2, 0.5], weight: 3 },
+    { label: 'ember night', sky: 'night', time: [21.5, 27], weather: ['embers'], intensity: [0.45, 0.8], fogColors: ['#2b1614', '#31181a'], exposure: [1.1, 1.3], wind: [0.15, 0.4], weight: 2.5 },
+    { label: 'eruption storm', sky: 'storm', time: [14, 20], weather: ['ash'], intensity: [0.7, 1], fogColors: ['#3b2a2c', '#40282a'], exposure: [0.9, 1.0], wind: [0.6, 0.95], weight: 1.5 },
+    { label: 'sulphur dusk', sky: 'dusk', time: [17.5, 19.2], weather: ['embers', 'ash'], intensity: [0.25, 0.55], fogColors: ['#7a4a2c', '#86522e'], exposure: [0.95, 1.1], wind: [0.2, 0.5], weight: 2 },
+    { label: 'a rare clear day over the rim', sky: 'clear', time: [10, 15], weather: ['embers', 'none'], intensity: [0.1, 0.3], fogColors: ['#8a6a5c', '#93705e'], exposure: [0.9, 1.0], wind: [0.2, 0.4], weight: 1 },
   ],
   orbital: [
     { label: 'hard sunlight, deep shadow', sky: 'space', time: [10, 14], weather: ['none'], intensity: [0, 0], fog: [0.0004, 0.0008], fogColors: ['#0b1220', '#0d1424'], exposure: [0.95, 1.1], wind: [0, 0.05], weight: 3 },
@@ -60,8 +61,11 @@ const round = (v: number, step: number): number => Number((Math.round(v / step) 
 /** Names of the biome's moods (ATLAS picks one by name). */
 export const moodNames = (biome: BiomeId): string[] => (MOODS[biome] ?? MOODS.verdant).map((m) => m.label);
 
-/** A full EnvSettings for the biome, picked from its moods with the seed (or the named mood). */
-export function pickEnv(biome: BiomeId, rng: Rng, moodName?: string): EnvSettings & { mood: string } {
+/** An environment without a density leaves the fog to the biome preset. */
+export type MapEnv = Omit<EnvSettings, 'fogDensity'> & Partial<Pick<EnvSettings, 'fogDensity'>>;
+
+/** The environment of the biome, picked from its moods with the seed (or the named mood). */
+export function pickEnv(biome: BiomeId, rng: Rng, moodName?: string): MapEnv & { mood: string } {
   const moods = MOODS[biome] ?? MOODS.verdant;
   let total = 0;
   for (const m of moods) total += m.weight;
@@ -71,12 +75,16 @@ export function pickEnv(biome: BiomeId, rng: Rng, moodName?: string): EnvSetting
   mood = moods.find((m) => m.label === moodName) ?? mood;
   const weather = rng.pick(mood.weather);
   const windAng = rng.range(0, Math.PI * 2);
+  const timeOfDay = round(rng.range(mood.time[0], mood.time[1]) % 24, 0.1);
+  const sunAzimuthDeg = Math.round(rng.range(0, 360));
+  const haze = rng.next(); // always drawn, so a seed gives the same weather with or without fog
+  const fog = mood.fog && round(mood.fog[0] + (mood.fog[1] - mood.fog[0]) * haze, 0.0001);
   return {
     mood: mood.label,
     sky: mood.sky,
-    timeOfDay: round(rng.range(mood.time[0], mood.time[1]) % 24, 0.1),
-    sunAzimuthDeg: Math.round(rng.range(0, 360)),
-    fogDensity: round(rng.range(mood.fog[0], mood.fog[1]), 0.0001),
+    timeOfDay,
+    sunAzimuthDeg,
+    ...(fog === undefined ? {} : { fogDensity: fog }),
     fogColor: rng.pick(mood.fogColors),
     exposure: round(rng.range(mood.exposure[0], mood.exposure[1]), 0.01),
     weather,

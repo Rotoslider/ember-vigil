@@ -7,7 +7,7 @@ import { TECH } from '../../data';
 import { validateMap } from '../../mapgen';
 import type { MissionLaunch, MissionOutcome } from '../types';
 import { briefingFor, buildCoreCampaign, findMission, isUnlocked, nextOpenMission, paceOf } from './campaign';
-import { createExpansion, loadExpansions, saveExpansion } from './expansions';
+import { createExpansion, loadExpansions, loadJob, saveExpansion, saveJob } from './expansions';
 import { readParams } from './params';
 import { memoryStore, newProfile, sanitizeProfile, sanitizeSettings } from './persist';
 import { applyOutcome, buyTech, finalDebrief } from './progress';
@@ -194,6 +194,15 @@ describe('expansions', () => {
     expect(await saveExpansion(ai, c)).toBe(true);
     await ai.store.set('expansions/broken', { campaign: { id: 'x' } });
     expect((await loadExpansions(ai)).map((x) => x.id)).toEqual([c.id]);
+    // the commission itself survives a reload, and only as something to try again
+    expect(await loadJob(ai)).toBeNull();
+    await saveJob(ai, { status: 'writing', progress: 0.4, log: ['a'], error: null, prompt: 'a frozen moon' });
+    expect(await loadJob(ai)).toMatchObject({ status: 'failed', prompt: 'a frozen moon', log: ['a'] });
+    await saveJob(ai, { status: 'failed', progress: 0.4, log: [], error: 'lost', prompt: 'a frozen moon' });
+    expect(await loadJob(ai)).toMatchObject({ status: 'failed', error: 'lost' });
+    expect((await loadExpansions(ai)).map((x) => x.id)).toEqual([c.id]);
+    await saveJob(ai, null);
+    expect(await loadJob(ai)).toBeNull();
   });
 });
 

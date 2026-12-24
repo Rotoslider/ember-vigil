@@ -8,7 +8,9 @@
  *   InstancedMesh per level of detail; a second, coarser set holds the shadow casters around the view.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYERS } from '../../core/engine';
+import { materialTwin } from '../../materials';
 import { castWithLod, lodView, requestLods, viewDistance, type LodSet } from '../../render';
 
 /** Ground-cover density: everything up to `full` metres, then falling with distance to `min`. */
@@ -26,7 +28,7 @@ float coverDensity(float d) { return d <= uCoverLod.x ? 1.0 : max(uCoverLod.y, p
 `;
 
 /** Side of a chunk, metres: small for dense cover, larger where a chunk would hold only a handful. */
-const chunkSize = (count: number): number => (count > 60000 ? 52 : 72);
+const chunkSize = (count: number): number => (count > 60000 ? 52 : 68);
 /** A coarser cover mesh takes over when a pixel covers this many metres. */
 const COVER_LOD_AT = [0.012, 0.042];
 
@@ -116,7 +118,6 @@ const BANDS = 3;
 interface PropPart {
   lods: LodSet;
   meshes: THREE.InstancedMesh[];
-  shadow: THREE.InstancedMesh | null;
 }
 
 export interface PropPartSource { geometry: THREE.BufferGeometry; material: THREE.Material }
@@ -127,6 +128,8 @@ const _m = new THREE.Matrix4();
 /** All instances of one prop variant. */
 export class PropField {
   private parts: PropPart[] = [];
+  /** One caster for all parts of the model. */
+  private shadow: THREE.InstancedMesh | null = null;
   private n: number;
   private x: Float32Array; private y: Float32Array; private z: Float32Array; private r: Float32Array; private scale: Float32Array;
   private matrices: Float32Array;
@@ -147,12 +150,13 @@ export class PropField {
       this.x[i] = p.x; this.y[i] = p.y; this.z[i] = p.z; this.r[i] = this.radius * this.scale[i];
     });
     for (const src of sources) {
+      const material = materialTwin(src.material, 'tinted');
       const make = (suffix: string): THREE.InstancedMesh => {
         const g = new THREE.BufferGeometry();
         g.index = src.geometry.index;
         for (const a of Object.keys(src.geometry.attributes)) g.setAttribute(a, src.geometry.attributes[a]);
         g.boundingSphere = src.geometry.boundingSphere;
-        const im = new THREE.InstancedMesh(g, src.material, n);
+        const im = new THREE.InstancedMesh(g, material, n);
         im.name = `${name}${suffix}`;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -166,16 +170,38 @@ export class PropField {
         parent.add(im);
         return im;
       };
-      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4, extraAttribute: 'aFx' }), meshes: [], shadow: null };
+      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4, extraAttribute: 'aFx', vanish: sources.length > 1 }), meshes: [] };
       for (let b = 0; b < BANDS; b++) part.meshes.push(make(`_lod${b}`));
-      if (castShadow) {
-        part.shadow = make('_shadow');
-        part.shadow.castShadow = true;
-        castWithLod(part.shadow, part.lods, () => this.nearCaster);
-        part.shadow.layers.set(LAYERS.SHADOW_ONLY);
-      }
       this.parts.push(part);
     }
+    if (castShadow) this.shadow = this.makeCaster(name, sources, n);
+  }
+
+  private makeCaster(name: string, sources: PropPartSource[], n: number): THREE.InstancedMesh | null {
+    const solid = sources.filter((s) => !s.material.transparent);
+    const flat = solid.map((s) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', s.geometry.getAttribute('position').clone());
+      if (s.geometry.index) g.setIndex(s.geometry.index);
+      return g;
+    });
+    const geo = flat.length > 1 ? mergeGeometries(flat.some((g) => !g.index) ? flat.map((g) => (g.index ? g.toNonIndexed() : g)) : flat) : flat[0];
+    if (!geo) return null;
+    geo.computeBoundingSphere();
+    const lods = requestLods(geo, PROP_LODS, { shadow: true });
+    const side = solid.some((s) => s.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.FrontSide;
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ side }), n);
+    im.name = `${name}_shadow`;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.count = 0;
+    im.visible = false;
+    im.frustumCulled = false;
+    im.matrixAutoUpdate = false;
+    im.castShadow = true;
+    im.layers.set(LAYERS.SHADOW_ONLY);
+    castWithLod(im, lods, () => this.nearCaster, PROP_LODS[1]);
+    this.parent.add(im);
+    return im;
   }
 
   /** Pack the visible instances. `casterReach`: casters farther than this outside the view are dropped. */
@@ -198,10 +224,9 @@ export class PropField {
         const at = counts[band]++;
         for (let p = 0; p < P.length; p++) this.put(P[p].meshes[band], at, i);
       }
-      if (d < maxShadowDistance) {
-        const at = casters++;
+      if (this.shadow && d < maxShadowDistance) {
         near = Math.min(near, Math.max(0, d) / this.scale[i]);
-        for (let p = 0; p < P.length; p++) { const s = P[p].shadow; if (s) this.put(s, at, i); }
+        this.put(this.shadow, casters++, i);
       }
     }
     this.nearCaster = Number.isFinite(near) ? near : 0;
@@ -209,17 +234,18 @@ export class PropField {
       const part = P[p];
       for (let b = 0; b < BANDS; b++) {
         this.flush(part.meshes[b], counts[b]);
-        part.meshes[b].geometry.index = part.lods.forError(b === 0 ? 0 : PROP_LODS[b - 1]);
-      }
-      if (part.shadow) {
-        this.flush(part.shadow, casters);
+        const index = part.lods.forError(b === 0 ? 0 : PROP_LODS[b - 1]);
+        part.meshes[b].geometry.index = index;
+        if (index.count === 0) part.meshes[b].visible = false;
       }
     }
+    if (this.shadow) this.flush(this.shadow, casters);
   }
 
   private put(mesh: THREE.InstancedMesh, at: number, i: number): void {
-    const M = mesh.instanceMatrix.array as Float32Array, C = mesh.instanceColor!.array as Float32Array, S = this.matrices, T = this.colors;
+    const M = mesh.instanceMatrix.array as Float32Array, C = mesh.instanceColor?.array as Float32Array | undefined, S = this.matrices, T = this.colors;
     for (let k = 0, a = at * 16, b = i * 16; k < 16; k++) M[a + k] = S[b + k];
+    if (!C) return;
     C[at * 3] = T[i * 3]; C[at * 3 + 1] = T[i * 3 + 1]; C[at * 3 + 2] = T[i * 3 + 2];
   }
 
@@ -227,7 +253,8 @@ export class PropField {
     mesh.count = count;
     mesh.visible = count > 0;
     if (!count) return;
-    for (const a of [mesh.instanceMatrix, mesh.instanceColor!]) {
+    for (const a of [mesh.instanceMatrix, mesh.instanceColor]) {
+      if (!a) continue;
       a.clearUpdateRanges();
       a.addUpdateRange(0, count * a.itemSize);
       a.needsUpdate = true;
@@ -235,7 +262,8 @@ export class PropField {
   }
 
   dispose(): void {
-    for (const p of this.parts) for (const m of [...p.meshes, ...(p.shadow ? [p.shadow] : [])]) { this.parent.remove(m); m.geometry.dispose(); m.dispose(); }
+    if (this.shadow) (this.shadow.material as THREE.Material).dispose();
+    for (const m of [...this.parts.flatMap((p) => p.meshes), ...(this.shadow ? [this.shadow] : [])]) { this.parent.remove(m); m.geometry.dispose(); m.dispose(); }
     this.parts = [];
   }
 }

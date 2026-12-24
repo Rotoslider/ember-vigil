@@ -4,11 +4,13 @@ import type { EnemyKind, TowerKind, TowerReport, WaveContext, WavePlan } from '.
 import { Rng } from '../core/util';
 import { ELITE, ENEMIES, STRATAGEMS, stratagemBudget, tierForWave, waveBudget } from '../data';
 import {
-  AdaptiveDirector, HeuristicDirector, PLAN_LIMITS, ScriptedDirector, TAUNTS, describePlan, generateScriptedWaves, groupCost,
-  maxWaveDuration, minInterval, pickTaunt, planCost, previewOf, scaleScriptedPlan, totalEnemies, validateWavePlan,
+  AdaptiveDirector, FIRST_FLIGHT_CAP, HeuristicDirector, PLAN_LIMITS, ScriptedDirector, TAUNTS, describePlan, generateScriptedWaves, groupCost,
+  isFirstFlight, maxWaveDuration, minInterval, pickTaunt, planCost, previewOf, scaleScriptedPlan, totalEnemies, validateWavePlan,
 } from './index';
+import type { FlightWaveContext } from './index';
 
-function ctx(over: Partial<WaveContext> = {}): WaveContext {
+/** A battle in which flyers have been seen before (the first-flight cap has its own tests). */
+function ctx(over: Partial<FlightWaveContext> = {}): FlightWaveContext {
   const waveIndex = over.waveIndex ?? 12;
   const waveCount = over.waveCount ?? 20;
   const difficulty = over.difficulty ?? 'warden';
@@ -20,7 +22,7 @@ function ctx(over: Partial<WaveContext> = {}): WaveContext {
     entrances: [{ id: 'A', pathLength: 30, x: 0, z: 10 }, { id: 'B', pathLength: 30, x: 30, z: 10 }],
     airLanes: ['air1'], hearth: { x: 15, z: 10 }, towers: [], damageByType: {}, killsByTower: {}, enemyPerformance: {},
     lanePressure: {}, cores: { total: 6, home: 6, loose: 0, carried: 0, lost: 0 }, playerFlux: 300, killZones: [], memory: [],
-    seed: 1234, ...over,
+    seed: 1234, flyersSent: 9, ...over,
   };
 }
 let nextId = 1;
@@ -314,6 +316,55 @@ describe('scripted and adaptive directors', () => {
   it('scales authored counts', () => {
     const p = scaleScriptedPlan({ index: 0, groups: [{ kind: 'thrall', count: 10, interval: 1, delay: 0, entrance: 'A' }, { kind: 'cantor', count: 1, interval: 1, delay: 0, entrance: 'A' }], stratagems: [], source: 'script' }, 'nightmare');
     expect(p.groups.map((g) => g.count)).toEqual([12, 1]);
+  });
+});
+
+describe('first flight', () => {
+  const flyers = (p: Pick<WavePlan, 'groups'>): number => p.groups.reduce((s, g) => s + (ENEMIES[g.kind].flying ? g.count : 0), 0);
+  const blind = towers([['mortar', 3], ['quake', 3]]); // nothing here shoots up: every director wants wings
+  const swarm: Pick<WavePlan, 'groups' | 'stratagems'> = { groups: [{ kind: 'wisp', count: 40, interval: 0.4, delay: 0, entrance: 'air1' }, { kind: 'manta', count: 6, interval: 2, delay: 5, entrance: 'air1' }], stratagems: [{ kind: 'air_raid', time: 3 }] };
+
+  it('never opens with a swarm, whoever plans it, and spends the difference on the ground', () => {
+    let capped = 0;
+    const adaptive = (c: FlightWaveContext): WavePlan => new AdaptiveDirector().plan(c);
+    for (const difficulty of DIFFICULTIES) {
+      const cap = FIRST_FLIGHT_CAP[difficulty];
+      for (let i = 0; i < 40; i++) {
+        const c = ctx({ difficulty, waveIndex: 4 + (i % 14), towers: blind, seed: i * 71 + 3, flyersSent: 0 });
+        const script: WavePlan = { index: c.waveIndex, source: 'script', stratagems: [], groups: [{ kind: 'wisp', count: 14, interval: 0.6, delay: 0, entrance: 'air1' }, { kind: 'thrall', count: 8, interval: 1, delay: 4, entrance: 'A' }] };
+        const plans = [
+          new HeuristicDirector().plan(c), validateWavePlan(swarm, c).plan, validateWavePlan({}, c).plan,
+          adaptive({ ...c, scripted: script }), adaptive({ ...c, towers: [], scripted: script }),
+        ];
+        for (const [n, p] of plans.entries()) {
+          expect(flyers(p), describePlan(p)).toBeLessThanOrEqual(cap);
+          expect(p.stratagems.some((s) => s.kind === 'air_raid')).toBe(false);
+          const budget = n < 3 ? c.budget : planCost(script).threat;
+          expect(violations(p, { ...c, budget }), describePlan(p)).toEqual([]);
+          const asked = n === 1 ? Math.min(budget, planCost(swarm).threat) : budget;
+          expect(planCost(p).threat, describePlan(p)).toBeGreaterThan(0.75 * asked);
+          if (flyers(p) === cap) capped++;
+        }
+        expect(flyers(plans[1])).toBe(cap);
+      }
+    }
+    expect(capped).toBeGreaterThan(200);
+  });
+
+  it('lets them come in force once flyers have been seen, however long ago', () => {
+    const c = ctx({ towers: blind });
+    expect(flyers(validateWavePlan(swarm, c).plan)).toBeGreaterThan(FIRST_FLIGHT_CAP.warden);
+    const { flyersSent: _, ...plain } = c;
+    const perf = { sent: 4, killed: 4, reachedHearth: 0, escapedWithCore: 0, avgProgress: 0.5 };
+    expect(isFirstFlight(plain)).toBe(true);
+    expect(isFirstFlight({ ...plain, enemyPerformance: { thrall: perf } })).toBe(true);
+    expect(isFirstFlight({ ...plain, enemyPerformance: { wisp: perf } })).toBe(false);
+  });
+
+  it('is always announced, in true numbers', () => {
+    const c = ctx({ towers: blind, flyersSent: 0 });
+    const plan = { groups: [{ kind: 'crusher' as const, count: 9, interval: 2, delay: 0, entrance: 'A' }, { kind: 'wisp' as const, count: 4, interval: 1, delay: 0, entrance: 'air1' }] };
+    for (let i = 1; i < 60; i++) expect(previewOf(plan, 0.3, new Rng(i), c)).toContainEqual({ kind: 'wisp', count: 4 });
   });
 });
 

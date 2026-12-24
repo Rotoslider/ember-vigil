@@ -1,3 +1,19 @@
+/**
+ * c4m1, What the Forge Makes (Hearth Ten)
+ *
+ * Hand-drawn 34x24 'islands' map. Two foundry islands feed one long road: over the crucible floor (mazing field),
+ * up the long bridge and onto the forge terrace. Burrowers skip all of it, so the ring of floor and pads round the Hearth
+ * is where Quakes compete with everything else. The only exit is a long bare bridge.
+ *
+ * Bot results (tools/balance --pairs --seeds 8, no tech): wins, cores kept, cores per seed
+ *   recruit   novice     8/8  8.6/9   8 8 9 9 9 8 9 9
+ *   warden    competent  8/8  7.9/8   8 8 8 7 8 8 8 8
+ *   veteran   competent  8/8  6.5/8   7 8 8 7 5 8 6 3
+ *   nightmare competent  5/8  2.8/7   0 6 0 4 0 5 3 4
+ *   nightmare expert     5/8  3.0/7   0 5 0 7 5 4 3 0
+ *
+ * Warden and Veteran are a little gentler than the target; making waves 12 and 13 heavier broke Nightmare first.
+ */
 import type { MapDef, WavePlan } from '../../../core/types';
 
 export const map: MapDef = {

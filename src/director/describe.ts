@@ -1,9 +1,10 @@
 /** Human/LLM-readable views of a plan. */
-import type { EnemyKind, WavePlan } from '../core/types';
+import type { EnemyKind, WaveContext, WavePlan } from '../core/types';
 import type { Rng } from '../core/util';
 import { clamp01 } from '../core/util';
 import { ENEMIES, STRATAGEMS } from '../data';
 import { planCost } from './budget';
+import { isFirstFlight } from './sanitize';
 
 export interface PreviewEntry { kind: EnemyKind; count: number; elite?: boolean }
 
@@ -33,9 +34,10 @@ export function describePlan(plan: WavePlan): string {
 /**
  * What the Warden's intel shows, in order of arrival. accuracy 1 = the truth; lower values blur
  * counts, miss elites and leave whole entries out. The largest entry is always reported, and
- * nothing is ever invented.
+ * nothing is ever invented. With `ctx`, the first flyers of a mission are always reported, and in true numbers.
  */
-export function previewOf(plan: Pick<WavePlan, 'groups'>, accuracy: number, rng: Rng): PreviewEntry[] {
+export function previewOf(plan: Pick<WavePlan, 'groups'>, accuracy: number, rng: Rng, ctx?: WaveContext): PreviewEntry[] {
+  const first = !!ctx && isFirstFlight(ctx);
   const miss = 1 - clamp01(Number.isFinite(accuracy) ? accuracy : 1);
   const merged = new Map<string, PreviewEntry>();
   for (const g of [...plan.groups].sort((a, b) => a.delay - b.delay)) {
@@ -49,9 +51,9 @@ export function previewOf(plan: Pick<WavePlan, 'groups'>, accuracy: number, rng:
   if (miss <= 0 || !list.length) return list;
   const biggest = list.reduce((a, b) => (b.count * ENEMIES[b.kind].threat > a.count * ENEMIES[a.kind].threat ? b : a));
   return list
-    .filter((e) => e === biggest || !rng.chance(miss * 0.6))
+    .filter((e) => e === biggest || (first && ENEMIES[e.kind].flying) || !rng.chance(miss * 0.6))
     .map((e) => {
-      if (ENEMIES[e.kind].size === 'boss') return e;
+      if (ENEMIES[e.kind].size === 'boss' || (first && ENEMIES[e.kind].flying)) return e;
       let count = Math.max(1, Math.round(e.count * (1 + rng.range(-0.6, 0.6) * miss)));
       if (miss > 0.4 && count > 10) count = Math.round(count / 5) * 5; // vague reports use round numbers
       return { ...e, count };

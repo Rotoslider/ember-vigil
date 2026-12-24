@@ -1,0 +1,350 @@
+/**
+ * Bakes the script: asks the game server for every scripted line exactly as the game does, so the
+ * game later gets cache hits, and checks each clip by ear of machine (speech-to-text and levels).
+ *
+ *   npm run voices                      bake what is missing
+ *   npm run voices -- --check           ...then transcribe every clip and list the worst lines
+ *   npm run voices -- --retake 4        ...and give each failed line up to 4 new takes, keeping the best
+ *   npm run voices -- --dry             list the script, touch nothing
+ *   npm run voices -- --audition          casting: candidate voices on one line per character
+ *   npm run voices -- --only rook       one speaker, one mission (c2m1), or barks | taunts | advisor
+ *   npm run voices -- --server http://127.0.0.1:8790 --jobs 2 --worst 30
+ *
+ * Clips and reports stay under data/ (git-ignored). See docs/VOICES.md.
+ */
+import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadConfig, PROJECT_ROOT } from '../server/config';
+import { engineText, ttsCacheKey } from '../server/text';
+import { BARK_SPEAKERS, BARKS, MISSION_SCRIPTS } from '../src/content';
+import type { BarkSituation } from '../src/content';
+import type { DialogueLine, Speaker, WavePlan } from '../src/core/types';
+import { TAUNTS } from '../src/director/taunts';
+import { measure, readWav, wordErrors, type ClipStats } from './voiceCheck';
+
+const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
+/** Fixed sentences of src/ai/advisor.ts that hold no names or numbers. */
+const ADVISOR_LINES: readonly DialogueLine[] = [
+  { speaker: 'vesta', text: 'I did not catch that, Warden. Say it again?' },
+  { speaker: 'vesta', text: 'I have nothing on the next group yet.' },
+  { speaker: 'vesta', text: 'I have nothing on the next group, Warden. Assume the worst and build for it.' },
+  { speaker: 'rook', text: 'Spend a little, save a little. That is all I have without looking at the drawings.', cue: 'dry' },
+];
+
+export interface ScriptLine extends DialogueLine {
+  /** Mission id, 'barks', 'taunts' or 'advisor'. */
+  group: string;
+  where: string;
+}
+
+/** Every line the game can ask speech for that is known in advance, once per distinct request. */
+export async function collectScript(): Promise<ScriptLine[]> {
+  const out = new Map<string, ScriptLine>();
+  const add = (group: string, where: string, l: DialogueLine): void => {
+    const key = `${l.speaker}|${l.cue ?? ''}|${l.text}`;
+    if (!out.has(key)) out.set(key, { speaker: l.speaker, text: l.text, ...(l.cue ? { cue: l.cue } : {}), group, where });
+  };
+  for (const m of MISSION_SCRIPTS) {
+    m.briefing.forEach((l, i) => add(m.id, `briefing ${i + 1}`, l));
+    for (const b of m.dialogue) {
+      const t = Object.values(b.trigger).join(' ');
+      for (const l of b.lines) add(m.id, t, l);
+    }
+    m.debriefWin.forEach((l, i) => add(m.id, `win ${i + 1}`, l));
+    m.debriefLoss.forEach((l, i) => add(m.id, `loss ${i + 1}`, l));
+  }
+  // Taunts are sent without a cue (src/game/comms/director.ts).
+  const authored = path.join(PROJECT_ROOT, 'src/content/missions/authored');
+  for (const file of (await readdir(authored)).filter((f) => f.endsWith('.ts')).sort()) {
+    const { waves = [] } = (await import(pathToFileURL(path.join(authored, file)).href)) as { waves?: WavePlan[] };
+    for (const w of waves) if (w.taunt) add(file.slice(0, -3), `taunt, wave ${w.index + 1}`, { speaker: 'cantor', text: w.taunt });
+  }
+  for (const [situation, pools] of Object.entries(BARKS) as [BarkSituation, (typeof BARKS)[BarkSituation]][]) {
+    for (const s of BARK_SPEAKERS) for (const l of pools[s] ?? []) add('barks', situation, l);
+  }
+  for (const [key, pool] of Object.entries(TAUNTS)) for (const text of pool) add('taunts', key, { speaker: 'cantor', text });
+  for (const l of ADVISOR_LINES) add('advisor', 'fixed reply', l);
+  return [...out.values()];
+}
+
+// ------------------------------------------------------------------------------------ report on disk
+
+interface Verdict extends ClipStats {
+  speaker: Speaker;
+  text: string;
+  heard: string;
+  /** Word error rate against the script. */
+  wer: number;
+  problems: string[];
+  takes: number;
+}
+
+const cfg = loadConfig();
+const CLIPS = path.join(cfg.dataDir, 'cache', 'tts');
+const REPORT = path.join(cfg.dataDir, 'voices', 'report.json');
+const clipFile = (key: string): string => path.join(CLIPS, `${key}.wav`);
+
+const keyOf = (l: DialogueLine): string => {
+  const v = cfg.tts.voices[l.speaker] ?? cfg.tts.voices.system;
+  return ttsCacheKey(v.engine, v.voice, engineText(v.engine, l.text, l.cue));
+};
+
+async function loadReport(): Promise<Map<string, Verdict>> {
+  try {
+    return new Map(Object.entries(JSON.parse(await readFile(REPORT, 'utf8')) as Record<string, Verdict>));
+  } catch {
+    return new Map();
+  }
+}
+
+async function saveReport(r: Map<string, Verdict>): Promise<void> {
+  await mkdir(path.dirname(REPORT), { recursive: true });
+  await writeFile(REPORT, JSON.stringify(Object.fromEntries(r), null, 1));
+}
+
+// ------------------------------------------------------------------------------------ talking to the server
+
+interface Take { audio: Buffer; cache: 'hit' | 'miss'; engine: string; key: string }
+
+async function speak(server: string, l: DialogueLine, fresh = false): Promise<Take> {
+  // The body the game sends (src/ai/client.ts); `background` lets a running game go first.
+  const res = await fetch(`${server}/api/tts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: l.text, speaker: l.speaker, cue: l.cue, background: true, ...(fresh ? { fresh } : {}) }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 120)}`);
+  return {
+    audio: Buffer.from(await res.arrayBuffer()), cache: res.headers.get('x-cache') === 'hit' ? 'hit' : 'miss',
+    engine: res.headers.get('x-tts-engine') ?? '?', key: res.headers.get('x-tts-key') ?? keyOf(l),
+  };
+}
+
+const wantsExpressive = (l: DialogueLine): boolean => (cfg.tts.voices[l.speaker] ?? cfg.tts.voices.system).engine === 'expressive';
+/** After a slow answer the bridge speaks with its plain engine for about a minute. */
+const REST_MS = 65_000;
+let restUntil = 0;
+
+/** speak(), but patient: waits out the bridge's rest until the line gets its expressive take. */
+async function speakWell(server: string, l: DialogueLine, fresh = false): Promise<Take> {
+  for (let attempt = 0; ; attempt++) {
+    const wait = restUntil - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    const t = await speak(server, l, fresh);
+    if (t.engine !== 'plain' || !wantsExpressive(l) || attempt >= 3) return t;
+    restUntil = Math.max(restUntil, Date.now() + REST_MS);
+  }
+}
+
+async function transcribe(server: string, wav: Buffer): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(`${server}/api/stt`, {
+        method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: new Uint8Array(wav), signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 120)}`);
+      return ((await res.json()) as { text: string }).text;
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+
+/** Run `work` over the items, `jobs` at a time. */
+async function pool<T>(items: readonly T[], jobs: number, work: (item: T, i: number) => Promise<void>): Promise<void> {
+  let at = 0;
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, async () => {
+    while (at < items.length) { const i = at++; await work(items[i], i); }
+  }));
+}
+
+const tty = process.stdout.isTTY;
+function progress(text: string, last: boolean): void {
+  if (tty) process.stdout.write(`\r\x1b[K${text}${last ? '\n' : ''}`);
+  else if (last) console.log(text);
+}
+
+// ------------------------------------------------------------------------------------ main
+
+async function judge(server: string, l: DialogueLine, wav: Buffer): Promise<Omit<Verdict, 'takes'>> {
+  const clip = readWav(wav);
+  if (!clip) throw new Error('not a PCM WAV');
+  const stats = measure(clip, l.text);
+  let heard = await transcribe(server, wav);
+  let errors = wordErrors(l.text, heard);
+  if (errors.wer > 0) {
+    // Short clips are sometimes taken for another language. Hearing the line twice settles it.
+    const twice = await transcribe(server, clip.twice());
+    const half = wordErrors(`${l.text} ${l.text}`, twice);
+    if (half.wer < errors.wer) { errors = half; heard = twice; }
+  }
+  const problems = [...stats.problems];
+  if (errors.wer > 0.15) problems.push(`misheard ${Math.round(errors.wer * 100)}%`);
+  return { ...stats, speaker: l.speaker, text: l.text, heard, wer: errors.wer, problems };
+}
+
+const badness = (v: Pick<Verdict, 'wer' | 'problems'>): number => v.wer + v.problems.filter((p) => !p.startsWith('misheard')).length * 0.5;
+
+/** One characteristic line per character and the voices worth hearing on it; the current one comes first. */
+const AUDITION: readonly { line: DialogueLine; voices: readonly string[] }[] = [
+  { line: { speaker: 'vesta', cue: 'warm', text: 'Good morning, Warden. The lights are on. That is what a VESTA says when a Hearth has someone in it again.' }, voices: ['sophie', 'summer', 'Eve'] },
+  { line: { speaker: 'rook', cue: 'dry', text: 'One road in, one road out. If that turns out to be complicated, I can paint arrows.' }, voices: ['SarcasticAndNihilistic', 'Useful', 'edyta'] },
+  { line: { speaker: 'atlas', cue: 'curious', text: 'The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year.' }, voices: ['Useful', 'summer', 'outdoor_sophie1'] },
+  { line: { speaker: 'cantor', text: 'Good evening, Warden. We heard your fire from very far away. May we come in?' }, voices: ['Romantic', 'Eve', 'SarcasticAndNihilistic'] },
+];
+const AUDITION_TAKES = 3;
+
+/** Straight to the bridge, because the server only knows the cast voices. Clips go to data/voices/audition. */
+async function audition(server: string, only: string | undefined): Promise<void> {
+  const dir = path.join(cfg.dataDir, 'voices', 'audition');
+  await mkdir(dir, { recursive: true });
+  for (const { line, voices } of AUDITION) {
+    if (only && line.speaker !== only) continue;
+    console.log(`\n${line.speaker}: ${line.cue ? `[${line.cue}] ` : ''}${line.text}`);
+    for (const [voice, engine] of [...voices.map((v) => [v, 'expressive'] as const), [voices[0], 'plain'] as const]) {
+      const got: string[] = [];
+      let errors = 0, takes = 0;
+      const all: Omit<Verdict, 'takes'>[] = [];
+      for (let i = 1, tries = 0; i <= AUDITION_TAKES && tries < AUDITION_TAKES + 3; tries++) {
+        const wait = restUntil - Date.now();
+        if (engine === 'expressive' && wait > 0) await new Promise((r) => setTimeout(r, wait));
+        const res = await fetch(cfg.tts.baseUrl + (engine === 'expressive' ? cfg.tts.expressivePath : cfg.tts.plainPath), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
+          body: JSON.stringify({ input: engineText(engine, line.text, line.cue), voice }),
+        });
+        if (!res.ok) { console.error(`  ${voice}: ${res.status}`); break; }
+        const wav = Buffer.from(await res.arrayBuffer());
+        if (engine === 'expressive' && res.headers.get('x-tts-engine') !== 'drama3') { restUntil = Date.now() + REST_MS; continue; }
+        const file = path.join(dir, `${line.speaker}-${voice}-${engine}-${i}.wav`);
+        await writeFile(file, wav);
+        const v = await judge(server, line, wav);
+        all.push(v); errors += v.wer; takes++; i++;
+        got.push(...v.problems);
+      }
+      const avg = (f: (v: Omit<Verdict, 'takes'>) => number): string => (all.reduce((n, v) => n + f(v), 0) / Math.max(1, takes)).toFixed(2);
+      console.log(`  ${voice.padEnd(24)} ${engine.padEnd(10)} takes ${takes}  WER ${((100 * errors) / Math.max(1, takes)).toFixed(1).padStart(5)}%  ${avg((v) => v.seconds)} s  ${avg((v) => v.wordsPerSec)} words/s  ${avg((v) => v.rmsDb)} dBFS  peak ${avg((v) => v.peak)}  ${[...new Set(got)].join(', ') || 'no problems'}`);
+    }
+  }
+  console.log(`\nclips: ${dir}`);
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const flag = (n: string): boolean => args.includes(`--${n}`);
+  const value = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i < 0 ? undefined : args[i + 1]; };
+  const server = (value('server') ?? `http://127.0.0.1:${cfg.server.port}`).replace(/\/$/, '');
+  const only = value('only')?.toLowerCase();
+  const retakes = Number(value('retake') ?? 0);
+  const check = flag('check') || retakes > 0;
+  const jobs = Number(value('jobs') ?? 2);
+
+  let lines = await collectScript();
+  if (only) lines = lines.filter((l) => l.speaker === only || l.group === only);
+  if (!lines.length) throw new Error(`nothing matches --only ${only}; use a speaker (${SPEAKERS.join(', ')}), a mission id, barks, taunts or advisor`);
+
+  if (flag('dry')) {
+    let cached = 0;
+    for (const l of lines) {
+      const have = await access(clipFile(keyOf(l))).then(() => true, () => false);
+      if (have) cached++;
+      console.log(`${have ? 'baked  ' : 'missing'} ${l.group.padEnd(7)} ${l.where.padEnd(22)} ${l.speaker.padEnd(6)} ${l.cue ? `[${l.cue}] ` : ''}${l.text}`);
+    }
+    const per = SPEAKERS.map((s) => [s, lines.filter((l) => l.speaker === s).length] as const).filter(([, n]) => n);
+    console.log(`\n${lines.length} lines (${per.map(([s, n]) => `${s} ${n}`).join(', ')}), ${cached} baked, ${lines.length - cached} missing`);
+    return;
+  }
+
+  const status = (await fetch(`${server}/api/status`).then((r) => r.json(), () => null)) as { tts?: boolean; stt?: boolean } | null;
+  if (!status) throw new Error(`no game server at ${server}; start it with npm run dev:server`);
+
+  if (flag('audition')) return audition(server, only);
+
+  // ── bake
+  const started = Date.now();
+  let done = 0, hits = 0, misses = 0, fallback = 0, seconds = 0;
+  const failed: string[] = [];
+  let inARow = 0;
+  const line = (): string => `bake ${done}/${lines.length}  hits ${hits}  new ${misses}  failed ${failed.length}  ${Math.round((Date.now() - started) / 1000)}s`;
+  await pool(lines, jobs, async (l) => {
+    if (inARow >= 8) { failed.push(l.text); done++; return; }
+    try {
+      const t = await speakWell(server, l);
+      if (t.engine === 'plain' && wantsExpressive(l)) fallback++;
+      if (t.cache === 'hit') hits++; else misses++;
+      seconds += (readWav(t.audio)?.seconds ?? 0);
+      inARow = 0;
+    } catch (e) {
+      failed.push(`${l.speaker}: ${l.text} (${e instanceof Error ? e.message : String(e)})`);
+      if (++inARow === 8) console.error('\nEight failures in a row; is the TTS bridge up? Giving up on the rest.');
+    }
+    done++;
+    if (tty || done % 50 === 0 || done === lines.length) progress(line(), !tty || done === lines.length);
+  });
+  for (const f of failed.slice(0, 20)) console.log(`  failed  ${f}`);
+  console.log(`${lines.length} lines: ${hits} hits, ${misses} new, ${failed.length} failed, ${fallback} in the fallback voice engine; ${(seconds / 60).toFixed(1)} minutes of audio`);
+
+  // ── check
+  if (check) {
+    if (!status.stt) throw new Error('speech-to-text is not available, so nothing can be checked');
+    const report = await loadReport();
+    const todo = lines.filter((l) => { const v = report.get(keyOf(l)); return !v || flag('recheck') || (retakes > 0 && v.problems.length > 0 && v.takes <= retakes); });
+    let n = 0, fixed = 0;
+    await pool(todo, jobs, async (l) => {
+      const key = keyOf(l);
+      try {
+        let known = report.get(key);
+        if (!known || flag('recheck')) known = { ...(await judge(server, l, (await speakWell(server, l)).audio)), takes: known?.takes ?? 1 };
+        report.set(key, known);
+        const before = known.problems.length;
+        for (let best = known; retakes > 0 && best.problems.length && best.takes <= retakes;) {
+          const old = await readFile(clipFile(key));
+          const t = await speakWell(server, l, true);
+          const takes = best.takes + 1;
+          const v = t.engine === 'plain' ? null : { ...(await judge(server, l, t.audio)), takes };
+          if (v && badness(v) < badness(best)) best = v;
+          else {
+            await writeFile(clipFile(key), old); // the take we had was better
+            best = { ...best, takes };
+          }
+          report.set(key, best);
+        }
+        if (before && !report.get(key)?.problems.length) fixed++;
+      } catch (e) {
+        console.error(`\n  not checked  ${l.speaker}: ${l.text} (${e instanceof Error ? e.message : String(e)})`);
+      }
+      n++;
+      if (n % 25 === 0) await saveReport(report);
+      if (tty || n % 50 === 0 || n === todo.length) progress(`check ${n}/${todo.length}  fixed ${fixed}`, !tty || n === todo.length);
+    });
+    await saveReport(report);
+    summarise(lines, report, Number(value('worst') ?? 20));
+  }
+  if (failed.length) process.exitCode = 1;
+}
+
+function summarise(lines: readonly ScriptLine[], report: Map<string, Verdict>, worst: number): void {
+  const rows = lines.flatMap((l) => { const v = report.get(keyOf(l)); return v ? [{ l, v }] : []; });
+  console.log('\nspeaker  lines  mean WER  exact  flagged  loudness dBFS (min..max)  words/s');
+  for (const s of SPEAKERS) {
+    const own = rows.filter((r) => r.l.speaker === s).map((r) => r.v);
+    if (!own.length) continue;
+    const mean = (f: (v: Verdict) => number): number => own.reduce((a, v) => a + f(v), 0) / own.length;
+    const loud = own.map((v) => v.rmsDb);
+    console.log(`${s.padEnd(8)} ${String(own.length).padStart(5)}  ${(mean((v) => v.wer) * 100).toFixed(1).padStart(7)}%  ${String(own.filter((v) => v.wer === 0).length).padStart(5)}  ${String(own.filter((v) => v.problems.length).length).padStart(7)}  ${mean((v) => v.rmsDb).toFixed(1).padStart(8)} (${Math.min(...loud).toFixed(1)}..${Math.max(...loud).toFixed(1)})  ${mean((v) => v.wordsPerSec).toFixed(2)}`);
+  }
+  const bad = rows.filter((r) => r.v.problems.length || r.v.wer > 0).sort((a, b) => badness(b.v) - badness(a.v));
+  console.log(`\n${bad.filter((r) => r.v.problems.length).length} lines flagged; the worst:`);
+  for (const { l, v } of bad.slice(0, worst)) {
+    console.log(`- ${l.speaker} ${l.group} ${l.where}: ${v.problems.join(', ') || `small mishearing ${Math.round(v.wer * 100)}%`} (${v.takes} takes) ${keyOf(l)}\n    script: ${l.text}\n    heard:  ${v.heard}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e: unknown) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  });
+}

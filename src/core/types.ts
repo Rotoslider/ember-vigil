@@ -248,8 +248,14 @@ export interface SpawnGroup {
   delay: number;
   /** Portal id (ground) or air lane id (flyers). */
   entrance: string;
-  /** Elite: +hp, +bounty, visual aura. */
+  /** Elite: +hp, +bounty, visual aura. In an authored (script) wave, leaving this out lets the sim roll
+   *  for it from ELITE.firstWave on; write `false` for a group that must never be elite. */
   elite?: boolean;
+  /** Authored waves only: this group exists only at this difficulty and above ('veteran' = Veteran and
+   *  Nightmare). Lets one wave list give the harder difficulties extra bite. */
+  minDifficulty?: DifficultyId;
+  /** Authored waves only: this group exists only up to this difficulty. */
+  maxDifficulty?: DifficultyId;
 }
 
 export interface StratagemUse {
@@ -275,6 +281,8 @@ export interface WavePlan {
   intent?: string;
   /** The director's reasoning (shown in the debrief). */
   reasoning?: string;
+  /** Authored waves only: no director may add stratagems to this wave beyond the ones written here. */
+  lockStratagems?: boolean;
 }
 
 export interface TowerReport {
@@ -372,8 +380,18 @@ export interface MissionDef {
   map: MapDef;
   /** Scripted waves; the director may adapt them according to `directorMode`. */
   waves: WavePlan[];
-  /** 'script' = exactly as written; 'adaptive' = heuristic/LLM mutates within budget; 'unbound' = director authors waves. */
+  /**
+   * How the live director may treat the authored waves:
+   * - 'script'   exactly as written.
+   * - 'adaptive' the authored wave is the shape: a director (algorithmic or LLM) may re-spend part of its
+   *              threat on counter-picks for the same total, never brings a kind before its authored debut,
+   *              and never touches authored bosses.
+   * - 'unbound'  the LLM writes its own wave inside the wave budget (authored bosses still appear); when the
+   *              LLM is off or late the authored wave is played as in 'adaptive'.
+   */
   directorMode: 'script' | 'adaptive' | 'unbound';
+  /** Stratagems no director may use in this mission (authored waves may still script them explicitly). */
+  bannedStratagems?: StratagemKind[];
   startFlux: number;
   allowedTowers: TowerKind[];
   allowedAbilities: AbilityKind[];

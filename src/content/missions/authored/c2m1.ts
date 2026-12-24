@@ -1,4 +1,23 @@
-/** c2m1 Thin Ice */
+/**
+ * c2m1 Thin Ice (Hearth Four). Hand-drawn in the islands archetype, no generator seed.
+ *
+ * Idea: two long bare bridges, one shared deck. The north road (A) and the west road (B) meet at the deck's north-west
+ * corner, cross the 6 × 6 open floor diagonally and squeeze through a south-east throat to the Hearth, so everything on
+ * foot shares one kill zone. The south exit doubles back under the deck's edge: towers there hit thieves twice.
+ * The air lane comes from the south-east, behind all that, over the detached flak islet (five pads) and then the deck.
+ *
+ * Waves: 2 four lone Wisps, 4 surge, 5 skitter flood, 7 all air, 8 breather, 9 surge, 11 both gates with Wisps on time.
+ * Few scripted Husks on purpose: the adaptive director adds its own, and they decide Veteran and Nightmare here.
+ * Cheap fodder in 3, 5 and 6 pays for the defence; cutting it makes Nightmare harder, not easier.
+ *
+ * Bot results (tools/balance --pairs --seeds 16, no tech, adaptive director):
+ *  difficulty × bot         wins    cores kept   waves
+ *  recruit × novice          16/16   10.0/10 100%   12.0/12
+ *  warden × competent        16/16     9.0/9 100%   12.0/12
+ *  veteran × competent       16/16     6.5/9  72%   12.0/12
+ *  nightmare × competent      1/16     0.1/8   1%   10.0/12
+ *  nightmare × expert         7/16     1.4/8  18%   11.3/12
+ */
 import type { MapDef, WavePlan } from '../../../core/types';
 
 export const map: MapDef = {
@@ -9,51 +28,51 @@ export const map: MapDef = {
   height: 22,
   cells: [
     '..................................',
-    '.........###..........####E##.....',
-    '........####B........#BBB#=#B.....',
+    '.........................#E#......',
+    '..........##B........#BBB#=#B.....',
     '........B#=================#B.....',
-    '........B#=BB........#BBB####.....',
-    '........#B=##.........#####..###..',
-    '..........=................##BB##.',
-    '..........=.#BBBB#BB###....#====#.',
-    '..........===oooooBBB#B#...B=BB=#.',
+    '........B#=BB........#BBB##.......',
+    '.........B=#......................',
+    '..........=.................#BB#..',
+    '..........=.#BBBB#BB.......#====#.',
+    '..........===oooooBBB.B....B=BB=#.',
     '..........=BooooooBB##B#...B=BB=#.',
-    '..###.....=BooooooB#HH=======##=#.',
-    '.#####....=BooooooBBHH##...##B#=#.',
-    '.##========#ooooooBB==B#...###.X..',
-    '.B#=BB.....#oooooo====B#..........',
-    '.B#=#BB##...BBBBB#BB#=.....B#.....',
-    '.##======#...BBBB#BBB=#...BBB#....',
-    '.B###BB#=B...#========B...#B##....',
-    '.##BBBB#=B....=#BB#BB.#....##.....',
-    '.E=======#..B#=#B##...............',
-    '.##BBB####.#B#=#B##...............',
-    '..#######..###X###................',
+    '..........=BooooooB#HH=======##=#.',
+    '...###....=BooooooBBHH##...##B#=#.',
+    '..#========#ooooooBB==B........X..',
+    '.B#=BB.....#ooooo=====B...........',
+    '.B#=#BB##...BBBBB#BB#=.....B......',
+    '..#======#...BBBB#BBB=#...BBB.....',
+    '.B.##BB#=B...#========B....B......',
+    '.##BBBB#=B....=#BB#BB.............',
+    '.E=======#..B#=#B.................',
+    '.##BBB###...B#=#B.................',
+    '.............#X#..................',
     '..................................',
   ],
   levels: [
     '2222222222222222222222222222222222',
+    '2222222222222222222222222222222222',
     '2222222222222222222222222222222220',
     '2222222222222222222222222222222200',
-    '0222222222222222222222222222222000',
-    '0022222222222222222222222222220000',
-    '0002222222222222222222222002200000',
-    '0000022222222111111111222000000000',
-    '0000002221111111111111111000000000',
-    '0000000111111111111111111100000000',
+    '0222222222222222222222222222220000',
+    '0022222222222222222222222222000000',
+    '0000222222221111111112222200000000',
+    '0000002211111111111111111000000000',
+    '0000000111111111111111111000000000',
     '0000000011111111111111111000000000',
     '0000000011111111111111111000000000',
     '0000000001111111111111111000000000',
     '0000000000111111111111111000000000',
-    '0000000000111111111111111100000000',
-    '0000000000111111111111111111111000',
-    '0000000000011111111111111111111110',
-    '0000000000001111111111111111111111',
-    '0000000000000100000001000111111111',
-    '0000000000000000000000000111111111',
-    '0000000000000000000000000111111111',
-    '0000000000000000000000000111111111',
-    '0000000000000000000000000111111111',
+    '0000000000111111111111111111100000',
+    '0000000000111111111111111111110000',
+    '0000000000011111111111111111111000',
+    '0000000000001111111111111111111100',
+    '0000000000000100000001111111111110',
+    '0000000000000000000000111111111111',
+    '0000000000000000000000011111111111',
+    '0000000000000000000000011111111111',
+    '0000000000000000000000001111111111',
   ],
   entrances: [
     { id: 'A', x: 26, z: 1, dir: { x: 0, z: -1 } },
@@ -108,11 +127,11 @@ export const waves: WavePlan[] = [
   },
   {
     index: 3, source: 'script',
-    intent: 'One Husk on the west bridge behind a skitter screen',
+    intent: 'A skitter screen on the west bridge, a slow column on the north one',
     groups: [
-      { kind: 'skitter', count: 14, interval: 0.6, delay: 0, entrance: 'B' },
-      { kind: 'husk', count: 1, interval: 4, delay: 10, entrance: 'B' },
-      { kind: 'thrall', count: 7, interval: 1.7, delay: 6, entrance: 'A' },
+      { kind: 'skitter', count: 22, interval: 0.5, delay: 0, entrance: 'B' },
+      { kind: 'thrall', count: 9, interval: 1.6, delay: 6, entrance: 'A' },
+      { kind: 'skitter', count: 10, interval: 0.5, delay: 18, entrance: 'B' },
     ],
     stratagems: [],
   },
@@ -130,9 +149,9 @@ export const waves: WavePlan[] = [
     index: 5, source: 'script',
     intent: 'Snow closes in and the floor starts moving',
     groups: [
-      { kind: 'skitter', count: 18, interval: 0.4, delay: 0, entrance: 'A' },
-      { kind: 'skitter', count: 18, interval: 0.4, delay: 7, entrance: 'B' },
-      { kind: 'thrall', count: 5, interval: 1.4, delay: 12, entrance: 'B' },
+      { kind: 'skitter', count: 28, interval: 0.35, delay: 0, entrance: 'A' },
+      { kind: 'skitter', count: 28, interval: 0.35, delay: 8, entrance: 'B' },
+      { kind: 'skitter', count: 20, interval: 0.35, delay: 22, entrance: 'A' },
     ],
     stratagems: [],
   },
@@ -143,7 +162,7 @@ export const waves: WavePlan[] = [
       { kind: 'husk', count: 2, interval: 6, delay: 0, entrance: 'A' },
       { kind: 'thrall', count: 14, interval: 1.2, delay: 6, entrance: 'B' },
       { kind: 'wisp', count: 6, interval: 1.2, delay: 22, entrance: 'air1' },
-      { kind: 'thrall', count: 6, interval: 1.2, delay: 24, entrance: 'A' },
+      { kind: 'skitter', count: 26, interval: 0.35, delay: 24, entrance: 'A' },
     ],
     stratagems: [{ kind: 'decoy_feint', time: 2, entrance: 'B' }],
   },
@@ -164,9 +183,9 @@ export const waves: WavePlan[] = [
     intent: 'A breather: runners, then walkers, never together',
     groups: [
       { kind: 'dart', count: 10, interval: 0.9, delay: 0, entrance: 'A' },
-      { kind: 'dart', count: 10, interval: 0.9, delay: 8, entrance: 'B' },
-      { kind: 'thrall', count: 20, interval: 1, delay: 20, entrance: 'A' },
-      { kind: 'skitter', count: 14, interval: 0.4, delay: 28, entrance: 'B' },
+      { kind: 'dart', count: 8, interval: 0.9, delay: 9, entrance: 'B' },
+      { kind: 'thrall', count: 16, interval: 1.1, delay: 20, entrance: 'A' },
+      { kind: 'skitter', count: 14, interval: 0.4, delay: 30, entrance: 'B' },
     ],
     stratagems: [],
   },
@@ -174,10 +193,10 @@ export const waves: WavePlan[] = [
     index: 9, source: 'script',
     intent: 'Surge: the west bridge takes the weight, the sky takes the blame',
     groups: [
-      { kind: 'husk', count: 5, interval: 3, delay: 0, entrance: 'B' },
+      { kind: 'husk', count: 4, interval: 3.5, delay: 0, entrance: 'B' },
       { kind: 'thrall', count: 28, interval: 0.8, delay: 4, entrance: 'A' },
-      { kind: 'wisp', count: 12, interval: 0.8, delay: 18, entrance: 'air1' },
-      { kind: 'skitter', count: 30, interval: 0.3, delay: 26, entrance: 'A' },
+      { kind: 'wisp', count: 10, interval: 0.9, delay: 20, entrance: 'air1' },
+      { kind: 'skitter', count: 34, interval: 0.3, delay: 26, entrance: 'A' },
     ],
     stratagems: [],
   },
@@ -187,9 +206,9 @@ export const waves: WavePlan[] = [
     groups: [
       { kind: 'skitter', count: 28, interval: 0.35, delay: 0, entrance: 'A' },
       { kind: 'dart', count: 20, interval: 0.6, delay: 6, entrance: 'B' },
-      { kind: 'husk', count: 3, interval: 3, delay: 10, entrance: 'B' },
-      { kind: 'husk', count: 3, interval: 3, delay: 14, entrance: 'A' },
-      { kind: 'thrall', count: 14, interval: 0.7, delay: 16, entrance: 'B' },
+      { kind: 'husk', count: 2, interval: 4, delay: 10, entrance: 'B' },
+      { kind: 'husk', count: 2, interval: 4, delay: 14, entrance: 'A' },
+      { kind: 'thrall', count: 18, interval: 0.7, delay: 16, entrance: 'B' },
     ],
     stratagems: [{ kind: 'blitz', time: 14, entrance: 'B' }],
   },
@@ -198,11 +217,11 @@ export const waves: WavePlan[] = [
     intent: 'Everything that walks on both bridges, everything that flies as they reach the Hearth',
     taunt: 'Shall we do the whole house at once? It saves on goodbyes.',
     groups: [
-      { kind: 'thrall', count: 24, interval: 0.8, delay: 0, entrance: 'A' },
-      { kind: 'thrall', count: 24, interval: 0.8, delay: 2, entrance: 'B' },
-      { kind: 'husk', count: 5, interval: 3, delay: 8, entrance: 'A' },
-      { kind: 'husk', count: 5, interval: 3, delay: 10, entrance: 'B' },
-      { kind: 'wisp', count: 24, interval: 0.5, delay: 40, entrance: 'air1' },
+      { kind: 'thrall', count: 20, interval: 0.9, delay: 0, entrance: 'A' },
+      { kind: 'thrall', count: 20, interval: 0.9, delay: 2, entrance: 'B' },
+      { kind: 'husk', count: 4, interval: 4, delay: 8, entrance: 'A' },
+      { kind: 'husk', count: 4, interval: 4, delay: 10, entrance: 'B' },
+      { kind: 'wisp', count: 20, interval: 0.6, delay: 42, entrance: 'air1' },
       { kind: 'dart', count: 12, interval: 0.7, delay: 34, entrance: 'A' },
       { kind: 'skitter', count: 24, interval: 0.3, delay: 30, entrance: 'B' },
     ],

@@ -11,10 +11,10 @@ type Ev<T extends SimEvent['type']> = Extract<SimEvent, { type: T }>;
 const of = <T extends SimEvent['type']>(events: SimEvent[], type: T): Ev<T>[] => events.filter((e) => e.type === type) as Ev<T>[];
 
 /** A tower on the pad beside the last straight before the Hearth, and a wave walking past it. */
-function duel(kind: TowerKind, level = 0, enemy: 'skitter' | 'wisp' = 'skitter', count = 6) {
+function duel(kind: TowerKind, level = 0, enemy: 'skitter' | 'wisp' | 'manta' = 'skitter', count = 6) {
   const sim = mkSandbox();
   const id = buildReady(sim, kind, 16, 12, level);
-  sim.setWavePlan(plan(0, [group(enemy, count, enemy === 'wisp' ? 'air1' : 'B', 0.8)]));
+  sim.setWavePlan(plan(0, [group(enemy, count, enemy === 'skitter' ? 'B' : 'air1', 0.8)]));
   sim.callNextWave();
   const events = runUntil(sim, (e) => has(e, 'waveClear'), 120);
   return { sim, tower: sim.state.towers.find((t) => t.id === id)!, events };
@@ -167,6 +167,13 @@ describe('every tower kind does its job', () => {
     for (let i = 0; i + 1 < spawns.length; i += 2) if (spawns[i].targetId !== spawns[i + 1].targetId) split = true;
     expect(split).toBe(true);
     expect(duel('javelin').tower.damage).toBe(0); // Mk I ignores ground
+    // volleys walk through every launch cell of the pod
+    for (const [level, cells] of [[0, 6], [1, 6], [2, 12]] as const) {
+      const fired = of(duel('javelin', level, 'manta', 30).events, 'towerFire').map((f) => f.muzzle);
+      expect(fired.length, `Mk ${level + 1}`).toBeGreaterThanOrEqual(cells);
+      expect(new Set(fired).size).toBe(cells);
+      expect(Math.max(...fired)).toBe(cells - 1);
+    }
     expect(duel('javelin', 2).tower.kills).toBeGreaterThan(0);
   });
 

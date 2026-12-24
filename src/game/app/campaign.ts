@@ -66,7 +66,7 @@ export function wavesFromBrief(script: MissionScript, map: MapDef): WavePlan[] {
 }
 
 /** The ashfall sky already multiplies fog: a density on top of it hides the map, so the biome preset decides. */
-function withoutCalderaFog(m: MissionDef): MissionDef {
+export function withoutCalderaFog(m: MissionDef): MissionDef {
   if (m.map.biome !== 'caldera') return m;
   const { fogDensity: _fog, ...env } = m.map.env ?? {};
   return {

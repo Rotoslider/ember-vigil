@@ -8,5 +8,5 @@ export type {
   SimOptions, SimState, SimEvent, SimEventType, SimEventOf, SimSnapshot, SimSummary, SimStats,
   EnemyState, EnemyMode, TowerState, TowerStatus, CoreState, CoreStatus, CoreCounts,
   ProjectileState, ProjectileKind, DroneState, DroneStatus, ZoneState, ZoneKind, AbilityState, WaveStatus,
-  Outcome, HitRecord, JamSource, FluxReason, StratagemPhase, BuildCheck, BuildRefusal, TowerInfo, WavePreviewEntry,
+  Outcome, HitRecord, JamSource, FluxReason, StratagemPhase, BuildCheck, BuildRefusal, TowerInfo, TowerNumbers, TowerPreview, SimWaveContext, WavePreviewEntry,
 } from './types';

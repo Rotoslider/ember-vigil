@@ -1,3 +1,19 @@
+/**
+ * c4m3, Please (Hearth Twelve)
+ *
+ * Hand-drawn 40x30 'gauntlet_loop' map: a crater rim. A four-cell causeway forks round a raised mesa of pads and rejoins at
+ * the Hearth's bridge. Each arm has a two-cell valve (two towers close it) and a mazing shelf. The west arm is six cells
+ * shorter on purpose: a small maze there must not flip the whole Chorus to the undefended east arm.
+ *
+ * Bot results (tools/balance --pairs --seeds 8, no tech): wins, cores kept, cores per seed
+ *   recruit   novice     8/8  5.6/11  2 8 8 4 7 5 5 6
+ *   warden    competent  8/8  6.8/10  5 7 7 7 7 7 7 7
+ *   veteran   competent  6/8  2.9/10  1 4 0 0 4 5 5 4
+ *   nightmare competent  0/8  0.0/9   0 0 0 0 0 0 0 0
+ *   nightmare expert     7/8  3.0/9   2 5 1 4 5 0 4 3
+ *
+ * The Cantor nearly always walks out with its three cores, so about 70% kept is the ceiling for these bots.
+ */
 import type { MapDef, WavePlan } from '../../../core/types';
 
 export const map: MapDef = {

@@ -127,6 +127,7 @@ uniform float uTime;
 attribute vec4 iPos; attribute vec4 iPar; attribute vec4 iCol; // iPos.w rotation; iPar: size, t0, life, kind
 varying vec4 vCol; varying vec4 vP; // uv (-1..1), age seconds, fade
 varying vec3 vQ; // kind, seed, size
+varying vec2 vD; // view depth, height of the camera above the mark
 void main(){
   float age = uTime - iPar.y; float life = iPar.z;
   if (iPar.x <= 0.0 || age < 0.0 || (life > 0.0 && age > life)){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -138,14 +139,24 @@ void main(){
   vec2 q = vec2(position.x*cs - position.z*sn, position.x*sn + position.z*cs)*iPar.x*grow;
   vec3 wp = iPos.xyz + vec3(q.x, 0.035 + fract(iPar.y*0.731)*0.02, q.y);
   gl_Position = projectionMatrix*viewMatrix*vec4(wp, 1.0);
+  vD = vec2(gl_Position.w, cameraPosition.y - wp.y);
   vCol = iCol; vP = vec4(position.xz, age, fade); vQ = vec3(kind, fract(iPar.y*7.31 + iPos.x*0.137), iPar.x);
 }`;
 const DC_FRAG = /* glsl */ `
-uniform float uTime; uniform sampler2D uNoise;
-varying vec4 vCol; varying vec4 vP; varying vec3 vQ;
+uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uDepthTex; uniform vec4 uDepthParams;
+varying vec4 vCol; varying vec4 vP; varying vec3 vQ; varying vec2 vD;
+// 1 on the surface the mark was made on, 0 where the flat quad hangs over a deck edge with nothing under it
+float grounded(){
+  float d = texture2D(uDepthTex, gl_FragCoord.xy*uDepthParams.zw).x;
+  float z = uDepthParams.x*uDepthParams.y/(uDepthParams.y - d*(uDepthParams.y - uDepthParams.x));
+  float drop = (z/vD.x - 1.0)*vD.y; // metres the seen surface lies below the mark
+  return 1.0 - smoothstep(0.45, 0.9, drop);
+}
 void main(){
   vec2 p = vP.xy; float r = length(p); float age = vP.z; float kind = vQ.x; float seed = vQ.y;
   if (r > 1.0) discard;
+  float ground = grounded();
+  if (ground <= 0.0) discard;
   float an = atan(p.y, p.x);
   vec2 nuv = p*0.5*max(0.5, vQ.z*0.2) + seed*5.0;
   vec4 n = texture2D(uNoise, nuv*0.5);
@@ -191,7 +202,7 @@ void main(){
     glow = vCol.rgb*(ring*2.4 + inner + ticks + fill)*pulse;
     a = 0.0;
   }
-  float fade = vP.w*vCol.a;
+  float fade = vP.w*vCol.a*ground;
   float gl = clamp(max(glow.r, max(glow.g, glow.b)), 0.0, 1.0);
   float cov = max(a, gl);
   if (!(cov*fade >= 0.003)) discard;
@@ -200,6 +211,9 @@ void main(){
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb*cov*fade, a*fade);
 }`;
+
+/** Scene depth, shared with the particles (the texture is swapped inside the same uniform object). */
+export interface DepthShared { uDepthTex: { value: THREE.Texture | null }; uDepthParams: { value: THREE.Vector4 } }
 
 export class Decals {
   readonly mesh: THREE.Mesh;
@@ -211,13 +225,13 @@ export class Decals {
   private dirty = false;
   readonly capacity = 768;
 
-  constructor(shared: LineShared) {
+  constructor(shared: LineShared, depth: DepthShared) {
     this.data = new Float32Array(this.capacity * 12);
     this.buffer = new THREE.InstancedInterleavedBuffer(this.data, 12, 1);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     this.geometry = instGeo(this.buffer, ['iPos', 'iPar', 'iCol']);
     const mat = new THREE.ShaderMaterial({
-      uniforms: shared as unknown as Record<string, THREE.IUniform>, vertexShader: DC_VERT, fragmentShader: DC_FRAG,
+      uniforms: { ...shared, uDepthTex: depth.uDepthTex, uDepthParams: depth.uDepthParams }, vertexShader: DC_VERT, fragmentShader: DC_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,

@@ -103,9 +103,11 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
     },
     showBuildGrid: (on, o) => platform.showBuildGrid(on, o),
     scorch(pos: Vec3, radius: number, strength = 1): void {
-      terrain.scorch(pos, radius, strength);
-      // The reactive field lives on the natural ground; burns on the deck are decals.
-      if (ctx.vfx && platform.isOnPlatform(pos.x, pos.z)) {
+      const onDeck = platform.isOnPlatform(pos.x, pos.z);
+      // The reactive field lives on the natural ground; burns on the deck are decals. In orbit there is no ground beside the
+      // deck, only trusses and modules far below it, which a fire up here must not set alight.
+      if (!onDeck || map.biome !== 'orbital') terrain.scorch(pos, radius, strength);
+      if (ctx.vfx && onDeck) {
         tmp.set(pos.x, platform.heightAt(pos.x, pos.z) + 0.03, pos.z);
         ctx.vfx.decal('scorch', tmp, radius * 2, { rotation: (pos.x * 12.9898 + pos.z * 78.233) % 6.283, life: 90 });
       }

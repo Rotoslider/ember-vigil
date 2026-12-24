@@ -328,6 +328,7 @@ export function repairMap(input: MapDef): MapDef {
     if (e.sky !== undefined && !(SKY_PRESETS as readonly string[]).includes(e.sky)) delete e.sky;
     if (e.weather !== undefined && !(WEATHER_KINDS as readonly string[]).includes(e.weather)) delete e.weather;
     if (e.timeOfDay !== undefined) e.timeOfDay = Number.isFinite(e.timeOfDay) ? ((e.timeOfDay % 24) + 24) % 24 : 12;
+    if (src.biome === 'caldera') delete e.fogDensity; // the preset's ash is thick enough
     if (e.fogDensity !== undefined) e.fogDensity = clamp(Number(e.fogDensity) || 0.004, 0, 0.05);
     if (e.weatherIntensity !== undefined) e.weatherIntensity = clamp(Number(e.weatherIntensity) || 0, 0, 1);
     if (e.windStrength !== undefined) e.windStrength = clamp(Number(e.windStrength) || 0, 0, 1);

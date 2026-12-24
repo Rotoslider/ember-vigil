@@ -9,7 +9,7 @@ import {
   HeuristicDirector, actedOn, chooseTaunt, composeGroups, composeStratagems, cunningOf, describeIntent, explain, headliners, kindWeights,
 } from './heuristic';
 import { PLAN_LIMITS, isBoss } from './limits';
-import { cleanText, clonePlan, legalizeGroups } from './sanitize';
+import { capFirstFlight, cleanText, clonePlan, legalizeGroups } from './sanitize';
 
 const usable = (p: WavePlan | undefined): p is WavePlan => !!p && Array.isArray(p.groups) && p.groups.length > 0;
 
@@ -47,6 +47,7 @@ export class AdaptiveDirector implements Director {
   plan(ctx: WaveContext): WavePlan {
     if (!usable(ctx.scripted)) return this.fallback.plan(ctx);
     const script: WavePlan = { ...clonePlan(ctx.scripted), index: ctx.waveIndex };
+    script.groups = capFirstFlight(script.groups, planCost(script).threat, ctx);
     const profile = analyzeDefense(ctx);
     if (!profile.insights.length) return script; // nothing learned yet: the author knows best
 
@@ -82,7 +83,7 @@ export class AdaptiveDirector implements Director {
     // Return the rounding change so the total is the author's.
     fillBudget(merged, total, { groupCap: PLAN_LIMITS.maxGroupCount });
     const fits = kept.length + counter.length <= PLAN_LIMITS.maxGroups;
-    const groups = purse > 0 && fits ? legalizeGroups(merged, total, ctx.waveIndex) : script.groups;
+    const groups = purse > 0 && fits ? legalizeGroups(merged, total, ctx.waveIndex, [], ctx) : script.groups;
 
     const left = ctx.stratagemBudget - planCost(script).stratagem;
     const room = PLAN_LIMITS.maxStratagems - script.stratagems.length;
