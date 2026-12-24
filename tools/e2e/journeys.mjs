@@ -816,7 +816,7 @@ async function expansions(t) {
     await t.onScreen('title');
     await t.press(/Skirmish/, t.view.getByRole('navigation'));
     await t.onScreen('skirmish');
-    await t.sees('Offline. The surveyor will stand in.');
+    await t.sees('Offline. Your wish is read by its keywords.');
     await t.press('Ask ATLAS');
     await t.press(/^Launch/);
     await t.inMission();
