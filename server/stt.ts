@@ -1,6 +1,11 @@
-/** STT proxy: raw audio in, multipart out in the format of the configured service. */
+/** Hearing: raw audio in, multipart out in the format of the configured service. */
 import type { ServerConfig } from './config';
-import { bearer, deadline, errorText, HttpError, isTimeout } from './http';
+import { explainNetwork, logText, noAnswer, sentence, ServiceError, type Upset } from './errors';
+import { deadline, HttpError, isTimeout } from './http';
+import { MOST_LISTED, Upstream } from './net';
+import type { Setup } from './setup';
+import type { Usage } from './usage';
+import { audioSeconds } from './wav';
 
 const EXTENSIONS: Record<string, string> = {
   'audio/wav': 'wav',
@@ -12,56 +17,106 @@ const EXTENSIONS: Record<string, string> = {
   'audio/mpeg': 'mp3',
   'audio/flac': 'flac',
 };
+const HEARING_MODEL = /whisper|transcri|parakeet|canary|\basr\b|\bstt\b|speech-to-text|wav2vec|moonshine/i;
 
 export class SttService {
-  constructor(private cfg: ServerConfig['stt']) {}
+  readonly upstream: Upstream;
 
-  get enabled(): boolean {
-    return this.cfg.url !== '';
+  constructor(readonly slot: Setup['stt'], private readonly cfg: Pick<ServerConfig['stt'], 'timeoutMs'>, private readonly usage: Usage) {
+    this.upstream = new Upstream({ address: slot.address, key: slot.key, keyOrigin: slot.keyOrigin, label: slot.preset.label, failStatus: 503, fixed: !slot.preset.addressEditable });
   }
 
-  /** Neither format defines a health check; any answer below 500 to a GET means the route is there. */
-  async probe(timeoutMs: number): Promise<boolean> {
-    if (!this.enabled) return false;
+  get enabled(): boolean {
+    return this.slot.address !== '';
+  }
+
+  private get upset(): Upset {
+    return { ...this.upstream.upset, ...(this.slot.model ? { model: this.slot.model } : {}) };
+  }
+
+  private get bridge(): boolean {
+    return this.slot.preset.kind === 'choom';
+  }
+
+  /** The address is a base ("…/v1") or, from a file or for the bridge and whisper.cpp, the whole endpoint. */
+  private get path(): string {
+    return !this.bridge && /^\/?$|\/v\d+$/.test(new URL(this.slot.address).pathname) ? '/audio/transcriptions' : '';
+  }
+
+  /** Throws a ServiceError when the service does not answer or refuses the key. */
+  async probe(timeoutMs: number): Promise<void> {
+    const { preset } = this.slot;
+    if (preset.key === 'required' && !this.upstream.hasKey) throw new ServiceError('key', sentence('key', this.upset), { status: 503 });
     try {
-      const res = await fetch(this.cfg.url, { headers: bearer(this.cfg.apiKey), signal: deadline(timeoutMs) });
-      await res.body?.cancel();
-      return res.status < 500 && res.status !== 404;
-    } catch {
-      return false;
+      await this.ask(timeoutMs);
+    } catch (raw) {
+      const err = isTimeout(raw) ? noAnswer(this.upstream.upset, timeoutMs) : explainNetwork(raw, this.upstream.upset, timeoutMs);
+      // The list being busy says nothing about hearing. A home server in trouble is in trouble with everything.
+      if (!this.upstream.upset.online || !(err instanceof ServiceError) || (err.code !== 'limit' && err.code !== 'busy')) throw err;
     }
   }
 
+  private async ask(timeoutMs: number): Promise<void> {
+    const { preset, address } = this.slot;
+    if (preset.check === '/health') {
+      const res = await this.upstream.send(`${new URL(address).origin}/health`, {}, deadline(timeoutMs));
+      await res.body?.cancel();
+      if (res.status >= 400 && res.status !== 404) throw await ServiceError.from(res, this.upset);
+      return;
+    }
+    if (preset.check && this.path) return void (await this.upstream.getJson(preset.check, timeoutMs));
+    // No health check is defined; any answer below 500 to a GET means the route is there.
+    const res = await this.upstream.send(this.path, {}, deadline(timeoutMs));
+    await res.body?.cancel();
+    if (res.status === 404 && this.path) return void (await this.upstream.getJson('/models', timeoutMs));
+    if (res.status >= 500 || res.status === 404 || res.status === 401) throw await ServiceError.from(new Response('', { status: res.status }), this.upset);
+  }
+
+  async models(timeoutMs: number): Promise<{ id: string; label: string }[]> {
+    if (this.slot.preset.model === 'none' || !this.path) return [];
+    const body = (await this.upstream.getJson('/models', timeoutMs)) as { data?: unknown[] } | unknown[] | null;
+    const rows = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+    const all = rows.flatMap((m) => { const id = (m as { id?: unknown } | null)?.id; return typeof id === 'string' && this.upstream.listed({ id, label: id }) ? [id] : []; }).slice(0, MOST_LISTED);
+    const hearing = all.filter((id) => HEARING_MODEL.test(id));
+    return (hearing.length ? hearing : all).map((id) => ({ id, label: id }));
+  }
+
   async transcribe(audio: Buffer, contentType: string, signal: AbortSignal): Promise<{ text: string; ms: number }> {
-    if (!this.enabled) throw new HttpError(503, 'no STT configured');
+    if (this.slot.preset.kind === 'browser') throw new ServiceError('browser', 'This browser listens itself.', { status: 503 });
+    if (!this.enabled) throw new ServiceError('off', 'No speech recognition is set up.', { status: 503 });
     if (audio.length === 0) throw new HttpError(400, 'empty recording');
+    const { preset, model, provider } = this.slot;
+    if (preset.key === 'required' && !this.upstream.hasKey) throw new ServiceError('key', sentence('key', this.upset), { status: 503 });
     const start = performance.now();
     const type = contentType.split(';')[0].trim().toLowerCase();
     const form = new FormData();
     const blob = new Blob([new Uint8Array(audio)], { type });
     const name = `speech.${EXTENSIONS[type] ?? 'webm'}`;
-    if (this.cfg.format === 'choom') form.append('audio', blob, name);
+    if (this.bridge) form.append('audio', blob, name);
     else {
       form.append('file', blob, name);
-      form.append('model', this.cfg.model);
+      if (model && preset.model !== 'none') form.append('model', model);
       form.append('response_format', 'json');
     }
+    let sent = false;
+    const leaving = (): void => {
+      sent = true;
+      this.usage.add('stt', provider, { calls: 1, seconds: audioSeconds(audio) });
+    };
     try {
-      const res = await fetch(this.cfg.url, {
-        method: 'POST',
-        headers: bearer(this.cfg.apiKey),
-        body: form,
-        signal: deadline(this.cfg.timeoutMs, signal),
-      });
-      if (!res.ok) throw new Error(`STT answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      const body = (await res.json()) as { text?: unknown };
-      if (typeof body.text !== 'string') throw new Error('STT reply has no text');
+      const res = await this.upstream.send(this.path, { method: 'POST', body: form }, deadline(this.cfg.timeoutMs, signal), leaving);
+      if (!res.ok) throw await ServiceError.from(res, this.upset);
+      const body = (await this.upstream.json(res)) as { text?: unknown } | null;
+      if (typeof body?.text !== 'string') throw new ServiceError('empty', `${this.upstream.label} answered without a transcript.`, { status: 503 });
       const ms = Math.round(performance.now() - start);
       console.log(`[stt] ok ${ms}ms`);
-      return { text: body.text.trim(), ms };
+      return { text: this.upstream.cleanReply(body.text.trim()), ms };
     } catch (err) {
-      if (!signal.aborted) console.warn(`[stt] failed: ${errorText(err)}`);
-      throw new HttpError(isTimeout(err) ? 504 : 503, `STT unavailable: ${errorText(err)}`);
+      if (signal.aborted) throw err;
+      if (sent) this.usage.add('stt', provider, { failures: 1 });
+      const failure = explainNetwork(err, this.upset, this.cfg.timeoutMs);
+      console.warn(`[stt] failed: ${logText(failure)}`);
+      throw failure;
     }
   }
 }

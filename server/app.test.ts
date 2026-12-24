@@ -252,7 +252,7 @@ describe('stt and status', () => {
       req.url === '/v1/models' ? json(res, 200, { data: [{ id: 'm' }] }) : req.url === '/v1/voices' ? json(res, 200, { voices: ['v'] }) : json(res, 400, {});
     const client = createAiClient(api());
     const expected = { server: true, llm: true, tts: true, stt: true, model: 'm', voices: ['v'] };
-    expect(await client.status()).toEqual(expected);
+    expect(await client.status()).toMatchObject(expected);
     await client.status();
     await fetch(`${api()}/status`);
     expect(seen).toHaveLength(3);
@@ -390,6 +390,7 @@ describe('hosting', () => {
     expect(await (await fetch(`${game.url}/some/route`)).text()).toBe('GAME');
     const glb = await fetch(`${game.url}/models/a.glb`);
     expect(glb.headers.get('content-type')).toBe('model/gltf-binary');
+    for (const r of [glb, await fetch(game.url)]) expect([r.headers.get('content-security-policy'), r.headers.get('x-frame-options')]).toEqual(["frame-ancestors 'self'", 'SAMEORIGIN']);
     expect((await fetch(`${game.url}/models/a.glb`, { headers: { 'If-None-Match': glb.headers.get('etag')! } })).status).toBe(304);
     expect((await fetch(`${game.url}/models/missing.glb`)).status).toBe(404);
     expect((await fetch(`${game.url}/%2e%2e%2fsecret.txt`)).status).toBe(400);
@@ -405,6 +406,7 @@ describe('hosting', () => {
       });
     expect(await get({ Origin: 'https://evil.example' })).toBe(403);
     expect(await get({ Host: 'evil.example' })).toBe(403);
-    expect(await get({ Origin: 'http://127.0.0.1:5173' })).toBe(200);
+    expect(await get({ Origin: 'http://127.0.0.1:5173' })).toBe(403); // a page of another program on this computer
+    expect(await get({ Origin: game.url })).toBe(200);
   });
 });

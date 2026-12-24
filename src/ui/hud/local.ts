@@ -57,6 +57,17 @@ export function confirmStep(id: ArmedAction): boolean {
   return false;
 }
 
+// ───────────────────────────────────────────────────────────── talking without a hearing service
+const HINT_MS = 6000;
+/** The player wants to talk and nobody can hear: the comms panel says why for a moment. */
+export const talkHint = signal(false);
+let hintTimer: ReturnType<typeof setTimeout> | undefined;
+export function showTalkHint(): void {
+  clearTimeout(hintTimer);
+  talkHint.value = true;
+  hintTimer = setTimeout(() => { talkHint.value = false; }, HINT_MS);
+}
+
 // ───────────────────────────────────────────────────────────── view preferences
 /** Comms log expanded to its tall form. */
 export const logOpen = signal(false);

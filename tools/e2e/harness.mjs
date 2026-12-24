@@ -3,7 +3,7 @@
  * object that runs named steps, takes a screenshot after each, and collects everything the browser complains about.
  */
 import { chromium } from 'playwright';
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,10 +23,18 @@ export async function buildGame(outDir) {
   for (const name of readdirSync(pub)) if (!existsSync(path.join(outDir, name))) symlinkSync(path.join(pub, name), path.join(outDir, name));
 }
 
-/** A game server of our own on a free port with an empty store. `ai: false` = language model, speech and hearing off. */
-export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai }) {
+/**
+ * A game server of our own on a free port with an empty store. `ai: false` = language model, speech and hearing off.
+ * `clone: true` = as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache.
+ */
+export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai, clone = false }) {
   const { createGameServer, loadConfig } = await import('../../server/index.ts');
-  const cfg = loadConfig({ ...process.env, EV_DATA_DIR: dataDir });
+  const neutral = path.join(dataDir, 'config');
+  if (clone) {
+    mkdirSync(neutral, { recursive: true });
+    copyFileSync(path.join(ROOT, 'config', 'ai.config.json'), path.join(neutral, 'ai.config.json'));
+  }
+  const cfg = clone ? loadConfig({ EV_DATA_DIR: dataDir }, neutral) : loadConfig({ ...process.env, EV_DATA_DIR: dataDir });
   cfg.server = { host: '127.0.0.1', port };
   cfg.distDir = dist;
   if (!llm) cfg.llm.baseUrl = '';
@@ -36,7 +44,7 @@ export async function startServer({ dist, dataDir, ai = false, port = 0, llm = a
   // Voice lines are a pure cache: share them, or every run would have the speech service say everything again.
   const cache = path.join(ROOT, 'data', 'cache');
   const link = path.join(dataDir, 'cache');
-  if (existsSync(cache) && !existsSync(link)) symlinkSync(cache, link);
+  if (!clone && existsSync(cache) && !existsSync(link)) symlinkSync(cache, link);
   return createGameServer(cfg);
 }
 
@@ -151,10 +159,11 @@ export class Journey {
   }
 
   /** A fresh browser profile. Open pages in it with `goto`. */
-  async browser({ width = 1920, height = 1080 } = {}) {
+  async browser({ width = 1920, height = 1080, scripts = [] } = {}) {
     const context = await this.env.browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, permissions: ['microphone'] });
     this.contexts.push(context);
     await context.addInitScript(pageHelpers);
+    for (const script of scripts) await context.addInitScript(script);
     const page = await context.newPage();
     this.netChanged = 0;
     const problem = (kind, text) => {

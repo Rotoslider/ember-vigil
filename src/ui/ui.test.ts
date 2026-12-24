@@ -3,7 +3,7 @@ import { SCREENS } from './screens';
 import { createMockBridge } from './dev/mockBridge';
 import type { MockBridge } from './dev/mockBridge';
 import { fmtCompact, fmtInt, fmtMark, fmtTime } from './lib/format';
-import { isStrayPress } from './lib/nav';
+import { backTarget, isStrayPress, previousScreen, rememberScreen } from './lib/nav';
 import { placeFloating } from './lib/overlay';
 import { nextStop } from './components/Overlays';
 
@@ -41,6 +41,19 @@ describe('a double click that changes the screen', () => {
   });
 });
 
+describe('the way back', () => {
+  it('leads out of Settings to where it was opened from, also after a visit to AI services', () => {
+    const go = (from: Parameters<typeof rememberScreen>[0], to: Parameters<typeof rememberScreen>[1]): void => { previousScreen.value = rememberScreen(from, to); };
+    go('mission', 'settings');
+    go('settings', 'services');
+    go('services', 'settings');
+    expect(backTarget()).toBe('mission');
+    go('settings', 'title');
+    go('title', 'settings');
+    expect(backTarget()).toBe('title');
+  });
+});
+
 describe('Tab in a dialog', () => {
   it('goes round its controls, from the dialog itself too', () => {
     expect([nextStop(3, -1, false), nextStop(3, 0, false), nextStop(3, 2, false)]).toEqual([0, 1, 0]);
@@ -57,7 +70,7 @@ describe('mock bridge', () => {
     const { state } = make({ screen: 'mission' });
     for (const [k, s] of Object.entries(state)) if (k !== 'menuSpeaking') expect(s.value, k).not.toBeNull();
     expect(state.hud.value.buildMenu).toHaveLength(11);
-    expect(Object.keys(SCREENS)).toHaveLength(12);
+    expect(Object.keys(SCREENS)).toHaveLength(13);
   });
   it('spends flux on upgrades and refuses when poor', () => {
     const { state, commands } = make({ screen: 'mission' });

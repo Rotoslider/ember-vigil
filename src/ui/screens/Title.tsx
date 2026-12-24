@@ -9,6 +9,7 @@ import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
 import { cx, fmtCompact, fmtPct, useBridge } from '../lib';
 import { BIOME, EmberField, Logo, biomeStyle, currentDifficulty, medalCounts, missionBiome, nextMissionOf, useSpatialNav } from './parts';
+import { isUnset } from './services/model';
 import './title.css';
 
 const MENU: [Screen, string, string, IconName][] = [
@@ -92,8 +93,8 @@ export function Title(): VNode {
 
       <div class="ev-title__top">
         <div class="ev-row ev-gap-2 ev-reveal ev-reveal--down" style={{ '--i': 6 }}>
-          {([['Mind', ai.llm, ai.model], ['Voices', ai.tts, undefined], ['Hearing', ai.stt, undefined]] as const).map(([n, ok, detail]) => (
-            <Badge key={n} tone={ok ? 'green' : 'steel'} dot>{n} · {ok ? detail ?? 'online' : 'offline'}</Badge>
+          {([['Mind', 'llm', ai.model], ['Voices', 'tts', undefined], ['Hearing', 'stt', undefined]] as const).map(([n, id, detail]) => (
+            <Badge key={n} tone={ai[id] ? 'green' : 'steel'} dot>{n} · {ai[id] ? detail ?? 'ready' : isUnset(ai, id) ? 'not set up' : 'offline'}</Badge>
           ))}
         </div>
         <Panel class="ev-title__profile" variant="thin" reveal={7} revealFrom="right" kicker="Warden on duty" title={prof.name} icon={<Icon name="profile" />}>

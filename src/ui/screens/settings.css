@@ -11,6 +11,10 @@
 .ev-set__lamps { display: flex; flex-direction: column; gap: 0.75rem; padding-bottom: var(--sp-4); border-bottom: var(--hair) solid rgba(168, 185, 199, 0.14); }
 .ev-set__lamp { display: flex; align-items: center; gap: var(--sp-3); font: 500 1rem/1.1 var(--font-label); }
 .ev-set__lamp b { font-weight: 600; color: var(--text); }
+.ev-set__lamp { flex-wrap: wrap; }
+.ev-set__lamp small { flex-basis: 100%; padding-left: 1.1875rem; font: 400 var(--fs-md)/1.35 var(--font-ui); color: var(--text-dim); }
+.ev-set__lamps > p { margin-top: var(--sp-1); }
+.ev-set__lamps > .ev-btn { margin-top: var(--sp-2); }
 .ev-set__lamp span { margin-left: auto; color: var(--tone-hi); }
 .ev-mind { display: flex; align-items: center; gap: var(--sp-4); padding-right: var(--sp-4); background: linear-gradient(90deg, rgba(168, 185, 199, 0.07), transparent); transition: background var(--t-slow); }
 .ev-mind.is-live { background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 22%, transparent), color-mix(in srgb, var(--tone) 4%, transparent)); }

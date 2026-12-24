@@ -21,7 +21,7 @@ setUiScale(1.15);                                  // optional user scale, 0.75�
 ## Dev page
 `/dev/ui.html?screen=<Screen>&state=<variant>`, `/dev/ui.html?screen=gallery&tab=controls|data|icons|portraits|overlays`
 - `&bg=fake|world|none` (`world` = the real 3D scene, slower; also `&biome=…`), `&freeze=1`, `&fx=0`, `&scale=1.2`, `&log=1`
-- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; expansions `failed writing`; any screen `fresh` (new profile) or `offline` (AI down)
+- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; expansions `failed writing`; any screen `fresh` (new profile), `offline` (AI down) or `unset` (no service chosen); services `unset online locked refused elsewhere old`
 - `window.__dev.mock` exposes `bridge`, `say(speaker, text, kind?)`, `alert(text, level?)`, `calls`
 - Screenshots: use `--wait 2000`; glass only frosts about 0.9 s after a screen appears.
 
@@ -57,9 +57,14 @@ toast('Saved', { level: 'good', title: 'Hearth' })      // global; <AlertStack i
 <ScrollArea stickBottom>…</ScrollArea>       // needs a bounded height (flex child or explicit)
 <SectionTitle kicker aside/>  <Divider label/>  <TypeText text cps/>  <ThinkingDots/>  <Spinner/>  <Keycap k="shift+R"/>  <KeyHint k label/>
 <Portrait who="vesta|rook|atlas|cantor|system|warden" level={state.voiceLevel} speaking={hud.speaking === 'vesta'} size={5} label/>
+<ComboBox value options={[{value,label,hint}]} onChange strict busy/>   // type to filter; without `strict` anything may be typed. `<SecretInput>` = dots, for a key: its text is in no prop
 ```
 Icons: `<TowerIcon kind/> <EnemyIcon kind/> <AbilityIcon kind/> <DamageIcon type/> <TargetingIcon mode/> <MedalIcon medal/> <SpeakerIcon who/> <SpeedIcon speed/> <Icon name/>`.
 `size` is in rem (default 1em); colour is `currentColor`. All names: gallery → Icons.
+
+## The AI services desk
+`bridge.services` (`ServicesDesk` in `src/core/ui.ts`) is the one part of the bridge that answers with promises: the server's services client plus the voice chain, the
+microphone and the browser's own speech. It is missing on some development pages. **Keys** go into its calls and nowhere else: never into `UiState`, a store or the console.
 
 ## Conventions
 ```tsx

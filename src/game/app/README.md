@@ -17,6 +17,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 | `warmup.ts` | shader compilation behind the curtain, constant light count, geometry clean-up |
 | `loading.ts`, `narrator.ts`, `curtain.ts` | loading screen feed, menu voices, curtain and last-resort notice |
 | `rescue.ts` | the running battle in sessionStorage when the graphics context is lost; the reloaded page goes on with it |
+| `services.ts` | the desk behind the AI services screen: services client, sample playback, hearing test, the browser's own speech; asks for the status again after a change |
 | `params.ts`, `rehearsal.ts` | URL parameters; a debrief without playing |
 
 ## Flow
@@ -27,7 +28,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
   An error, or 150 s without a result, shows "Deployment aborted" for 3 s and returns to the screen it came from.
 - The result is saved the moment the battle is decided (`onVerdict`), before the ending plays; it is not applied again at the debrief.
 - After victory or defeat the battlefield stays behind the debrief until the player leaves it.
-- `settings`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
+- `settings`, `services`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
 - While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
 
 - **Leaving the page** (Back, reload) during a battle or while ATLAS writes a campaign: the browser asks first.
@@ -50,7 +51,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 ## URL parameters
 `mission=c1m1` · `diff=recruit|warden|veteran|nightmare` · `speed=1|2|4|8` · `seed=n` · `autoplay=1` (bot) ·
 `skirmish=1` with `biome size waves source=procedural|atlas director=adaptive|unbound mutators=a,b prompt` ·
-`screen=title|campaign|skirmish|expansions|tech|codex|settings|credits|briefing|debrief` (`result=defeat`) · `nointro=1` ·
+`screen=title|campaign|skirmish|expansions|tech|codex|settings|services|credits|briefing|debrief` (`result=defeat`) · `nointro=1` ·
 `save=0` (**use this in automation**: nothing is written to the real profile) · `unlock=all` (also unsaved) ·
 `vista=battle|quiet|none` · `background=1` (no pause when hidden) · `shaderlog=1` (shader errors are silent without it).
 

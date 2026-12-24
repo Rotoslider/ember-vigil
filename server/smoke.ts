@@ -1,7 +1,8 @@
 /**
  * End-to-end check against the services in the config:  npx tsx server/smoke.ts
  * Starts the real server on a spare port (EV_SMOKE_PORT, default 8799) with a temporary data
- * directory, calls every endpoint, prints a table. A service that is switched off counts as skipped.
+ * directory, calls every endpoint, prints a table. A service that is switched off counts as skipped. What was chosen on the
+ * AI services screen is in the real data directory and does not count here.
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -50,6 +51,8 @@ try {
   const client = createAiClient(base);
   const cfg = loadConfig();
   const [llm, tts, stt] = [cfg.llm.baseUrl !== '', cfg.tts.baseUrl !== '', cfg.stt.url !== ''];
+  /** The bridge has two engines, other providers one. */
+  const best = tts && cfg.tts.provider && cfg.tts.provider !== 'choom' ? 'service' : 'expressive';
   const messages = [{ role: 'user' as const, content: 'One short radio warning about enemy fliers, as JSON {"text": string}.' }];
   const speak = async (body: object): Promise<Response> => {
     const res = await fetch(`${base}/tts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -88,7 +91,7 @@ try {
       const res = await speak(line);
       const audio = Buffer.from(await res.arrayBuffer());
       const [cache, engine] = [res.headers.get('x-cache'), res.headers.get('x-tts-engine')];
-      expect(engine === 'expressive', `spoken by the ${engine} engine`);
+      expect(engine === best, `spoken by the ${engine} engine`);
       expect(cache === pass, `X-Cache: ${cache}`);
       return `${engine}, ${Math.round(audio.length / 1024)} KB`;
     });
@@ -103,6 +106,13 @@ try {
     const text = await client.stt(new Blob([new Uint8Array(recording)], { type: 'audio/wav' }));
     expect(text && /cannon/i.test(text), `heard: ${text}`);
     return text;
+  });
+  await check('GET services', true, async () => {
+    const r = await client.services.read();
+    expect(r, 'no answer');
+    expect(r.ok, r.ok ? '' : r.message);
+    expect(!cfg.llm.apiKey || !JSON.stringify(r).includes(cfg.llm.apiKey), 'the key came back');
+    return (['llm', 'tts', 'stt'] as const).map((s) => `${s} ${r.config[s].label} (${r.config[s].where ?? 'off'})`).join(', ');
   });
   await check('store put/get/list/delete', true, async () => {
     const key = '../maps/Smoke 1';

@@ -4,7 +4,7 @@
  * A mock implementation for UI development lives in src/ui/dev.
  */
 import type { Signal } from '@preact/signals';
-import type { AiStatus } from './ai';
+import type { AiStatus, ServiceChange, ServiceOutcome, ServicesClient, ServiceTestResult } from './ai';
 import type {
   AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MapDef, MissionDef, MissionResult, MutatorDef,
   Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind, WavePlan,
@@ -12,7 +12,7 @@ import type {
 
 export type Screen =
   | 'boot' | 'title' | 'campaign' | 'briefing' | 'skirmish' | 'expansions' | 'tech' | 'codex'
-  | 'settings' | 'loading' | 'mission' | 'debrief' | 'credits';
+  | 'settings' | 'services' | 'loading' | 'mission' | 'debrief' | 'credits';
 
 export interface HudTowerOption {
   kind: TowerKind;
@@ -278,7 +278,41 @@ export interface UiCommands {
   stopVoice(): void;
 }
 
+/** One of the browser's own voices. `online`: the browser sends the text to its maker to have it spoken. */
+export interface BuiltinVoiceInfo {
+  id: string;
+  label: string;
+  online: boolean;
+}
+
+/** A recording for the hearing test, under way. */
+export interface HearingTest {
+  /** The key is up: what was understood. */
+  stop(): Promise<ServiceTestResult>;
+}
+
+/**
+ * What the AI services screen talks to: the server's services, and what only the game itself can do. API keys pass through `save`, `test`,
+ * `sample`, `models` and `voices` on their way to the game server; nothing here, and nothing in UiState, keeps one.
+ */
+export interface ServicesDesk extends ServicesClient {
+  /** Say a clip through the character's voice chain; ends what is being said. */
+  play(audio: ArrayBuffer, speaker: Speaker): Promise<void>;
+  /** End what is being said. */
+  silence(): void;
+  /** The browser's own voices, and which character gets which when the player picks none. */
+  builtinVoices(): Promise<{ voices: BuiltinVoiceInfo[]; cast: Record<Speaker, string> }>;
+  /** Speak with one of them. Resolves when it is being heard, or could not be. */
+  sayBuiltin(text: string, speaker: Speaker, voice?: string): Promise<ServiceOutcome>;
+  /** The browser's own speech recognition: is there one, and does what is said stay on this computer? */
+  builtinHearing(): Promise<{ available: boolean; staysHere: boolean }>;
+  /** Hold to talk, for the test. `builtin`: with the browser's own. `onListening`: the microphone is open. */
+  hear(opts: { builtin: boolean; draft?: ServiceChange; onListening?: () => void }): HearingTest;
+}
+
 export interface UiBridge {
   state: UiState;
   commands: UiCommands;
+  /** Missing on the development pages. */
+  services?: ServicesDesk;
 }

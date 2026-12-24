@@ -1,13 +1,16 @@
 /** Bottom-left: who is talking (living portrait, typed subtitle), the comms log, and the line to VESTA. */
 import type { VNode } from 'preact';
+import { modelReady } from '../../core/ai';
 import { memo } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { AiStatus } from '../../core/ai';
 import type { CommsEntry } from '../../core/ui';
 import { IconButton, Keycap, Panel, Portrait, ScrollArea, TextInput, ThinkingDots, TypeText } from '../components';
 import { Icon } from '../icons';
 import { cx, fmtTime, useBridge } from '../lib';
 import { SPEAKERS } from '../theme';
-import { logOpen, useHud } from './local';
+import { isUnset } from '../screens/services/model';
+import { logOpen, showTalkHint, talkHint, useHud } from './local';
 
 const isVoiced = (c: CommsEntry): boolean => c.speaker !== 'warden' && c.speaker !== 'system' && c.kind !== 'player' && c.kind !== 'system';
 
@@ -37,6 +40,8 @@ const LogLine = memo(({ c }: { c: CommsEntry }): VNode => {
   );
 }, (a, b) => a.c.id === b.c.id && a.c.text === b.c.text);
 
+const whyDeaf = (ai: AiStatus): string => (isUnset(ai, 'stt') ? 'Talking needs a hearing service: Settings, AI services' : 'Voice input is offline. You can type to VESTA instead');
+
 function Ask(): VNode {
   const { state, commands: cmd } = useBridge();
   const [text, setText] = useState('');
@@ -48,6 +53,7 @@ function Ask(): VNode {
     if (e.button !== 0) return;
     if (!canTalk) {
       cmd.uiSound('error');
+      showTalkHint();
       return;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -77,7 +83,7 @@ function Ask(): VNode {
             trailing={<Keycap k="Enter" size="sm" />} />
         )}
       <span class="ev-h-ask__mic ev-hit" onPointerDown={start} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
-        <IconButton icon={<Icon name={canTalk ? 'mic' : 'mute'} />} label={canTalk ? 'Hold to talk' : 'Voice input is offline'} keycap="V" size="sm" sound={false} active={listening} tone={listening ? 'red' : undefined} class={cx(!canTalk && 'is-off')} />
+        <IconButton icon={<Icon name={canTalk ? 'mic' : 'micOff'} />} label={canTalk ? 'Hold to talk' : whyDeaf(state.ai.value)} keycap="V" size="sm" sound={false} active={listening} tone={listening ? 'red' : undefined} class={cx(!canTalk && 'is-off')} />
       </span>
     </div>
   );
@@ -90,7 +96,7 @@ export function Comms(): VNode {
   const onAir = useHud((h) => h.featured);
   const busy = useHud((h) => h.advisorBusy);
   const subtitles = state.settings.value.subtitles;
-  const online = state.ai.value.llm;
+  const online = modelReady(state.ai.value, 'advisor');
   const open = logOpen.value;
   const line = featuredLine(comms, onAir);
   const who = speaking ?? line?.speaker ?? 'vesta';
@@ -133,7 +139,9 @@ export function Comms(): VNode {
           {log.map((c) => <LogLine key={c.id} c={c} />)}
           {busy && <div class="ev-h-log__line ev-h-log__line--busy ev-tone-cyan"><span class="ev-h-log__who">VESTA</span><span class="ev-h-log__said">Thinking <ThinkingDots /></span></div>}
         </ScrollArea>
-        {!online && <div class="ev-h-comms__off ev-tone-amber"><Icon name="offline" />Local AI offline — scripted comms only</div>}
+        {!online && (isUnset(state.ai.value, 'llm') ? <div class="ev-h-comms__off ev-h-comms__off--calm"><Icon name="info" />Prepared lines: no language model is set up</div>
+          : <div class="ev-h-comms__off ev-tone-amber"><Icon name="offline" />Language model offline. Prepared lines only</div>)}
+        {talkHint.value && !state.ai.value.stt && <div class="ev-h-comms__off ev-h-comms__off--hint" role="status"><Icon name="micOff" />{whyDeaf(state.ai.value)}</div>}
         <Ask />
       </div>
     </Panel>

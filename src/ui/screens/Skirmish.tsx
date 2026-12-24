@@ -1,5 +1,6 @@
 /** Skirmish: today's vigil, a world to survey or to wish for, the rules, mutators, and the code to play it again. */
 import type { VNode } from 'preact';
+import { modelReady } from '../../core/ai';
 import { useEffect, useState } from 'preact/hooks';
 import { BIOMES, DIFFICULTIES } from '../../core/types';
 import type { BiomeId, SkirmishConfig } from '../../core/types';
@@ -8,6 +9,7 @@ import { Badge, Button, Field, IconButton, NumberTicker, Panel, Portrait, Screen
 import { EnemyIcon, Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
 import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav } from './parts';
+import { isUnset } from './services/model';
 import './skirmish.css';
 
 const newSeed = (): number => 100000 + Math.floor(Math.random() * 9899999);
@@ -132,7 +134,7 @@ export function Skirmish(): VNode {
               <Daily onPlay={again} />
               <div class="ev-skir__source">
                 <button type="button" class={cx('ev-choice ev-hit ev-tone-green', atlas && 'is-on')} aria-pressed={atlas} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); set({ mapSource: 'atlas' }); }}>
-                  <Portrait who="atlas" size={3.5} frame={false} level={state.voiceLevel} /><span><b>Ask ATLAS</b><small>{ai.llm ? 'Designs a map around your wish' : 'Offline. Your wish is read by its keywords.'}</small></span>
+                  <Portrait who="atlas" size={3.5} frame={false} level={state.voiceLevel} /><span><b>Ask ATLAS</b><small>{modelReady(ai, 'atlas') ? 'Designs a map around your wish' : isUnset(ai, 'llm') ? 'Without a language model it reads your wish by its keywords' : 'Offline. Your wish is read by its keywords.'}</small></span>
                 </button>
                 <button type="button" class={cx('ev-choice ev-hit ev-tone-cyan', !atlas && 'is-on')} aria-pressed={!atlas} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); set({ mapSource: 'procedural' }); }}>
                   <Icon name="dice" size={2.5} /><span><b>Roll a seed</b><small>Same number, same world</small></span>
@@ -194,7 +196,7 @@ export function Skirmish(): VNode {
                   <Icon name="chorus" size={2} /><span><b>Adaptive</b><small>Planned waves that bend to counter what you build.</small></span>
                 </button>
                 <button type="button" class={cx('ev-choice ev-hit ev-tone-violet', cfg.directorMode === 'unbound' && 'is-on')} aria-pressed={cfg.directorMode === 'unbound'} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); set({ directorMode: 'unbound' }); }}>
-                  <Icon name="ai" size={2} /><span><b>Chorus Unbound</b><small>{ai.llm ? 'Every wave is written live by the mind on the other side.' : 'The live mind is offline. Instinct will lead instead.'}</small></span>
+                  <Icon name="ai" size={2} /><span><b>Chorus Unbound</b><small>{modelReady(ai, 'director') ? 'Every wave is written live by the mind on the other side.' : isUnset(ai, 'llm') ? 'Needs a language model. Until then instinct leads.' : 'The live mind is offline. Instinct will lead instead.'}</small></span>
                 </button>
               </div>
               {hist.length > 0 && (

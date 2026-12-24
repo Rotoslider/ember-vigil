@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Screen, UiBridge } from '../core/ui';
 import { BridgeContext } from './lib/bridge';
 import { HotkeyScopeContext } from './lib/hooks';
-import { isStrayPress, previousScreen } from './lib/nav';
+import { cameFrom, isStrayPress, previousScreen, rememberScreen } from './lib/nav';
 import type { Press } from './lib/nav';
 import { OverlayContext } from './lib/overlay';
 import { ScreenFx, Toaster, toast } from './components/Overlays';
@@ -58,7 +58,8 @@ function ScreenRouter({ screen }: { screen: Screen }): VNode {
   }, []);
   useEffect(() => {
     if (shown.current !== screen) {
-      previousScreen.value = shown.current;
+      previousScreen.value = rememberScreen(shown.current, screen);
+      cameFrom.screen = shown.current;
       shown.current = screen;
       openedAt.current = performance.now();
     }

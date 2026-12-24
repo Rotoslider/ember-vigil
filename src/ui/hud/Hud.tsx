@@ -15,7 +15,7 @@ import { BuildBar } from './BuildBar';
 import { Comms } from './Comms';
 import { HoverCard } from './Hover';
 import { resolveKey, runAction } from './keys';
-import { disarm, useHud } from './local';
+import { disarm, useHud, showTalkHint } from './local';
 import { Alerts, DangerGlow, PauseMenu } from './Overlays';
 import { Selection } from './Selection';
 import { Controls, Resources } from './TopBar';
@@ -48,6 +48,7 @@ function useHudKeys(): void {
       if (a.do === 'talk') {
         if (!bridge.state.ai.peek().stt) {
           bridge.commands.uiSound('error');
+          showTalkHint();
           return;
         }
         talking = true;

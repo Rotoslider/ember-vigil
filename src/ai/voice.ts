@@ -2,10 +2,14 @@
  * VoiceDirector: one mouth for the whole cast. Queues lines by priority, fetches speech ahead of time,
  * plays it through AudioApi.voice and reports subtitles. Without TTS the same queue runs on timed
  * subtitles, so callers never need to know which mode they are in.
+ *
+ * The second half of the file is the browser's own speech, for players who chose that: `builtinSpeech` (the mouth),
+ * `builtinEar` (push-to-talk) and `withBuiltinSpeech`, which makes both look like any other service to the rest of the game.
  */
-import type { AiClient } from '../core/ai';
+import type { AiClient, ServiceStatus } from '../core/ai';
 import type { AudioApi } from '../core/engine';
 import type { DialogueLine, Speaker } from '../core/types';
+import type { BuiltinVoiceInfo } from '../core/ui';
 import type { SpeechRequest } from './client';
 import { wordCount } from './text';
 
@@ -133,6 +137,8 @@ export class VoiceDirector {
   private readonly slots = { urgent: { busy: 0, queue: [] as (() => void)[] }, background: { busy: 0, queue: [] as (() => void)[] } };
   private disposed = false;
   private running = false;
+  /** The player chose the browser's own voices: nothing is fetched, the browser speaks the text itself. */
+  private builtin = false;
 
   constructor(private readonly opts: VoiceDirectorOptions) {
     this.voices = opts.voices ?? true;
@@ -313,6 +319,10 @@ export class VoiceDirector {
     if (item.cut) return 'dropped';
     if (item.priority < this.floor) return 'held';
     const audio = this.opts.audio;
+    if (!data && audio && this.voices && this.builtin) {
+      const said = await this.sayBuiltin(item, stopped);
+      if (said) return said;
+    }
     if (!data || !audio || !this.voices) {
       const ms = subtitleMs(line.text);
       return this.show(item, false, ms, Promise.race([sleep(ms), stopped]));
@@ -321,6 +331,21 @@ export class VoiceDirector {
     const shown = item.parts.length > 1 ? Math.max(ms, subtitleMs(line.text)) : ms;
     item.audible = true;
     return this.show(item, true, shown, this.playParts(item, data, audio));
+  }
+
+  /** Null when the browser does not speak: the line goes out as a subtitle. */
+  private async sayBuiltin(item: Item, stopped: Promise<void>): Promise<SpeakOutcome | 'held' | null> {
+    const { line } = item;
+    const said = builtinSpeech.say(line.text, line.speaker);
+    const started = await Promise.race([said.started, stopped.then(() => false)]);
+    if (item.cut || item.priority < this.floor) {
+      said.stop();
+      return item.cut ? 'dropped' : 'held';
+    }
+    if (!started) return null;
+    item.stop = said.stop;
+    item.audible = true;
+    return this.show(item, true, spokenMs(line.text), said.done);
   }
 
   private async playParts(item: Item, first: ArrayBuffer, audio: Pick<AudioApi, 'voice'>): Promise<void> {
@@ -367,7 +392,7 @@ export class VoiceDirector {
   /** Speech for a line, from memory if possible. Null without TTS. */
   private fetch(line: DialogueLine, user: object, background = false): Promise<ArrayBuffer | null> {
     if (!this.voices || !this.opts.audio) return Promise.resolve(null);
-    const key = `${line.speaker}|${line.cue ?? ''}|${line.text}`;
+    const key = `${generation}|${line.speaker}|${line.cue ?? ''}|${line.text}`;
     const hit = this.cache.get(key);
     // Wanted now but still under way as a warm-up: ask again. The server moves the synthesis up and shares it.
     if (hit && (background || hit.waiting !== 'background')) {
@@ -403,7 +428,10 @@ export class VoiceDirector {
     else await new Promise<void>((go) => slot.queue.push(go)); // whoever is done hands the place over
     try {
       const { client } = this.opts;
-      if (signal.aborted || !(await client.status()).tts || signal.aborted) return null;
+      if (signal.aborted) return null;
+      const status = await client.status();
+      this.builtin = status.services?.tts.where === 'browser';
+      if (!status.tts || this.builtin || signal.aborted) return null;
       const req: SpeechRequest = { text: line.text, speaker: line.speaker, ...(line.cue ? { cue: line.cue } : {}), ...(background ? { background } : {}), signal };
       const gone = new Promise<null>((r) => signal.addEventListener('abort', () => r(null)));
       const data = await Promise.race([client.tts(req), gone]);
@@ -419,3 +447,372 @@ export class VoiceDirector {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Part of every cache key, so that lines spoken by the voices chosen before are not heard again. */
+let generation = 0;
+/** The player chose other voices. */
+export function voicesChanged(): void {
+  generation++;
+}
+
+// ------------------------------------------------------------------------------------ the browser's own voices
+
+
+/** What to look for in the voices of Windows, macOS, Chrome and Edge, best first, and how to bend a voice towards the character. */
+const CHARACTER: Record<Speaker, { names: RegExp[]; pitch: number; rate: number }> = {
+  vesta: { names: [/sonia|libby|hazel|serena|kate|martha/i, /uk english female/i, /samantha|jenny|aria|zira/i, /(?<!\w)female/i], pitch: 1, rate: 1 },
+  cantor: { names: [/ryan|thomas|daniel|george|arthur/i, /uk english male/i, /(?<!\w)male/i], pitch: 0.7, rate: 0.85 },
+  rook: { names: [/\bguy\b|christopher|davis|\bmark\b|david|\balex\b|aaron|\btom\b/i, /us english/i, /(?<!\w)male/i], pitch: 0.85, rate: 1.03 },
+  atlas: { names: [/natasha|clara|karen|moira|fiona|tessa|susan|catherine/i, /(?<!\w)female/i], pitch: 1.12, rate: 0.97 },
+  system: { names: [/michelle|emma|allison|victoria|zira|samantha/i, /us english/i], pitch: 1, rate: 1.1 },
+};
+/** A long text in one piece is cut off by some of Chrome's voices after about fifteen seconds. */
+const MAX_UTTERANCE = 200;
+const VOICES_WAIT_MS = 1500;
+const START_WAIT_MS = 3000;
+
+/** How long a voice needs for a text, roughly. */
+export const spokenMs = (text: string): number => Math.round(600 + wordCount(text) * 390);
+
+/** A voice for each character out of what the browser has. Better the same local voice twice, at another pitch, than one that sends the text away. */
+export function castBuiltin(voices: readonly BuiltinVoiceInfo[]): Record<Speaker, string> {
+  const out: Record<Speaker, string> = { vesta: '', rook: '', atlas: '', cantor: '', system: '' };
+  const used = new Set<string>();
+  const local = voices.filter((v) => !v.online);
+  const ranked = [...local, ...voices.filter((v) => v.online)];
+  for (const who of Object.keys(CHARACTER) as Speaker[]) {
+    const free = ranked.filter((v) => !used.has(v.id));
+    const byName = (list: readonly BuiltinVoiceInfo[]): BuiltinVoiceInfo | undefined => CHARACTER[who].names.map((re) => list.find((v) => re.test(v.label))).find((v) => v);
+    const near = free.filter((v) => !v.online);
+    const pick = byName(near) ?? near[0] ?? byName(local) ?? local[0] ?? byName(free) ?? free[0] ?? ranked[0];
+    if (!pick) continue;
+    out[who] = pick.id;
+    used.add(pick.id);
+  }
+  return out;
+}
+
+/** Sentences short enough for every voice. */
+export function utterances(text: string): string[] {
+  return speechParts(text).flatMap((s) => {
+    const out: string[] = [];
+    let rest = s;
+    while (rest.length > MAX_UTTERANCE) {
+      const head = rest.slice(0, MAX_UTTERANCE);
+      const at = Math.max(head.lastIndexOf(', '), head.lastIndexOf('; '), head.lastIndexOf(': ')) + 1 || head.lastIndexOf(' ') + 1 || MAX_UTTERANCE;
+      out.push(rest.slice(0, at).trim());
+      rest = rest.slice(at).trim();
+    }
+    return rest ? [...out, rest] : out;
+  });
+}
+
+export interface BuiltinLine {
+  /** False when nothing is heard. */
+  started: Promise<boolean>;
+  done: Promise<void>;
+  stop(): void;
+}
+
+/**
+ * speechSynthesis with one mouth. Its sound cannot be routed anywhere: no radio effect, no measured level. The app lowers music and
+ * effects itself while `onTalking` says so, and `level()` makes the portraits move.
+ */
+class BuiltinSpeech {
+  /** Voice ids the player picked. Empty or gone: the default for that character. */
+  cast: Partial<Record<Speaker, string>> = {};
+  /** 0–1, from the volume sliders. */
+  volume = 1;
+  onTalking?: (on: boolean) => void;
+  /** Why the last line was not heard, as a sentence. */
+  problem = '';
+  private waited: Promise<void> | null = null;
+  private now: BuiltinLine | null = null;
+  /** Chrome forgets an utterance that nothing refers to, and then never says that it has ended. */
+  private utterance: SpeechSynthesisUtterance | null = null;
+  private talking = false;
+
+  private get synth(): SpeechSynthesis | null {
+    return typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined' ? null : speechSynthesis;
+  }
+
+  /** The English voices, or all of them when there is no English one. The first call may take a moment. */
+  async voices(): Promise<BuiltinVoiceInfo[]> {
+    const { synth } = this;
+    if (!synth) return [];
+    if (!synth.getVoices().length) {
+      // Chrome and Safari fill the list after they were asked for it once.
+      this.waited ??= (async () => {
+        for (const end = Date.now() + VOICES_WAIT_MS; Date.now() < end && !synth.getVoices().length; ) await sleep(60);
+      })();
+      await this.waited;
+    }
+    const all = synth.getVoices();
+    const english = all.filter((v) => /^en\b/i.test(v.lang));
+    return (english.length ? english : all).map((v) => ({
+      id: v.voiceURI, label: `${v.name.replace(/^Microsoft /, '').replace(/ - .*$/, '')} (${v.lang.replace('_', '-')})`, online: !v.localService || /\bonline\b/i.test(v.name),
+    }));
+  }
+
+  /** Which voice each character has. */
+  async casting(): Promise<Record<Speaker, string>> {
+    const list = await this.voices();
+    const cast = castBuiltin(list);
+    for (const who of Object.keys(cast) as Speaker[]) {
+      const own = this.cast[who];
+      if (own && list.some((v) => v.id === own)) cast[who] = own;
+    }
+    return cast;
+  }
+
+  /** 0–1: a made-up level at the pace of syllables, since the real one cannot be measured. */
+  level(): number {
+    if (!this.talking) return 0;
+    const t = performance.now() / 1000;
+    return 0.18 + 0.3 * Math.abs(Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3 + 1));
+  }
+
+  stop(): void {
+    this.now?.stop();
+  }
+
+  say(text: string, speaker: Speaker, voice?: string): BuiltinLine {
+    this.now?.stop();
+    let begin!: (ok: boolean) => void;
+    let end!: () => void;
+    let over = false;
+    const started = new Promise<boolean>((r) => { begin = r; });
+    const done = new Promise<void>((r) => { end = r; });
+    const finish = (): void => {
+      if (over) return;
+      over = true;
+      if (this.now === line) {
+        this.now = this.utterance = null;
+        this.talk(false);
+      }
+      begin(false);
+      end();
+    };
+    const line: BuiltinLine = {
+      started, done,
+      stop: () => {
+        if (over) return;
+        finish();
+        this.synth?.cancel();
+      },
+    };
+    this.now = line;
+    this.problem = '';
+    void (async () => {
+      const id = voice || (await this.casting())[speaker];
+      for (const part of utterances(text)) {
+        if (over) return;
+        if (!(await this.utter(part, id, speaker, () => begin(true)))) break;
+      }
+      finish();
+    })().catch(finish);
+    return line;
+  }
+
+  /** One sentence; false when it was not spoken to the end. */
+  private utter(text: string, id: string, speaker: Speaker, onStart: () => void): Promise<boolean> {
+    const { synth } = this;
+    const voice = synth?.getVoices().find((v) => v.voiceURI === id);
+    if (!synth || !voice) {
+      this.problem = 'This browser has no voices of its own.';
+      return Promise.resolve(false);
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    this.utterance = u;
+    const { pitch, rate } = CHARACTER[speaker];
+    Object.assign(u, { voice, lang: voice.lang, pitch, rate, volume: Math.min(1, Math.max(0, this.volume)) });
+    return new Promise((resolve) => {
+      let timer = setTimeout(() => give(false, 'The browser did not start speaking.'), START_WAIT_MS);
+      const give = (ok: boolean, problem = ''): void => {
+        clearTimeout(timer);
+        if (problem) {
+          this.problem = problem;
+          if (this.utterance === u) synth.cancel();
+        }
+        resolve(ok);
+      };
+      u.onstart = () => {
+        clearTimeout(timer);
+        if (this.utterance === u) this.talk(true);
+        onStart();
+        // Some voices never report their end.
+        timer = setTimeout(() => give(true), spokenMs(text) * 2.5 + 3000);
+      };
+      u.onend = () => give(true);
+      u.onerror = (e) => give(false, SPEECH_ERRORS[e.error] ?? (e.error === 'canceled' || e.error === 'interrupted' ? '' : 'The browser could not speak this line.'));
+      synth.speak(u);
+    });
+  }
+
+  private talk(on: boolean): void {
+    if (this.talking === on) return;
+    this.talking = on;
+    this.onTalking?.(on);
+  }
+}
+
+const SPEECH_ERRORS: Partial<Record<SpeechSynthesisErrorCode, string>> = {
+  'not-allowed': 'The browser only speaks after you have clicked something on the page. Try again.',
+  network: 'This voice needs the internet, and the browser could not reach it. Pick one that stays on this computer.',
+  'audio-busy': 'The sound output is in use by another program.',
+  'audio-hardware': 'The browser found no sound output.',
+};
+
+export const builtinSpeech = new BuiltinSpeech();
+
+// ------------------------------------------------------------------------------------ the browser's own ears
+
+/** The parts of the Web Speech API used here; TypeScript does not know the constructor. */
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  processLocally?: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+interface RecognitionClass {
+  new (): Recognition;
+  available?(o: { langs: string[]; processLocally: boolean }): Promise<string>;
+  install?(o: { langs: string[]; processLocally: boolean }): Promise<boolean>;
+}
+
+const EAR_ERRORS: Record<string, string> = {
+  network: 'The browser could not reach its speech service.',
+  'not-allowed': 'The microphone is blocked. Allow it for this page in the browser.',
+  'service-not-allowed': 'This browser does not allow speech recognition here.',
+  'audio-capture': 'No microphone found.',
+  'language-not-supported': 'This browser does not understand English speech.',
+};
+const EAR_WAIT_MS = 6000;
+
+const recognitionClass = (): RecognitionClass | null => {
+  const g = globalThis as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
+  return g.SpeechRecognition ?? g.webkitSpeechRecognition ?? null;
+};
+
+/** SpeechRecognition for push-to-talk. It has its own microphone and listens while the key is held; it cannot be given a recording. */
+class BuiltinEar {
+  /** Why nothing was understood, as a sentence. */
+  problem = '';
+  private now: { rec: Recognition; text: string; error: string; released: boolean; over: Promise<void> } | null = null;
+  /** The browser has what it needs to understand speech without its servers. */
+  private local: Promise<boolean> | null = null;
+
+  get available(): boolean {
+    return recognitionClass() !== null;
+  }
+  get listening(): boolean {
+    return this.now !== null;
+  }
+  private get lang(): string {
+    return typeof navigator !== 'undefined' && /^en\b/i.test(navigator.language) ? navigator.language : 'en-US';
+  }
+
+  /** Does what is said stay on this computer? Asked of the browser once, except Firefox, which knows no other way. */
+  staysHere(): Promise<boolean> {
+    const SR = recognitionClass();
+    if (typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent)) return Promise.resolve(true);
+    this.local ??= (async () => {
+      try {
+        return (await SR?.available?.({ langs: [this.lang], processLocally: true })) === 'available';
+      } catch {
+        return false;
+      }
+    })();
+    return this.local;
+  }
+
+  /** The key goes down. */
+  start(): void {
+    this.cancel();
+    const SR = recognitionClass();
+    if (!SR) return;
+    this.problem = '';
+    const rec = new SR();
+    let end!: () => void;
+    const now = { rec, text: '', error: '', released: false, over: new Promise<void>((r) => { end = r; }) };
+    this.now = now;
+    rec.lang = this.lang;
+    rec.continuous = true; // a pause in the sentence is not its end: the key says when
+    rec.interimResults = true;
+    rec.onresult = (e) => { now.text = Array.from(e.results, (r) => r[0]?.transcript.trim() ?? '').filter(Boolean).join(' '); };
+    rec.onerror = (e) => { now.error = e.error; };
+    rec.onend = () => end();
+    void this.staysHere().then((here) => {
+      if (this.now !== now || now.released) return end();
+      try {
+        if (here && 'processLocally' in rec) rec.processLocally = true;
+        rec.start();
+      } catch {
+        now.error = 'service-not-allowed';
+        end();
+      }
+    });
+  }
+
+  /** The key goes up. What was said is there for finish(). */
+  release(): void {
+    if (!this.now || this.now.released) return;
+    this.now.released = true;
+    try { this.now.rec.stop(); } catch { /* it never started */ }
+  }
+
+  /** What was said. An empty text when there were no words, null when it did not work (see `problem`). */
+  async finish(): Promise<string | null> {
+    const { now } = this;
+    if (!now) return null;
+    this.release();
+    await Promise.race([now.over, sleep(EAR_WAIT_MS)]);
+    if (this.now === now) this.now = null;
+    if (now.text) return now.text;
+    if (!now.error || now.error === 'no-speech' || now.error === 'aborted') return '';
+    this.problem = EAR_ERRORS[now.error] ?? 'The browser could not understand speech just now.';
+    return null;
+  }
+
+  cancel(): void {
+    const { now } = this;
+    this.now = null;
+    try { now?.rec.abort(); } catch { /* it never started */ }
+  }
+}
+
+export const builtinEar = new BuiltinEar();
+
+/**
+ * The client as the game uses it. `tts` and `stt` of its status are also true when the browser does that job and can: nobody else has
+ * to know who speaks and who listens. The app calls `builtinEar.start()` and `release()` with the talk key; the recording that push-to-talk
+ * hands over afterwards is then answered with what the browser understood meanwhile.
+ */
+export function withBuiltinSpeech<T extends AiClient>(client: T): T {
+  const settle = (s: ServiceStatus, ok: boolean, problem: string): ServiceStatus => (ok ? { ...s, state: 'ready' } : { ...s, state: 'down', problem });
+  return {
+    ...client,
+    async status(refresh) {
+      const s = await client.status(refresh);
+      if (!s.services) return s;
+      const { tts, stt } = s.services;
+      const out = { ...s, services: { ...s.services } };
+      if (tts.where === 'browser') {
+        out.tts = (await builtinSpeech.voices()).length > 0;
+        out.services.tts = settle(tts, out.tts, 'This browser has no voices of its own.');
+      }
+      if (stt.where === 'browser') {
+        out.stt = builtinEar.available;
+        out.services.stt = settle(stt, out.stt, 'This browser cannot understand speech by itself.');
+      }
+      return out;
+    },
+    stt: (audio) => (builtinEar.listening ? builtinEar.finish() : client.stt(audio)),
+  };
+}

@@ -9,6 +9,7 @@ import type { CampaignDef, DifficultyId, MapDef, Profile, Settings, SkirmishConf
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import type { Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
 import { NEMESIS_KEY, NemesisMemory, createAiClient, mergeMemories } from '../../ai';
+import { builtinEar, builtinSpeech, withBuiltinSpeech } from '../../ai/voice';
 import { createAssetStore } from '../../assets';
 import { createAudio } from '../../audio';
 import { createMaterialLibrary } from '../../materials';
@@ -36,6 +37,7 @@ import { calmEngine, menuMusic, silentAudio } from './quiet';
 import { keepBattle, takeBattle } from './rescue';
 import type { RescuedBattle } from './rescue';
 import { rehearse } from './rehearsal';
+import { TALK_OVER, createDesk } from './services';
 import { forecast, resolveSkirmish } from './skirmish';
 import { IDLE_EXPANSION, createUiState } from './state';
 import { collectGeometry, createWarmup } from './warmup';
@@ -48,7 +50,7 @@ declare global {
 }
 
 /** Screens a player can open from the pause menu without giving up the mission. */
-const OVER_MISSION: readonly Screen[] = ['settings', 'codex', 'credits'];
+const OVER_MISSION: readonly Screen[] = ['settings', 'services', 'codex', 'credits'];
 const UI_SFX: Record<string, string> = { hover: 'ui_hover', click: 'ui_click', back: 'ui_back', error: 'ui_error', confirm: 'ui_confirm' };
 const POLL_ONLINE_MS = 20_000;
 const POLL_OFFLINE_MS = 10_000;
@@ -99,7 +101,7 @@ export async function startApp(): Promise<void> {
   // ─────────────────────────────────────────────── AI, storage, UI: the boot screen is up before anything heavy
   // Progress made in a browser that could not reach the saved profile joins it later instead of replacing it.
   const realAi = createAiClient(undefined, { reconcile: { [PROFILE_KEY]: mergeProfiles, [NEMESIS_KEY]: mergeMemories }, restore: [PROFILE_KEY] });
-  const ai: AiClient = params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() };
+  const ai: AiClient = withBuiltinSpeech(params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() });
   const state: UiState = createUiState(newProfile(), { ...DEFAULT_SETTINGS });
   const profileSaver = createSaver<Profile>(ai.store, PROFILE_KEY);
   const settingsSaver = createSaver<Settings>(ai.store, SETTINGS_KEY);
@@ -435,9 +437,21 @@ export async function startApp(): Promise<void> {
     state.nemesis.value = memory.all().slice(0, NEMESIS_LINES).map((m) => m.text);
   }
 
+  /** The browser is speaking with a voice of its own. */
+  let talkOver = false;
+  function applyVolumes(s: Settings): void {
+    const { music, sfx } = talkOver ? TALK_OVER : { music: 1, sfx: 1 };
+    audio.setVolumes({ master: document.hidden ? 0 : s.volumeMaster, sfx: s.volumeSfx * sfx, music: s.volumeMusic * music, voice: s.volumeVoice });
+    builtinSpeech.volume = document.hidden ? 0 : s.volumeMaster * s.volumeVoice;
+  }
+  builtinSpeech.onTalking = (on) => {
+    talkOver = on;
+    if (audio) applyVolumes(state.settings.peek());
+  };
+
   let qualityTimer: ReturnType<typeof setTimeout> | undefined;
   function applySettings(s: Settings, prev: Settings | null): void {
-    audio.setVolumes({ master: document.hidden ? 0 : s.volumeMaster, sfx: s.volumeSfx, music: s.volumeMusic, voice: s.volumeVoice });
+    applyVolumes(s);
     engine.rig.shakeScale = s.cameraShake;
     engine.cameraRig.setEdgePan(s.cameraEdgePan);
     engine.setFrameRateHold(s.holdFrameRate !== false);
@@ -518,6 +532,13 @@ export async function startApp(): Promise<void> {
     const { world, focusCamera } = session.runtime;
     focusCamera({ x, y: world.heightAt(x, z), z });
   };
+  const sessionTalk = toSession('talk');
+  const talk = (on: boolean): void => {
+    // The browser's own recognition has to listen while the key is held; the session records beside it and asks for the text afterwards.
+    if (on && live() && state.ai.peek().services?.stt.where === 'browser') builtinEar.start();
+    else if (!on) builtinEar.release();
+    sessionTalk(on);
+  };
   const commands: UiCommands = {
     goto, openBriefing, startMission, startSkirmish, surveySkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
     generateExpansion: (prompt) => void generateExpansion(prompt),
@@ -533,9 +554,10 @@ export async function startApp(): Promise<void> {
     setTargeting: toSession('setTargeting'), deselect: toSession('deselect'), aimAbility: toSession('aimAbility'),
     setSpeed: toSession('setSpeed'), togglePause: toSession('togglePause'), setPauseMenu: toSession('setPauseMenu'),
     callNextWave: toSession('callNextWave'), rewindCheckpoint: toSession('rewindCheckpoint'), askAdvisor: toSession('askAdvisor'),
-    talk: toSession('talk'), focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'), focusPoint,
+    talk, focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'), focusPoint,
   };
-  const bridge: UiBridge = { state, commands };
+  const desk = createDesk({ client: realAi, ai, state, audio: () => audio ?? null });
+  const bridge: UiBridge = { state, commands, services: desk };
   if (rescued || params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = rescued || params.mission || params.skirmish ? 'loading' : 'title';
   mountUi(uiRoot, bridge);
 
@@ -567,6 +589,8 @@ export async function startApp(): Promise<void> {
     console.warn('[app] no audio', e);
     audio = silentAudio();
   }
+  const heard = audio.voice.level;
+  audio.voice.level = () => Math.max(heard(), builtinSpeech.level());
   narrator = createNarrator(ai, audio, state, s0.aiVoices);
   services = {
     engine, materials, assets, vfx, audio, ai, ui: state,
@@ -637,6 +661,7 @@ export async function startApp(): Promise<void> {
       if (!document.hidden || first) {
         try { state.ai.value = await ai.status(!first); } catch { /* never throws; keep polling regardless */ }
       }
+      if (first && state.ai.peek().services?.tts.where === 'browser') void desk.refresh();
       await wait(state.ai.peek().llm ? POLL_ONLINE_MS : POLL_OFFLINE_MS);
     }
   })();

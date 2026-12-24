@@ -58,12 +58,27 @@ export function ttsInput(cfg: ServerConfig['tts'], speaker: string, text: string
   return { ...cast, input, key: ttsCacheKey(cast.engine, cast.voice, input) };
 }
 
-/** Remove inline thinking that some backends leave in `content`. */
+/** Characters that print nothing but move the cursor, colour a terminal, hide or turn text around: out of names and messages. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g;
+export const hasUnseen = (text: string): boolean => text.search(UNSEEN) >= 0;
+export const visible = (text: string): string => text.replace(UNSEEN, ' ').replace(/\s+/g, ' ').trim();
+
+/** Remove inline thinking that some backends leave in `content`. One pass: a reply may be a megabyte of opening tags. */
 export function stripReasoning(text: string): string {
-  let out = text.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
-  // Templates that open the block in the prompt only emit the closing tag.
-  out = out.replace(/^[\s\S]*<\/think(?:ing)?>/i, '');
+  let out = '';
+  let from = 0;
+  let inside = false;
+  for (const { 0: tag, 1: closing, index } of text.matchAll(/<(\/?)think(?:ing)?>/gi)) {
+    if (!closing) {
+      if (!inside) out += text.slice(from, index);
+      inside = true;
+      continue;
+    }
+    // Templates that open the block in the prompt only emit the closing tag: all before it was thinking.
+    if (!inside) out = '';
+    inside = false;
+    from = index + tag.length;
+  }
   // Cut off mid-thought: nothing after the tag is an answer.
-  out = out.replace(/<think(?:ing)?>[\s\S]*$/i, '');
-  return out.trim();
+  return (inside ? out : out + text.slice(from)).trim();
 }

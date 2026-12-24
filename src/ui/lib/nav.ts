@@ -4,6 +4,18 @@ import type { Screen } from '../../core/ui';
 
 export const previousScreen = signal<Screen | null>(null);
 
+/** What to remember when the screen changes. AI services belongs to Settings: going there and back leaves the way out of Settings alone. */
+export const rememberScreen = (before: Screen, now: Screen): Screen | null => (before === 'services' || now === 'services' ? previousScreen.peek() : before);
+
+/** The screen before this one, whichever it was. For finding the button again that led away. */
+export const cameFrom: { screen: Screen | null } = { screen: null };
+
+/** Has the focus nowhere to be? A button that is disabled or removed drops it, and so does a screen that fades out. */
+export const isAdrift = (): boolean => {
+  const a = document.activeElement;
+  return !a || a === document.body || a.closest('[data-phase="leave"]') !== null || (a as HTMLButtonElement).disabled === true;
+};
+
 /** Where "back" should lead from a screen that is reachable from both the title and a running mission. */
 export const backTarget = (): Screen => (previousScreen.peek() === 'mission' ? 'mission' : 'title');
 

@@ -1,5 +1,5 @@
 /**
- * Form controls: Toggle, Slider, Select, SegmentedControl, TextInput, Field. No native browser
+ * Form controls: Toggle, Slider, Select, SegmentedControl, TextInput, SecretInput, Field. No native browser
  * chrome anywhere — every control is custom drawn and keyboard operable.
  *
  *   <Toggle checked={s.subtitles} onChange={(v) => cmd.updateSettings({ subtitles: v })} label="Subtitles" />
@@ -527,6 +527,47 @@ export function TextInput(p: TextInputProps): VNode {
       {p.icon != null && <span class="ev-input__icon">{p.icon}</span>}
       {p.rows ? <textarea {...common} rows={p.rows} /> : <input {...common} type="text" />}
       {p.trailing}
+    </label>
+  );
+}
+
+// ───────────────────────────────────────────────────────────── SecretInput
+export interface SecretInputProps {
+  /** Is anything in it? 0 or false empties the field. */
+  filled: number | boolean;
+  /** What is in it when it appears. */
+  initial: () => string;
+  onInput: (value: string) => void;
+  onSubmit?: () => void;
+  placeholder?: string;
+  maxLength?: number;
+  block?: boolean;
+  invalid?: boolean;
+  'aria-label'?: string;
+}
+
+/**
+ * Dots instead of letters, for an API key. The text is only in the field itself: never in a prop, which Preact would keep. It is a text field
+ * with dots drawn over it, because Chrome offers to store whatever stands in a password field, whatever `autocomplete` says.
+ */
+export function SecretInput(p: SecretInputProps): VNode {
+  const ref = useRef<HTMLInputElement>(null);
+  const dots = typeof CSS === 'undefined' || CSS.supports('-webkit-text-security', 'disc');
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.value = p.initial();
+    return () => { el.value = ''; };
+  }, []);
+  useLayoutEffect(() => { if (!p.filled && ref.current) ref.current.value = ''; }, [p.filled]);
+  return (
+    <label class={cx('ev-input ev-cb ev-input--mono ev-tone-cyan', p.block && 'ev-input--block', p.invalid && 'is-invalid')}>
+      <input ref={ref} class="ev-input__field ev-input__field--secret" {...({ type: dots ? 'text' : 'password' } as { type: 'text' })} style={{ '-webkit-text-security': 'disc' }} placeholder={p.placeholder} maxLength={p.maxLength}
+        spellcheck={false} autocomplete="off" autocapitalize="off" data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other" aria-label={p['aria-label']}
+        onInput={(e) => p.onInput(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation(); // typing must never trigger game hotkeys
+          if (e.key === 'Enter') { e.preventDefault(); p.onSubmit?.(); } else if (e.key === 'Escape') e.currentTarget.blur();
+        }} />
     </label>
   );
 }

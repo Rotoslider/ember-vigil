@@ -10,7 +10,8 @@
  *   mission  default | build | prewave | boss | danger | paused | early
  *   debrief  default (victory) | defeat          loading  default (ATLAS log) | mission
  *   expansions  failed | writing
- *   any      fresh (new profile) | offline (AI down)
+ *   any      fresh (new profile) | offline (AI down) | unset (no service chosen)
+ *   services, settings   see mockServices.ts
  */
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
@@ -24,6 +25,8 @@ import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import {
   MOCK_ABILITIES, MOCK_AI, MOCK_MISSION_EXTRA, MOCK_MUTATORS, MOCK_NEMESIS, MOCK_TECH, MOCK_TOWERS, buildCampaign, buildExpansion, buildProfile,
 } from './mockData';
+
+import { createMockServices, mockAi } from './mockServices';
 
 export interface MockBridgeOptions {
   screen?: Screen;
@@ -268,7 +271,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const campaign = buildCampaign();
   const expansion = buildExpansion();
   const profile0 = buildProfile(campaign, variant === 'fresh');
-  const ai0: AiStatus = variant === 'offline' ? { server: false, llm: false, tts: false, stt: false } : MOCK_AI;
+  const ai0: AiStatus = variant === 'offline' ? { server: false, llm: false, tts: false, stt: false } : { ...MOCK_AI, ...mockAi(variant) };
 
   const state: UiState = {
     screen: signal<Screen>(opts.screen ?? 'title'),
@@ -607,7 +610,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   }
 
   return {
-    bridge: { state, commands },
+    bridge: { state, commands, services: createMockServices(variant, (c) => { state.ai.value = { ...state.ai.value, services: { llm: { ...c.llm, state: c.llm.where ? 'ready' : 'off' }, tts: { ...c.tts, state: c.tts.where ? 'ready' : 'off' }, stt: { ...c.stt, state: c.stt.where ? 'ready' : 'off' } } } as AiStatus; }) },
     calls,
     say,
     alert,

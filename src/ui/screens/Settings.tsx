@@ -1,14 +1,17 @@
-/** Settings: every field of the Settings contract, live AI status, and profile reset. Changes apply at once. */
-import type { ComponentChildren, VNode } from 'preact';
-import { useState } from 'preact/hooks';
+/** Settings: every field of the Settings contract, live AI status with the way to the AI services screen, and profile reset. Changes apply at once. */
+import type { VNode } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ServiceId } from '../../core/ai';
 import type { Settings as SettingsData } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import { Button, Field, Modal, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, Toggle } from '../components';
 import { Icon } from '../icons';
 import type { IconName } from '../icons';
 import { backTarget, cx, fmtPct, useBridge } from '../lib';
+import { cameFrom, isAdrift } from '../lib/nav';
 import type { SpeakerId } from '../theme';
 import { useSpatialNav } from './parts';
+import { isUnset, lampOf, voicedBy, whereSummary } from './services/model';
 import './settings.css';
 
 type KeyOf<T> = { [K in keyof SettingsData]-?: SettingsData[K] extends T ? K : never }[keyof SettingsData];
@@ -23,28 +26,40 @@ export function Settings(): VNode {
   const ai = state.ai.value;
   const set = (p: Partial<SettingsData>): void => cmd.updateSettings(p);
   useSpatialNav();
+  // Back from there: the keyboard goes on where it left.
+  const toServices = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (cameFrom.screen === 'services' && isAdrift()) toServices.current?.focus({ preventScroll: true }); }, []);
   const flag = (k: KeyOf<boolean>, label: string, hint?: string): VNode => (
     <Field label={label} hint={hint}><Toggle aria-label={label} checked={s[k]} onChange={(v) => set({ [k]: v })} /></Field>
   );
   const slide = (k: KeyOf<number>, label: string, min = 0, max = 1, step = 0.01, hint?: string): VNode => (
     <Field label={label} hint={hint}><Slider class="ev-set__slider" aria-label={label} value={s[k]} min={min} max={max} step={step} format={(v) => fmtPct(v)} onChange={(v) => set({ [k]: v })} /></Field>
   );
-  const mind = (who: SpeakerId, k: KeyOf<boolean>, title: string, on: string, off: string, up: boolean, down: string): VNode => {
+  const mind = (who: SpeakerId, k: KeyOf<boolean>, title: string, on: string, off: string, up: boolean, down: string, unset?: string): VNode => {
     const live = s[k] && up;
     return (
       <div class={cx('ev-mind', live && 'is-live', `ev-tone-${who === 'cantor' ? 'violet' : who === 'rook' ? 'amber' : 'cyan'}`)}>
         <Portrait who={who} size={5} level={live ? 0.12 : 0} speaking={live} />
         <div class="ev-grow">
           <b>{title}</b>
-          <p>{!s[k] ? off : up ? on : down}</p>
+          <p>{!s[k] ? off : up ? on : unset ?? down}</p>
         </div>
         <Toggle aria-label={title} checked={s[k]} onChange={(v) => set({ [k]: v })} />
       </div>
     );
   };
-  const lamp = (label: string, ok: boolean, text: ComponentChildren): VNode => (
-    <div class={cx('ev-set__lamp', ok ? 'ev-tone-green' : 'ev-tone-amber')}><i class={cx('ev-lamp', ok ? 'ev-lamp--pulse' : 'ev-lamp--open')} /><b>{label}</b><span>{text}</span></div>
-  );
+  const lamp = (label: string, id: ServiceId): VNode => {
+    const l = lampOf(ai, id);
+    return (
+      <div class={cx('ev-set__lamp', l.state === 'ready' ? 'ev-tone-green' : l.state === 'down' ? 'ev-tone-amber' : 'ev-tone-steel')}>
+        <i class={cx('ev-lamp', l.state === 'ready' ? 'ev-lamp--pulse' : l.state === 'down' ? 'ev-lamp--open' : 'ev-lamp--off')} /><b>{label}</b><span>{l.text}</span>
+        {l.why && <small>{l.why}</small>}
+      </div>
+    );
+  };
+  const states = (['llm', 'tts', 'stt'] as const).map((id) => lampOf(ai, id).state);
+  const nothing = states.every((x) => x === 'off');
+  const noModel = isUnset(ai, 'llm') ? 'Needs a language model. Until then' : null;
   const head = (icon: IconName, text: string): VNode => <h3 class="ev-set__head"><Icon name={icon} />{text}</h3>;
   return (
     <ScreenShell title="Settings" kicker="Vigil OS" veil="heavy" onBack={() => cmd.goto(backTarget())}
@@ -84,17 +99,18 @@ export function Settings(): VNode {
             {flag('subtitles', 'Subtitles', 'Types out the line beside the speaker. The comms log keeps it either way')}
           </div></ScrollArea>
         </Panel>
-        <Panel title="Minds" icon={<Icon name="ai" />} reveal={2} pad="none" tone={ai.llm ? 'green' : 'amber'}>
+        <Panel title="Minds" icon={<Icon name="ai" />} reveal={2} pad="none" tone={states.includes('down') ? 'amber' : states.includes('ready') ? 'green' : 'steel'}>
           <ScrollArea><div class="ev-set__pad">
             <div class="ev-set__lamps">
-              {lamp('Language model', ai.llm, ai.llm ? ai.model ?? 'online' : ai.server ? 'not answering' : 'game server unreachable')}
-              {lamp('Speech', ai.tts, ai.tts ? `${ai.voices?.length ?? 0} voices ready` : 'offline')}
-              {lamp('Hearing', ai.stt, ai.stt ? 'listening for push to talk' : 'offline')}
+              {lamp('Language model', 'llm')}
+              {lamp('Voices', 'tts')}
+              {lamp('Hearing', 'stt')}
+              <p class="ev-t-body-sm">{whereSummary(ai)}</p>
+              <Button block elRef={toServices} tone="cyan" variant={nothing ? 'primary' : 'secondary'} class="ev-btn--center" icon={<Icon name="ai" />} onClick={() => cmd.goto('services')}>{nothing ? 'Set up AI services' : 'AI services'}</Button>
             </div>
-            {mind('cantor', 'aiDirector', 'The Chorus thinks', 'Plans its waves live and remembers you.', 'Attacks by instinct only.', ai.llm, 'Model offline. Instinct has taken over.')}
-            {mind('vesta', 'aiAdvisor', 'VESTA and ROOK answer', 'Ask anything, give orders in your own words.', 'They keep to prepared lines.', ai.llm, 'Model offline. They keep to prepared lines.')}
-            {mind('rook', 'aiVoices', 'Spoken voices', 'Lines are voiced on your own network.', 'Text only.', ai.tts, 'Speech offline. Text only for now.')}
-            <p class="ev-t-body-sm ev-t-mute">These minds run on your own network.</p>
+            {mind('cantor', 'aiDirector', 'The Chorus thinks', 'Plans its waves live and remembers you.', 'Attacks by instinct only.', ai.llm, 'Model offline. Instinct has taken over.', noModel ? `${noModel} it attacks by instinct.` : undefined)}
+            {mind('vesta', 'aiAdvisor', 'VESTA and ROOK answer', 'Ask anything, give orders in your own words.', 'They keep to prepared lines.', ai.llm, 'Model offline. They keep to prepared lines.', noModel ? `${noModel} they keep to prepared lines.` : undefined)}
+            {mind('rook', 'aiVoices', 'Spoken voices', `Lines are voiced${voicedBy(ai)}.`, 'Text only.', ai.tts, 'Voices offline. Text only for now.', isUnset(ai, 'tts') ? 'Needs voices. Until then, text only.' : undefined)}
           </div></ScrollArea>
         </Panel>
       </div>

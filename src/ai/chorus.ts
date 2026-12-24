@@ -7,7 +7,7 @@
  * Either way arithmetic is ours and bosses of an authored wave are outside the model's reach.
  * Every failure ends in the fallback director; plan() never rejects.
  */
-import type { AiClient, ChatResult } from '../core/ai';
+import { modelReady, type AiClient, type ChatResult } from '../core/ai';
 import type { Director, EnemyKind, SpawnGroup, TowerReport, WaveContext, WavePlan } from '../core/types';
 import { CELL, ENEMY_KINDS } from '../core/types';
 import {
@@ -382,7 +382,7 @@ export class LlmDirector implements Director {
       const { kinds, locked, budget } = offer(ctx);
       const adapt = adapts(ctx);
       if (!kinds.length && !(adapt && tricks(ctx).kinds.length)) return await giveUp('no budget');
-      if (!(await this.client.status()).llm) return await giveUp('offline');
+      if (!modelReady(await this.client.status(), 'director')) return await giveUp('offline');
       const reply = await this.ask(ctx, signal);
       if (!reply) return await giveUp(signal?.aborted ? 'aborted' : 'timeout');
       const raw = reply.json ?? reply.text;

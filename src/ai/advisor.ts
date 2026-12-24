@@ -5,7 +5,7 @@
  * written by the LLM and falls back to the same bark pools. One line at a time, with priorities,
  * cooldowns and a single pending slot, so the two never talk over a fight.
  */
-import type { AdvisorReply, AiClient } from '../core/ai';
+import { modelReady, type AdvisorReply, type AiClient } from '../core/ai';
 import type { DialogueLine, EnemyKind, Speaker, TowerKind, WaveContext, WavePlan } from '../core/types';
 import { Rng, clamp } from '../core/util';
 import { BarkPicker, enemySeen, type BarkSituation, type RandomSource } from '../content/barks';
@@ -316,7 +316,7 @@ export class Advisor {
     this.inFlight = job;
     let line: DialogueLine | null = null;
     try {
-      if ((await this.client.status()).llm && this.inFlight === job) {
+      if (modelReady(await this.client.status(), 'advisor') && this.inFlight === job) {
         const reply = await this.client.chat({
           messages: [
             { role: 'system', content: COMMS_SYSTEM(speaker) },
@@ -382,7 +382,7 @@ export class Advisor {
     const fallback = intelFallback(top, ctx, acc);
     if (!this.useLlm || !top.length) return fallback;
     try {
-      if (!(await this.client.status()).llm) return fallback;
+      if (!modelReady(await this.client.status(), 'advisor')) return fallback;
       const airReady = [...new Set(ctx.towers.filter(canHitAir).map((t) => TOWERS[t.kind].name))];
       const kinds = [...new Set(ctx.towers.map((t) => TOWERS[t.kind].name))];
       const reply = await this.client.chat({
@@ -427,7 +427,7 @@ export class Advisor {
 
   private async askLlm(q: string, d: GameDigest): Promise<AdvisorReply | null> {
     try {
-      if (!(await this.client.status()).llm) return null;
+      if (!modelReady(await this.client.status(), 'advisor')) return null;
       const about = (Object.keys(COUNTERS) as EnemyKind[]).filter((k) => q.toLowerCase().includes(k) || d.preview.some((e) => e.kind === k) || d.enemies[k]);
       const facts = about.length ? `\nWhat beats them: ${about.map((k) => `${ENEMIES[k].name}: ${COUNTERS[k].tip}`).join('. ')}.` : '';
       const res = await this.client.chat({

@@ -13,51 +13,112 @@ npx tsx server/smoke.ts # every endpoint against the real services, on port 8799
 
 ## Playing without the AI services
 
-Nothing here is required. With no LLM, TTS or STT the calls answer 503 at once (or after a timeout if
-an address is configured but dead) and the client returns `null`; callers then use their scripted
-fallback. The committed config points at the author's LAN, so elsewhere either switch the services off:
-
-```bash
-EV_LLM_URL=off EV_TTS_URL=off EV_STT_URL=off npm start
-```
-
-or point them at your own in `config/ai.local.json`. Any OpenAI-compatible LLM server works. With no
-game server at all, the client's store keeps everything in localStorage.
+Nothing here is required. A fresh clone has every service off and contacts nobody. With no LLM, TTS or STT the calls answer 503 at
+once (or after a timeout if an address is configured but dead) and the client returns `null`; callers then use their scripted
+fallback. With no game server at all, the client's store keeps everything in localStorage.
 
 ## Configuration
 
-`config/ai.config.json`, overlaid by `config/ai.local.json` (same shape, only the keys you change),
-overlaid by the environment. Read at startup.
+Players choose services on the AI services screen (player's guide: [docs/AI_SERVICES.md](../docs/AI_SERVICES.md)). Later layers win:
 
-| Variable | Overrides |
+1. defaults in `config.ts`
+2. `config/ai.config.json`, committed and neutral: no service, no address
+3. `config/ai.local.json`, same shape, only the keys you change, ignored by git: this machine's own addresses
+4. `<dataDir>/services.json`, written by the screen, applied at once
+5. environment variables; the screen shows such a field as fixed
+
+| Variable | Fixes |
 |---|---|
-| `EV_LLM_URL`, `EV_LLM_MODEL`, `EV_LLM_KEY` | `llm.baseUrl` (including `/v1`), `llm.model` (`auto` = first chat model listed), `llm.apiKey` |
+| `EV_LLM_URL`, `EV_LLM_MODEL`, `EV_LLM_KEY` | `llm.baseUrl` (including `/v1`), `llm.model` (`auto` = first chat model listed, home servers only), `llm.apiKey` (used for the address in `EV_LLM_URL`, else for the one in the files, and for no other) |
 | `EV_TTS_URL` | `tts.baseUrl` |
-| `EV_STT_URL`, `EV_STT_FORMAT` | `stt.url` (full endpoint), `stt.format` (`choom` or `openai`) |
+| `EV_STT_URL`, `EV_STT_FORMAT` | `stt.url`, `stt.format` (`choom` or `openai`) |
 | `EV_PORT`, `EV_HOST` | `server.port` (8787), `server.host` (127.0.0.1) |
-| `EV_DATA_DIR` | where `cache/` and `store/` live (default `data/`) |
+| `EV_HOST_NAMES` | `server.names`: names on the internet under which other devices open the game, separated by commas (see below) |
+| `EV_DATA_DIR` | where `cache/`, `store/`, `services.json` and `usage.json` live (default `data/`) |
 
-`off` or an empty value in a URL variable disables that service. Further optional keys, with defaults
-in `config.ts`: `tts.concurrency` (1), `tts.maxCacheMb` (4096; the baked script needs about 700), `stt.model`, `stt.apiKey`.
+`off` or an empty value in a URL variable disables that service. In the files, `llm.provider`, `tts.provider` and `stt.provider` name a
+preset of `presets.ts` (`lmstudio`, `kokoro`, `groq`...); the address may then be left out if the preset has one. Without a provider, an
+address means: a generic OpenAI-style server for `llm` and `stt`, the author's voice bridge (`choom`) for `tts`. Further optional keys, with
+defaults in `config.ts`: `tts.concurrency` (1), `tts.maxCacheMb` (4096; the baked script needs about 700), `tts.prepareAhead`, timeouts.
 
-There is no authentication. The server listens on loopback and refuses foreign `Origin` and `Host`
-headers; setting `EV_HOST` to a LAN address exposes the store and the AI services to that network.
+What the screen saves goes over the files, field by field: an address or a model that is the same as in the files is not stored, so it goes on
+following them. Without a model, a provider's `defaultModel` is used. `EV_LLM_KEY` or an `apiKey` without an address or a provider is not used, and the
+log says so.
+
+The server has no login. It listens on loopback and refuses any `Origin` but its own `Host` (a page on another port of this computer is foreign too), requests
+that a browser marks as coming from another page, JSON that does not say `Content-Type: application/json`, and any `Host` but a local name. No other page may
+show the game in a frame. With `EV_HOST` set to a LAN address, **everybody on that network can use the store and the AI services, and so spend
+what your keys pay for**: do that only in a network you trust. There is no budget per device. `Host` may then be an IP address, a home name (without a
+dot, or ending in `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`), this computer's own name, or one from `EV_HOST_NAMES`; anything else is refused,
+because a web page could point its own name here (DNS rebinding). Other devices are told which services work, but no address, model or voice, and no
+sentence of a provider: `forOthers()` in `services.ts`.
+Choosing services stays with the person at the machine (below).
+
+**Behind a proxy** (nginx, Caddy, a tunnel) every request seems to come from this computer. The proxy has to send `X-Forwarded-For`, as the
+project's Vite does (`xfwd`); without it, whoever reaches the proxy and sends `Host: localhost` can change the services.
+
+## Keys
+
+| Rule | Where |
+|---|---|
+| Keys are in `<dataDir>/services.json` only, mode 0600 from the first byte, outside the store. | `setup.ts`, `files.ts` |
+| No answer holds a key: `keySet`, and the last four characters of keys of twenty or more. | `setup.ts` `view()` |
+| A key goes to the origin it was entered for, and is dropped when the address moves to another one. | `setup.ts` `applyOne()`, checked again in `net.ts` |
+| With a key, redirects are not followed; without one, only within the same origin. | `net.ts` `Upstream.send()`, the only place that puts a key on a request |
+| Plain http with a key is refused except to this computer and private ranges. A home name is looked up once, checked, and connected to at exactly those addresses. | `net.ts` `fetchAtHome()` |
+| What a provider says is scrubbed before it is logged or returned: `detail` only takes the type that `providerSaid()` makes. If the key is in it in another spelling, all of it is withheld. Names in lists are not rewritten; one with a key in it is left out. | `errors.ts` `providerSaid()`, `net.ts` `Secret` |
+| Bodies and damaged files are never printed. What looks like a key is refused in the address, model and voice fields; the screen refuses it before it is sent. | `src/core/keys.ts` |
+| `/api/services*` needs a connection from this computer, a local `Host` and an `Origin` that equals it, whatever `EV_HOST` says. | `services.ts` `isAtTheMachine()` |
+
+Keys can also come from `EV_LLM_KEY` or an `apiKey` in `ai.local.json`; they follow the same rules and are never copied into `services.json`.
+When `ai.local.json` holds a key, its mode is set to 0600 at start. A `services.json` of a newer version is copied to `services.v<N>.json` without its keys.
+In development, and in a copy without a build, Vite serves the project folder on its own port. `server.fs.allow` in `vite.config.ts` names what pages are made of,
+and nothing else is handed out, wherever `EV_DATA_DIR` points. `devserver.test.ts` starts it in a folder with brackets in its name and asks for the keys.
+
+## Modules
+
+| File | |
+|---|---|
+| `presets.ts` | The catalogue: addresses, dialects, voices, casts. Data; edit here when a provider changes something. |
+| `setup.ts` | Layers, `services.json`, changes, what the screen sees. |
+| `services.ts` | The running services, swapping them, status, the endpoints of the screen. |
+| `net.ts`, `errors.ts` | Addresses and keys; one plain sentence per kind of failure. |
+| `llm.ts`, `speech.ts` + `tts.ts`, `stt.ts` | The adapters. `text.ts` holds the bridge's cache key: do not change it, a baked script depends on it. |
+| `wav.ts`, `usage.ts` | WAV repair and length of recordings; counters. |
+| `devserver.test.ts` | What the dev server does not hand out. |
+| `faults.test.ts`, `services.test.ts`, `testkit.ts` | Faults that reviews found, one test each; the rules of the chosen services; their shared fake providers. |
 
 ## Endpoints
 
-The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{error}` with a 4xx/5xx status.
+The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{error, code?, detail?}` with a 4xx/5xx status; `error` is a
+sentence for the player, `detail` the provider's own words.
 
 | Endpoint | Notes |
 |---|---|
-| `GET /api/status` | Probes with 2.5 s timeouts, cached 10 s; `?refresh=1` probes again. |
+| `GET /api/status` | Probes what is set up, with 2.5 s timeouts, cached 10 s (online: 5 s, cached 5 min, 30 s after a failure). `?refresh=1` probes home servers again; online ones keep their time, because the game asks every 20 s. `llm` is true when any character has a model; `services.llm.roles` has the state of each (`modelReady()` in `src/core/ai.ts`). |
 | `POST /api/chat` | Beyond the contract: `think` (default false) and `timeoutMs`; the reply has `truncated: true` if it hit `maxTokens`. 503 off, 504 timeout, 502 other failures. |
-| `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain` and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line). |
+| `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain\|service` (`service`: any provider but the bridge) and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line; 503 `not-ahead` when lines are not prepared ahead and it is not cached). |
+| `/api/services`, `/api/services/test`, `sample`, `models`, `voices` | Choosing the services. Drafts are tried without being stored. |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
 | `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. An unreadable file answers 422 and is copied to `<file>.damaged`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
 | anything else | `dist/`, with `index.html` for extensionless paths. |
 
 ### Behaviour worth knowing
+
+- **Dialects.** Each preset says where to start: the name of the limit field, whether to send a temperature, how to stop the thinking, which JSON
+  mode. A 400 that names a field drops that field; an unclear one from an online provider gets one bare request more, not the whole ladder.
+  Errors about key, credit or model are not retried. A model that thinks all the same gets 4096 tokens of extra room.
+- **Anthropic** is spoken to in its own format over plain HTTP (the server has no dependencies). Whether a model can stop thinking is read
+  from its entry in the model list. Its JSON mode needs the exact shape of the answer, so JSON is asked for in words.
+- **Voices of other providers** always come out as WAV: asked for as WAV or 24 kHz PCM, wrapped, and mended where a streamed file has no length.
+  Their cache key holds provider, address (home servers), model, voice, direction and text.
+- **Limits.** An answer is read up to 8 MB (sound 64 MB, errors 64 KB), counted after unpacking; a reply up to 200,000 letters; a list up to 2,000 entries.
+- **Changes while lines wait.** Lines that have not left when the key or address of the voices changes are spoken by the new service. After a refusal or a
+  429, background lines rest for a minute or for `Retry-After`.
+- **Usage** counts what really left. One data directory is for one server: two overwrite each other's totals.
+- **Prepare ahead** off: warm-ups that are not cached are declined at once, and the game stops asking after three. One measured mission
+  (c2m1): 75 lines and 4,268 letters without it, 128 lines and 8,641 letters with it.
 
 - **Thinking.** LM Studio honours only `reasoning_effort: "none"`; `"low"` and
   `chat_template_kwargs.enable_thinking` still think. Both fields are sent when `think` is false, for

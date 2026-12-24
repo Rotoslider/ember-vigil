@@ -7,7 +7,7 @@
  * asked once more and then only costs its own part: the template fills it in. Unlock order, wave counts
  * and flux are ours, so any outline is playable. See README.md for how to finish a mission.
  */
-import type { AiClient } from '../core/ai';
+import { modelReady, type AiClient } from '../core/ai';
 import type { BiomeId, DialogueBeat, DialogueLine, EnemyKind, MissionDef, Speaker, TowerKind } from '../core/types';
 import { BIOMES, ENEMY_KINDS, TOWER_KINDS } from '../core/types';
 import { Rng, clamp, hashString } from '../core/util';
@@ -489,7 +489,7 @@ export async function writeExpansion(client: AiClient, prompt: string, opts: Exp
   };
   let outline: ExpansionOutline | undefined;
   try {
-    if (!(await client.status()).llm) return await fallBack();
+    if (!modelReady(await client.status(), 'atlas')) return await fallBack();
     log('ATLAS is looking past the edge of the map.');
     const chat = (system: string, user: string, maxTokens: number, temperature = 0.85): ReturnType<AiClient['chat']> =>
       client.chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, maxTokens, temperature, timeoutMs, tag: 'atlas', signal: opts.signal });

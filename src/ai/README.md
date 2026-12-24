@@ -1,7 +1,8 @@
 # src/ai: the characters
 
 The Cantor plans waves, VESTA and ROOK talk and take orders, the Chorus remembers, ATLAS writes campaigns.
-Everything goes through `AiClient` (`client.ts`, documented in `server/README.md`), has a deadline and has a
+Everything goes through `AiClient` (`client.ts`, documented in `server/README.md`; which providers are behind it is the player's choice,
+`ai.services` and `status().services`), has a deadline and has a
 deterministic fallback: with the AI services off, every function here still returns something playable.
 No DOM and no three.js. Tests: `npx vitest run src/ai`. Live check: `npx tsx tools/ai-probe.ts`.
 
@@ -35,7 +36,7 @@ const outline = await writeExpansion(ai, wish, { onLog });
 | `digest.ts` | `GameDigest`, `gateName`, `placeName`, `resolveNear`, `digestText` | The snapshot the game layer fills. |
 | `orders.ts` | `checkCommands`, `parseOrder`, `quickOrder`, `describeCommand`, `isQuestion` | |
 | `nemesis.ts` | `NemesisMemory` (`load`, `record`, `recall`, `all`, `clear`), `BattleSummary` | Store key `nemesis`, 30 entries. |
-| `voice.ts` | `VoiceDirector` (`speak`, `speakAll`, `prewarm`, `skip`, `clear`, `setVoices`, `speaking`), `VOICE_PRIORITY` | |
+| `voice.ts` | `VoiceDirector` (`speak`, `speakAll`, `prewarm`, `skip`, `clear`, `setVoices`, `speaking`), `VOICE_PRIORITY`; `withBuiltinSpeech`, `builtinSpeech`, `builtinEar`, `voicesChanged` | The second half is the browser's own speech, see below. |
 | `atlas.ts` | `writeExpansion`, `templateExpansion`, `ExpansionOutline` | |
 | `personas.ts` | `PERSONAS`, `personaPrompt`, `CUE_GUIDE`, `SPEECH_RULES` | The only place where voices are defined. |
 
@@ -78,6 +79,17 @@ const outline = await writeExpansion(ai, wish, { onLog });
   sooner. Never for scripted lines: those are baked whole (`npm run voices`, docs/VOICES.md) and would miss the cache.
 - Speech for a line that was cut, dropped or shown in silence is cancelled. At most two requests for waiting lines and one warm-up are open at once.
 - Only one owner: do not call `audio.voice.play` elsewhere, or lines will cut each other off.
+
+**The browser's own speech** (the player chose `browser` for voices or hearing)
+- Wrap the client once: `withBuiltinSpeech(createAiClient())`. Its `status()` says `tts` / `stt` true where this browser has them; nobody else has to know.
+- The VoiceDirector then hands the text to `builtinSpeech` instead of fetching sound: same queue, priorities and subtitles. It speaks sentence by sentence
+  (some Chrome voices stop after 15 s), and a line that does not start within 3 s goes out as a subtitle.
+- That sound cannot be routed: no voice chain, no analyser. The app lowers music and effects itself on `builtinSpeech.onTalking` and mixes `builtinSpeech.level()`,
+  which is made up, into `audio.voice.level()`.
+- Recognition cannot be given a recording. The app calls `builtinEar.start()` / `release()` with the talk key; push-to-talk records beside it, and `client.stt()` answers
+  with what the browser understood.
+- `builtinSpeech.cast` holds the voices the player picked. Without them `castBuiltin()` chooses, and never an online voice while there is a local one.
+- Call `voicesChanged()` after other voices were chosen, or lines in memory keep the old ones.
 
 **Expansions**
 - The model chooses from closed lists: `ground` (shape, gates, air lanes, floor, road, elevation, sky), `lead` (the attack), `rhythm`, one

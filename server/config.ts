@@ -1,7 +1,12 @@
-/** Server configuration: config/ai.config.json ← config/ai.local.json ← environment variables. */
-import { readFileSync } from 'node:fs';
+/**
+ * Server configuration: config/ai.config.json ← config/ai.local.json ← environment variables. What the player chose on the AI
+ * services screen (<dataDir>/services.json) goes between the files and the environment: see setup.ts.
+ */
+import { chmodSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ServicesConfig } from '../src/core/ai';
+import { presetOf } from './presets';
 
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -14,11 +19,21 @@ export interface VoiceConfig {
 }
 
 export interface ServerConfig {
-  server: { port: number; host: string };
-  /** An empty baseUrl/url disables that service. */
-  llm: { baseUrl: string; model: string; apiKey: string; timeoutMs: number };
+  /** `names`: under which the game is opened on other devices, when that is neither an address nor a home name. */
+  server: { port: number; host: string; names: string[] };
+  /**
+   * An empty baseUrl/url disables that service. `provider` is a preset id of presets.ts; when it is empty, it is inferred from the
+   * address. A provider with a usual address may leave the address out.
+   */
+  llm: { provider: string; baseUrl: string; model: string; apiKey: string; timeoutMs: number };
   tts: {
+    provider: string;
     baseUrl: string;
+    model: string;
+    apiKey: string;
+    /** Speak lines before they are needed. Null: on for home servers, off for online ones. */
+    prepareAhead: boolean | null;
+    /** The next five are for the bridge (provider `choom`). */
     expressivePath: string;
     plainPath: string;
     voicesPath: string;
@@ -31,17 +46,23 @@ export interface ServerConfig {
     /** config/voice-takes.json: what the expressive engine is given instead, for lines it gets wrong. Keys from takeKey(). */
     takes: Record<string, string>;
   };
-  stt: { url: string; format: SttFormat; model: string; apiKey: string; timeoutMs: number };
+  stt: { provider: string; url: string; format: SttFormat; model: string; apiKey: string; timeoutMs: number };
   /** Holds cache/ and store/. */
   dataDir: string;
   distDir: string;
+  /** Fields fixed by an environment variable. */
+  locked: ServicesConfig['locked'];
 }
 
 export const DEFAULT_CONFIG: ServerConfig = {
-  server: { port: 8787, host: '127.0.0.1' },
-  llm: { baseUrl: '', model: 'auto', apiKey: '', timeoutMs: 25_000 },
+  server: { port: 8787, host: '127.0.0.1', names: [] },
+  llm: { provider: '', baseUrl: '', model: 'auto', apiKey: '', timeoutMs: 25_000 },
   tts: {
+    provider: '',
     baseUrl: '',
+    model: '',
+    apiKey: '',
+    prepareAhead: null,
     expressivePath: '/drama/v1/audio/speech',
     plainPath: '/v1/audio/speech',
     voicesPath: '/v1/voices',
@@ -51,9 +72,10 @@ export const DEFAULT_CONFIG: ServerConfig = {
     voices: {},
     takes: {},
   },
-  stt: { url: '', format: 'openai', model: 'whisper-1', apiKey: '', timeoutMs: 20_000 },
+  stt: { provider: '', url: '', format: 'openai', model: '', apiKey: '', timeoutMs: 20_000 },
   dataDir: path.join(PROJECT_ROOT, 'data'),
   distDir: path.join(PROJECT_ROOT, 'dist'),
+  locked: [],
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -69,7 +91,7 @@ export function mergeConfig<T>(base: T, over: unknown): T {
     if (key === '__proto__' || value === undefined || value === null) continue;
     const current = out[key];
     if (isRecord(current) && isRecord(value)) out[key] = mergeConfig(current, value);
-    else if (current === undefined || typeof current === typeof value) out[key] = value;
+    else if (current === undefined || current === null || typeof current === typeof value) out[key] = value;
   }
   return out as T;
 }
@@ -83,9 +105,20 @@ function readJson(file: string): unknown {
   }
   try {
     return JSON.parse(raw);
-  } catch (err) {
-    console.warn(`[config] ignoring ${file}: ${err instanceof Error ? err.message : String(err)}`);
+  } catch {
+    console.warn(`[config] ignoring ${file}: it is not valid JSON`); // the parser would quote the text, which may hold a key
     return {};
+  }
+}
+
+/** A key in a file that others on this computer can read is made private, like services.json. */
+function keepPrivate(file: string, content: unknown): void {
+  const holdsKey = isRecord(content) && ['llm', 'tts', 'stt'].some((s) => { const part = content[s]; return isRecord(part) && typeof part.apiKey === 'string' && part.apiKey.trim() !== ''; });
+  if (!holdsKey || process.platform === 'win32') return;
+  try {
+    if (statSync(file).mode & 0o077) chmodSync(file, 0o600);
+  } catch {
+    console.warn(`[config] ${file} holds a key, and other users of this computer may be able to read it`);
   }
 }
 
@@ -105,17 +138,48 @@ const noSlash = (s: string): string => s.replace(/\/+$/, '');
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = path.join(PROJECT_ROOT, 'config')): ServerConfig {
   let cfg = mergeConfig(DEFAULT_CONFIG, readJson(path.join(configDir, 'ai.config.json')));
-  cfg = mergeConfig(cfg, readJson(path.join(configDir, 'ai.local.json')));
+  const localFile = path.join(configDir, 'ai.local.json');
+  const local = readJson(localFile);
+  keepPrivate(localFile, local);
+  cfg = mergeConfig(cfg, local);
+  if (cfg.tts.prepareAhead !== null && typeof cfg.tts.prepareAhead !== 'boolean') {
+    console.warn('[config] tts.prepareAhead has to be true or false; it is ignored');
+    cfg = { ...cfg, tts: { ...cfg.tts, prepareAhead: null } };
+  }
+  cfg.server = { ...cfg.server, names: (Array.isArray(cfg.server.names) ? cfg.server.names : []).filter((n) => typeof n === 'string') };
   cfg = mergeConfig(cfg, { tts: { takes: readJson(path.join(configDir, 'voice-takes.json')) } });
+  const llmUrl = envUrl(env.EV_LLM_URL);
+  const ttsUrl = envUrl(env.EV_TTS_URL);
+  const sttUrl = envUrl(env.EV_STT_URL);
+  const sttFormat = env.EV_STT_FORMAT || undefined;
+  // A provider named in a file means its own address, not the one in the environment.
+  if (llmUrl !== undefined && llmUrl !== noSlash(cfg.llm.baseUrl)) cfg = mergeConfig(cfg, { llm: { provider: '', apiKey: '' } });
+  if (ttsUrl !== undefined && ttsUrl !== noSlash(cfg.tts.baseUrl)) cfg = mergeConfig(cfg, { tts: { provider: '', apiKey: '' } });
+  if (sttFormat !== undefined || (sttUrl !== undefined && sttUrl !== cfg.stt.url)) cfg = mergeConfig(cfg, { stt: { provider: '', apiKey: '' } });
   cfg = mergeConfig(cfg, {
-    server: { port: envPort(env.EV_PORT), host: env.EV_HOST || undefined },
-    llm: { baseUrl: envUrl(env.EV_LLM_URL), model: env.EV_LLM_MODEL || undefined, apiKey: env.EV_LLM_KEY || undefined },
-    tts: { baseUrl: envUrl(env.EV_TTS_URL) },
-    stt: { url: envUrl(env.EV_STT_URL), format: env.EV_STT_FORMAT || undefined },
+    server: { port: envPort(env.EV_PORT), host: env.EV_HOST || undefined, names: env.EV_HOST_NAMES?.split(/[\s,]+/).filter(Boolean) },
+    llm: { baseUrl: llmUrl, model: env.EV_LLM_MODEL || undefined, apiKey: env.EV_LLM_KEY?.trim() || undefined },
+    tts: { baseUrl: ttsUrl },
+    stt: { url: sttUrl, format: sttFormat },
     dataDir: env.EV_DATA_DIR ? path.resolve(env.EV_DATA_DIR) : undefined,
   });
   cfg.llm.baseUrl = noSlash(cfg.llm.baseUrl);
   cfg.tts.baseUrl = noSlash(cfg.tts.baseUrl);
   if (cfg.stt.format !== 'choom') cfg.stt.format = 'openai';
+  const lock = (on: unknown, name: string, ...fields: ServicesConfig['locked'][number]['field'][]): ServicesConfig['locked'] => (on ? fields.map((field) => ({ field, env: name })) : []);
+  cfg.locked = [
+    ...lock(llmUrl !== undefined, 'EV_LLM_URL', 'llm.provider', 'llm.address'),
+    ...lock(env.EV_LLM_MODEL, 'EV_LLM_MODEL', 'llm.model'),
+    ...lock(env.EV_LLM_KEY?.trim(), 'EV_LLM_KEY', 'llm.key'),
+    ...lock(ttsUrl !== undefined, 'EV_TTS_URL', 'tts.provider', 'tts.address'),
+    ...lock(sttUrl !== undefined, 'EV_STT_URL', 'stt.provider', 'stt.address'),
+    ...lock(sttUrl === undefined && sttFormat, 'EV_STT_FORMAT', 'stt.provider'),
+  ];
+  // A provider that is named without an address means its usual one.
+  const fill = (service: 'llm' | 'tts' | 'stt', provider: string, address: string, locked: boolean): string =>
+    address || locked || provider === 'off' ? address : (presetOf(service, provider)?.address ?? '');
+  cfg.llm.baseUrl = fill('llm', cfg.llm.provider, cfg.llm.baseUrl, llmUrl !== undefined);
+  cfg.tts.baseUrl = fill('tts', cfg.tts.provider, cfg.tts.baseUrl, ttsUrl !== undefined);
+  cfg.stt.url = fill('stt', cfg.stt.provider, cfg.stt.url, sttUrl !== undefined);
   return cfg;
 }

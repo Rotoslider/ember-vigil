@@ -10,14 +10,19 @@
  *   npm run voices -- --audition          casting: candidate voices on one line per character
  *   npm run voices -- --only rook       one speaker, one mission (c2m1), or barks | taunts | advisor
  *   npm run voices -- --server http://127.0.0.1:8790 --jobs 2 --worst 30
+ *   npm run voices -- --paid             needed when the voices come from an online provider: the script is about 82,000 letters
  *
+ * The voices are the ones chosen on the AI services screen. --retake and --audition work with the bridge only.
  * Clips and reports stay under data/ (git-ignored). See docs/VOICES.md.
  */
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, PROJECT_ROOT, type TtsEngine } from '../server/config';
-import { engineText, takeKey, ttsCacheKey, ttsInput } from '../server/text';
+import { reachOf } from '../server/net';
+import { readSaved, resolveSetup } from '../server/setup';
+import { castingOf, utterance, type Utterance } from '../server/speech';
+import { engineText, takeKey, ttsCacheKey } from '../server/text';
 import { BARK_SPEAKERS, BARKS, MISSION_SCRIPTS } from '../src/content';
 import type { BarkSituation } from '../src/content';
 import type { DialogueLine, Speaker, WavePlan } from '../src/core/types';
@@ -82,14 +87,18 @@ interface Verdict extends ClipStats {
 }
 
 const cfg = loadConfig();
+/** As the server resolves it: the files, the AI services screen, the environment. */
+const setup = resolveSetup(cfg, readSaved(cfg.dataDir)).tts;
+const casting = castingOf(cfg, setup);
+const bridged = setup.preset.kind === 'choom';
 const CLIPS = path.join(cfg.dataDir, 'cache', 'tts');
 const REPORT = path.join(cfg.dataDir, 'voices', 'report.json');
 const clipFile = (key: string): string => path.join(CLIPS, `${key}.wav`);
 
 const TAKES = path.join(PROJECT_ROOT, 'config', 'voice-takes.json');
 
-const castOf = (l: DialogueLine): NonNullable<ReturnType<typeof ttsInput>> => {
-  const c = ttsInput(cfg.tts, l.speaker, l.text, l.cue);
+const castOf = (l: DialogueLine): Utterance => {
+  const c = utterance(casting, l.speaker, l.text, l.cue);
   if (!c) throw new Error(`no voice is configured for ${l.speaker}`);
   return c;
 };
@@ -113,11 +122,11 @@ async function saveReport(r: Map<string, Verdict>): Promise<void> {
 interface Take { audio: Buffer; cache: 'hit' | 'miss'; engine: string; key: string }
 
 async function speak(server: string, l: DialogueLine): Promise<Take> {
-  // The body the game sends (src/ai/client.ts); `background` lets a running game go first.
+  // The body the game sends (src/ai/client.ts); `background` lets a running game go first, but is declined when lines are not prepared ahead.
   const res = await fetch(`${server}/api/tts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: l.text, speaker: l.speaker, cue: l.cue, background: true }),
+    body: JSON.stringify({ text: l.text, speaker: l.speaker, cue: l.cue, background: setup.prepareAhead }),
     signal: AbortSignal.timeout(180_000),
   });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -149,7 +158,7 @@ async function bridge(engine: TtsEngine, voice: string, input: string): Promise<
   for (let attempt = 0; attempt < 4; attempt++) {
     const wait = restUntil - Date.now();
     if (engine === 'expressive' && wait > 0) await new Promise((r) => setTimeout(r, wait));
-    const res = await fetch(cfg.tts.baseUrl + (engine === 'expressive' ? cfg.tts.expressivePath : cfg.tts.plainPath), {
+    const res = await fetch(casting.bridge.baseUrl + (engine === 'expressive' ? casting.bridge.expressivePath : casting.bridge.plainPath), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, voice }), signal: AbortSignal.timeout(120_000),
     });
     if (!res.ok) throw new Error(`${voice}: ${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -311,7 +320,14 @@ async function main(): Promise<void> {
   const status = (await fetch(`${server}/api/status`).then((r) => r.json(), () => null)) as { tts?: boolean; stt?: boolean } | null;
   if (!status) throw new Error(`no game server at ${server}; start it with npm run dev:server`);
 
+  if (!bridged && (retakes > 0 || flag('audition'))) throw new Error(`--retake and --audition need the voice bridge; the voices come from ${setup.preset.label}. Try voices with "Hear" on the AI services screen.`);
   if (flag('audition')) return audition(server, only);
+
+  if (setup.address && reachOf(setup.address) === 'internet' && !flag('paid')) {
+    let letters = 0;
+    for (const l of lines) if (!(await access(clipFile(keyOf(l))).then(() => true, () => false))) letters += castOf(l).input.length + castOf(l).style.length;
+    throw new Error(`${setup.preset.label} is an online provider: this would send it ${letters.toLocaleString('en')} letters, which may cost money. Run it again with --paid if that is what you want.`);
+  }
 
   // ── bake
   const started = Date.now();
@@ -351,6 +367,7 @@ async function main(): Promise<void> {
         report.set(key, known);
         if (retakes > 0 && imperfect(known) && known.takes <= retakes) {
           const cast = castOf(l);
+          if (cast.engine === 'service') throw new Error('only lines of the bridge can be taken again');
           let best = known;
           let input = cast.input;
           let clip: Buffer | null = null;
@@ -363,9 +380,9 @@ async function main(): Promise<void> {
           if (clip) {
             const at = ttsCacheKey(cast.engine, cast.voice, input);
             await writeFile(clipFile(at), clip);
-            cfg.tts.takes[takeKey(l.speaker, l.text, l.cue)] = input;
+            casting.bridge.takes[takeKey(l.speaker, l.text, l.cue)] = input;
             report.set(at, best);
-            await writeFile(TAKES, `${JSON.stringify(cfg.tts.takes, null, 2)}\n`);
+            await writeFile(TAKES, `${JSON.stringify(casting.bridge.takes, null, 2)}\n`);
             fixed++;
           } else report.set(key, { ...known, takes: retakes + 1 });
         }

@@ -7,10 +7,12 @@ export { Keycap, KeyHint } from './Keycap';
 export type { KeycapProps } from './Keycap';
 export { Tooltip, TooltipCard } from './Tooltip';
 export type { TooltipProps, TooltipCardProps } from './Tooltip';
-export { Toggle, Slider, Select, SegmentedControl, Tabs, cycleTab, TextInput, Field } from './Inputs';
+export { Toggle, Slider, Select, SegmentedControl, Tabs, cycleTab, TextInput, SecretInput, Field } from './Inputs';
 export type {
-  ToggleProps, SliderProps, SelectProps, SelectOption, SegmentedControlProps, SegmentOption, TabsProps, TabDef, TextInputProps, FieldProps,
+  ToggleProps, SliderProps, SelectProps, SelectOption, SegmentedControlProps, SegmentOption, TabsProps, TabDef, TextInputProps, SecretInputProps, FieldProps,
 } from './Inputs';
+export { ComboBox } from './ComboBox';
+export type { ComboBoxProps, ComboOption } from './ComboBox';
 export { Badge, Meter, ProgressBar, RadialMeter, StatRow, NumberTicker, Divider, SectionTitle, TypeText, ThinkingDots, Spinner } from './Data';
 export type { BadgeProps, MeterProps, RadialMeterProps, StatRowProps, NumberTickerProps, SectionTitleProps, TypeTextProps } from './Data';
 export { ScrollArea } from './ScrollArea';

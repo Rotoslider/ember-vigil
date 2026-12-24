@@ -1,5 +1,6 @@
 /**
- * Live harness for src/ai against the real LLM (and TTS), through the real server code and client.
+ * Live harness for src/ai against the real LLM (and TTS), through the real server code and client. It uses the services of the
+ * configuration files and the environment, not what was chosen on the AI services screen.
  *
  *   npx tsx tools/ai-probe.ts                         everything, 3 trials per fixture
  *   npx tsx tools/ai-probe.ts director --n 10         one suite: director | advisor | ask | nemesis | atlas | tts
@@ -224,7 +225,7 @@ async function main(): Promise<void> {
   const cfg = loadConfig();
   const log = console.log;
   console.log = () => undefined; // the server logs every call
-  const server = await createGameServer({ ...cfg, server: { host: '127.0.0.1', port: 0 }, dataDir });
+  const server = await createGameServer({ ...cfg, server: { names: [], host: '127.0.0.1', port: 0 }, dataDir });
   try {
     const ai = createAiClient(`${server.url}/api`);
     say(`status ${JSON.stringify(await ai.status())}`);

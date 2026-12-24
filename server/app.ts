@@ -1,24 +1,25 @@
 /** Routing for the local game server. The API contract is at the bottom of src/core/ai.ts. */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import type { AiStatus } from '../src/core/ai';
+import { isIP, type AddressInfo } from 'node:net';
+import { hostname } from 'node:os';
 import type { ServerConfig } from './config';
+import { ServiceError } from './errors';
 import { errorText, HttpError, readBody, readJsonBody, sendJson } from './http';
-import { LlmService, parseChatParams } from './llm';
+import { parseChatParams } from './llm';
+import { hostReach } from './net';
+import { forOthers, isAtTheMachine, isOwnPage, Services } from './services';
 import { serveStatic } from './static';
 import { JsonStore } from './store';
-import { SttService } from './stt';
-import { TtsService } from './tts';
 
 export interface GameServer {
   port: number;
   url: string;
+  /** Which services are set, for the log. */
+  services: string;
   close(): Promise<void>;
 }
 
 const MB = 1024 * 1024;
-const STATUS_TTL_MS = 10_000;
-const PROBE_MS = 2500;
 const LOOPBACK = /^(localhost|127(\.\d+){3}|\[::1\]|[\w-]+\.localhost)$/i;
 
 function hostName(host: string): string {
@@ -30,47 +31,30 @@ function hostName(host: string): string {
 }
 
 /**
- * Other web pages open in the player's browser can reach a localhost port. Refuse requests from
- * foreign origins and, when bound to loopback, foreign Host headers (DNS rebinding).
+ * A page can point a name of its own at this server (DNS rebinding) and is then "the same origin" for the browser. It needs a
+ * name on the internet for that: addresses, home names and the names of `names` are not.
  */
-export function isTrustedRequest(headers: IncomingMessage['headers'], boundHost: string): boolean {
+function isOwnName(host: string, names: readonly string[]): boolean {
+  const name = hostName(host);
+  const known = [hostname(), ...names].some((n) => n.toLowerCase() === name);
+  return name !== '' && (known || isIP(name.replace(/^\[|\]$/g, '')) !== 0 || hostReach(name) !== 'internet');
+}
+
+/**
+ * Other web pages open in the player's browser can reach this server. Refuse requests from foreign origins and requests
+ * under a name that is not this computer's: when bound to loopback, any but the local ones. Other ports of this computer are foreign too.
+ */
+export function isTrustedRequest(headers: IncomingMessage['headers'], boundHost: string, names: readonly string[] = []): boolean {
   const host = headers.host ?? '';
-  if (LOOPBACK.test(boundHost === '::1' ? '[::1]' : boundHost) && !LOOPBACK.test(hostName(host))) return false;
-  const origin = headers.origin;
-  if (origin === undefined) return true;
-  try {
-    const o = new URL(origin);
-    return o.host === host || LOOPBACK.test(o.hostname);
-  } catch {
-    return false; // "null" origins (sandboxed frames, file://)
-  }
+  if (LOOPBACK.test(boundHost === '::1' ? '[::1]' : boundHost) ? !LOOPBACK.test(hostName(host)) : !isOwnName(host, names)) return false;
+  // An image on another page sends no Origin, but a plain GET can make the server ask a provider.
+  return isOwnPage(headers);
 }
 
 export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
-  const llm = new LlmService(cfg.llm);
-  const tts = new TtsService(cfg.tts, cfg.dataDir);
-  const stt = new SttService(cfg.stt);
+  const services = new Services(cfg);
   const store = new JsonStore(cfg.dataDir);
-  tts.prune().catch((err: unknown) => console.warn(`[tts] prune failed: ${errorText(err)}`));
-
-  let status: { at: number; value: Promise<AiStatus> } | null = null;
-  const probeAll = async (): Promise<AiStatus> => {
-    const [model, voices, sttUp] = await Promise.all([llm.probe(PROBE_MS), tts.probe(PROBE_MS), stt.probe(PROBE_MS)]);
-    return {
-      server: true,
-      llm: model !== null,
-      tts: voices !== null,
-      stt: sttUp,
-      ...(model !== null ? { model } : {}),
-      ...(voices !== null ? { voices } : {}),
-    };
-  };
-  const getStatus = (refresh: boolean): Promise<AiStatus> => {
-    const age = status ? Date.now() - status.at : Infinity;
-    // A refresh still shares a probe started within the last second.
-    if (!status || age > (refresh ? 1000 : STATUS_TTL_MS)) status = { at: Date.now(), value: probeAll() };
-    return status.value;
-  };
+  services.tts.prune().catch((err: unknown) => console.warn(`[tts] prune failed: ${errorText(err)}`));
 
   async function handleStore(req: IncomingMessage, res: ServerResponse, rawKey: string, query: URLSearchParams): Promise<void> {
     if (!rawKey) {
@@ -101,27 +85,52 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
     throw new HttpError(405, 'method not allowed');
   }
 
+  /** Choosing the services: only the person at this computer. The bodies hold keys and are never logged. */
+  async function handleServices(req: IncomingMessage, res: ServerResponse, route: string, signal: AbortSignal): Promise<void> {
+    if (!isAtTheMachine(req)) {
+      const { port } = server.address() as AddressInfo;
+      throw new ServiceError('not-here', `The AI services can only be changed on the computer that runs the game, at http://127.0.0.1:${port}.`, { status: 403 });
+    }
+    switch (`${req.method} ${route}`) {
+      case 'GET ':
+        return sendJson(res, 200, services.config());
+      case 'PUT ':
+        return sendJson(res, 200, await services.save(await readJsonBody(req, MB)));
+      case 'POST /test':
+        return sendJson(res, 200, await services.test(await readJsonBody(req, 48 * MB), signal));
+      case 'POST /sample':
+        return sendJson(res, 200, await services.sample(await readJsonBody(req, MB), signal));
+      case 'POST /models':
+        return sendJson(res, 200, await services.models(await readJsonBody(req, MB), signal));
+      case 'POST /voices':
+        return sendJson(res, 200, await services.voices(await readJsonBody(req, MB), signal));
+      default:
+        throw new HttpError(404, 'no such endpoint');
+    }
+  }
+
   async function handleApi(req: IncomingMessage, res: ServerResponse, route: string, query: URLSearchParams): Promise<void> {
-    if (!isTrustedRequest(req.headers, cfg.server.host)) throw new HttpError(403, 'foreign origin');
+    if (!isTrustedRequest(req.headers, cfg.server.host, cfg.server.names)) throw new HttpError(403, 'foreign origin');
     if (route === '/store' || route.startsWith('/store/')) return handleStore(req, res, route.slice(7), query);
 
     const gone = new AbortController();
     res.once('close', () => {
       if (!res.writableEnded) gone.abort();
     });
+    if (route === '/services' || route.startsWith('/services/')) return handleServices(req, res, route.slice(9), gone.signal);
     switch (`${req.method} ${route}`) {
       case 'GET /status':
-        return sendJson(res, 200, await getStatus(query.has('refresh')));
+        return sendJson(res, 200, isAtTheMachine(req) ? await services.status(query.has('refresh')) : forOthers(await services.status(query.has('refresh'))));
       case 'GET /metrics':
-        return sendJson(res, 200, { llm: llm.metrics() });
+        return sendJson(res, 200, { llm: services.metrics.table() });
       case 'POST /chat': {
         const params = parseChatParams(await readJsonBody(req, 4 * MB), cfg.llm.timeoutMs);
-        return sendJson(res, 200, await llm.chat(params, gone.signal));
+        return sendJson(res, 200, await services.llm.chat(params, gone.signal));
       }
       case 'POST /tts': {
         const { text, speaker, cue, background } = await readJsonBody(req, MB);
         if (typeof text !== 'string' || typeof speaker !== 'string') throw new HttpError(400, 'text and speaker are required');
-        const speech = await tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, { background: background === true });
+        const speech = await services.tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, { background: background === true });
         if (res.destroyed) return;
         res.writeHead(200, {
           'Content-Type': 'audio/wav',
@@ -137,7 +146,7 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
       case 'POST /stt': {
         const type = req.headers['content-type'] ?? '';
         if (!/^(audio\/|video\/webm|application\/octet-stream)/i.test(type)) throw new HttpError(415, 'send the audio itself with an audio/* content type');
-        return sendJson(res, 200, await stt.transcribe(await readBody(req, 32 * MB), type, gone.signal));
+        return sendJson(res, 200, await services.stt.transcribe(await readBody(req, 32 * MB), type, gone.signal));
       }
       default:
         throw new HttpError(404, 'no such endpoint');
@@ -155,7 +164,10 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
     handle().catch((err: unknown) => {
       const code = err instanceof HttpError ? err.status : 500;
       if (code === 500 && !res.destroyed) console.error(`[server] ${req.method} ${req.url}: ${errorText(err)}`);
-      sendJson(res, code, { error: err instanceof HttpError ? err.message : 'internal error' });
+      // Addresses, models and the provider's own words are for the person who runs the game, not for every device in the house.
+      const far = err instanceof ServiceError && err.code !== 'not-here' && !isAtTheMachine(req);
+      const more = err instanceof ServiceError ? { code: err.code, ...(err.detail && !far ? { detail: err.detail } : {}), ...('field' in err ? { field: err.field } : {}) } : {};
+      sendJson(res, code, { error: far ? 'An AI service of the game did not answer.' : err instanceof HttpError ? err.message : 'internal error', ...more });
     });
   });
 
@@ -171,10 +183,13 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
   return {
     port,
     url: `http://${shown.includes(':') ? `[${shown}]` : shown}:${port}`,
-    close: () =>
-      new Promise((resolve) => {
+    services: services.describe(),
+    close: async () => {
+      await new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
-      }),
+      });
+      await services.close();
+    },
   };
 }

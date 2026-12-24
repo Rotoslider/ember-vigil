@@ -54,6 +54,9 @@ export function resolveStatic(root: string, urlPath: string): string | null {
 export const cacheControl = (urlPath: string): string =>
   /^\/assets\/.+-[\w-]{8}\.\w+(\.map)?$/.test(urlPath) ? 'public, max-age=31536000, immutable' : 'no-cache';
 
+/** Nobody may show the game inside another page: that page could have the player press Save or Test without knowing. */
+const OWN_FRAME = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
+
 const NOT_BUILT =
   '<!doctype html><title>EMBER VIGIL</title><p>The game server is running, but there is no build yet.' +
   '<p>Run <code>npm run build</code> and reload, or start with <code>npm start -- --dev</code>.';
@@ -64,7 +67,7 @@ const fileInfo = async (file: string) => {
 };
 
 function sendText(res: ServerResponse, status: number, type: string, text: string): void {
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.writeHead(status, { ...OWN_FRAME, 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(text);
 }
 
@@ -82,7 +85,7 @@ export async function serveStatic(root: string, req: IncomingMessage, res: Serve
   if (!info) return sendText(res, 404, 'text/plain', 'not found');
 
   const etag = `W/"${info.size.toString(16)}-${Math.round(info.mtimeMs).toString(16)}"`;
-  const headers = { ETag: etag, 'Cache-Control': cacheControl(urlPath), 'X-Content-Type-Options': 'nosniff' };
+  const headers = { ...OWN_FRAME, ETag: etag, 'Cache-Control': cacheControl(urlPath), 'X-Content-Type-Options': 'nosniff' };
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, headers);
     res.end();

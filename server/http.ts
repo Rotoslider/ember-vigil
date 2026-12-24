@@ -18,7 +18,33 @@ export async function readBody(req: IncomingMessage, limit: number): Promise<Buf
   return Buffer.concat(chunks);
 }
 
+/**
+ * The body of an answer, counted after unpacking: whoever answers decides how much comes. Stops at `limit` bytes; `cut` says that
+ * there was more.
+ */
+export async function readSome(res: Response, limit: number): Promise<{ data: Buffer; cut: boolean }> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = (await reader.read()) as { done: boolean; value?: Uint8Array };
+      if (done || !value) break;
+      const room = limit - size;
+      chunks.push(value.length > room ? value.subarray(0, room) : value);
+      size += Math.min(value.length, room);
+      if (value.length > room) {
+        reader.cancel().catch(() => undefined);
+        return { data: Buffer.concat(chunks), cut: true };
+      }
+    }
+  }
+  return { data: Buffer.concat(chunks), cut: false };
+}
+
 export async function readJsonBody(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
+  // Any page may send a form or plain text here without the browser asking first; not this type.
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'send JSON with Content-Type: application/json');
   const raw = await readBody(req, limit);
   let value: unknown;
   try {

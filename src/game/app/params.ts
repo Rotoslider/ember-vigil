@@ -3,7 +3,7 @@ import type { Screen } from '../../core/ui';
 import type { BiomeId, DifficultyId, SkirmishConfig } from '../../core/types';
 import { BIOMES, DIFFICULTIES } from '../../core/types';
 
-const START_SCREENS: readonly Screen[] = ['title', 'campaign', 'skirmish', 'expansions', 'tech', 'codex', 'settings', 'credits', 'briefing', 'debrief'];
+const START_SCREENS: readonly Screen[] = ['title', 'campaign', 'skirmish', 'expansions', 'tech', 'codex', 'settings', 'services', 'credits', 'briefing', 'debrief'];
 
 export interface StartParams {
   mission: string | null;

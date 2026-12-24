@@ -14,7 +14,7 @@ npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
   `data/store` is never read or written. Only the cache of spoken lines is shared.
 - The build under test is private to the run: editing code meanwhile changes nothing.
-- `skirmish`, `expansions` and `vesta` use the language model of `config/ai.config.json`; the others run without one.
+- `skirmish`, `expansions` and `vesta` use the language model set in `config/ai.local.json` (the owner's own); the others run without one.
 - The page gives the script eyes (`window.__app.state`, `window.__game.sim`), not hands. Where it cheats, it is one of these:
   the bot takes over a long battle (`__game.autoplay(true)`), towers are sold at once to let a core be stolen, `endless`
   and `arsenal` get flux for free (and `endless` its lost cores back).
@@ -36,6 +36,7 @@ npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 | `expansions` | a campaign written live, its first mission, reload; the desk and ATLAS skirmishes without a model | 3.9 |
 | `vesta` | question, build order, impossible order, push to talk; the same without a model | 2.0 |
 | `settings` | every option acts, survives a reload and is restored to its default | 2.5 |
+| `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.7 |
 | `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 4.1 |
 | `all-missions` | all 13 missions at 8× to victory or defeat in one sitting, then the ending | 47.9 |
 

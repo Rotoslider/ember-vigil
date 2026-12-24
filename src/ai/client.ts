@@ -2,7 +2,10 @@
  * Browser side of the local game server (server/). Nothing here throws: every call resolves to a
  * value, or to null/false when the server or the service behind it is unavailable.
  */
-import { API_BASE, type AiClient, type AiStatus, type ChatRequest, type ChatResult, type TtsRequest } from '../core/ai';
+import {
+  API_BASE, type AiClient, type AiStatus, type ChatRequest, type ChatResult, type ModelList, type SampleResult, type ServiceId, type ServiceOutcome, type ServiceProblem,
+  type ServicesClient, type ServicesConfig, type ServiceStatus, type ServiceTestResult, type TtsRequest, type VoiceList,
+} from '../core/ai';
 
 /** `think` lets the model reason before answering: better plans, several times the latency. */
 export interface ThinkingChatRequest extends ChatRequest {
@@ -30,6 +33,11 @@ export interface AiClientOptions {
   restore?: readonly string[];
 }
 
+/** What createAiClient gives: the game's client, and the methods behind the AI services screen. */
+export interface GameAiClient extends AiClient {
+  services: ServicesClient;
+}
+
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
 const STATUS_TTL_MS = 10_000;
 const STATUS_TIMEOUT_MS = 6_000;
@@ -38,6 +46,9 @@ const CHAT_TIMEOUT_MS = 20_000;
 const TTS_TIMEOUT_MS = 60_000;
 const STT_TIMEOUT_MS = 30_000;
 const STORE_TIMEOUT_MS = 5_000;
+/** The server gives up first, with a sentence. A test may have to wait for a model to be loaded. */
+const SERVICES_TIMEOUT_MS = 20_000;
+const SERVICES_TEST_MS = 90_000;
 /** Browsers refuse keepalive bodies over 64 KB. */
 const KEEPALIVE_MAX = 60_000;
 const LOCAL_PREFIX = 'ember-vigil:store:';
@@ -46,6 +57,26 @@ const DAMAGED = 422;
 
 type JsonObject = Record<string, unknown>;
 const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The server's word is taken for the contents; the shape is checked, since an older server may answer. */
+function readServices(v: unknown): AiStatus['services'] | undefined {
+  if (!isObject(v)) return undefined;
+  const ids: ServiceId[] = ['llm', 'tts', 'stt'];
+  return ids.every((id) => isObject(v[id]) && typeof (v[id] as JsonObject).label === 'string') ? (v as Record<ServiceId, ServiceStatus>) : undefined;
+}
+
+const toBase64 = async (blob: Blob): Promise<string> => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+};
+const fromBase64 = (text: string): ArrayBuffer => {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
+};
 
 // ---------------------------------------------------------------------------------------------
 // JSON extraction
@@ -186,7 +217,7 @@ interface JsonReply {
   body: JsonObject;
 }
 
-export function createAiClient(base: string = API_BASE, opts: AiClientOptions = {}): AiClient {
+export function createAiClient(base: string = API_BASE, opts: AiClientOptions = {}): GameAiClient {
   /** `read` runs under the same deadline as the request. Null on any failure. */
   async function call<T>(
     path: string,
@@ -233,6 +264,7 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     const reply = await call(`/status${refresh ? '?refresh=1' : ''}`, {}, STATUS_TIMEOUT_MS, readJson);
     if (reply?.status !== 200) return { ...OFFLINE };
     const { llm, tts, stt, model, voices } = reply.body;
+    const services = readServices(reply.body.services);
     return {
       server: true,
       llm: llm === true,
@@ -240,6 +272,7 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
       stt: stt === true,
       ...(typeof model === 'string' ? { model } : {}),
       ...(Array.isArray(voices) ? { voices: voices.filter((v): v is string => typeof v === 'string') } : {}),
+      ...(services ? { services } : {}),
     };
   }
 
@@ -366,6 +399,55 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     remove: (key: string): Promise<boolean> => inOrder(key, () => commit(key, { removed: true })),
   };
 
+  // --- choosing the services ---
+  const NO_SERVER = 'The game server does not answer. Is it still running?';
+  /** One of the POSTs that report how it went. The body may hold a key: it goes nowhere but into this request. */
+  async function report<T extends ServiceOutcome>(path: string, body: unknown, empty: Omit<T, keyof ServiceOutcome>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+    const start = performance.now();
+    const reply = await call(`/services${path}`, jsonInit('POST', body), timeoutMs, readJson, signal);
+    if (reply?.status === 200 && typeof reply.body.message === 'string') return { ...empty, ...reply.body } as unknown as T;
+    return { ...empty, ok: false, ...refusal(reply), ms: Math.round(performance.now() - start) } as unknown as T;
+  }
+  const refusal = (reply: JsonReply | null): { message: string; code?: ServiceProblem; field?: string } => ({
+    message: typeof reply?.body.error === 'string' ? reply.body.error : NO_SERVER,
+    ...(typeof reply?.body.code === 'string' ? { code: reply.body.code as ServiceProblem } : {}),
+    ...(typeof reply?.body.field === 'string' ? { field: reply.body.field } : {}),
+  });
+  /** Sound comes as base64 inside the JSON, beside the sentence about it. */
+  const withSound = <T extends ServiceOutcome & { audio?: ArrayBuffer }>(r: T): T => {
+    if (typeof r.audio !== 'string') return r;
+    try {
+      return { ...r, audio: fromBase64(r.audio as string) };
+    } catch {
+      const { audio: _, ...rest } = r;
+      return { ...rest, ok: false, message: 'The sound arrived damaged. Try again.' } as T;
+    }
+  };
+
+  const services: ServicesClient = {
+    async read() {
+      const reply = await call('/services', {}, STORE_TIMEOUT_MS, readJson);
+      if (!reply) return null;
+      return reply.status === 200 ? { ok: true, config: reply.body as unknown as ServicesConfig } : { ok: false, ...refusal(reply) };
+    },
+    async save(change) {
+      const reply = await call('/services', jsonInit('PUT', change), SERVICES_TIMEOUT_MS, readJson);
+      if (!reply) return null;
+      if (reply.status !== 200) return { ok: false, ...refusal(reply) };
+      cached = null; // the next status() is about the new services
+      return { ok: true, config: reply.body as unknown as ServicesConfig };
+    },
+    async test(what, signal) {
+      const body = what.service === 'stt' && what.audio ? { ...what, audio: await toBase64(what.audio), audioType: what.audio.type } : what;
+      return withSound(await report<ServiceTestResult>('/test', body, {}, SERVICES_TEST_MS, signal));
+    },
+    async sample(what, signal) {
+      return withSound(await report<SampleResult>('/sample', what, {}, SERVICES_TEST_MS, signal));
+    },
+    models: (service, draft, role) => report<ModelList>('/models', { service, draft, role }, { models: [] }, SERVICES_TIMEOUT_MS),
+    voices: (draft) => report<VoiceList>('/voices', { draft }, { voices: [], cast: { vesta: '', rook: '', atlas: '', cantor: '', system: '' } }, SERVICES_TIMEOUT_MS),
+  };
+
   return {
     status(refresh = false): Promise<AiStatus> {
       if (refresh || !cached || Date.now() - cached.at > STATUS_TTL_MS) cached = { at: Date.now(), value: fetchStatus(refresh) };
@@ -397,5 +479,6 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     },
 
     store,
+    services,
   };
 }

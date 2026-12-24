@@ -4,6 +4,7 @@
  *
  *   npm start               game server; hosts the build in dist/ (Vite dev instead if there is no build)
  *   npm start -- --dev      game server + Vite dev with hot reload
+ *   npm start -- --port 8900   on another port than 8787 (or EV_PORT)
  *
  * EV_PORT and the other EV_* variables are described in server/README.md. Ctrl-C stops everything.
  */
@@ -16,6 +17,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hasBuild = existsSync(path.join(root, 'dist', 'index.html'));
 const dev = process.argv.includes('--dev') || !hasBuild;
 const VITE_PORT = 5173;
+const portAt = process.argv.findIndex((a) => a === '--port' || a.startsWith('--port='));
+const port = portAt < 0 ? undefined : process.argv[portAt].split('=')[1] ?? process.argv[portAt + 1];
+if (portAt >= 0 && !(/^\d+$/.test(port) && Number(port) < 65536)) {
+  console.error('[start] --port wants a number, for example: npm start -- --port 8900');
+  process.exit(2);
+}
 
 let vite = null;
 let stopping = false;
@@ -23,6 +30,7 @@ let stopping = false;
 // tsx runs as a loader inside this one child, so signalling the child reaches the server itself.
 const server = spawn(process.execPath, ['--import', 'tsx', path.join(root, 'server', 'index.ts')], {
   cwd: root,
+  env: { ...process.env, ...(port ? { EV_PORT: port } : {}) },
   stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
 });
 const serverExit = new Promise((resolve) => server.once('exit', (code) => resolve(code ?? 1)));
@@ -56,7 +64,7 @@ server.once('message', async (msg) => {
         // Its own dependency cache: two Vite servers sharing one invalidate each other's modules.
         cacheDir: path.join(root, 'node_modules', '.vite-start'),
         // The server may be on another port than the one in vite.config.ts.
-        server: { port: VITE_PORT, proxy: { '/api': { target: msg.url, changeOrigin: false } } },
+        server: { port: VITE_PORT, proxy: { '/api': { target: msg.url, changeOrigin: false, xfwd: true } } },
       });
       await vite.listen();
       if (stopping) return void vite.close();

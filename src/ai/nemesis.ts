@@ -2,7 +2,7 @@
  * Nemesis memory: what the Chorus remembers about how this Warden plays. One or two sentences per
  * battle, kept on disk through client.store and fed back into director prompts and menus.
  */
-import type { AiClient } from '../core/ai';
+import { modelReady, type AiClient } from '../core/ai';
 import type { BiomeId, DamageType, DifficultyId, EnemyKind, TowerKind } from '../core/types';
 import { ENEMIES, TOWERS } from '../data';
 import { PERSONAS, SPEECH_RULES, WORLD_PRIMER } from './personas';
@@ -273,7 +273,7 @@ export class NemesisMemory {
   private async write(s: BattleSummary): Promise<string | null> {
     try {
       if (this.opts.useLlm && !this.opts.useLlm()) return null;
-      if (!(await this.client.status()).llm) return null;
+      if (!modelReady(await this.client.status(), 'memory')) return null;
       const report = facts(s);
       const reply = await this.client.chat({
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: report }],

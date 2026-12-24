@@ -3,6 +3,7 @@ import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cx, useBridge } from '../lib';
 import { EmberField, Logo } from './parts';
+import { isUnset } from './services/model';
 import './boot.css';
 
 export function Boot(): VNode {
@@ -23,12 +24,13 @@ export function Boot(): VNode {
     return () => { window.removeEventListener('keydown', key); clearTimeout(t); };
   }, []);
   const fallback = 'offline, fallback protocols';
+  const calm = (id: 'llm' | 'tts' | 'stt'): boolean => ai[id] || isUnset(ai, id);
   const lines: [string, string, boolean][] = [
     ['Hearth lattice', 'synchronised', true],
     ['Ember containment', 'stable', true],
-    ['Tactical mind', ai.llm ? ai.model ?? 'online' : fallback, ai.llm],
-    ['Voices', ai.tts ? 'online' : `${fallback} (text only)`, ai.tts],
-    ['Hearing', ai.stt ? 'online' : 'offline, typed orders only', ai.stt],
+    ['Tactical mind', ai.llm ? ai.model ?? 'ready' : isUnset(ai, 'llm') ? 'prepared protocols' : fallback, calm('llm')],
+    ['Voices', ai.tts ? 'ready' : isUnset(ai, 'tts') ? 'text only' : `${fallback} (text only)`, calm('tts')],
+    ['Hearing', ai.stt ? 'ready' : isUnset(ai, 'stt') ? 'typed orders' : 'offline, typed orders only', calm('stt')],
     ['Long-range listening', 'something is singing', true],
   ];
   return (

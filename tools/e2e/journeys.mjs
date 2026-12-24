@@ -1,5 +1,8 @@
 /** The journeys of tools/e2e.mjs. docs/QA.md says what each one is for. */
-import { sleep } from './harness.mjs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { ROOT, sleep } from './harness.mjs';
+import { FAKE_KEY, HELLO, UNDERSTOOD, browserSpeech, startProviders } from './providers.mjs';
 
 const CLOSE_TO = (a, b, tol) => Math.abs(a - b) <= tol;
 
@@ -808,7 +811,7 @@ async function expansions(t) {
   await t.step('without a language model the desk says so', async () => {
     await t.goto(`${off.url}/`);
     await desk();
-    await t.sees(/I cannot write without the language model/);
+    await t.sees(/I cannot write without (the|a) language model/);
     t.check(await t.button(/^Commission/).getAttribute('aria-disabled') === 'true', 'the button is live');
   });
   await t.step('and ATLAS skirmishes fall back to a survey', async () => {
@@ -816,7 +819,7 @@ async function expansions(t) {
     await t.onScreen('title');
     await t.press(/Skirmish/, t.view.getByRole('navigation'));
     await t.onScreen('skirmish');
-    await t.sees('Offline. Your wish is read by its keywords.');
+    await t.sees(/reads? (your wish )?by its keywords/);
     await t.press('Ask ATLAS');
     await t.press(/^Launch/);
     await t.inMission();
@@ -885,7 +888,7 @@ async function vesta(t) {
     const n = await t.sim((s) => s.state.towers.length);
     const b = await ask('build a sentry', 15_000);
     t.check((await t.sim((s) => s.state.towers.length)) > n, `the order was not understood: ${b}`);
-    await t.sees(/Local AI offline/);
+    await t.sees(/Prepared lines/);
     return `${a} || ${b}`;
   });
   await t.step('V without speech recognition does no harm', async () => {
@@ -1016,7 +1019,7 @@ async function settings(t) {
     t.check((await S()).resolutionScale < 0.8, `scale is ${(await S()).resolutionScale}`);
     return got.join(', ');
   });
-  const toggles = ['Colour-blind mode', 'Pan at screen edges', 'Damage numbers', 'Performance readout', 'Subtitles', 'The Chorus thinks', 'VESTA and ROOK answer', 'Spoken voices'];
+  const toggles = ['Hold frame rate', 'Colour-blind mode', 'Pan at screen edges', 'Damage numbers', 'Performance readout', 'Subtitles', 'The Chorus thinks', 'VESTA and ROOK answer', 'Spoken voices'];
   let wanted = null;
   await t.step('every switch flips', async () => {
     const before = await S();
@@ -1067,6 +1070,273 @@ async function settings(t) {
     await t.onScreen('mission');
     await t.page.getByRole('dialog').getByRole('button', { name: /Resume/ }).click();
   });
+}
+
+// ═════════════════════════════════════════════════════════════ 10b. AI services
+/**
+ * A fresh clone, a stand-in provider on localhost, and a made-up key. Nothing outside this computer is contacted, and the owner's
+ * data/ and config/ai.local.json are not used.
+ */
+async function services(t) {
+  const real = path.join(ROOT, 'data', 'services.json');
+  const mark = () => (existsSync(real) ? statSync(real).mtimeMs : 'none');
+  const before = mark();
+  const provider = await startProviders();
+  const srv = await t.server({ clone: true });
+  const host = provider.address.replace('http://', ''); // the name of a server that the player entered
+  const heard = []; // everything the page was told or said
+  const page = await t.browser();
+  page.on('console', (m) => heard.push(['console', m.text()]));
+  page.on('response', async (r) => { if (r.url().includes('/api/')) heard.push([`answer of ${r.url()}`, await r.text().catch(() => '')]); });
+  const outside = () => t.requests.filter((r) => /^https?:/.test(r.url) && !r.url.startsWith(srv.url)).map((r) => r.url);
+  const tile = (name) => t.press(new RegExp(`^${name}`), t.view.getByRole('navigation', { name: 'Services' }));
+  const pick = (name) => t.view.getByRole('radio', { name }).click();
+  const model = t.view.getByRole('combobox', { name: 'Model' });
+  const fill = async (key) => {
+    await t.view.getByRole('textbox', { name: 'Address' }).fill(provider.address.replace('http://', ''));
+    await t.view.getByLabel('API key').fill(key);
+  };
+  const save = async () => { await t.press(/^Save$/); await t.sees('Saved. The game uses it from now on.'); };
+  const lamps = () => t.view.locator('.ev-set__lamp').evaluateAll((els) => els.map((e) => ({ text: e.innerText.replace(/\s+/g, ' '), amber: e.classList.contains('ev-tone-amber') })));
+  const noKey = async () => {
+    const where = await page.evaluate((key) => {
+      const out = [];
+      if (document.documentElement.outerHTML.includes(key)) out.push('the DOM');
+      for (const i of document.querySelectorAll('input, textarea')) if (i.value.includes(key)) out.push('a field');
+      for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) if (s.getItem(s.key(i)).includes(key)) out.push(`storage: ${s.key(i)}`);
+      // Everything Preact keeps: the last tree with its props, state and closures' objects. A key that was saved must not live on in there.
+      const root = [...document.querySelectorAll('body *')].find((e) => e.__k);
+      const seen = new Set();
+      const queue = [[root.__k, 'tree']];
+      while (queue.length) {
+        const [o, at] = queue.shift();
+        if (!o || (typeof o !== 'object' && typeof o !== 'function') || o === window || seen.has(o)) continue;
+        seen.add(o);
+        const parts = o instanceof Map ? [...o].flat() : o instanceof Set ? [...o] : [];
+        const own = Object.entries(Object.getOwnPropertyDescriptors(o)).filter(([, d]) => 'value' in d).map(([k, d]) => [k, d.value]);
+        if (o instanceof HTMLInputElement) own.push(['value', o.value]);
+        for (const [k, v] of [...own, ...parts.map((v) => ['entry', v])]) {
+          if (typeof v !== 'string') queue.push([v, `${at}.${k}`]);
+          else if (v.includes(key)) out.push(`memory: ${`${at}.${k}`.slice(-60)}`);
+        }
+      }
+      if (seen.size < 500) out.push(`nowhere we could look: only ${seen.size} objects`);
+      const state = JSON.stringify(Object.fromEntries(Object.entries(window.__app.state).map(([k, s]) => [k, s.peek()])));
+      if (state.includes(key)) out.push('UiState');
+      return out;
+    }, FAKE_KEY);
+    for (const [what, text] of heard) if (text.includes(FAKE_KEY)) where.push(what);
+    t.check(!where.length, `the key is in ${where.join(', ')}`);
+  };
+
+  await t.step('a fresh clone says "Not set up", calmly', async () => {
+    await t.goto(`${srv.url}/?nointro=1&vista=none`);
+    await t.onScreen('title');
+    await t.press(/Settings/, t.view.getByRole('navigation'));
+    await t.onScreen('settings');
+    const l = await t.until('the lamps', async () => { const x = await lamps(); return x.every((y) => y.text.endsWith('Not set up')) && x; });
+    t.check(l.length === 3 && !l.some((x) => x.amber), JSON.stringify(l));
+    await t.sees(/Nothing is set up, and nothing is contacted/);
+    await sleep(700);
+  }, { must: true });
+  await t.step('the way to the new screen', async () => {
+    await t.press(/Set up AI services/);
+    await t.onScreen('services');
+    await t.sees(/The game plays fully without any of these/);
+    await t.sees('Nothing is sent to anybody.');
+    t.check(await t.button(/^Save$/).isDisabled(), 'Save is live with nothing to save');
+    await sleep(700);
+  }, { must: true });
+  await t.step('an online service: what is sent, and where a key comes from', async () => {
+    await pick(/^OpenRouter/);
+    await t.sees(/Goes over the internet to OpenRouter/);
+    t.check((await t.view.getByRole('link').first().getAttribute('href')) === 'https://openrouter.ai/keys', 'no page to get a key');
+    t.check(await t.button(/^Test$/).isDisabled() && await t.button(/^Save$/).isDisabled(), 'it can be used without a key');
+    await t.sees(/What it costs goes to your own account/);
+  });
+  await t.step('leaving like that saves nothing: the dialog says what is missing', async () => {
+    await t.press(/Back/);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('OpenRouter needs a key.').waitFor();
+    t.check(!(await dialog.getByRole('button', { name: 'Save and leave' }).count()), 'it offers to save');
+    await dialog.getByRole('button', { name: 'Stay here' }).click();
+    await t.until('the focus in the key field', () => page.evaluate(() => document.activeElement.getAttribute('aria-label') === 'API key'));
+    t.check(!existsSync(path.join(srv.dataDir, 'services.json')), 'something was saved');
+  });
+  await t.step('a wrong key is refused in a sentence', async () => {
+    await pick(/^Another server/);
+    await t.sees('Enter an address to see where it goes.');
+    await fill('made-up-and-wrong-0000');
+    await t.sees(/Stays on this computer/);
+    await t.press(/^Test$/);
+    await t.sees(/refused the key/);
+  });
+  await t.step('a look at another provider loses nothing, and takes no key along', async () => {
+    await pick(/^OpenRouter/);
+    t.check((await t.view.getByLabel('API key').inputValue()) === '', 'the key went to another provider');
+    await pick(/^Another server/);
+    t.check((await t.view.getByLabel('API key').inputValue()) === 'made-up-and-wrong-0000' && (await t.view.getByRole('textbox', { name: 'Address' }).inputValue()) === provider.address.replace('http://', ''), 'what was typed is gone');
+  });
+  await t.step('the right one: models, a test, one line from the model', async () => {
+    // A text field with dots: Chrome offers to store what stands in a password field.
+    t.check((await t.view.getByLabel('API key').evaluate((e) => `${e.type} ${getComputedStyle(e).webkitTextSecurity}`)) === 'text disc', 'the key is readable, or a password for the browser');
+    await fill(FAKE_KEY);
+    await t.until('the list of models', async () => { await model.click(); const n = await page.getByRole('option').count(); await t.key('Escape'); return n >= 2; });
+    await model.fill('mini');
+    await page.getByRole('option', { name: 'stand-in-mini' }).click();
+    await t.press(/^Test$/);
+    await t.sees(HELLO);
+    await t.sees(/answered in .* seconds/);
+    await sleep(700);
+  }, { must: true });
+  await t.step('saved: the key leaves the page', async () => {
+    await save();
+    await t.sees('Key saved (ends in wxyz)');
+    t.check((await t.view.getByLabel('API key').inputValue()) === '', 'the field still has something in it');
+    await noKey();
+    t.check(readFileSync(path.join(srv.dataDir, 'services.json'), 'utf8').includes(FAKE_KEY), 'the server did not keep it');
+  }, { must: true });
+  await t.step('after a reload it is still saved, and still nowhere', async () => {
+    await t.goto(`${srv.url}/?nointro=1&vista=none&screen=services`);
+    await t.sees('Key saved (ends in wxyz)');
+    t.check((await model.inputValue()) === 'stand-in-mini', `the model is "${await model.inputValue()}"`);
+    await sleep(1500);
+    await noKey();
+  });
+  await t.step('voices, with the keyboard: a cast, and a sample through the voice chain', async () => {
+    await t.key('e');
+    await t.sees('Voices: not set up');
+    await t.view.getByRole('radio', { name: /^Another server/ }).focus();
+    await t.key('Enter');
+    const sent = provider.seen.length;
+    await fill(FAKE_KEY);
+    await t.key('Tab');
+    await sleep(1500);
+    t.check(provider.seen.length === sent, 'the key was sent before anybody pressed a button');
+    await t.press(/^Ask this server for its voices/);
+    const rook = t.view.getByRole('combobox', { name: 'Voice of ROOK' });
+    await t.until('a voice for ROOK', async () => (await rook.inputValue()) === 'birch');
+    await t.press(/Back/);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save and leave' }).click();
+    await t.onScreen('settings');
+    t.check(JSON.parse(readFileSync(path.join(srv.dataDir, 'services.json'), 'utf8')).tts.casts.custom.rook === 'birch', 'saving on the way out forgot the cast');
+    await t.press(/^AI services/);
+    await t.onScreen('services');
+    await t.until('the voices again', async () => (await rook.inputValue()) === 'birch');
+    await rook.click();
+    await t.key('ArrowDown');
+    await t.key('Enter');
+    t.check((await rook.inputValue()) === 'cedar', `ROOK has "${await rook.inputValue()}"`);
+    await t.press('Hear ROOK');
+    await t.until('sound from the voice chain', () => page.evaluate(() => window.__app.services.audio.voice.level() > 0.05), { every: 40 });
+    const line = provider.seen.findLast((r) => r.path === '/v1/audio/speech');
+    t.check(JSON.parse(line.body).voice === 'cedar', line.body);
+    await t.sees(/spoke in .* seconds/);
+    await save();
+  });
+  await t.step('hearing: hold the button, speak, read what it understood', async () => {
+    await tile('Hearing');
+    await pick(/^Another server/);
+    await fill(FAKE_KEY);
+    const b = await t.button(/Hold to test/).boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await t.sees('Speak now, then let go.');
+    await sleep(900);
+    await page.mouse.up();
+    await t.sees(UNDERSTOOD);
+    t.check(Number.parseInt(provider.seen.findLast((r) => r.path === '/v1/audio/transcriptions').body) > 1000, 'no recording was sent');
+    await sleep(700);
+  });
+  await t.step('leaving with unsaved changes asks first', async () => {
+    await t.key('Escape');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('You changed something under Hearing').waitFor();
+    await dialog.getByRole('button', { name: 'Stay here' }).click();
+    await sleep(400);
+    t.check((await t.view.getByLabel('API key').inputValue()) === FAKE_KEY, 'what was typed is gone');
+    await t.key('Escape');
+    await dialog.getByRole('button', { name: 'Save and leave' }).click();
+    await t.onScreen('settings');
+    await noKey();
+  });
+  await t.step('Settings follows: three services on this computer', async () => {
+    await t.until('three lamps', async () => (await lamps()).every((l) => l.text.endsWith(host)));
+    await t.sees('The language model, the voices and the hearing run on this computer.');
+    await t.sees('Lines are voiced on this computer.');
+    await sleep(500);
+  });
+  await t.step('voices off: Settings follows, the rest stays', async () => {
+    await t.press(/^AI services/);
+    await t.onScreen('services');
+    await tile('Voices');
+    await pick(/^No service/);
+    await save();
+    await t.sees(/1 line/);
+    await t.press(/Back/);
+    await t.onScreen('settings');
+    const l = await t.until('the lamp', async () => { const x = await lamps(); return x[1].text.endsWith('Not set up') && x; });
+    t.check(l[0].text.endsWith(host) && l[2].text.endsWith(host), JSON.stringify(l));
+    await t.sees('Needs voices. Until then, text only.');
+    await t.key('Escape');
+    await t.onScreen('title');
+  });
+  await t.step('a key can be removed', async () => {
+    await t.goto(`${srv.url}/?nointro=1&vista=none&screen=services`);
+    await tile('Language model');
+    await t.press(/^Remove$/);
+    await t.sees('The saved key is deleted when you save');
+    await save();
+    t.check(JSON.parse(readFileSync(path.join(srv.dataDir, 'services.json'), 'utf8')).llm.key === '', 'it is still in the file');
+    await t.view.getByLabel('API key').fill(FAKE_KEY);
+    await save();
+  });
+
+  // The browser's own voices and ears, as a desktop browser has them.
+  const own = await t.browser({ scripts: [browserSpeech] });
+  await t.step("the browser's own voices speak", async () => {
+    await t.goto(`${srv.url}/?nointro=1&vista=none&screen=services`);
+    await tile('Voices');
+    await t.press(/Use this browser's voices/);
+    await t.sees(/A voice marked "online" sends the lines it speaks to Google/);
+    await t.press(/^Test$/);
+    await t.sees('Your browser is speaking.');
+    t.check((await own.evaluate(() => window.__spoken[0]?.voice)) === 'Microsoft Hazel', 'another voice for VESTA');
+    await save();
+  });
+  await t.step('saved with the keyboard, the focus stays on the screen', async () => {
+    await pick(/^No service/);
+    await t.button(/^Save$/).focus();
+    await t.key('Enter');
+    await t.sees('Saved. The game uses it from now on.');
+    await t.until('the focus on the message', () => own.evaluate(() => document.activeElement.textContent.startsWith('Saved')));
+    await t.press(/Use this browser's voices/);
+    await save();
+  });
+  await t.step('and its hearing says who listens', async () => {
+    await tile('Hearing');
+    await pick(/^This browser/);
+    await t.sees(/Chrome sends what you say .* to Google's servers/);
+    await save();
+  });
+  await t.step('in a battle: VESTA is voiced, and V reaches her', async () => {
+    const sent = provider.seen.filter((r) => r.path.startsWith('/v1/audio')).length;
+    await t.goto(`${srv.url}/?nointro=1&vista=none&mission=c1m1&seed=3`);
+    await t.inMission();
+    await t.until('a line in the browser\'s voice', () => own.evaluate(() => window.__spoken.length > 0), { timeout: 20_000 });
+    await own.keyboard.down('v');
+    await t.until('listening', async () => (await t.hud()).listening);
+    await sleep(700);
+    await own.keyboard.up('v');
+    await t.until('what was understood in the comms', async () => (await t.hud()).comms.some((c) => c.speaker === 'warden' && c.text === 'build a sentry'));
+    await t.until('her answer', async () => { const c = (await t.hud()).comms; return c.findLastIndex((l) => l.speaker !== 'warden' && l.kind !== 'system') > c.findLastIndex((l) => l.speaker === 'warden'); }, { timeout: 25_000 });
+    t.check(provider.seen.filter((r) => r.path.startsWith('/v1/audio')).length === sent, 'a server was asked for speech');
+  });
+  await t.step('nothing left this computer, and the real setup was not touched', async () => {
+    t.check(!outside().length, outside().join(', '));
+    t.check(mark() === before, 'data/services.json changed during the journey');
+  }, { shot: false });
+  await provider.close();
 }
 
 /** Panels of the HUD that lie on top of each other or hang off the window. */
@@ -1213,6 +1483,7 @@ export const JOURNEYS = {
   expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions },
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta },
   settings: { about: 'every option acts and survives a reload', run: settings },
+  services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },
   'all-missions': { about: 'all 13 missions to their end, then the ending', run: allMissions },
 };
