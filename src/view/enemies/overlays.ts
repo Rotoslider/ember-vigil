@@ -112,9 +112,12 @@ attribute vec4 iPos;    // centre, radius
 attribute vec4 iLook;   // strength, hex density, kind (0 warder, 1 escort, 2 body bubble), seed
 attribute vec4 iRip0;   // direction, age (s)
 attribute vec4 iRip1;
+attribute float iSlot;  // index in the shell list (-1: a skin-tight bubble)
 varying vec3 vN; varying vec3 vL; varying vec3 vW; varying float vZ;
 varying vec4 vLook; varying vec4 vRip0; varying vec4 vRip1; varying float vRad;
+flat varying int vSlot;
 void main() {
+  vSlot = int(floor(iSlot + 0.5));
   vL = position; vN = normalize(position); vLook = iLook; vRip0 = iRip0; vRip1 = iRip1; vRad = iPos.w;
   float wob = 1.0 + 0.012 * sin(iLook.w * 20.0 + position.y * 7.0 + position.x * 5.0);
   vec3 w = iPos.xyz + position * iPos.w * wob;
@@ -123,7 +126,11 @@ void main() {
   vZ = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
+/** Domes that merge into one shell; further ones only add their own light. */
+const MAX_SHELLS = 48;
 const DOME_FRAG = /* glsl */ `
+uniform vec4 uShell[${MAX_SHELLS}]; uniform float uShellK[${MAX_SHELLS}]; uniform int uShellN; // centre + radius, strength
+flat varying int vSlot;
 uniform float uTime; uniform sampler2D uDepth; uniform vec4 uDepthP; uniform float uHasDepth;
 varying vec3 vN; varying vec3 vL; varying vec3 vW; varying float vZ;
 varying vec4 vLook; varying vec4 vRip0; varying vec4 vRip1; varying float vRad;
@@ -145,8 +152,31 @@ float ripple(vec4 r, vec3 n, float rad) {
   float core = exp(-a * a * 1.2 / max(rad * 0.4, 0.3)) * (1.0 - smoothstep(0.0, 0.35, r.w));
   return (ring * 1.3 + core * 2.0) * (1.0 - smoothstep(0.45, 1.2, r.w));
 }
+/**
+ * Overlapping domes draw as one merged shell: x = how much of this fragment is on the outside of the union,
+ * y = the bright seam where two shells cross. Near-parallel shells (units standing on top of each other) would
+ * both be "outside"; the lower slot wins there, so exactly one of them is drawn.
+ */
+vec2 mergeShells() {
+  float open = 1.0, seam = 0.0;
+  for (int i = 0; i < uShellN; i++) {
+    if (i == vSlot) continue;
+    vec4 S = uShell[i];
+    vec3 q = vW - S.xyz;
+    float l = length(q), sd = l - S.w;
+    if (sd > 0.8) continue;
+    float par = pow(max(dot(q / max(l, 1e-3), vN), 0.0), 6.0);
+    float bias = (i < vSlot ? 0.45 : -0.45) * par;
+    float k = uShellK[i];
+    open = min(open, mix(1.0, smoothstep(-0.12, 0.12, sd - bias), k));
+    seam = max(seam, exp(-abs(sd - bias) * 5.5) * (1.0 - par) * k);
+  }
+  return vec2(open, seam);
+}
 void main() {
   if (vLook.z < 1.5 && vL.y * vRad < -0.25) discard; // domes stand on the deck, only bubbles are closed
+  vec2 mg = vSlot >= 0 ? mergeShells() : vec2(1.0, 0.0);
+  float keep = mix(0.035, 1.0, mg.x);   // the buried part stays as a ghost: each projector can still be made out
   vec3 V = normalize(cameraPosition - vW);
   float nv = abs(dot(vN, V));
   float fres = pow(1.0 - nv, 2.6);
@@ -171,6 +201,7 @@ void main() {
   float a = fres * 0.36 + edge * (0.05 + 0.34 * fres) + tw * 0.035 * fade + sweep * (0.05 + edge * 0.3) + touch * 0.35;
   a = mix(a, fres * 0.5 + edge * 0.3, bubble);
   a += rip * (0.20 + edge * 0.8);
+  a = a * keep + mg.y * 0.16 * (0.4 + fres);
   a *= gl_FrontFacing ? 1.0 : 0.45;
   vec3 tint = vLook.z < 0.5 ? vec3(0.42, 0.28, 1.0) : vLook.z < 1.5 ? vec3(1.0, 0.34, 0.80) : vec3(0.30, 0.62, 1.0);
   vec3 col = mix(tint, vec3(0.75, 0.88, 1.0), clamp(rip * 0.5 + touch * 0.25 + edge * 0.15, 0.0, 0.85));
@@ -236,8 +267,11 @@ export class Overlays {
   private sigils: Pool;
   private mounds: THREE.InstancedMesh;
   private moundN = 0;
+  /** Strength each dome or bubble was asked for this frame. */
+  private bubbleK = new Float32Array(MAX_DOMES);
   private barU = { uView: { value: new THREE.Vector4(1920, 1080, 0, 0) } };
   private domeU = {
+    uShell: { value: Array.from({ length: MAX_SHELLS }, () => new THREE.Vector4()) }, uShellK: { value: new Float32Array(MAX_SHELLS) }, uShellN: { value: 0 },
     uTime: { value: 0 }, uDepth: { value: null as THREE.Texture | null }, uDepthP: { value: new THREE.Vector4() }, uHasDepth: { value: 0 },
   };
   private sigilU = { uTime: this.domeU.uTime };
@@ -255,7 +289,7 @@ export class Overlays {
     this.domeU.uDepthP = engine.depthParams;
     this.domes = new Pool(sphere, new THREE.ShaderMaterial({
       uniforms: this.domeU, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...PREMUL,
-    }), MAX_DOMES, { iPos: 4, iLook: 4, iRip0: 4, iRip1: 4 }, 'enemy_domes');
+    }), MAX_DOMES, { iPos: 4, iLook: 4, iRip0: 4, iRip1: 4, iSlot: 1 }, 'enemy_domes');
     this.domes.mesh.renderOrder = 20;
 
     const flat = new THREE.PlaneGeometry(2, 2);
@@ -280,6 +314,7 @@ export class Overlays {
     this.domeU.uTime.value += dt;
     this.bars.begin(); this.domes.begin(); this.sigils.begin();
     this.moundN = 0;
+    this.domeU.uShellN.value = 0;
   }
 
   bar(x: number, y: number, z: number, width: number, hp: number, shield: number, lag: number, alpha: number, elite: boolean, segments: number, hasShield: boolean): void {
@@ -296,8 +331,17 @@ export class Overlays {
   dome(x: number, y: number, z: number, radius: number, strength: number, kind: 0 | 1 | 2, seed: number, rip: Float32Array | null): void {
     const p = this.domes, i = p.n * 4;
     if (p.n >= p.cap || strength < 0.01) return;
-    const [a, b, c, d] = p.data;
+    const [a, b, c, d, slot] = p.data;
+    const n = this.domeU.uShellN.value;
+    slot[p.n] = -1;
+    if (kind !== 2 && n < MAX_SHELLS) {
+      this.domeU.uShell.value[n].set(x, y, z, radius);
+      this.domeU.uShellK.value[n] = Math.min(1, strength);
+      slot[p.n] = n;
+      this.domeU.uShellN.value = n + 1;
+    }
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = radius;
+    this.bubbleK[p.n] = strength;
     b[i] = strength; b[i + 1] = kind === 2 ? 5 : radius * 1.6; b[i + 2] = kind; b[i + 3] = seed;
     for (let k = 0; k < 4; k++) { c[i + k] = rip ? rip[k] : k === 3 ? 9 : 0; d[i + k] = rip ? rip[4 + k] : k === 3 ? 9 : 0; }
     p.n++;
@@ -321,7 +365,24 @@ export class Overlays {
     this.mounds.setMatrixAt(this.moundN++, this.m);
   }
 
+  /** Skin-tight bubbles of a packed group share one bubble's worth of light, more or less. */
+  private thinBubbles(): void {
+    const p = this.domes, [pos, look, , , slot] = p.data;
+    for (let i = 0; i < p.n; i++) {
+      if (slot[i] >= 0 || look[i * 4 + 2] < 1.5) continue;
+      const x = pos[i * 4], y = pos[i * 4 + 1], z = pos[i * 4 + 2], r = pos[i * 4 + 3];
+      let crowd = 0;
+      for (let j = 0; j < p.n; j++) {
+        if (j === i || look[j * 4 + 2] < 1.5) continue;
+        const d = Math.hypot(pos[j * 4] - x, pos[j * 4 + 1] - y, pos[j * 4 + 2] - z) / (r + pos[j * 4 + 3]);
+        if (d < 1) crowd += (1 - d) * Math.min(1, this.bubbleK[j]);
+      }
+      look[i * 4] = this.bubbleK[i] / (1 + crowd * 1.6);
+    }
+  }
+
   end(): void {
+    this.thinBubbles();
     this.engine.renderer.getDrawingBufferSize(this.size);
     this.barU.uView.value.set(this.size.x, this.size.y, 0, 0);
     const d = this.engine.getDepthTexture();

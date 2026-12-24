@@ -50,7 +50,7 @@ void main(){
   float w = max(0.16, vQ.z*0.035);
   float d = r - R;
   float edge = exp(-(d*d)/(w*w));
-  float trail = d < 0.0 ? exp(d/(w*5.0 + vQ.z*0.12))*0.4*(0.4 + 0.9*n) : 0.0;
+  float trail = d < 0.0 ? exp(d/(w*4.0 + vQ.z*0.07))*0.3*(0.4 + 0.9*n) : 0.0;
   float fade = pow(1.0 - age, 1.6);
 #ifdef DISTORT
   float prof = (edge + trail*0.6)*fade*vQ.y;

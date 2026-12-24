@@ -265,8 +265,8 @@ S surf(vec2 uv) {
   float finger = smoothstep(0.30, 0.12, abs(fract(f.y * 40.0) - 0.5));
   float id = hash1(c, vec2(N), 1.0);
   float crystal = fbm(uv, vec2(24.0), 3, 0.5, 2.0);
-  vec3 col = mix(vec3(0.015, 0.035, 0.13), vec3(0.03, 0.075, 0.24), id * 0.6 + crystal * 0.4);
-  col = mix(col, vec3(0.55, 0.57, 0.62), sat(bus + finger * 0.22));
+  vec3 col = mix(vec3(0.010, 0.036, 0.17), vec3(0.018, 0.075, 0.30), id * 0.6 + crystal * 0.4);
+  col = mix(col, vec3(0.55, 0.57, 0.62), sat(bus * 0.7 + finger * 0.07));
   col = mix(col, vec3(0.05, 0.055, 0.06), gap);
   float h = 0.5 + bus * 0.25 + finger * 0.05 - gap * 0.35;
   float rough = 0.16 + crystal * 0.08 + gap * 0.4 + bus * 0.15;

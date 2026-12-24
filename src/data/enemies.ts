@@ -316,7 +316,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   cantor: {
     kind: 'cantor',
     name: 'Cantor',
-    description: 'The mouthpiece of the Chorus. Sheds and regrows its shield in phases, calls reinforcements and carries three cores.',
+    description: 'The mouthpiece of the Chorus. Sheds and regrows its shield in phases, calls reinforcements and carries three cores; each one slows it.',
     size: 'boss',
     locomotion: 'walk',
     hp: 9000,
@@ -337,7 +337,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   seraph: {
     kind: 'seraph',
     name: 'Seraph',
-    description: 'Six-winged flying boss. Its halo bombards the towers beneath it into silence.',
+    description: 'Six-winged flying boss. Its halo bombards the towers beneath it into silence. Each core it carries slows it.',
     size: 'boss',
     locomotion: 'fly',
     hp: 6000,

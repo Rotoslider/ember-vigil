@@ -106,8 +106,12 @@ export const CAMPAIGN_META: Pick<CampaignDef, 'id' | 'name' | 'blurb' | 'origin'
  */
 export const CANTOR_SPEAKS_FROM_INDEX = 3;
 
-/** Combine a script with its authored map and waves into the contract type. The script's env wins over the map's. */
-export function missionFromScript(script: MissionScript, map: MapDef, waves: WavePlan[]): MissionDef {
+/**
+ * Combine a script with a map and waves into the contract type. A hand-drawn map (`authored`) that has an env was
+ * looked at with it, so that env stands and what it leaves out comes from the biome preset; the script's env is for
+ * generated maps and for authored ones without their own.
+ */
+export function missionFromScript(script: MissionScript, map: MapDef, waves: WavePlan[], authored = false): MissionDef {
   const { mapBrief: _map, waveBrief: _waves, env, ...rest } = script;
-  return { ...rest, map: { ...map, env: { ...map.env, ...env } }, waves };
+  return { ...rest, map: { ...map, env: authored && map.env ? { ...map.env } : { ...map.env, ...env } }, waves };
 }

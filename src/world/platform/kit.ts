@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetStoreApi } from '../../core/engine';
+import type { PartSpin } from '../../materials';
+import { spinOf } from '../staticMeshes';
 import type { GeoBuilder } from './geo';
 import { PAD_HEIGHT } from './grid';
 import type { PlatformMaterials } from './materials';
@@ -78,6 +80,8 @@ export interface KitPart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   castShadow: boolean;
+  /** Turns about an axis of the piece (generator fan). */
+  spin?: PartSpin;
 }
 export interface KitPiece {
   name: string;
@@ -110,7 +114,7 @@ function toFloat(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
 function partsFromObject(obj: THREE.Object3D, mats: PlatformMaterials): KitPart[] {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
-  const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const groups = new Map<string, { material: THREE.Material; spin?: PartSpin; list: THREE.BufferGeometry[] }>();
   obj.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
@@ -124,20 +128,20 @@ function partsFromObject(obj: THREE.Object3D, mats: PlatformMaterials): KitPart[
     else g.setIndex([...Array(src.attributes.position.count).keys()]);
     if (!src.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
-    const list = groups.get(material) ?? [];
-    list.push(g);
-    groups.set(material, list);
+    const spin = spinOf(mesh, inv), key = `${material.uuid}${spin ? spin.pivot.toArray().join() : ''}`;
+    const group = groups.get(key);
+    if (group) group.list.push(g); else groups.set(key, { material, spin, list: [g] });
   });
   const parts: KitPart[] = [];
-  for (const [material, list] of groups) {
+  for (const { material, spin, list } of groups.values()) {
     const merged = list.length === 1 ? list[0] : mergeGeometries(list, false);
     const geos = merged ? [merged] : list;
     if (merged && list.length > 1) for (const g of list) g.dispose();
-    const isStrip = material.name.replace(/\.\d+$/, '') === 'light_strip';
+    const slot = material.name.replace(/\.\d+$/, ''), glow = slot === 'light_strip' ? mats.strip : slot === 'lamp_warm' ? mats.lamp : null;
     for (const geometry of geos) {
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      parts.push({ geometry, material: isStrip ? mats.strip : material, castShadow: !isStrip });
+      parts.push({ geometry, material: glow ?? material, castShadow: !glow, spin: glow ? undefined : spin });
     }
   }
   return parts;

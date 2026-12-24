@@ -15,7 +15,7 @@ def groomed(parts):
         m = used_materials(o)
         if 'bark' in m:
             paint(o, dirt=lambda c: 0.5 + 0.35 * fbm(c, 1.1, 3, 2) + 0.3 * sstep(1.6, 0.0, c.z))
-        elif m & {'foliage_a', 'foliage_b'}:
+        elif m & {'foliage_a', 'foliage_b', 'fungus', 'moss'}:
             paint(o, ao=0.72)
     return parts
 
@@ -95,6 +95,11 @@ def fern_ring(center, count, length, seed, mat='foliage_a', pairs=9, rise=0.55, 
 
 # --------------------------------------------------------------------------------------------
 
+def violet_cap(*a, **kw):
+    """Caps of the giant fungi wear the violet of the far canopy; the glow underneath stays teal."""
+    return cap(*a, top='fungus', crown='fungus', **kw)
+
+
 def tree_a(name):
     """Broad parasol glow cap, two satellites on side limbs, buttressed ribbed trunk."""
     r = root(name)
@@ -102,14 +107,14 @@ def tree_a(name):
     rad = lambda t: 0.36 * (1 - t) ** 1.2 + 0.2 + 0.07 * math.sin(t * 9 + 0.5) * (1 - t)
     P = [trunk(path, rad, ribs=9, rib=0.2, twist=26, segs=36, rings=20, seed=1, flare=0.95)]
     P += roots(6, 1.3, 2.1, 0.17, 3)
-    P += cap((0.12, 0.42, 6.2), (-0.16, 0.1, 1), 3.3, 1.35, seed=4, segs=64, lobes=5, lobe=0.075, pleats=16, pleat=0.02, spots=56, gills=30, kick=0.06, umbo=0.16,
+    P += violet_cap((0.12, 0.42, 6.2), (-0.16, 0.1, 1), 3.3, 1.35, seed=4, segs=64, lobes=5, lobe=0.075, pleats=16, pleat=0.02, spots=56, gills=30, kick=0.06, umbo=0.16,
              tendrils=11, tendril_len=(0.7, 2.0), stem_r=0.24, spot_r=(0.035, 0.115))
     for (t0, end, ax, R, H, sd) in (((0.42, -0.02, 2.7), (2.05, -1.05, 4.15), (0.42, -0.24, 1), 1.35, 0.8, 7),
                                     ((0.5, 0.1, 3.7), (-1.55, -1.15, 4.75), (-0.35, -0.25, 1), 1.0, 0.62, 9),
                                     ((0.3, -0.05, 2.0), (0.1, 1.75, 2.9), (0.0, 0.4, 1), 0.72, 0.5, 11)):
         P.append(pipe(curve_pts(t0, end, (0, 0, -0.35)), lambda t, R=R: 0.1 * R + 0.13 * (1 - t) ** 2 * R + 0.02, segs=9, curve=True, samples=3,
                       smooth=180, mat='bark'))
-        P += cap(end, ax, R, H, seed=sd, segs=28, lean=True, lobes=4, pleats=7, pleat=0.03, kick=0.05, umbo=0.12, spots=int(12 * R), gills=18, tendrils=5,
+        P += violet_cap(end, ax, R, H, seed=sd, segs=28, lean=True, lobes=4, pleats=7, pleat=0.03, kick=0.05, umbo=0.12, spots=int(12 * R), gills=18, tendrils=5,
                  tendril_len=(0.35, 0.9), stem_r=0.1 * R + 0.02, thick=0.07, spot_r=(0.09, 0.19))
     for z, a, s in ((1.15, 40, 0.42), (1.6, 75, 0.33), (1.95, 25, 0.27), (1.35, 215, 0.36), (2.5, 250, 0.27)):
         n = (math.cos(math.radians(a)), math.sin(math.radians(a)))
@@ -139,14 +144,14 @@ def tree_b(name):
         pts += [tuple(b + out * 0.35 + Vector((0, 0, (e.z - b.z) * 0.32))), tuple(b + out * 0.85 + Vector((0, 0, (e.z - b.z) * 0.7))), tuple(e)]
         P.append(trunk(pts, lambda t: 0.27 * (1 - t) ** 0.9 + 0.105, ribs=4, rib=0.24, twist=30, segs=16, rings=20, seed=sd, flare=0.8, knots=0.15))
         ax = Vector((end[0] * 0.2, end[1] * 0.2, 1))
-        P += cap(end, ax, R, H, seed=sd, segs=36, lobes=6, lobe=0.1, pleats=14, pleat=0.035, bell=0.78, droop=0.42, kick=0.16, umbo=0.1, spots=18, gills=18,
+        P += violet_cap(end, ax, R, H, seed=sd, segs=36, lobes=6, lobe=0.1, pleats=14, pleat=0.035, bell=0.78, droop=0.42, kick=0.16, umbo=0.1, spots=18, gills=18,
                  tendrils=8, tendril_len=(1.0, 2.7), stem_r=0.13, spot_r=(0.09, 0.2))
     # young buds on short stalks
     for z, a, L, s in ((3.3, 1.0, 0.9, 0.42), (2.4, 3.6, 0.8, 0.34), (4.5, 5.2, 0.85, 0.36)):
         p0 = Vector((0.15 * math.cos(a), 0.15 * math.sin(a), z))
         p1 = Vector((L * math.cos(a), L * math.sin(a), z + 0.75))
         P.append(pipe(curve_pts(p0, p1, (0, 0, -0.2)), lambda t: 0.09 - 0.045 * t, segs=7, curve=True, samples=2, smooth=180, mat='bark'))
-        P += cap(p1, (math.cos(a) * 0.3, math.sin(a) * 0.3, 1), s, s * 1.15, seed=int(z * 10), segs=18, lean=True, lobes=4, pleats=6, bell=0.75, kick=0.12, spots=7,
+        P += violet_cap(p1, (math.cos(a) * 0.3, math.sin(a) * 0.3, 1), s, s * 1.15, seed=int(z * 10), segs=18, lean=True, lobes=4, pleats=6, bell=0.75, kick=0.12, spots=7,
                  gills=10, tendrils=0, stem_r=0.05, thick=0.04, spot_r=(0.2, 0.3), collar=False)
     P += roots(6, 1.1, 1.9, 0.15, 8)
     # glowing sap veins winding up the braid
@@ -303,7 +308,7 @@ def mossy_rock(name, v):
     erode(o, 0.012, 0.25, sd + 1)
     floor_cut(o, -0.25)
     tree = bvh(o)
-    moss = cover(o, 'foliage_a', thick=0.12, start=0.42, full=0.75, patch=0.4, patch_scale=0.9, seed=sd, tris=c['moss'], zmin=0.05)
+    moss = cover(o, 'moss', thick=0.12, start=0.42, full=0.75, patch=0.4, patch_scale=0.9, seed=sd, tris=c['moss'], zmin=0.05)
     reduce(o, c['tris'], 32, 'rock_dark')
     if moss:
         paint(moss, ao=0.5)

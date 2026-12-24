@@ -1,7 +1,7 @@
 /** Directors built around a mission's authored waves. */
 import type { DifficultyDef, DifficultyId, Director, EnemyKind, WaveContext, WavePlan } from '../core/types';
 import { Rng } from '../core/util';
-import { authoredWave } from '../data';
+import { authoredWave } from '../data/authored';
 import { analyzeDefense } from './analysis';
 import { planCost } from './budget';
 import {

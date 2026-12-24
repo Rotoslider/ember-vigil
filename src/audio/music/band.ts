@@ -123,8 +123,8 @@ export class Band {
   /** Side-chain style duck of pad / bass / ostinato on a kick. */
   pumpAt(t: number, depth: number): void {
     const p = this.pump.gain;
-    p.setValueAtTime(1, t);
-    p.linearRampToValueAtTime(1 - depth, t + 0.012);
+    // from wherever the last pump has recovered to: snapping back to 1 first is a small step (a click)
+    p.setTargetAtTime(1 - depth, t, 0.006);
     p.setTargetAtTime(1, t + 0.02, 0.07);
   }
 
@@ -413,7 +413,10 @@ export class Band {
     src.buffer = buf;
     src.playbackRate.value = rate;
     const g = this.ctx.createGain();
-    g.gain.value = vel;
+    if (offset > 0) {
+      g.gain.setValueAtTime(0, t); // entering a riser half way: no hard edge
+      g.gain.linearRampToValueAtTime(vel, t + 0.03);
+    } else g.gain.value = vel;
     src.connect(g).connect(this.inputs.drums);
     src.start(t, Math.max(0, offset));
   }

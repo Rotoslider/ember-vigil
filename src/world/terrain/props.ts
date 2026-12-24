@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import type { WorldBuildContext } from '../../core/engine';
 import { CELL, type MapDef } from '../../core/types';
 import { Rng } from '../../core/util';
+import type { PartSpin } from '../../materials';
+import { spinOf } from '../staticMeshes';
 import type { TerrainPart } from './buildTerrain';
 import type { FootprintField } from './footprint';
 import type { HeightField } from './heightfield';
@@ -32,7 +34,7 @@ export async function glbExists(name: string): Promise<boolean> {
 
 export interface PropVariant {
   /** Sub-meshes sharing one instance transform. */
-  parts: { geometry: THREE.BufferGeometry; material: THREE.Material; own: boolean }[];
+  parts: { geometry: THREE.BufferGeometry; material: THREE.Material; own: boolean; spin?: PartSpin }[];
   height: number;
   radius: number;
   fromGlb: boolean;
@@ -52,7 +54,7 @@ export function variantFromObject(obj: THREE.Object3D): PropVariant {
     g.computeBoundingBox();
     if (g.boundingBox) box.union(g.boundingBox);
     const mats = Array.isArray(m.material) ? m.material : [m.material];
-    parts.push({ geometry: g, material: mats[0], own: true });
+    parts.push({ geometry: g, material: mats[0], own: true, spin: spinOf(m, inv) });
   });
   const size = box.getSize(new THREE.Vector3());
   return { parts, height: Math.max(0.5, box.max.y), radius: Math.max(0.5, Math.max(size.x, size.z) / 2), fromGlb: true };

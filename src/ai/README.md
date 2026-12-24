@@ -11,7 +11,7 @@ No DOM and no three.js. Tests: `npx vitest run src/ai`. Live check: `npx tsx too
 const ai = createAiClient();
 const nemesis = new NemesisMemory(ai, { useLlm: () => settings.aiDirector });
 await nemesis.load();
-const director = new LlmDirector(ai, { fallback: new AdaptiveDirector() });
+const director = new LlmDirector(ai, { fallback: { id: 'baseline', plan: () => baselinePlan(simContext, mission) } });
 const voice = new VoiceDirector({ client: ai, audio, onSubtitle, onSubtitleEnd, voices: settings.aiVoices });
 const advisor = new Advisor(ai, {
   onLine: (line, { priority }) => void voice.speak(line, { priority: priority >= 3 ? VOICE_PRIORITY.critical : VOICE_PRIORITY.comms, interrupt: priority >= 3, maxWaitMs: 6000 }),
@@ -44,10 +44,14 @@ const outline = await writeExpansion(ai, wish, { onLog });
 ## Rules that are easy to miss
 
 **Director**
+- Two jobs, chosen by the context. With an authored wave (`ctx.scripted` has more than bosses; use `missionContext(ctx, mission, 'llm')`
+  of `src/director`) the model gets that wave, the threat it may re-spend, the kinds introduced so far and the stratagems left, and
+  answers with counter-picks (`groups`), what should give way (`thin`) and extra stratagems; `validateAdaptation()` puts them
+  into the wave. Without one it writes the whole wave (`validateWavePlan()`), around authored bosses.
 - The model gives each group a *share* of the budget; counts are computed here, because it divides well and
   multiplies badly. Leftover budget is spent by growing the plan's own groups.
 - Bosses in `ctx.scripted` are hidden from the model and added back, so an authored finale always happens.
-- Only kinds of this wave's tier are offered, plus whatever the authored wave uses.
+- Offered kinds: `ctx.roster` when set (what the author has introduced), else this wave's tier plus whatever the authored wave uses.
 - `plan()` can take the full `timeoutMs` (15 s) plus the status probe. Call it one wave ahead.
 - Campaign missions before `CANTOR_SPEAKS_FROM_INDEX` should not play `plan.taunt`.
 

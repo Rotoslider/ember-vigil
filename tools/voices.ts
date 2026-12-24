@@ -4,7 +4,8 @@
  *
  *   npm run voices                      bake what is missing
  *   npm run voices -- --check           ...then transcribe every clip and list the worst lines
- *   npm run voices -- --retake 4        ...and give each failed line up to 4 new takes, keeping the best
+ *   npm run voices -- --retake 6        ...and try up to 6 other readings of each imperfect line; better ones go to
+ *                                       config/voice-takes.json (restart the game server afterwards)
  *   npm run voices -- --dry             list the script, touch nothing
  *   npm run voices -- --audition          casting: candidate voices on one line per character
  *   npm run voices -- --only rook       one speaker, one mission (c2m1), or barks | taunts | advisor
@@ -15,13 +16,13 @@
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadConfig, PROJECT_ROOT } from '../server/config';
-import { engineText, ttsCacheKey } from '../server/text';
+import { loadConfig, PROJECT_ROOT, type TtsEngine } from '../server/config';
+import { engineText, takeKey, ttsCacheKey, ttsInput } from '../server/text';
 import { BARK_SPEAKERS, BARKS, MISSION_SCRIPTS } from '../src/content';
 import type { BarkSituation } from '../src/content';
 import type { DialogueLine, Speaker, WavePlan } from '../src/core/types';
 import { TAUNTS } from '../src/director/taunts';
-import { measure, readWav, wordErrors, type ClipStats } from './voiceCheck';
+import { joinWav, measure, readWav, wordErrors, type Clip, type ClipStats } from './voiceCheck';
 
 const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
 /** Fixed sentences of src/ai/advisor.ts that hold no names or numbers. */
@@ -85,10 +86,14 @@ const CLIPS = path.join(cfg.dataDir, 'cache', 'tts');
 const REPORT = path.join(cfg.dataDir, 'voices', 'report.json');
 const clipFile = (key: string): string => path.join(CLIPS, `${key}.wav`);
 
-const keyOf = (l: DialogueLine): string => {
-  const v = cfg.tts.voices[l.speaker] ?? cfg.tts.voices.system;
-  return ttsCacheKey(v.engine, v.voice, engineText(v.engine, l.text, l.cue));
+const TAKES = path.join(PROJECT_ROOT, 'config', 'voice-takes.json');
+
+const castOf = (l: DialogueLine): NonNullable<ReturnType<typeof ttsInput>> => {
+  const c = ttsInput(cfg.tts, l.speaker, l.text, l.cue);
+  if (!c) throw new Error(`no voice is configured for ${l.speaker}`);
+  return c;
 };
+const keyOf = (l: DialogueLine): string => castOf(l).key;
 
 async function loadReport(): Promise<Map<string, Verdict>> {
   try {
@@ -107,12 +112,12 @@ async function saveReport(r: Map<string, Verdict>): Promise<void> {
 
 interface Take { audio: Buffer; cache: 'hit' | 'miss'; engine: string; key: string }
 
-async function speak(server: string, l: DialogueLine, fresh = false): Promise<Take> {
+async function speak(server: string, l: DialogueLine): Promise<Take> {
   // The body the game sends (src/ai/client.ts); `background` lets a running game go first.
   const res = await fetch(`${server}/api/tts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: l.text, speaker: l.speaker, cue: l.cue, background: true, ...(fresh ? { fresh } : {}) }),
+    body: JSON.stringify({ text: l.text, speaker: l.speaker, cue: l.cue, background: true }),
     signal: AbortSignal.timeout(180_000),
   });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -122,20 +127,53 @@ async function speak(server: string, l: DialogueLine, fresh = false): Promise<Ta
   };
 }
 
-const wantsExpressive = (l: DialogueLine): boolean => (cfg.tts.voices[l.speaker] ?? cfg.tts.voices.system).engine === 'expressive';
+const wantsExpressive = (l: DialogueLine): boolean => castOf(l).engine === 'expressive';
+const PLAIN_ENGINE = /chatterbox|fatterbox|fallback|plain/i;
 /** After a slow answer the bridge speaks with its plain engine for about a minute. */
 const REST_MS = 65_000;
 let restUntil = 0;
 
 /** speak(), but patient: waits out the bridge's rest until the line gets its expressive take. */
-async function speakWell(server: string, l: DialogueLine, fresh = false): Promise<Take> {
+async function speakWell(server: string, l: DialogueLine): Promise<Take> {
   for (let attempt = 0; ; attempt++) {
     const wait = restUntil - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    const t = await speak(server, l, fresh);
+    const t = await speak(server, l);
     if (t.engine !== 'plain' || !wantsExpressive(l) || attempt >= 3) return t;
     restUntil = Math.max(restUntil, Date.now() + REST_MS);
   }
+}
+
+/** Straight to the bridge, for inputs and voices the server would not use. Null when it only offers its plain engine. */
+async function bridge(engine: TtsEngine, voice: string, input: string): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const wait = restUntil - Date.now();
+    if (engine === 'expressive' && wait > 0) await new Promise((r) => setTimeout(r, wait));
+    const res = await fetch(cfg.tts.baseUrl + (engine === 'expressive' ? cfg.tts.expressivePath : cfg.tts.plainPath), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, voice }), signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) throw new Error(`${voice}: ${res.status} ${(await res.text()).slice(0, 120)}`);
+    const wav = Buffer.from(await res.arrayBuffer());
+    if (engine === 'plain' || !PLAIN_ENGINE.test(res.headers.get('x-tts-engine') ?? '')) return wav;
+    restUntil = Math.max(restUntil, Date.now() + REST_MS);
+  }
+  return null;
+}
+
+/** Cues close to the scripted one: the same intent, another reading. */
+const NEAR_CUES: Record<string, readonly string[]> = {
+  quiet: ['soft', 'calm'], grave: ['serious', 'solemn'], warm: ['gentle', 'kind'], dry: ['deadpan', 'flat'], urgent: ['alert', 'tense'], amused: ['playful', 'wry'],
+  curious: ['intrigued', 'thoughtful'],
+};
+/** Other inputs that say the same words. The engine is deterministic, so only a different input gives a different take. */
+function readings(l: DialogueLine): string[] {
+  const { input } = castOf(l);
+  const near = l.cue ? NEAR_CUES[l.cue] ?? [] : ['calm', 'clear'];
+  const body = l.text.replace(/\s+/g, ' ').trim();
+  const cue = l.cue ? `[${l.cue}] ` : '';
+  return [...new Set([
+    ...near.map((c) => `[${c}] ${body}`), `${cue}${body.replace(/, /g, ' ')}`, `${cue}${body.replace(/\. /g, '... ')}`, ...(l.cue ? [body] : []), `${cue}${body.replace(/\.$/, '!')}`,
+  ])].filter((r) => r !== input);
 }
 
 async function transcribe(server: string, wav: Buffer): Promise<string> {
@@ -169,6 +207,15 @@ function progress(text: string, last: boolean): void {
 
 // ------------------------------------------------------------------------------------ main
 
+/** "Hearth" in it matters: alone, "Hearth Nine" is heard as the time of day, half nine. */
+const CARRIER = 'The Hearth looks its best like this.';
+const carriers = new Map<Speaker, Promise<Clip | null>>();
+function carrier(server: string, speaker: Speaker): Promise<Clip | null> {
+  let c = carriers.get(speaker);
+  if (!c) carriers.set(speaker, (c = speakWell(server, { speaker, text: CARRIER }).then((t) => readWav(t.audio), () => null)));
+  return c;
+}
+
 async function judge(server: string, l: DialogueLine, wav: Buffer): Promise<Omit<Verdict, 'takes'>> {
   const clip = readWav(wav);
   if (!clip) throw new Error('not a PCM WAV');
@@ -176,10 +223,13 @@ async function judge(server: string, l: DialogueLine, wav: Buffer): Promise<Omit
   let heard = await transcribe(server, wav);
   let errors = wordErrors(l.text, heard);
   if (errors.wer > 0) {
-    // Short clips are sometimes taken for another language. Hearing the line twice settles it.
-    const twice = await transcribe(server, clip.twice());
-    const half = wordErrors(`${l.text} ${l.text}`, twice);
-    if (half.wer < errors.wer) { errors = half; heard = twice; }
+    // Short clips are sometimes taken for another language, and long ones lose a sentence. A second opinion, after a
+    // sentence that is always understood, tells the transcriber's slips from the voice's.
+    const lead = await carrier(server, l.speaker);
+    const joined = lead && joinWav(lead, clip);
+    const again = joined ? await transcribe(server, joined) : heard;
+    const second = wordErrors(`${CARRIER} ${l.text}`, again);
+    if (second.errors < errors.errors) { errors = { ...second, wer: second.errors / errors.words }; heard = again; }
   }
   const problems = [...stats.problems];
   if (errors.wer > 0.15) problems.push(`misheard ${Math.round(errors.wer * 100)}%`);
@@ -195,33 +245,32 @@ const AUDITION: readonly { line: DialogueLine; voices: readonly string[] }[] = [
   { line: { speaker: 'atlas', cue: 'curious', text: 'The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year.' }, voices: ['Useful', 'summer', 'outdoor_sophie1'] },
   { line: { speaker: 'cantor', text: 'Good evening, Warden. We heard your fire from very far away. May we come in?' }, voices: ['Romantic', 'Eve', 'SarcasticAndNihilistic'] },
 ];
-const AUDITION_TAKES = 3;
+/** Clip 1 is the line above; the others are spread over the speaker's script, for a fairer error rate. */
+const AUDITION_LINES = 8;
 
 /** Straight to the bridge, because the server only knows the cast voices. Clips go to data/voices/audition. */
 async function audition(server: string, only: string | undefined): Promise<void> {
   const dir = path.join(cfg.dataDir, 'voices', 'audition');
   await mkdir(dir, { recursive: true });
+  const script = await collectScript();
   for (const { line, voices } of AUDITION) {
-    if (only && line.speaker !== only) continue;
-    console.log(`\n${line.speaker}: ${line.cue ? `[${line.cue}] ` : ''}${line.text}`);
+    const { speaker } = line;
+    if (only && speaker !== only) continue;
+    const own = script.filter((l) => l.speaker === speaker && l.text.split(' ').length > 6);
+    const lines = [line, ...Array.from({ length: AUDITION_LINES - 1 }, (_, i) => own[Math.floor(((i + 0.5) * own.length) / (AUDITION_LINES - 1))])];
+    console.log(`\n${speaker}: ${line.cue ? `[${line.cue}] ` : ''}${line.text}`);
     for (const [voice, engine] of [...voices.map((v) => [v, 'expressive'] as const), [voices[0], 'plain'] as const]) {
       const got: string[] = [];
       let errors = 0, takes = 0;
       const all: Omit<Verdict, 'takes'>[] = [];
-      for (let i = 1, tries = 0; i <= AUDITION_TAKES && tries < AUDITION_TAKES + 3; tries++) {
-        const wait = restUntil - Date.now();
-        if (engine === 'expressive' && wait > 0) await new Promise((r) => setTimeout(r, wait));
-        const res = await fetch(cfg.tts.baseUrl + (engine === 'expressive' ? cfg.tts.expressivePath : cfg.tts.plainPath), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
-          body: JSON.stringify({ input: engineText(engine, line.text, line.cue), voice }),
-        });
-        if (!res.ok) { console.error(`  ${voice}: ${res.status}`); break; }
-        const wav = Buffer.from(await res.arrayBuffer());
-        if (engine === 'expressive' && res.headers.get('x-tts-engine') !== 'drama3') { restUntil = Date.now() + REST_MS; continue; }
-        const file = path.join(dir, `${line.speaker}-${voice}-${engine}-${i}.wav`);
-        await writeFile(file, wav);
-        const v = await judge(server, line, wav);
-        all.push(v); errors += v.wer; takes++; i++;
+      for (const [i, l] of lines.entries()) {
+        const wav = await bridge(engine, voice, engineText(engine, l.text, l.cue));
+        if (!wav) continue;
+        await writeFile(path.join(dir, `${speaker}-${voice}-${engine}-${i + 1}.wav`), wav);
+        const v = await judge(server, l, wav);
+        all.push(v);
+        errors += v.wer;
+        takes++;
         got.push(...v.problems);
       }
       const avg = (f: (v: Omit<Verdict, 'takes'>) => number): string => (all.reduce((n, v) => n + f(v), 0) / Math.max(1, takes)).toFixed(2);
@@ -230,6 +279,8 @@ async function audition(server: string, only: string | undefined): Promise<void>
   }
   console.log(`\nclips: ${dir}`);
 }
+
+const imperfect = (v: Pick<Verdict, 'wer' | 'problems'>): boolean => v.wer > 0 || v.problems.length > 0;
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -290,7 +341,7 @@ async function main(): Promise<void> {
   if (check) {
     if (!status.stt) throw new Error('speech-to-text is not available, so nothing can be checked');
     const report = await loadReport();
-    const todo = lines.filter((l) => { const v = report.get(keyOf(l)); return !v || flag('recheck') || (retakes > 0 && v.problems.length > 0 && v.takes <= retakes); });
+    const todo = lines.filter((l) => { const v = report.get(keyOf(l)); return !v || flag('recheck') || (retakes > 0 && imperfect(v) && v.takes <= retakes); });
     let n = 0, fixed = 0;
     await pool(todo, jobs, async (l) => {
       const key = keyOf(l);
@@ -298,20 +349,26 @@ async function main(): Promise<void> {
         let known = report.get(key);
         if (!known || flag('recheck')) known = { ...(await judge(server, l, (await speakWell(server, l)).audio)), takes: known?.takes ?? 1 };
         report.set(key, known);
-        const before = known.problems.length;
-        for (let best = known; retakes > 0 && best.problems.length && best.takes <= retakes;) {
-          const old = await readFile(clipFile(key));
-          const t = await speakWell(server, l, true);
-          const takes = best.takes + 1;
-          const v = t.engine === 'plain' ? null : { ...(await judge(server, l, t.audio)), takes };
-          if (v && badness(v) < badness(best)) best = v;
-          else {
-            await writeFile(clipFile(key), old); // the take we had was better
-            best = { ...best, takes };
+        if (retakes > 0 && imperfect(known) && known.takes <= retakes) {
+          const cast = castOf(l);
+          let best = known;
+          let input = cast.input;
+          let clip: Buffer | null = null;
+          for (const reading of readings(l).slice(0, retakes)) {
+            const wav = await bridge(cast.engine, cast.voice, reading);
+            const v = wav && { ...(await judge(server, l, wav)), takes: retakes + 1 };
+            if (wav && v && badness(v) < badness(best)) { best = v; input = reading; clip = wav; }
+            if (!imperfect(best)) break;
           }
-          report.set(key, best);
+          if (clip) {
+            const at = ttsCacheKey(cast.engine, cast.voice, input);
+            await writeFile(clipFile(at), clip);
+            cfg.tts.takes[takeKey(l.speaker, l.text, l.cue)] = input;
+            report.set(at, best);
+            await writeFile(TAKES, `${JSON.stringify(cfg.tts.takes, null, 2)}\n`);
+            fixed++;
+          } else report.set(key, { ...known, takes: retakes + 1 });
         }
-        if (before && !report.get(key)?.problems.length) fixed++;
       } catch (e) {
         console.error(`\n  not checked  ${l.speaker}: ${l.text} (${e instanceof Error ? e.message : String(e)})`);
       }

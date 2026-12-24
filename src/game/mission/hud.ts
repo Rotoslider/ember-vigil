@@ -145,7 +145,9 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
     let best = null as (typeof s.enemies)[number] | null;
     for (const e of s.enemies) if (ENEMIES[e.kind].size === 'boss' && (!best || e.maxHp > best.maxHp)) best = e;
     if (!best) return null;
-    return { name: ENEMIES[best.kind].name, hp: Math.max(0, best.hp / best.maxHp), shield: best.maxShield > 0 ? Math.max(0, best.shield / best.maxShield) : 0 };
+    // Every core slows a boss (bossCarrySlow in src/sim/rules.ts): say so while there is still time to use it.
+    const load = best.carrying > 0 ? `, slowed by ${best.carrying} core${best.carrying === 1 ? '' : 's'}` : '';
+    return { name: `${ENEMIES[best.kind].name}${load}`, hp: Math.max(0, best.hp / best.maxHp), shield: best.maxShield > 0 ? Math.max(0, best.shield / best.maxShield) : 0 };
   }
 
   function wave(prev: HudWave): HudWave {

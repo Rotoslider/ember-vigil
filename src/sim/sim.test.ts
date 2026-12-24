@@ -455,6 +455,44 @@ describe('full mission', () => {
   });
 });
 
+describe('authored waves', () => {
+  it('announces the elites that then walk in, decided a wave ahead', () => {
+    const waves = Array.from({ length: 14 }, (_, i) => ({ ...plan(i, Array.from({ length: 6 }, (__, k) => group(k % 2 ? 'skitter' : 'thrall', 2, 'A', 0.4, k))), source: 'script' as const }));
+    const sim = mkSim({ scriptedWaves: waves, waveCount: waves.length, startFlux: 50_000, difficulty: 'nightmare', seed: 11 });
+    const count = (list: { kind: string; elite: boolean; count: number }[]): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const e of list) out[`${e.kind}:${e.elite}`] = (out[`${e.kind}:${e.elite}`] ?? 0) + e.count;
+      return out;
+    };
+    const told = new Map([[0, count(sim.wavePreview(0)!)]]);
+    const came = new Map<number, { kind: string; elite: boolean; count: number }[]>();
+    autoPlay(sim, 30 * 60 * 15, 0, (events) => {
+      for (const e of events) {
+        if (e.type === 'waveStart' && e.wave + 1 < waves.length) told.set(e.wave + 1, count(sim.wavePreview(e.wave + 1)!));
+        else if (e.type === 'enemySpawn' && e.cause === 'wave') came.set(e.wave, [...(came.get(e.wave) ?? []), { kind: e.kind, elite: e.elite, count: 1 }]);
+      }
+    });
+    expect(came.size).toBeGreaterThan(9);
+    for (const [w, list] of came) if (w < sim.state.wave.index) expect(count(list), `wave ${w}`).toEqual(told.get(w));
+    expect([...came.values()].flat().some((e) => e.elite)).toBe(true);
+    expect([...came.values()].flat().every((e) => e.elite)).toBe(false);
+  });
+
+  it('slows a boss for every core it carries, and nobody else', () => {
+    const sim = mkSandbox();
+    const boss = spawn(sim, 'cantor');
+    const crusher = spawn(sim, 'crusher');
+    const factor = (cores: number): number[] => {
+      for (const e of [boss, crusher]) { e.mode = 'flee'; e.carrying = cores; }
+      sim.step();
+      return [boss.speedFactor, crusher.speedFactor].map((v) => Math.round(v * 1000) / 1000);
+    };
+    expect(factor(0)).toEqual([1, 1]);
+    expect(factor(1)).toEqual([0.72, 0.9]);
+    expect(factor(3)).toEqual([0.36, 0.9]);
+  });
+});
+
 describe('bench', () => {
   it('300 enemies + 60 towers simulate faster than 3000 ticks/s', () => {
     // Measured in a plain Node process (see bench.ts for why); the in-runner figure is logged for reference.

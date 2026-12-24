@@ -48,7 +48,7 @@ vec4 sprShock(vec2 p){
   float r = length(p); float an = atan(p.y, p.x);
   float n = fbm(vec3(cos(an)*3.0, sin(an)*3.0, r*4.0))*0.5+0.5;
   float edge = smoothstep(0.92, 0.84, r);
-  float trail = exp(-max(0.86-r, 0.0)*(5.0+n*6.0));
+  float trail = exp(-max(0.86-r, 0.0)*(9.0+n*12.0)); // a front with a short wake: the middle stays clear
   float a = edge*trail*(0.55+0.45*n);
   return vec4(0.6+0.4*n, 0.5+0.5*p.x/max(r,1e-3)*a, 0.5+0.5*p.y/max(r,1e-3)*a, a);
 }

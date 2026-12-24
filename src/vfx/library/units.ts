@@ -5,13 +5,13 @@ import { COL } from './types';
 
 /** Chorus death: ichor burst + crystal shards + violet flash + dark haze + creep splat. */
 function death(R: number, opts: { ring?: boolean; carriers?: number; shake?: number } = {}): EffectDef {
-  const n = (v: number): number => Math.max(1, Math.round(v));
+  const n = (v: number): number => Math.max(1, Math.round(v)), soft = R > 2 ? 0.55 : 0.85;
   return {
     color: COL.magenta, radius: R,
     emitters: [
-      { p: T.FLASH_T, tint: true, n: 1, life: 0.16, size: R * 2.6 },
-      { p: T.STAR_T, tint: true, n: 1, life: 0.14, size: R * 3.6 },
-      { p: T.HALO_T, tint: true, n: 1, life: 0.45, size: R * 4.6 },
+      { p: T.FLASH_T, tint: true, n: 1, life: 0.12, size: R * 2.2, alpha: soft },
+      { p: T.STAR_T, tint: true, n: 1, life: 0.12, size: R * 3.4, alpha: soft },
+      { p: T.HALO_T, tint: true, n: 1, life: 0.4, size: R * 4.2, alpha: soft },
       { p: T.RING_T, tint: true, n: 1, life: 0.3, size: R * 3 },
       { p: T.FIRE_T, tint: true, n: n(3 + R * 3), shape: 'sphere', rad: [0, R * 0.3], cone: [0, 100], speed: [R * 0.8, R * 3], life: [0.35, 0.65], size: [R * 0.6, R * 1.0] },
       { p: T.FIRE_V, n: n(3 + R * 3), delay: 0.04, shape: 'sphere', rad: [0, R * 0.4], cone: [0, 100], speed: [R * 1.2, R * 3.8], life: [0.4, 0.75], size: [R * 0.6, R * 1.05] },
@@ -34,7 +34,7 @@ function death(R: number, opts: { ring?: boolean; carriers?: number; shake?: num
       death: '_shard_pop',
     }] : undefined,
     rings: opts.ring ? [{ radius: R * 3, life: 0.4, color: 'tint', distortion: 0.8, alpha: 0.8 }] : undefined,
-    lights: [{ color: 'tint', intensity: 100 * R * R, radius: 5 + R * 6, life: 0.4, y: R * 0.5 }],
+    lights: [{ color: 'tint', intensity: 90 * Math.pow(R, 1.5), radius: 5 + R * 6, life: 0.4, y: R * 0.5 }],
     shake: opts.shake,
   };
 }
@@ -49,8 +49,8 @@ const bossDeath: EffectDef = (() => {
     { p: T.SHARD_T, tint: true, rate: 40, dur: 1.1, shape: 'sphere', rad: [0.5, 2.5], cone: [0, 80], speed: [4, 12], life: [0.9, 1.8], size: [0.14, 0.34], spin: 13, y: 2 },
     // rupture at 1.15 s
     { p: T.SHAFT_T, tint: true, n: 1, delay: 1.15, life: 1.1, size: 5, y: 17 },
-    { p: T.FLASH_T, tint: true, n: 1, delay: 1.15, life: 0.3, size: R * 3.2, y: 2 },
-    { p: T.STAR_T, tint: true, n: 1, delay: 1.15, life: 0.26, size: R * 4.4, y: 2 },
+    { p: T.FLASH_T, tint: true, n: 1, delay: 1.15, life: 0.16, size: R * 2.8, y: 2, alpha: 0.7 },
+    { p: T.STAR_T, tint: true, n: 1, delay: 1.15, life: 0.18, size: R * 4.4, y: 2, alpha: 0.7 },
     { p: T.FIRE_T, tint: true, n: 16, delay: 1.15, shape: 'sphere', rad: [0, 1.6], cone: [0, 95], speed: [4, 15], life: [0.6, 1.1], size: [2.4, 4.2], y: 2 },
     { p: T.FIRE_V, n: 24, delay: 1.2, shape: 'sphere', rad: [0, 1.6], cone: [0, 95], speed: [5, 17], life: [0.6, 1.2], size: [2.4, 4.4], y: 2 },
     { p: T.SHARD_V, n: 60, delay: 1.15, cone: [0, 85], speed: [8, 26], up: [2, 6], life: [1.2, 2.4], size: [0.16, 0.42], spin: 14, y: 2 },
@@ -72,7 +72,7 @@ const bossDeath: EffectDef = (() => {
   d.decals = [{ id: 'creep', size: 9, life: 60, delay: 1.2, color: 'tint' }, { id: 'crater', size: 6, life: 60, delay: 1.2 }];
   d.lights = [
     { color: 'tint', intensity: 900, radius: 26, life: 1.2, y: 3 },
-    { color: 'tint', intensity: 3600, radius: 60, life: 0.9, y: 4, delay: 1.15 },
+    { color: 'tint', intensity: 1900, radius: 60, life: 0.8, y: 4, delay: 1.15 },
   ];
   d.flash = ['#ff60e0', 0.14, 0.4];
   d.pulse = 0.8;
@@ -122,8 +122,8 @@ export const UNITS: Record<string, EffectDef> = {
   shield_break: {
     color: COL.shield, radius: 2.5,
     emitters: [
-      { p: T.FLASH_T, tint: true, n: 1, life: 0.22, size: 5 },
-      { p: T.STAR_T, tint: true, n: 1, life: 0.18, size: 6 },
+      { p: T.FLASH_T, tint: true, n: 1, life: 0.12, size: 3.6, alpha: 0.7 },
+      { p: T.STAR_T, tint: true, n: 1, life: 0.14, size: 5, alpha: 0.7 },
       { p: T.HEX_T, tint: true, n: 1, life: 0.45, size: 6.5, rot: 0 },
       { p: T.HEX_T, tint: true, n: 16, shape: 'sphere', rad: [1.4, 2.4], out: [3, 8], life: [0.4, 0.8], size: [0.9, 1.7], spin: 3 },
       { p: T.RING_T, tint: true, n: 1, life: 0.4, size: 7 },
@@ -138,7 +138,7 @@ export const UNITS: Record<string, EffectDef> = {
   heal_pulse: {
     color: COL.heal, radius: 5,
     emitters: [
-      { p: T.GRING_T, tint: true, n: 1, life: 0.8, size: 12.5, onGround: true, alpha: 0.8, rot: 0 },
+      { p: T.GRING_T, tint: true, n: 1, life: 0.8, size: 12.5, onGround: true, alpha: 0.45, rot: 0 },
       { p: T.RING_T, tint: true, n: 1, life: 0.5, size: 3 },
       { p: T.HALO_T, tint: true, n: 1, life: 0.6, size: 5 },
       { p: T.MOTE_RISE_T, tint: true, n: 36, shape: 'disc', rad: [0.3, 4.6], up: [1.0, 3.0], life: [0.8, 1.5], size: [0.07, 0.13], y: [0, 1.2] },

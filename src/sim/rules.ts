@@ -28,6 +28,9 @@ export const RULES = {
   stunImmunity: 0.9,
   /** Bosses suffer this fraction of stun durations. */
   bossStunMult: 0.35,
+  /** On top of COMBAT_RULES.carrierSpeedMult a boss loses this share of its speed for every core it carries (a Cantor
+   *  with three: 60%), so a defence that has worn it down can still finish it on its way out. Never below a quarter. */
+  bossCarrySlow: 0.2,
   /** Regen (points/s) of a Warder-granted aura shield. */
   auraShieldRegen: 10,
   /** Enemy turn rate for the facing smoothing (rad/s). */

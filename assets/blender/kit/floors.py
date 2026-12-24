@@ -400,7 +400,7 @@ def kit_light_post():
     H += [b1((0.024, 0.34, 0.07), (x, 0.1, 0.12), 'metal_dark', 0.0) for x in (-0.13, -0.065, 0, 0.065, 0.13)]
     H.append(xform(plate(cut_rect(-0.25, -0.43, 0.25, 0.43, 0.05), 'plate_trim', ch=0.012, depth=0.03, holes=[(cut_rect(-0.19, -0.36, 0.19, 0.3, 0.05), 0.02, None, 0.015)]),
                    rot=(180, 0, 0), loc=(0, 0, -0.055)))
-    H.append(xform(plate(cut_rect(-0.19, -0.36, 0.19, 0.3, 0.05), 'light_strip', ch=0, skirt=False), rot=(180, 0, 0), loc=(0, 0, -0.037)))
+    H.append(xform(plate(cut_rect(-0.19, -0.36, 0.19, 0.3, 0.05), 'lamp_warm', ch=0, skirt=False), rot=(180, 0, 0), loc=(0, 0, -0.037)))
     P.append(xform(join(H), rot=(-12, 0, 0), loc=(0, -1.38, 4.56)))
     return P
 

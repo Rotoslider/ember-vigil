@@ -15,6 +15,8 @@ export interface AudioDebugInfo {
   oneShots: number;
   loopsReal: number;
   loopsTotal: number;
+  /** Unstopped loop handles by id. */
+  loopIds: Record<string, number>;
   stats: { played: number; dropped: number; stolen: number; culled: number };
   music: MusicInfo;
   speaking: Speaker | null;
@@ -124,7 +126,7 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
     debug() {
       return {
         contextState: ctx.state, sampleRate: ctx.sampleRate, bank: bank.progress,
-        oneShots: player.activeOneShots, loopsReal: player.activeLoops, loopsTotal: player.totalLoops,
+        oneShots: player.activeOneShots, loopsReal: player.activeLoops, loopsTotal: player.totalLoops, loopIds: player.loopIds(),
         stats: { ...player.stats }, music: music.info(), speaking: voice.current(),
       };
     },

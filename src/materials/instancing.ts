@@ -58,6 +58,8 @@ export function materialTwin<T extends THREE.Material>(src: T, tag: string): T {
   t.userData = keep;
   const s = src as T & { defines?: Record<string, unknown> };
   if (s.defines) (t as T & { defines?: Record<string, unknown> }).defines = { ...s.defines };
+  // instances of static scenery are re-packed whenever the camera moves: seed their pattern by place, not by slot
+  if (tag === 'tinted' && keep.ev) (t as T & { defines?: Record<string, unknown> }).defines!.EVM_PLACED = '';
   t.onBeforeCompile = src.onBeforeCompile;
   t.customProgramCacheKey = src.customProgramCacheKey;
   m.set(tag, t);

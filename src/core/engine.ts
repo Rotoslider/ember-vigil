@@ -204,7 +204,9 @@ export interface AudioApi {
   };
   voice: {
     /** Play encoded audio (wav) through the speaker's FX chain. Queues behind the current line unless `interrupt`. */
-    play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean }): VoicePlayback;
+    /** `joined`: this clip continues the previous one of the same transmission (no radio blip between them);
+     *  `more`: another piece follows (no closing blip). */
+    play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean; joined?: boolean; more?: boolean }): VoicePlayback;
     /** 0–1 smoothed output level of the current voice line (drives portraits/visualizers). */
     level(): number;
     /** Who is speaking right now, if anyone. */

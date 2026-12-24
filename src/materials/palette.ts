@@ -6,7 +6,8 @@
 import type { TextureSetId } from './gen/textureForge';
 import type { FeatureName } from './shader/vertex';
 
-export type ProjectionSpace = 'object' | 'world';
+/** world: seamless over static scenery · object: sticks to moving parts · rigid: sticks to the object at a constant size in metres. */
+export type ProjectionSpace = 'object' | 'world' | 'rigid';
 
 /** Edge layer: what shows where the top coat is worn through on exposed edges and scratches. */
 export interface EdgeSpec {
@@ -305,6 +306,17 @@ const ENV: Record<string, MatSpec> = {
     wind: { flex: 0.22, flutter: 0.035 }, sss: [0x6affd8, 1.3], cavityAO: 0.9, macroScale: 0.5, macroVar: [0.45, 0.2], microStrength: 0.2,
     clearcoat: 0.3, clearcoatRoughness: 0.25,
   },
+  /** Cap skin of the giant fungi: violet like the far canopy. */
+  fungus: {
+    set: 'foliage', color: 0x56348c, color2: 0x6e3f8c, metalness: 0, roughness: 0.95, scale: 0.9, space: 'object', feature: 'foliage', doubleSided: true,
+    wind: { flex: 0.22, flutter: 0.02 }, sss: [0x8a5ae0, 0.5], cavityAO: 0.9, macroScale: 0.35, macroVar: [0.4, 0.2], microStrength: 0.2,
+    clearcoat: 0.3, clearcoatRoughness: 0.35,
+  },
+  /** Cushions on rock: matte, dense, does not move. */
+  moss: {
+    set: 'foliage', color: 0x2e5324, color2: 0x4c5e26, metalness: 0, roughness: 1.6, roughAdd: 0.25, scale: 2.4, space: 'world', feature: 'foliage',
+    sss: [0x7fae40, 0.2], cavityAO: 1.0, normalScale: 1.3, macroScale: 0.12, macroVar: [0.5, 0.05], grungeScale: 0.5, microStrength: 0.6,
+  },
   bark: {
     set: 'bark', color: 0xb9a48e, metalness: 0, roughness: 1.0, scale: 0.8, space: 'object', wind: { flex: 0.22, flutter: 0 }, cavityAO: 1.0,
     macroScale: 0.4, macroVar: [0.3, 0.1], microStrength: 0.4, normalScale: 1.2,
@@ -320,14 +332,20 @@ const ENV: Record<string, MatSpec> = {
     sheen: [0.6, 0.75, 1.0],
   },
   solar_cell: {
-    set: 'solar', color: 0xffffff, metalness: 0.3, roughness: 1.0, scale: 0.55, space: 'object', feature: 'solar', clearcoat: 1, clearcoatRoughness: 0.03,
-    iridescence: 0.5, iridescenceIOR: 1.6, iridescenceThickness: [300, 520], macroScale: 0.2, macroVar: [0.15, 0.1], microStrength: 0.05,
-    dirt: grime({ color: 0x4a4034, cavity: 0.7, noise: 0.2, dust: 0.45, streak: 0.4 }),
+    set: 'solar', color: 0xa8c4ff, metalness: 0.15, roughness: 1.0, scale: 0.55, space: 'object', feature: 'solar', clearcoat: 1, clearcoatRoughness: 0.03,
+    iridescence: 0.12, iridescenceIOR: 1.6, iridescenceThickness: [300, 420], macroScale: 0.2, macroVar: [0.15, 0.1], microStrength: 0.05,
+    dirt: grime({ color: 0x1c2230, cavity: 0.6, noise: 0.12, dust: 0.06, streak: 0.25 }),
   },
   light_strip: {
     set: 'paint', color: 0x8a9096, color2: 0xff3410, metalness: 0, roughness: 0.6, scale: 1.5, space: 'world', feature: 'lightstrip',
     emissive: 0x7fe9ff, emissiveIntensity: 2.4, clearcoat: 1, clearcoatRoughness: 0.1,
     dirt: grime({ cavity: 0.6, noise: 0.12, dust: 0.15, streak: 0.1 }),
+  },
+  /** Work-light lens: steady warm white, dims with the base power like the strips. */
+  lamp_warm: {
+    set: 'paint', color: 0x968c7c, color2: 0xff3410, metalness: 0, roughness: 0.6, scale: 1.5, space: 'world', feature: 'lightstrip',
+    emissive: 0xffc58a, emissiveIntensity: 5, clearcoat: 1, clearcoatRoughness: 0.1,
+    dirt: grime({ cavity: 0.4, noise: 0.08, dust: 0.05, streak: 0.05 }),
   },
   ember: {
     set: 'lava', color: 0x000000, metalness: 0, roughness: 1.0, scale: 2.2, grungeScale: 1.7, space: 'object', feature: 'ember', cavityAO: 0,

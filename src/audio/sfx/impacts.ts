@@ -31,16 +31,17 @@ export const IMPACT_SFX: SfxDef[] = [
     const D = 0.2;
     const tick = s.bp(s.noise('white', 0.05, dec(110)), s.j(3100, 0.3), 1.4);
     const thud = thump(s, 0.09, s.j(240, 0.15), 110, 60, 45);
-    const shell = s.bp(s.noise('white', 0.07, dec(60)), s.j(900, 0.25), 9);
-    const layers: [Float32Array, number, number][] = [[snap(s, 4500, 900, 0.005), 0.8, 0], [tick, 2.2, 0], [thud, 0.12, 0], [shell, 1.8, 0.003]];
+    const shell = s.bp(s.noise('white', 0.12, dec(38)), s.j(900, 0.25), 9);
+    const body = s.lp(s.noise('pink', 0.12, dec(34)), 1500);
+    const layers: [Float32Array, number, number][] = [[snap(s, 4000, 900, 0.005), 0.4, 0], [tick, 1.5, 0], [thud, 0.34, 0], [shell, 2.8, 0.003], [body, 1.5, 0.002]];
     if (v % 3 === 2) layers.push([s.osc('sine', 0.16, xsweep(s.j(3600, 0.2), s.j(1700, 0.2), 0.12), ad(0.004, 28), { fm: { ratio: 2.7, index: 0.6 } }), 0.28, 0.01]);
     return s.mix(D, ...layers);
   }),
 
   // Beam / plasma on flesh: searing sizzle with a short FM zap.
-  def('hit_energy', 'impact', { vars: 5, level: -28, prio: 1, max: 5, minGap: 0.04, pitchVar: 1.5, gainVar: 2, send: 0.1, range: 60 }, (s) => {
+  def('hit_energy', 'impact', { vars: 6, level: -28, prio: 1, max: 5, minGap: 0.04, pitchVar: 1.5, gainVar: 2, send: 0.1, range: 60 }, (s) => {
     const D = 0.28;
-    const sizzle = s.am(s.hp(s.noise('white', D, ad(0.003, 20)), 3200), s.j(92, 0.2), 0.75);
+    const sizzle = s.lp(s.am(s.hp(s.noise('white', D, ad(0.003, 20)), 2400), s.j(92, 0.2), 0.75), 7000);
     const zap = s.osc('sine', 0.14, xsweep(s.j(1300, 0.2), 380, 0.1), dec(30), { fm: { ratio: 1.5, index: 3 } });
     const bloom = thump(s, 0.12, 320, 150, 40, 30);
     return s.mix(D, [sizzle, 0.8], [zap, 0.5], [bloom, 0.4]);

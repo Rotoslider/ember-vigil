@@ -21,22 +21,22 @@ function timpani(s: Synth, f: number): Float32Array {
 
 export const UI_SFX: SfxDef[] = [
   def('ui_hover', 'ui', { vars: 3, level: -36, prio: 5, minGap: 0.03, send: 0 }, (s) => {
-    const blip = s.osc('sine', 0.05, xsweep(s.j(2300, 0.03), 1900, 0.03), ad(0.002, 90));
-    return s.mix(0.05, [blip, 1], [snap(s, 6000, 900, 0.004), 0.15]);
+    const blip = s.osc('sine', 0.05, xsweep(s.j(1350, 0.03), 1050, 0.03), ad(0.002, 80), { fm: { ratio: 2, index: 0.35 } });
+    return s.mix(0.06, [blip, 1], [thump(s, 0.04, 420, 260, 60, 80), 0.35], [snap(s, 4500, 900, 0.004), 0.12]);
   }),
 
-  def('ui_click', 'ui', { vars: 3, level: -28, minGap: 0.03 }, (s) => {
+  def('ui_click', 'ui', { vars: 3, level: -29, minGap: 0.03 }, (s) => {
     const tone = s.osc('sine', 0.07, xsweep(s.j(1500, 0.03), 1100, 0.04), dec(85));
     return s.mix(0.09, [snap(s, 4000, 900, 0.004), 0.6], [tone, 0.7], [thump(s, 0.05, 330, 180, 60, 70), 0.6]);
   }),
 
-  def('ui_back', 'ui', { vars: 2, level: -29 }, (s) => {
+  def('ui_back', 'ui', { vars: 2, level: -30 }, (s) => {
     const a = s.osc('sine', 0.07, 880, ad(0.003, 55), { fm: { ratio: 2, index: 0.5 } });
     const b = s.osc('sine', 0.1, 587.3, ad(0.003, 40), { fm: { ratio: 2, index: 0.5 } });
     return s.mix(0.18, [a, 0.8], [b, 0.8, 0.065], [snap(s, 5000, 900, 0.004), 0.3]);
   }),
 
-  def('ui_error', 'ui', { vars: 2, level: -25 }, (s) => {
+  def('ui_error', 'ui', { vars: 2, level: -29.5 }, (s) => {
     const out = s.buf(0.32);
     const f = s.j(196, 0.015);
     for (let k = 0; k < 2; k++) {
@@ -46,7 +46,7 @@ export const UI_SFX: SfxDef[] = [
     return out;
   }),
 
-  def('ui_confirm', 'ui', { vars: 2, level: -25 }, (s) => {
+  def('ui_confirm', 'ui', { vars: 2, level: -30 }, (s) => {
     const out: Stereo = [s.buf(0.6), s.buf(0.6)];
     addStereo(s, out, bell(s, 0.5, 880, 2, 1.1, 9), 0, 0.6, -0.25);
     addStereo(s, out, bell(s, 0.5, 1318.5, 2, 0.9, 8), 0.075, 0.6, 0.25);
@@ -55,7 +55,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Tower socketed onto its pad: thock, latch, short servo.
-  def('build_place', 'ui', { vars: 3, level: -22, pitchVar: 0.5, verb: 'env', send: 0.12 }, (s) => {
+  def('build_place', 'ui', { vars: 3, level: -28, pitchVar: 0.5, verb: 'env', send: 0.12 }, (s) => {
     const thock = thump(s, 0.2, s.j(165, 0.08), 85, 30, 22);
     const latch = modal(s, 0.12, [[s.j(1250, 0.06), 50, 0.5], [s.j(2650, 0.06), 65, 0.3], [s.j(3900, 0.06), 80, 0.2]]);
     const servo = s.bp(s.osc('saw', 0.16, xsweep(200, 420, 0.14), ahr(0.01, 0.1, 0.05)), 900, 2);
@@ -64,7 +64,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Construction complete: power rises, armour locks, a bright two-note chime.
-  def('build_done', 'ui', { vars: 2, level: -22, verb: 'env', send: 0.15 }, (s) => {
+  def('build_done', 'ui', { vars: 2, level: -28, verb: 'env', send: 0.15 }, (s) => {
     const D = 1;
     const rise = s.lp(s.osc('saw', 0.5, xsweep(110, 440, 0.4), ahr(0.02, 0.32, 0.16)), xsweep(400, 3500, 0.4));
     const clank = s.mix(0.3, [modal(s, 0.3, [[700, 26, 0.5], [1480, 34, 0.35], [2900, 48, 0.2]]), 1], [thump(s, 0.2, 150, 70, 28, 20), 1.2]);
@@ -73,7 +73,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Mark upgrade: a bigger power swell and a rising three-note arpeggio with sparkle.
-  def('upgrade_done', 'ui', { vars: 2, level: -21, verb: 'env', send: 0.18 }, (s) => {
+  def('upgrade_done', 'ui', { vars: 2, level: -28, verb: 'env', send: 0.18 }, (s) => {
     const D = 1.4;
     const out: Stereo = [s.buf(D), s.buf(D)];
     const swell = s.lp(s.stack('saw', 0.6, xsweep(110, 220, 0.5), ahr(0.05, 0.35, 0.2), 3, 14), xsweep(300, 5000, 0.5));
@@ -89,7 +89,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Sold: servo winds down, flux chimes back into the bank, casing drops.
-  def('sell', 'ui', { vars: 2, level: -23, verb: 'env', send: 0.12 }, (s) => {
+  def('sell', 'ui', { vars: 2, level: -28, verb: 'env', send: 0.12 }, (s) => {
     const servo = s.bp(s.osc('saw', 0.3, xsweep(520, 150, 0.26), ahr(0.01, 0.2, 0.09)), 1000, 1.5);
     const c1 = bell(s, 0.35, 2093, 2.4, 1.1, 14);
     const c2 = bell(s, 0.4, 1568, 2.4, 1.1, 12);
@@ -98,7 +98,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // The Vigil's war horn: wave incoming.
-  def('wave_horn', 'ui', { vars: 2, level: -17, prio: 10, max: 2, minGap: 0.5, verb: 'outdoor', send: 0.35 }, (s, v) => {
+  def('wave_horn', 'ui', { vars: 2, level: -16.5, dip: 0.55, prio: 10, max: 2, minGap: 0.5, verb: 'outdoor', send: 0.35 }, (s, v) => {
     const D = 3.6;
     const horn = (f: number, dur: number, bright: number): Float32Array => brass(s, dur, f, bright);
     const mono = s.buf(D);
@@ -114,7 +114,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Wave survived: a bright D-major add9 flourish over a warm swell.
-  def('wave_clear', 'ui', { vars: 2, level: -20, prio: 10, max: 2, minGap: 0.5, send: 0.2 }, (s) => {
+  def('wave_clear', 'ui', { vars: 2, level: -21.5, dip: 0.4, prio: 10, max: 2, minGap: 0.5, send: 0.2 }, (s) => {
     const D = 2.4;
     const out: Stereo = [s.buf(D), s.buf(D)];
     [74, 78, 81, 88, 86, 93].forEach((m, i) => addStereo(s, out, bell(s, 1.5, mtof(m), 2, 1.2, 3.4), 0.06 + i * 0.07, 0.36, Math.sin(i * 1.7) * 0.6));
@@ -127,22 +127,24 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   def('flux_tick', 'ui', { vars: 4, level: -32, prio: 4, max: 4, minGap: 0.02, pitchVar: 1.5, send: 0.03 }, (s) => {
-    return s.mix(0.1, [bell(s, 0.09, s.j(3000, 0.08), 2.4, 1.2, 60), 0.8], [snap(s, 7000, 1200, 0.003), 0.15]);
+    const f = s.j(1318.5, 0.04);
+    return s.mix(0.14, [bell(s, 0.13, f, 2.4, 1.1, 42), 0.7], [bell(s, 0.09, f * 1.5, 2, 0.6, 55), 0.35, 0.012], [snap(s, 6000, 1200, 0.003), 0.1]);
   }),
 
-  def('ability_ready', 'ui', { vars: 2, level: -24, send: 0.15 }, (s) => {
+  def('ability_ready', 'ui', { vars: 2, level: -23.5, dip: 0.35, send: 0.15 }, (s) => {
     const D = 0.8;
     const out: Stereo = [s.buf(D), s.buf(D)];
     const note = (f: number): Float32Array => s.mix(0.5, [bell(s, 0.5, f, 2, 1.4, 7), 0.6], [s.lp(s.osc('saw', 0.5, f / 2, ad(0.01, 9)), 2400), 0.25]);
     addStereo(s, out, note(659.26), 0, 0.6, -0.2);
     addStereo(s, out, note(880), 0.1, 0.6, 0.2);
+    addStereo(s, out, bell(s, 0.4, 2637, 2, 0.8, 9), 0.1, 0.16, 0);
     addStereo(s, out, crackle(s, 0.4, 12, 5000, 11000, 900, 5), 0.1, 0.25, 0);
     addStereo(s, out, whoosh(s, 0.3, xsweep(800, 4000, 0.25), hann(0.3), 2, 'white'), 0, 0.15, 0);
     return out;
   }),
 
   // Orbital Lance acquiring: rising targeting whine, quickening lock beeps, gathering rumble.
-  def('orbital_charge', 'ui', { vars: 2, level: -21, prio: 10, max: 2, minGap: 0.3, verb: 'outdoor', send: 0.2 }, (s) => {
+  def('orbital_charge', 'ui', { vars: 2, level: -21, dip: 0.4, prio: 10, max: 2, minGap: 0.3, verb: 'outdoor', send: 0.2 }, (s) => {
     const D = 2.2;
     const whine = s.osc('sine', D, xsweep(s.j(210, 0.04), 3300, D), pts([0, 0], [0.2, 0.3], [D, 1]), { fm: { ratio: 2, index: lsweep(0.2, 2, D) } });
     const rumble = s.lp(s.noise('brown', D, (t) => (t / D) ** 2), 180);
@@ -159,7 +161,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Orbital Lance: the sky cracks, a column of fire roars, the ground answers.
-  def('orbital_strike', 'ui', { vars: 2, level: -12, prio: 10, max: 2, minGap: 0.3, verb: 'outdoor', send: 0.4 }, (s) => {
+  def('orbital_strike', 'ui', { vars: 2, level: -14, dip: 0.7, prio: 10, max: 2, minGap: 0.3, verb: 'outdoor', send: 0.4 }, (s) => {
     const D = 4.6;
     const sky = s.sat(s.hp(s.noise('white', 0.25, dec(16)), xsweep(8000, 900, 0.12)), 4);
     const beamTone = s.osc('saw', 1, (t) => 82 * (1 + 0.02 * Math.sin(TAU * 31 * t)), ahr(0.01, 0.75, 0.24));
@@ -174,7 +176,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Overclock: ratcheting spin-up into a bright power chord.
-  def('overclock', 'ui', { vars: 2, level: -20, prio: 10, max: 2, minGap: 0.3, verb: 'env', send: 0.2 }, (s) => {
+  def('overclock', 'ui', { vars: 2, level: -22, prio: 10, max: 2, minGap: 0.3, verb: 'env', send: 0.2 }, (s) => {
     const D = 1.3;
     const rate = xsweep(9, 60, 0.7);
     let ph = 0;
@@ -190,7 +192,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Recall Pulse: every loose core is pulled home — reversed chimes rushing inward to a soft landing.
-  def('recall', 'ui', { vars: 2, level: -20, prio: 10, max: 2, minGap: 0.3, send: 0.3 }, (s) => {
+  def('recall', 'ui', { vars: 2, level: -22, prio: 10, max: 2, minGap: 0.3, send: 0.3 }, (s) => {
     const D = 1.9;
     const out: Stereo = [s.buf(D), s.buf(D)];
     [69, 76, 81, 85].forEach((m, i) => {
@@ -205,7 +207,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // Medal / result hit: ♭VI – ♭VII – I fanfare in D with timpani and a bell crown.
-  def('victory_sting', 'ui', { vars: 1, level: -16, prio: 10, max: 1, minGap: 1, send: 0.25, verb: 'outdoor' }, (s) => {
+  def('victory_sting', 'ui', { vars: 1, level: -18, prio: 10, max: 1, minGap: 1, send: 0.25, verb: 'outdoor' }, (s) => {
     const D = 4.2;
     const mono = s.buf(D);
     const chords: [number, number, number[]][] = [
@@ -227,7 +229,7 @@ export const UI_SFX: SfxDef[] = [
   }),
 
   // The Hearth goes dark: low brass falls i – ♭VI – ♭II while the Chorus sings its motif over the ruin.
-  def('defeat_sting', 'ui', { vars: 1, level: -16, prio: 10, max: 1, minGap: 1, send: 0.3, verb: 'cathedral' }, (s) => {
+  def('defeat_sting', 'ui', { vars: 1, level: -18, prio: 10, max: 1, minGap: 1, send: 0.3, verb: 'cathedral' }, (s) => {
     const D = 5.4;
     const mono = s.buf(D);
     const chords: [number, number, number[]][] = [

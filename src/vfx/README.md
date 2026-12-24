@@ -32,6 +32,10 @@ Extensions over `VfxApi`: `loop()` returns `VfxLoopHandle` (`setDirection`, `set
 - Tuning rule: additive layers stack to white under bloom — keep `add` ≤ 0.5 after the first 20 % of life and ramp
   intensity ≤ ~4 for anything emitted densely.
 
+- Crowding: large additive sprites (`GLARE_SPRITES`) and shockwaves of separate bursts dim each other when they burn on the
+  same spot (`VfxSystem.crowd`), so 13 jam pulses read as a strong one. Sheets within one burst are never dimmed.
+- The deck is dark (radiance about 0.1): ground pools above 1 become a flat disc of paint. A flash may clip for two frames.
+
 ## Dev page — /dev/vfx.html
 `?fx=<id>` · `?all=1` · `?weather=<kind>` · `?demo=beams|lightning|tracers|decals|text|stress|battle` · `?atlas=c`; options in
 `src/dev/vfx.ts`. For exact frames: `--eval "__dev.solo('explosion_large'); __dev.advance(0.35)"`.

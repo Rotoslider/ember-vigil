@@ -54,7 +54,7 @@ export type MissionCommands = Pick<
 
 /** HUD helpers modules use instead of writing the hud signal themselves. */
 export interface HudController {
-  pushAlert(text: string, level: HudAlert['level']): void;
+  pushAlert(text: string, level: HudAlert['level'], focus?: HudAlert['focus']): void;
   pushComms(entry: { speaker: CommsEntry['speaker']; text: string; kind: CommsEntry['kind'] }): void;
   /** VESTA's read of the next wave / the Chorus's declared intent. */
   setIntent(text: string): void;

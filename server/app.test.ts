@@ -144,23 +144,28 @@ describe('tts', () => {
   });
 
   it('does lines a player waits for before background ones, and promotes a warm-up that is needed now', async () => {
-    reply = (_q, res) => void setTimeout(() => wav(res), 30);
+    // The bridge is held on the first line until all requests are in.
+    let open = (): void => undefined;
+    const held = new Promise<void>((done) => { open = done; });
+    reply = (_q, res) => void held.then(() => wav(res));
     const ask = (text: string, background?: boolean): Promise<Response> => post('/tts', { text, speaker: 'system', background });
     const said = [ask('first', true)];
     await vi.waitFor(() => expect(seen).toHaveLength(1));
     said.push(ask('warm 1', true), ask('warm 2', true));
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 100));
     said.push(ask('warm 2'));
+    await new Promise((r) => setTimeout(r, 100));
+    open();
     await Promise.all(said);
     expect(seen.map((s) => JSON.parse(s.body).input)).toEqual(['first', 'warm 2', 'warm 1']);
   });
 
-  it('makes a new take on request, under the same key', async () => {
+  it('gives the engine the corrected input of a line it gets wrong', async () => {
+    cfg.tts.takes['vesta|urgent|Hold.'] = '[alert] Hold!';
     reply = (_q, res) => wav(res, 'drama3');
-    const key = (await post('/tts', line)).headers.get('x-tts-key');
-    const again = await post('/tts', { ...line, fresh: true });
-    expect([again.headers.get('x-cache'), again.headers.get('x-tts-key')]).toEqual(['miss', key]);
-    expect(seen).toHaveLength(2);
+    await post('/tts', line);
+    await post('/tts', { ...line, cue: undefined });
+    expect(seen.map((x) => JSON.parse(x.body).input)).toEqual(['[alert] Hold!', 'Hold.']);
   });
 
   it('falls back to plain without the cue, and retries expressive for that line later', async () => {

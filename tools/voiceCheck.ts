@@ -5,8 +5,6 @@ export interface Clip {
   rate: number;
   samples: Float32Array;
   seconds: number;
-  /** The clip played twice with a pause between, as a WAV. */
-  twice(): Buffer;
 }
 
 /** 16-bit PCM WAV, mixed to mono. */
@@ -24,25 +22,26 @@ export function readWav(b: Buffer): Clip | null {
       const n = Math.floor((end - at - 8) / 2 / channels);
       const samples = new Float32Array(n);
       for (let i = 0; i < n; i++) for (let c = 0; c < channels; c++) samples[i] += b.readInt16LE(at + 8 + (i * channels + c) * 2) / 32768 / channels;
-      return { rate, samples, seconds: n / rate, twice: () => double(samples, rate) };
+      return { rate, samples, seconds: n / rate };
     }
     at += 8 + size + (size & 1);
   }
   return null;
 }
 
-function double(x: Float32Array, rate: number): Buffer {
-  const gap = Math.round(rate * 0.6);
-  const n = x.length * 2 + gap;
+/** One clip after another with a pause between, as a WAV. Null when their formats differ. */
+export function joinWav(first: Clip, second: Clip): Buffer | null {
+  if (first.rate !== second.rate) return null;
+  const { rate } = first;
+  const gap = Math.round(rate * 0.5);
+  const n = first.samples.length + gap + second.samples.length;
   const b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
   b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28);
   b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < x.length; i++) {
-    const v = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767);
-    b.writeInt16LE(v, 44 + i * 2);
-    b.writeInt16LE(v, 44 + (x.length + gap + i) * 2);
-  }
+  const put = (x: Float32Array, at: number): void => x.forEach((v, i) => void b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + (at + i) * 2));
+  put(first.samples, 0);
+  put(second.samples, first.samples.length + gap);
   return b;
 }
 
@@ -85,13 +84,15 @@ export function measure(clip: Clip, text: string): ClipStats {
     leadSec: round(Math.max(0, first) * 0.01), tailSec: round((frames - 1 - last) * 0.01), gapSec: round(gap * 0.01), problems: [],
   };
   if (!active) s.problems.push('silent');
+  if (active && s.rmsDb < -30) s.problems.push(`very quiet (${s.rmsDb} dBFS)`);
+  if (s.rmsDb > -13) s.problems.push(`very loud (${s.rmsDb} dBFS)`);
   if (clipped > 20) s.problems.push(`clipping (${clipped} samples)`);
   if (words >= 4 && s.wordsPerSec > 5.2) s.problems.push(`rushed or cut short (${s.wordsPerSec} words/s)`);
   if (words >= 4 && s.wordsPerSec < 1.3) s.problems.push(`runaway (${s.wordsPerSec} words/s)`);
   if (gap * 0.01 > 1.6) s.problems.push(`${s.gapSec} s pause inside`);
   if (s.leadSec > 1) s.problems.push(`${s.leadSec} s of silence before`);
-  // Speech that runs at full level into the last frame was cut off.
-  if (tailLevel > rms * 0.7 && s.tailSec < 0.02) s.problems.push('ends abruptly');
+  // Every sound clip fades out into some silence; one that is still speaking at the end was cut off.
+  if (s.tailSec < 0.03 && tailLevel > 0.006) s.problems.push('ends abruptly');
   return s;
 }
 
@@ -104,13 +105,17 @@ function spell(n: number): string {
   if (n < 20) return NUMBERS[n];
   if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? ` ${NUMBERS[n % 10]}` : '');
   if (n < 1000) return `${NUMBERS[Math.floor(n / 100)]} hundred${n % 100 ? ` ${spell(n % 100)}` : ''}`;
+  if (n < 2000 && n % 1000 >= 100) return `${NUMBERS[Math.floor(n / 100)]} hundred${n % 100 ? ` ${spell(n % 100)}` : ''}`; // sixteen hundred
   if (n < 1e6) return `${spell(Math.floor(n / 1000))} thousand${n % 1000 ? ` ${spell(n % 1000)}` : ''}`;
   return String(n);
 }
 
-/** Spellings that sound the same, so the transcriber's choice says nothing about the voice. */
+/** Words that sound the same (in the British accents of the cast), so the transcriber's choice says nothing about the voice. */
 const SAME: Record<string, string> = {
   gray: 'grey', armour: 'armor', colour: 'color', towards: 'toward', ok: 'okay', honour: 'honor', draughty: 'drafty', favourite: 'favorite', metres: 'meters', metre: 'meter',
+  cantor: 'canter', chord: 'cord', chords: 'cords', century: 'sentry', centuries: 'sentries', cause: 'cores', corps: 'core', caw: 'core', hexa: 'hexer', amenda: 'amender',
+  queued: 'cued', waived: 'waved', alright: 'allright', marvellous: 'marvelous', complimenting: 'complementing', licences: 'licenses', talk: 'torque', brewed: 'brood',
+  mourning: 'morning', dense: 'dents', paws: 'pause', ark: 'arc', kilometre: 'kilometer', kilometres: 'kilometers', centimetres: 'centimeters', practising: 'practicing',
   centre: 'center', defence: 'defense', theatre: 'theater', learnt: 'learned', whilst: 'while', programme: 'program', neighbours: 'neighbors',
 };
 
@@ -123,14 +128,14 @@ export function normalWords(text: string): string[] {
   let t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\[[^\]]*\]/g, ' ');
   for (const [re, to] of CONTRACTIONS) t = t.replace(re, to);
   t = t.replace(/(\d),(\d{3})/g, '$1$2').replace(/%/g, ' percent').replace(/\d+/g, (d) => ` ${spell(Number(d))} `);
-  return t.replace(/'/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean).map((w) => SAME[w] ?? w);
+  return t.replace(/'/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean).map((w) => SAME[w] ?? w.replace(/is(e|es|ed|ing)$/, 'iz$1'));
 }
 
 /** Levenshtein over words, on text without case, punctuation, contractions, or the way compounds are written. */
-export function wordErrors(script: string, heard: string): { wer: number; words: number } {
+export function wordErrors(script: string, heard: string): { wer: number; words: number; errors: number } {
   const a = normalWords(script);
   const b = normalWords(heard);
-  if (a.join('') === b.join('')) return { wer: 0, words: a.length }; // "sea floor" / "seafloor"
+  if (a.join('') === b.join('')) return { wer: 0, words: a.length, errors: 0 }; // "sea floor" / "seafloor"
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   let prev2: number[] = [];
   for (let i = 1; i <= a.length; i++) {
@@ -144,5 +149,5 @@ export function wordErrors(script: string, heard: string): { wer: number; words:
     prev2 = prev;
     prev = cur;
   }
-  return { wer: a.length ? prev[b.length] / a.length : 0, words: a.length };
+  return { wer: a.length ? prev[b.length] / a.length : 0, words: a.length, errors: prev[b.length] };
 }

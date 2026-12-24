@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import type { AudioApi, VoicePlayback } from '../core/engine';
 import type { DialogueLine, WavePlan } from '../core/types';
-import { HeuristicDirector, planCost } from '../director';
+import { HeuristicDirector, missionContext, planCost } from '../director';
 import { ENEMIES } from '../data';
 import { Advisor, type AdvisorLineMeta } from './advisor';
 import { progression, templateExpansion, writeExpansion } from './atlas';
@@ -115,6 +115,33 @@ describe('LlmDirector', () => {
     expect(plan.groups.filter((g) => g.kind === 'cantor')).toHaveLength(1);
     expect(planCost(plan).threat).toBeLessThanOrEqual(1000);
     expect(buildDirectorPrompt(ctx)).not.toMatch(/^cantor:/m);
+  });
+  it('adapts an authored wave instead of writing its own', async () => {
+    const waves: WavePlan[] = Array.from({ length: 12 }, (_, index) => ({
+      index, source: 'script', stratagems: [], groups: [
+        { kind: 'thrall', count: 14, interval: 1.2, delay: 0, entrance: 'A' }, { kind: 'husk', count: 3, interval: 3, delay: 8, entrance: 'A' },
+        ...(index > 6 ? [{ kind: 'crusher' as const, count: 1, interval: 3, delay: 8, entrance: 'A' }] : []),
+      ],
+    }));
+    const raw = { ...CONTEXTS.adaptive(), difficulty: 'veteran' as const, flyersSent: 4, scripted: waves[6] };
+    const ctx = missionContext(raw, { directorMode: 'adaptive', waves, bannedStratagems: ['blitz'] }, 'llm');
+    const prompt = buildDirectorPrompt(ctx);
+    expect(prompt).toContain('THE COMPOSED WAVE');
+    expect(prompt).toContain('14 thrall at A');
+    expect(prompt).toMatch(/BUDGET: \d+ threat for counter-picks/);
+    expect(prompt).toMatch(/^husk: \d+;/m);
+    expect(prompt).not.toMatch(/^(crusher|wisp|blitz): \d+;/m);
+    const reply = good({ thin: ['thrall'], groups: [{ kind: 'husk', share: 70, interval: 2, delay: 3, entrance: 'A' }, { kind: 'crusher', share: 30, delay: 0, entrance: 'A' }] });
+    const d = new LlmDirector(fakeClient(reply));
+    const plan = await d.plan(ctx);
+    expect(d.lastTrace).toMatchObject({ ok: true, source: 'llm' });
+    const own = planCost(waves[6]).threat;
+    expect(Math.abs(planCost(plan).threat - own)).toBeLessThanOrEqual(own * 0.1);
+    const count = (k: string): number => plan.groups.filter((g) => g.kind === k).reduce((n, g) => n + g.count, 0);
+    expect(count('husk')).toBeGreaterThan(3);
+    expect(count('thrall')).toBeGreaterThanOrEqual(3);
+    expect(count('thrall')).toBeLessThan(14);
+    expect(count('crusher')).toBe(0);
   });
   it('only offers what this wave may use', () => {
     const p = buildDirectorPrompt(CONTEXTS.opening());

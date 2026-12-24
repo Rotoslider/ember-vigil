@@ -5,14 +5,14 @@ import { TAU, bell, crackle, lastL, loopLfo, mkLoop, modal, qf, snap, thump, who
 
 export const TOWER_SFX: SfxDef[] = [
   // Twin autocannon: sharp crack, punchy low body, mechanical ring of the recoil sleeve.
-  def('sentry_fire', 'tower', { vars: 6, level: -20, prio: 3, max: 6, minGap: 0.035, pitchVar: 0.8, range: 80 }, (s) => {
+  def('sentry_fire', 'tower', { vars: 6, level: -20.5, prio: 3, max: 6, minGap: 0.035, pitchVar: 0.8, range: 80 }, (s) => {
     const p = s.j(1, 0.07);
     const body = thump(s, 0.16, 215 * p, 70 * p, 55, 26);
     const crack = s.sat(s.bp(s.noise('white', 0.12, dec(48)), s.j(1900, 0.15), 0.7), 3);
     const mech = modal(s, 0.14, [[s.j(1370, 0.05), 42, 0.5], [s.j(2230, 0.05), 55, 0.35], [s.j(3410, 0.05), 70, 0.2]]);
     const tail = s.lp(s.noise('pink', 0.26, ad(0.01, 16)), 1100);
     const shell = s.bp(s.noise('white', 0.02, dec(220)), s.j(5200, 0.1), 5); // casing tick
-    return s.sat(s.mix(0.28, [body, 0.45], [crack, 1.2], [snap(s, 3500), 0.9], [mech, 0.42, 0.004], [tail, 0.6, 0.01], [shell, 0.25, s.r(0.07, 0.11)]), 1.6);
+    return s.sat(s.mix(0.28, [body, 0.55], [s.lp(crack, 7000), 1], [snap(s, 3000), 0.6], [mech, 0.34, 0.004], [tail, 0.75, 0.01], [shell, 0.16, s.r(0.07, 0.11)]), 1.6);
   }),
 
   // Plasma flame cone: roaring band-passed noise, nozzle resonance, fluttering hiss, crackle.
@@ -30,7 +30,7 @@ export const TOWER_SFX: SfxDef[] = [
   }),
 
   // Focused beam ignition: zip up into the sustained tone.
-  def('lance_start', 'tower', { vars: 3, level: -21, max: 4 }, (s) => {
+  def('lance_start', 'tower', { vars: 3, level: -22, max: 4 }, (s) => {
     const D = 0.7;
     const zip = s.osc('sine', D, xsweep(s.j(170, 0.1), 932, 0.17), ad(0.008, 4.5), { fm: { ratio: 2.005, index: lsweep(6, 1.6, 0.25) } });
     const sizzle = s.hp(s.noise('white', D, ad(0.03, 6)), 5200);
@@ -85,7 +85,7 @@ export const TOWER_SFX: SfxDef[] = [
   }),
 
   // Rail slug: supersonic crack, electric zip, heavy thump, ringing rails and a long rumble.
-  def('rail_fire', 'tower', { vars: 4, level: -15, prio: 6, max: 3, minGap: 0.08, range: 140, send: 0.3 }, (s) => {
+  def('rail_fire', 'tower', { vars: 4, level: -13.5, prio: 6, max: 3, minGap: 0.08, range: 140, send: 0.3 }, (s) => {
     const D = 1.5;
     const p = s.j(1, 0.06);
     const crack = s.lp(s.sat(s.hp(s.noise('white', 0.25, dec(30)), 600), 4), 7500);
@@ -99,7 +99,7 @@ export const TOWER_SFX: SfxDef[] = [
   }),
 
   // Pile driver: clank of the hammer, deep ground thump, rolling rumble, settling debris.
-  def('quake_slam', 'tower', { vars: 4, level: -15, prio: 6, max: 3, minGap: 0.1, range: 130, send: 0.22 }, (s) => {
+  def('quake_slam', 'tower', { vars: 4, level: -14.5, prio: 6, max: 3, minGap: 0.1, range: 130, send: 0.22 }, (s) => {
     const D = 1.6;
     const p = s.j(1, 0.08);
     const clank = modal(s, 0.5, [[310 * p, 16, 0.6], [520 * p, 18, 0.5], [890 * p, 22, 0.4], [1430 * p, 28, 0.3], [2380 * p, 36, 0.15]]);
@@ -108,18 +108,19 @@ export const TOWER_SFX: SfxDef[] = [
     const rumble = s.am(s.lp(s.noise('brown', 1.5, ad(0.03, 3)), 130), 17, 0.5);
     const debris = crackle(s, 1.3, 34, 400, 3500, 260, 2, 1.8);
     const hiss = s.hp(s.noise('white', 0.3, ad(0.04, 14)), 4000); // piston exhaust
-    return s.sat(s.mix(D, [clank, 1.5], [sub, 0.8], [hit, 1.8], [rumble, 0.5], [debris, 1.1, 0.12], [hiss, 0.2, 0.05], [snap(s, 2000), 0.6]), 2);
+    return s.sat(s.mix(D, [clank, 2], [sub, 0.62], [hit, 2.6], [rumble, 0.42], [debris, 1.6, 0.12], [hiss, 0.35, 0.05], [snap(s, 2000), 0.8]), 2);
   }),
 
   // Wide-bore tube: hollow "thoomp", air blast, breech clank.
-  def('mortar_fire', 'tower', { vars: 4, level: -18, prio: 5, max: 3, range: 120 }, (s) => {
-    const D = 0.8;
+  def('mortar_fire', 'tower', { vars: 4, level: -14.5, prio: 6, max: 3, range: 130, send: 0.24 }, (s) => {
+    const D = 1;
     const p = s.j(1, 0.07);
-    const thoomp = thump(s, 0.5, 125 * p, 52, 22, 11);
+    const thoomp = thump(s, 0.7, 130 * p, 46, 18, 7);
+    const bark = s.sat(s.bp(s.noise('pink', 0.35, dec(15)), 620 * p, 1.1), 2);
     const tube = s.bp(s.noise('white', 0.4, dec(13)), 225 * p, 7);
     const blast = s.lp(s.noise('pink', 0.4, dec(18)), xsweep(3200, 500, 0.3));
     const clank = modal(s, 0.3, [[640 * p, 30, 0.4], [1120 * p, 38, 0.3], [2760 * p, 50, 0.15]]);
-    return s.sat(s.mix(D, [thoomp, 0.6], [tube, 0.9], [blast, 2.6], [clank, 0.7, 0.03], [snap(s, 2500), 0.5]), 1.8);
+    return s.sat(s.mix(D, [thoomp, 0.6], [tube, 1.1], [bark, 1.1], [blast, 2.8], [clank, 0.7, 0.03], [snap(s, 2500), 0.5]), 1.8);
   }),
 
   // Incoming shell: falling doppler whistle that cuts off at impact.
@@ -134,7 +135,7 @@ export const TOWER_SFX: SfxDef[] = [
   }),
 
   // Missile cell: ignition bang, rising roar that tears away, hiss.
-  def('javelin_launch', 'tower', { vars: 4, level: -19, prio: 5, max: 4, range: 110 }, (s) => {
+  def('javelin_launch', 'tower', { vars: 4, level: -20, prio: 5, max: 4, range: 110 }, (s) => {
     const D = 1.3;
     const ignite = s.sat(s.hp(s.noise('white', 0.12, dec(26)), 900), 3);
     const roar = whoosh(s, D, xsweep(s.j(420, 0.1), 1900, 0.7), ad(0.04, 3.2), 0.9);
@@ -159,7 +160,7 @@ export const TOWER_SFX: SfxDef[] = [
   }),
 
   // Chain lightning: ragged, stuttering arc with a hard crack and a buzzing tail.
-  def('arc_zap', 'tower', { vars: 6, level: -19, prio: 4, max: 5, minGap: 0.05, pitchVar: 1, range: 100 }, (s) => {
+  def('arc_zap', 'tower', { vars: 6, level: -20, prio: 4, max: 5, minGap: 0.05, pitchVar: 1, range: 100 }, (s) => {
     const D = s.r(0.36, 0.5);
     const arc = s.stutter(s.hp(s.noise('white', D, ad(0.002, 7)), s.j(900, 0.2)), s.r(140, 320), 0.05);
     const buzz = s.stutter(s.fold(s.osc('saw', D, (t) => s.j(115, 0.02) * (1 + 0.3 * Math.sin(TAU * 43 * t)), dec(8)), 2.5), 90, 0.2);

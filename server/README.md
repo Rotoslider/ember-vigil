@@ -51,7 +51,7 @@ The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{erro
 |---|---|
 | `GET /api/status` | Probes with 2.5 s timeouts, cached 10 s; `?refresh=1` probes again. |
 | `POST /api/chat` | Beyond the contract: `think` (default false) and `timeoutMs`; the reply has `truncated: true` if it hit `maxTokens`. 503 off, 504 timeout, 502 other failures. |
-| `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain` and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line) and `fresh: true` (new take, replaces the cached one). |
+| `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain` and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line). |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
 | `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
@@ -68,6 +68,8 @@ The contract is the comment at the bottom of `src/core/ai.ts`. Errors are `{erro
 - **Retry**: once, only when the connection fails. A browser that aborts also cancels the LLM call.
 - **TTS cues** go to the expressive engine as `[cue] text`, cut to three words (the bridge drops
   longer ones). The plain engine never sees brackets.
+- **TTS takes**: the expressive engine always gives the same clip for the same input. Lines it gets wrong have another input in
+  `config/voice-takes.json`, written by `npm run voices -- --retake 6` (docs/VOICES.md).
 - **TTS fallback**: expressive, then plain. After two failures in a row expressive rests for 60 s. A
   line spoken by the fallback, including the bridge's own, is cached as plain, so it gets its
   expressive take on a later request.

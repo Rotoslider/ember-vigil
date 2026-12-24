@@ -56,7 +56,7 @@ export const CHORUS_SFX: SfxDef[] = [
   }),
 
   // A Cantor falls: a long collapsing roar, the motif sagging out of tune, crystal organ shattering.
-  def('death_boss', 'chorus', { vars: 2, level: -14, prio: 10, max: 2, minGap: 0.5, pitchVar: 0, send: 0.4, verb: 'cathedral', range: 260 }, (s) => {
+  def('death_boss', 'chorus', { vars: 2, level: -15, dip: 0.7, prio: 10, max: 2, minGap: 0.5, pitchVar: 0, send: 0.4, verb: 'cathedral', range: 260 }, (s) => {
     const D = 5;
     const f = pts([0, 120], [0.3, 150], [1.6, 70], [3.4, 34]);
     const amp = pts([0, 0], [0.08, 1], [1.5, 0.8], [3.4, 0]);
@@ -165,7 +165,7 @@ export const CHORUS_SFX: SfxDef[] = [
   }),
 
   // Boss roar: chest-shaking growl, a shrill overtone voice and the many-voiced choir beneath.
-  def('boss_roar', 'chorus', { vars: 3, level: -14, prio: 9, max: 2, minGap: 0.5, pitchVar: 0.5, send: 0.4, verb: 'cathedral', range: 260 }, (s) => {
+  def('boss_roar', 'chorus', { vars: 3, level: -15, dip: 0.6, prio: 9, max: 2, minGap: 0.5, pitchVar: 0.5, send: 0.4, verb: 'cathedral', range: 260 }, (s) => {
     const D = 3.4;
     const p = s.j(1, 0.08);
     const f = (t: number): number => p * pts([0, 70], [0.25, 105], [1.2, 92], [2.4, 48])(t);

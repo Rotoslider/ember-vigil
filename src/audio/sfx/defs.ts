@@ -30,6 +30,8 @@ export interface SfxDef {
   range: number;
   /** Loops only: playback rate follows the game speed (footsteps, wings, flames…). */
   timeScaled: boolean;
+  /** 0–1: how far the music (and, less, the battle) steps back while this one-shot plays (moments the player must not miss). */
+  dip: number;
   /** 'ui' sounds bypass positional processing, ducking and the pause low-pass. */
   bus: 'world' | 'ui';
   render: (s: Synth, variation: number) => Rendered;
@@ -64,6 +66,7 @@ export function def(id: string, cat: SfxCategory, o: Opts, render: SfxDef['rende
     send: 0.15,
     range: 90,
     timeScaled: false,
+    dip: 0,
     bus: 'world',
     ...CAT_DEFAULTS[cat],
     ...o,

@@ -54,8 +54,8 @@ pulses), `crystal_core` (inner brighter core), `eye` (small emissive eyes).
 
 Environment:
 `concrete`, `plate_floor` (deck plating), `plate_trim`, `grating`, `pipe`, `rock`, `rock_dark`,
-`ice`, `sand_stone`, `basalt`, `lava_glow` (emissive), `foliage_a`, `foliage_b`, `bark`,
-`bio_glow` (bioluminescent emissive), `snow`, `solar_cell`, `light_strip` (emissive, driven by
+`ice`, `sand_stone`, `basalt`, `lava_glow` (emissive), `foliage_a`, `foliage_b`, `fungus` (violet cap skin), `moss` (matte, static), `bark`,
+`bio_glow` (bioluminescent emissive), `snow`, `solar_cell`, `lamp_warm` (steady warm lens), `light_strip` (emissive, driven by
 base power level), `ember` (the core itself — blazing emissive).
 
 Each material in Blender should get a reasonable Principled BSDF look (base color, metallic,

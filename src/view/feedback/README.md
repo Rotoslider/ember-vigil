@@ -13,7 +13,7 @@ The system reads `sim.state` and sim events and only calls contract APIs (vfx, a
 - `enemyFx.ts`: spawns, impacts by damage type, shields, deaths (vfx, splat, scorch, impulse, shake), pulses, burrowing,
   boss phases, footsteps (from `query.enemies.onFootfall` when present, else by stride), movement sound loops.
 - `enemyGlow.ts`: ground light pools in one instanced draw: magenta under every enemy (violet for flyers, amber for elites) and a ring in the
-  signature colour under every tower.
+  signature colour under every tower. A light field on a coarse grid measures crowding: a packed group shares its light (`CROWD_CAP`).
 - `worldFx.ts`: portal / Hearth / vent loops, creep per wave, storm strikes, gust fronts, ambience. Also gives vfx its ground sampler.
 - `stakes.ts`: power level, danger vignette, alarm and red ping, core lost / returned, victory / defeat, music, listener, game speed.
 - `economy.ts`: merged `+flux` texts, wave start / clear, interest, ability-ready cue.

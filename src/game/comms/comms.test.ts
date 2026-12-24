@@ -3,6 +3,7 @@ import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
 import { TOWERS } from '../../data';
+import { planCost } from '../../director';
 import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
 import type { Sim, SimEvent } from '../../sim';
 import { group, mkSandbox, mkSim, plan, run, runUntil } from '../../sim/testkit';
@@ -297,6 +298,28 @@ describe('WavePlanner', () => {
     expect(ai.asked).toHaveLength(0);
   });
 
+  it('holds every plan to the authored wave', async () => {
+    const waves = [0, 1, 2, 3].map((i) => ({ ...plan(i, [group('thrall', 20, 'A'), group('dart', 5, 'B'), ...(i === 3 ? [group('husk', 2, 'A')] : [])]), source: 'script' as const }));
+    const greedy = { groups: [{ kind: 'husk', count: 50, entrance: 'A' }, { kind: 'dart', count: 90, entrance: 'B' }, { kind: 'thrall', count: 80, entrance: 'B' }, { kind: 'cantor', count: 1, entrance: 'A' }] };
+    for (const mode of ['adaptive', 'unbound'] as const) for (const llm of [true, false]) {
+      const sim = mkSim({ interWaveTime: 12, scriptedWaves: waves, difficulty: 'nightmare' });
+      const plans: WavePlan[] = [];
+      const p = new WavePlanner({
+        sim, ai: fakeAi({ reply: () => greedy }), mission: { directorMode: mode, map: SAMPLE_MAP_A, waves }, useLlm: () => llm, onPlan: (x) => plans.push(x),
+      });
+      p.next();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(plans[0].source === 'llm', JSON.stringify(p.trace)).toBe(llm);
+      if (mode === 'unbound' && llm) continue; // its own wave, by the wave budget
+      const units = (x: WavePlan, kind: string): number => x.groups.filter((g) => g.kind === kind).reduce((n, g) => n + g.count, 0);
+      expect(units(plans[0], 'husk') + units(plans[0], 'cantor')).toBe(0);
+      const authored = sim.getWaveContext(0).scripted as WavePlan;
+      expect(units(authored, 'thrall')).toBe(24); // 20 on Nightmare, scaled once
+      expect(Math.abs(planCost(plans[0]).threat - planCost(authored).threat)).toBeLessThanOrEqual(0.1 * planCost(authored).threat);
+      expect(sim.getWavePlan(0)).toEqual(plans[0]);
+    }
+  });
+
   it('gives the same plan again after a rewind, and drops taunts when muted', async () => {
     const ai = fakeAi();
     const { sim, p, plans } = mk(ai, { mute: true });
@@ -386,6 +409,25 @@ describe('modules', () => {
     expect(m.alerts.some((a) => a.startsWith('New contact'))).toBe(true);
     expect(m.log.some((l) => l.kind === 'system' && l.text.includes('Sentry placed'))).toBe(true);
     expect(ai.asked).toHaveLength(0);
+  });
+
+  it('gives every alert about a place or a core its target', async () => {
+    const m = await boot(fakeAi({ llm: false }), mkMission());
+    const got: [string, unknown][] = [];
+    (m.rt.hud as unknown as { pushAlert(t: string, l: string, f?: unknown): void }).pushAlert = (t, _l, f) => { got.push([t, f]); };
+    const pad = m.sim.build('sentry', 8, 6) ?? m.sim.build('sentry', 7, 5);
+    const tower = m.sim.state.towers.find((t) => t.id === pad)!;
+    const jam = ev({ type: 'towerJammed', id: tower.id, duration: 2, source: 'hexer' });
+    const events = [
+      ev({ type: 'coreGrabbed' }), ev({ type: 'coreDropped' }), ev({ type: 'coreLost', remaining: 3 }), ev({ type: 'enemySpawn', kind: 'cantor', x: 5, z: 6 }),
+      ev({ type: 'stratagem', kind: 'burrow_strike', phase: 'warn', x: 7, z: 8 }), ev({ type: 'stratagem', kind: 'enrage', phase: 'start', x: 1, z: 1 }), jam, jam,
+    ];
+    m.mods.forEach((x) => x.onEvents(events));
+    expect(got).toEqual([
+      ['Core taken', 'core'], ['Core dropped', 'core'], ['Core lost, 3 left', 'core'], ['Cantor has entered the field', { x: 5, z: 6 }],
+      ['Stratagem: Burrow Strike', { x: 7, z: 8 }], ['Stratagem: Enrage', undefined], ['Sentry jammed', { x: tower.x, z: tower.z }],
+    ]);
+    m.mods.forEach((x) => x.dispose());
   });
 
   it('says its last words although onEnd comes before the gameOver event', async () => {

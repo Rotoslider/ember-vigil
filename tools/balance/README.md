@@ -11,16 +11,24 @@ npx tsx tools/balance/run.ts --mission study --pairs --seeds 4       # 17 maps: 
 npx tsx tools/balance/run.ts --mission study --pairs --set DIFFICULTY.veteran.enemyHp=1.35,TOWERS.rail.levels.0.cost=320
 npx tsx tools/balance/worth.ts towers  --share 0.3 --diff nightmare  # is each tower worth its cost?
 npx tsx tools/balance/worth.ts enemies --share 0.3 --diff nightmare  # does each enemy cost what it threatens?
+npx tsx tools/balance/run.ts --mission c4m3 --pairs --bosses         # how each boss ended
+npx tsx tools/balance/run.ts --mission c3m1 --diff veteran --skill competent --seeds 3 --llm
+npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 8 --json out.json && npx tsx tools/balance/report.ts out.json
 npx tsx tools/balance/run.ts --help
 ```
 
 - **Missions**: `sample`, `gen:<archetype>[:size[:seed]]`, `study`, `campaign`, or a mission id. An id loads
   `src/content/missions/authored/<id>.ts` (`map`, `waves`) when it exists; otherwise a *stand-in* is generated from the
   brief (`--stand-in` forces that). Stand-ins check the roster and pacing, not the level design.
-- **Waves**: `script` missions run as written; `adaptive` ones go through `AdaptiveDirector`, `unbound` ones through
-  `HeuristicDirector`, one wave ahead as in the game. No LLM. `--director` overrides.
+- **Waves**: exactly the game's. `play.ts` runs the game's own `WavePlanner` (`src/game/comms/planner.ts`) with the LLM off and the
+  mission's own `directorMode`; a wave is planned when the one before it starts. `balance.test.ts` checks this against the game's
+  director module. The first line of the output says what planned the waves. `--director script|adaptive|heuristic` overrides
+  (`heuristic` ignores the mission contract).
+- **`--llm`** asks the live LLM director through the real server on :8787, as the game does with the setting on. The sim stands still
+  while it thinks; the game's 15 s limit applies, and the first line counts the waves that fell back. 5 to 10 s a wave, two runs
+  at a time: use few seeds. Nothing is cached, and the LLM is not deterministic.
 - **Tech**: none by default; `--tech plausible` gives campaign missions the perks their Insight could have bought.
-- **`--set`** changes number fields of the data tables for that run only. `--tune` does the same for the bot profile.
+- **`--set`** changes number fields of the data tables (and `SIM_RULES.x`) for that run only. `--tune` does the same for the bot profile.
 - Runs are spread over worker threads: about 340 runs in 1.5 to 4 minutes on 12 cores, depending on what else is running.
   `--json file` writes full records (per wave, tower and enemy).
 - Four seeds are noisy: ±1 win and ±1 core mean nothing. Different maps vary far more than seeds do.
@@ -53,7 +61,27 @@ Nobody cheats: the levels differ in the numbers in `src/sim/bot/skills.ts` only.
 
 Use `--pairs` for exactly these five rows.
 
-## Measured (study set, 17 maps × 4 seeds, 20 waves)
+## Campaign
+
+The ladder of all 13 missions, the LLM sample and the boss measurements are in [CAMPAIGN.md](CAMPAIGN.md).
+
+## Study set today (17 maps × 4 seeds, 20 waves)
+
+Measured again on 2026-12-23 after the mission contract (counter-picks only from kinds the script has introduced, planned when
+the wave before starts) and the boss carry slow. The older tables below were taken before both.
+
+| Difficulty | Bot | wins / cores / flawless | the same without the boss slow |
+|---|---|---|---|
+| Recruit | novice | 99% / 83% / 57% | 99% / 75% / 38% |
+| Warden | competent | 100% / 91% / 78% | 100% / 87% / 66% |
+| Veteran | competent | 94% / 74% / 49% | 94% / 65% / 25% |
+| Nightmare | competent | 66% / 44% / 21% | 63% / 33% / 3% |
+| Nightmare | expert | 75% / 54% / 34% | 72% / 44% / 12% |
+
+Generated maps are easier than they were: the contract is worth about 6 points of wins on Veteran and for the competent bot on Nightmare,
+the boss slow about 4 to 11 points of cores. Veteran and Nightmare skirmishes are now above their targets.
+
+## Measured before that (study set, 17 maps × 4 seeds, 20 waves)
 
 | Difficulty | Bot | Before the patch: wins / cores / flawless | Patch alone | Shipped (patch + Crusher 108 + Wisp tier 3) |
 |---|---|---|---|---|

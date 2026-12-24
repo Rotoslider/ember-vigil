@@ -330,7 +330,7 @@ export const FRAG_SURFACE_B = /* glsl */ `
 #elif EVM_FEATURE == 14
 {
   // photovoltaic glass: blue-violet anti-reflective sheen at grazing angles
-  evmAlbedo += vec3(0.05, 0.03, 0.22) * pow(1.0 - evmNdV, 2.0) * evmCoat;
+  evmAlbedo += vec3(0.008, 0.03, 0.16) * pow(1.0 - evmNdV, 2.0) * evmCoat;
 }
 #elif EVM_FEATURE == 15
   evmThick = 0.55 + 0.45 * evmCav;

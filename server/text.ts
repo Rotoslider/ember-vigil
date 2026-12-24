@@ -1,6 +1,6 @@
 /** Pure string helpers: cache keys, store filenames, cue handling, reasoning removal. */
 import { createHash } from 'node:crypto';
-import type { TtsEngine } from './config';
+import type { ServerConfig, TtsEngine } from './config';
 
 /** Longest encoded store filename we accept (most filesystems cap names at 255 bytes). */
 const MAX_NAME = 200;
@@ -45,6 +45,17 @@ export function engineText(engine: TtsEngine, text: string, cue?: string): strin
   if (engine === 'plain') return stripCues(clean);
   const c = (cue ?? '').replace(/[[\]]/g, ' ').trim().split(/\s+/).slice(0, 3).join(' ').replace(/[,;:.]+$/, '');
   return c && !clean.startsWith('[') ? `[${c}] ${clean}` : clean;
+}
+
+export const takeKey = (speaker: string, text: string, cue?: string): string => `${speaker}|${cue ?? ''}|${text}`;
+
+/** Voice and exact input for a line. Null when nobody is cast for the speaker and there is no `system` voice. */
+export function ttsInput(cfg: ServerConfig['tts'], speaker: string, text: string, cue?: string): { voice: string; engine: TtsEngine; input: string; key: string } | null {
+  const cast = Object.hasOwn(cfg.voices, speaker) ? cfg.voices[speaker] : cfg.voices.system;
+  if (!cast) return null;
+  const take = takeKey(speaker, text, cue);
+  const input = cast.engine === 'expressive' && Object.hasOwn(cfg.takes, take) ? cfg.takes[take] : engineText(cast.engine, text, cue);
+  return { ...cast, input, key: ttsCacheKey(cast.engine, cast.voice, input) };
 }
 
 /** Remove inline thinking that some backends leave in `content`. */

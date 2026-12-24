@@ -30,8 +30,12 @@ wave is called early. A plan for a wave that has started is discarded. After a r
 | `directorMode` | With LLM (`settings.aiDirector`) | Without |
 |---|---|---|
 | `script` | as written | as written |
-| `adaptive` | LLM, sees the authored wave | `AdaptiveDirector` |
-| `unbound` | LLM, sees only authored bosses | `HeuristicDirector` (`AdaptiveDirector` if the wave has a boss) |
+| `adaptive` | LLM re-spends a share of the authored wave | `AdaptiveDirector` does |
+| `unbound` | LLM writes the wave, sees only authored bosses | as `adaptive` |
+
+The rules are not here but in `src/director/contract.ts` (`missionContext`, `baselinePlan`, `validateAdaptation`). `tools/balance`
+drives this same `WavePlanner`; `tools/balance/balance.test.ts` checks that both play the same waves. A late or useless LLM plan
+means the baseline.
 
 **Intel.** Accuracy is 1 / 0.85 / 0.7 / 0.55 by difficulty, plus 0.07 to 0.13 for each of up to three working Beacons, plus 0.05 for
 Signal Discipline. While the Chorus is thinking, the HUD says so and shows no preview. Fog of War shows nothing. VESTA reads the

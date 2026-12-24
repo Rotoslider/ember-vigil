@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { MaterialLibraryApi } from '../core/engine';
 import { TextureForge } from './gen/textureForge';
 import { FALLBACK_NAME, PALETTE, PALETTE_NAMES, type MatSpec, type ProjectionSpace } from './palette';
+import { Composite, compositeFamily, type CompositeFamily, type PartSpin } from './composite';
 import { createShadowMaterial } from './shader/shadow';
 import { patchMaterial, type ShaderFlags, type UniformMap } from './shader/patch';
 
@@ -54,6 +55,8 @@ export interface EvMaterialInfo {
   toFx(): THREE.Material;
   /** Shadow-pass twin for `mesh.customDepthMaterial`; undefined when three's default is right. */
   shadowMaterial(): THREE.Material | undefined;
+  /** The shared many-in-one material that can draw this one, and its row there (see composite.ts); null when none can. */
+  composite(spin?: PartSpin): { material: THREE.Material; row: number } | null;
 }
 
 export interface MaterialLibraryUniforms {
@@ -103,6 +106,7 @@ export class MaterialLibrary implements MaterialLibraryApi {
   };
   readonly forge: TextureForge;
   private cache = new Map<string, THREE.MeshPhysicalMaterial>();
+  private composites = new Map<CompositeFamily, Composite>();
   private warned = new Set<string>();
   private impulseState: ImpulseState[] = [{ amp: 0, age: 0 }, { amp: 0, age: 0 }, { amp: 0, age: 0 }, { amp: 0, age: 0 }];
   private impulseNext = 0;
@@ -198,7 +202,7 @@ export class MaterialLibrary implements MaterialLibraryApi {
       evmPower: this.uniforms.powerLevel,
       evmTint2: { value: new THREE.Color(s.color2 ?? 0x000000) },
       evmPbr: { value: v4(s.cavityMetal ?? 0, 0, s.roughAdd ?? 0, s.normalScale ?? 1) },
-      evmScales: { value: v4(s.scale, s.microScale ?? 7.3, s.grungeScale ?? (space === 'world' ? 0.19 : 0.95), s.macroScale ?? (space === 'world' ? 0.035 : 0.3)) },
+      evmScales: { value: v4(s.scale, s.microScale ?? 7.3, s.grungeScale ?? (space !== 'object' ? 0.19 : 0.95), s.macroScale ?? (space !== 'object' ? 0.035 : 0.3)) },
       evmEdge: { value: e ? v4(e.gain, e.noise, e.threshold, e.softness) : v4(0, 0, 9, 1) },
       evmEdgeColor: { value: e ? colorV4(e.color, e.metalness, e.colorGain ?? 1) : v4() },
       evmEdgeB: { value: e ? v4(e.roughness, e.multiply ? 1 : 0, e.scratch, e.primer) : v4() },
@@ -223,6 +227,7 @@ export class MaterialLibrary implements MaterialLibraryApi {
       wind: !!s.wind,
       backlight: !!s.sss,
       fx,
+      rigid: space === 'rigid',
     };
     patchMaterial(mat, flags, u);
     let shadow: THREE.MeshDepthMaterial | undefined;
@@ -231,10 +236,26 @@ export class MaterialLibrary implements MaterialLibraryApi {
       castShadow: s.castShadow ?? !s.transparent,
       toFx: () => (fx ? mat : this.resolve(name, { ...opts, space, fx: true })),
       shadowMaterial: () => (flags.fx || flags.wind ? (shadow ??= createShadowMaterial(flags, u)) : undefined),
+      composite: (spin) => {
+        const family = fx || s.transparent || space === 'rigid' ? null : compositeFamily(name);
+        if (!family) return null;
+        const c = this.compositeOf(family, u);
+        return { material: c.material, row: c.row(mat, s, space, u, spin) };
+      },
     };
     mat.userData.ev = info;
     mat.userData.evUniforms = u;
     return mat;
+  }
+
+  private compositeOf(family: CompositeFamily, u: UniformMap): Composite {
+    let c = this.composites.get(family);
+    if (!c) {
+      const shared: UniformMap = {};
+      for (const k of ['evmGrunge', 'evmMicro', 'evmTime', 'evmPower', 'evmWind', 'evmImpulse']) shared[k] = u[k];
+      this.composites.set(family, c = new Composite(family, this.forge, shared));
+    }
+    return c;
   }
 
   /** The FX-capable twin (per-instance flash / dissolve / tint / cloak / glow) of a library material. */
@@ -310,6 +331,8 @@ export class MaterialLibrary implements MaterialLibraryApi {
   dispose(): void {
     for (const m of this.cache.values()) m.dispose();
     this.cache.clear();
+    for (const c of this.composites.values()) c.dispose();
+    this.composites.clear();
     this.forge.dispose();
   }
 }

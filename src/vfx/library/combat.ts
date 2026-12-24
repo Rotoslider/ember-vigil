@@ -5,14 +5,15 @@ import { COL } from './types';
 
 /** Layered explosion: flash → fireball → dark smoke → sparks/debris → shockwave → scorch → light. */
 export function explosion(R: number, opts: { carriers?: number; crater?: boolean; shake?: number; pulse?: number } = {}): EffectDef {
-  const n = (v: number): number => Math.max(1, Math.round(v));
+  const n = (v: number): number => Math.max(1, Math.round(v)), big = R > 2;
   return {
     color: 0xffb060, radius: R,
     emitters: [
-      { p: T.FLASH_T, tint: true, n: 1, life: 0.14, size: R * 3.4, y: R * 0.25 },
-      { p: T.STAR_T, tint: true, n: 1, life: 0.12, size: R * 5.2, y: R * 0.25 },
-      { p: T.HALO_T, tint: true, n: 1, life: 0.5, size: R * 6, y: R * 0.3 },
-      { p: T.GROUND_GLOW_T, tint: true, n: 1, life: 0.7, size: R * 6.5, onGround: true, rot: 0 },
+      // the flash is one or two frames; after that the fireball has to carry the picture by its shape, not by clipping
+      { p: T.FLASH_T, tint: true, n: 1, life: 0.09, size: R * 2.5, y: R * 0.25, alpha: big ? 0.55 : 0.75 },
+      { p: T.STAR_T, tint: true, n: 1, life: 0.09, size: R * 4.4, y: R * 0.25, alpha: big ? 0.5 : 0.7 },
+      { p: T.HALO_T, tint: true, n: 1, life: 0.4, size: R * 5, y: R * 0.3, alpha: big ? 0.35 : 0.6 },
+      { p: T.GROUND_GLOW_T, tint: true, n: 1, life: 0.7, size: R * 6, onGround: true, rot: 0 },
       // fireball: a rising core plus a wider low burst
       { p: T.FIRE, n: n(7 + R * 4), shape: 'sphere', rad: [0, R * 0.3], cone: [0, 70], speed: [R * 1.0, R * 3.6], up: [R * 0.3, R * 1.2], life: [0.6, 1.05], size: [R * 0.85, R * 1.5], y: R * 0.25, spin: 0.8 },
       { p: T.FIRE, n: n(5 + R * 3), shape: 'sphere', rad: [0, R * 0.3], cone: [55, 95], speed: [R * 2.2, R * 5], life: [0.45, 0.8], size: [R * 0.6, R * 1.05], y: R * 0.2, spin: 0.8 },
@@ -38,7 +39,7 @@ export function explosion(R: number, opts: { carriers?: number; crater?: boolean
     }] : undefined,
     rings: [{ radius: R * 3.4, life: 0.42, color: 0xffd2a0, distortion: 1 }],
     decals: [{ id: opts.crater ? 'crater' : 'scorch', size: R * (opts.crater ? 1.9 : 1.6), life: 45 }],
-    lights: [{ color: 'tint', intensity: 420 * R * R, radius: 6 + R * 7, life: 0.55, y: R * 0.6 }],
+    lights: [{ color: 'tint', intensity: 300 * Math.pow(R, 1.45), radius: 6 + R * 7, life: 0.45, y: R * 0.6 }],
     shake: opts.shake, pulse: opts.pulse,
   };
 }
@@ -144,8 +145,8 @@ export const COMBAT: Record<string, EffectDef> = {
       { p: T.HEAT, rate: 10, shape: 'line', rad: [1, 8], speed: [0.2, 1], life: [0.5, 0.9], size: [1.6, 2.6] },
     ],
     lights: [
-      { color: 'tint', intensity: 260, radius: 13, life: 0, fwd: 2.5, flicker: 0.45 },
-      { color: 'tint', intensity: 180, radius: 12, life: 0, fwd: 6.5, flicker: 0.6 },
+      { color: 'tint', intensity: 130, radius: 13, life: 0, fwd: 2.5, flicker: 0.45 },
+      { color: 'tint', intensity: 100, radius: 12, life: 0, fwd: 6.5, flicker: 0.6 },
     ],
   },
   burn_small: {

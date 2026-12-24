@@ -28,6 +28,10 @@ the node or an ancestor, then animated rig names (yaw, pitch, barrel, spin, anim
 the palette default. AssetStore tags towers, enemies, drones, projectiles and ember cores as 'object'. When moving any
 other prop, or instancing one that moves, ask for `get(name, { space: 'object' })`.
 
+A third space, `rigid`, sticks to the object like `object` but keeps the pattern's size in metres however much the
+instance is scaled (asteroids: `get('basalt', { space: 'rigid' })`). The `tinted` twin that static scenery is drawn with
+does the same and seeds its pattern by place, so re-packed instances keep their look.
+
 **Vertex masks** need a vec4 `color` attribute; without one a mesh renders unworn (AO 1). For procedural geometry use
 `bakeVertexMasks(geometry)`. AssetStore widens vec3 exports.
 
@@ -60,9 +64,19 @@ fx.commit();                                          // once per frame
   `mesh.customDepthMaterial = (mat.userData.ev as EvMaterialInfo).shadowMaterial()` so shadows sway too.
 - Directional and spot shadows only; point-light shadows ignore wind, dissolve and cloak.
 
+## Many materials in one draw (composite.ts)
+
+`mergeComposites(parts)` joins the parts of a model whose palette materials run the same shader with other numbers. The numbers
+sit in a data texture (one row per material), the texture sets in an array texture, and the vertex attribute `aEvMat` picks the row.
+The surface code is the library's own, rewritten by `compositeSurface()` in `shader/patch.ts`: a new `#if EVM_FEATURE` block needs
+its feature listed in `FAMILY_FEATURES` there. Two families: `hard` (paint, metal, lamps, screens) and `flora` (leaves, bark, moss,
+glow caps, dark rock). Glass, ice, snow, basalt, solar cells and everything with per-object FX stay separate draws.
+Parts below a `spin*` node keep turning (`PartSpin`: fans go round, slow parts sway because their shadow is baked).
+Pass `groupAttribute: 'aEvMat'` to `requestLods`, so every material keeps its outline.
+
 ## Files
 
-`palette.ts` (all looks as data; tune here), `gen/` (texture sets), `shader/` (vertex, fragment, shadow, patch),
+`palette.ts` (all looks as data; tune here), `composite.ts`, `gen/` (texture sets), `shader/` (vertex, fragment, shadow, patch),
 `instancing.ts`, `vertexMasks.ts`, `studioEnv.ts` (neutral env map for dev pages).
 To add a material: one entry in `palette.ts`; to add a surface: one entry in `gen/surfaces*.ts`.
 

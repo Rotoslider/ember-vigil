@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CELL, LEVEL_H } from '../../core/types';
 import { Rng } from '../../core/util';
-import { materialTwin } from '../../materials';
+import { materialTwin, mergeComposites } from '../../materials';
 import { BLOCK_PIECES, type Kit } from './kit';
 import { PlatformGrid, SIDE_DX, SIDE_DZ, sideAngle } from './grid';
 import { SKIRT_H } from './procEdge';
@@ -282,6 +282,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
   group.name = 'platform_kit';
   const color = new THREE.Color();
   const mat4 = new THREE.Matrix4();
+  const owned: THREE.BufferGeometry[] = [];
   let drawCalls = 0, instances = 0, triangles = 0;
   const statics = new Map<string, { material: THREE.Material; cast: boolean; geos: THREE.BufferGeometry[] }>();
   for (const [name, list] of b.lists) {
@@ -291,10 +292,14 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
     const cast = !NO_SHADOW.has(name);
     instances += count;
     triangles += piece.triangles * count;
-    if (count <= STATIC_MAX) {
+    // all plain paint and metal of a piece in one draw (materials/composite.ts)
+    const { parts } = mergeComposites(piece.parts);
+    for (const p of parts) if ('composite' in p) owned.push(p.geometry);
+    // turning parts pivot about a point of the piece, which only an instance transform keeps
+    if (count <= STATIC_MAX && !parts.some((p) => p.spin)) {
       for (let i = 0; i < count; i++) {
         mat4.fromArray(list.m, i * 16);
-        for (const part of piece.parts) {
+        for (const part of parts) {
           const key = `${part.material.uuid}:${cast && part.castShadow ? 1 : 0}`;
           let st = statics.get(key);
           if (!st) {
@@ -307,7 +312,7 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
       continue;
     }
     const tinted = list.tint.some((t) => t !== 1);
-    for (const part of piece.parts) {
+    for (const part of parts) {
       const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, tinted ? 'tinted' : 'instanced'), count);
       im.name = `kit:${name}:${part.material.name}`;
       (im.instanceMatrix.array as Float32Array).set(list.m);
@@ -324,7 +329,6 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
       drawCalls++;
     }
   }
-  const owned: THREE.BufferGeometry[] = [];
   for (const st of statics.values()) {
     const merged = st.geos.length === 1 ? st.geos[0] : mergeGeometries(st.geos, false);
     const geos = merged ? [merged] : st.geos;

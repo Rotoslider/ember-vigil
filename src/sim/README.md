@@ -161,9 +161,13 @@ bearer's `enemyId`, `enrage` when the threshold is crossed, `relay_runners` when
 - **Waves**: a wave clears when nothing is alive or pending; loose cores may still be drifting home
   (they cannot be taken with no enemy on the field). `flawless` = no core lost in the wave.
   Unit-bringing stratagems scheduled after the field is empty fire at once; the others are dropped.
-- **Plans**: explicit `setWavePlan` > `scriptedWaves` (counts × `difficulty.enemyCount` ×
-  `waveBudgetMult`, elite rolls for groups without an `elite` flag) > built-in fallback planner.
-  `WaveContext.scripted` is already scaled. `entrances[].pathLength` is in cells.
+- **Plans**: explicit `setWavePlan` (verbatim) > `scriptedWaves` > built-in fallback planner. Authored waves go through
+  `authoredWave()` of `src/data` once, when they are resolved: difficulty gates, counts × `difficulty.enemyCount` ×
+  `waveBudgetMult` to the nearest unit, elite rolls for groups without an `elite` field. So `wavePreview`,
+  `WaveContext.scripted` and the spawn agree, and nothing is rolled at the spawn. Never scale `WaveContext.scripted` again.
+- **Bosses with cores** walk 20% slower for each one (`SIM_RULES.bossCarrySlow`), on top of the carrier speed. Towers do
+  not prefer carriers by default; a test with that changed nothing (tools/balance/CAMPAIGN.md).
+  `entrances[].pathLength` is in cells.
 - **Effects**: every key of `src/data/effects.ts` is read (see `sim.ts`, `towers.ts`, `enemies.ts`,
   `waves.ts`, `zones.ts`); `night` and `fogOfWar` are surfaced as `state.night` / `state.fogOfWar`
   (+ `enemy.visible`) for the view.

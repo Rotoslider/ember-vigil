@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { WorldBuildContext } from '../../core/engine';
-import { materialTwin } from '../../materials';
+import { materialTwin, mergeComposites, type EvMaterialInfo, type MaterialLibrary } from '../../materials';
 import { ShadowBake, StaticLods } from '../staticMeshes';
 import { CELL, LEVEL_H, levelAt, type MapDef } from '../../core/types';
 import { hashString, Rng } from '../../core/util';
@@ -51,10 +51,12 @@ export async function buildOrbital(
   const bake = new ShadowBake(ctx.quality);
   const instanced = (v: PropVariant, list: THREE.Matrix4[], name: string, shadow = true): THREE.InstancedMesh[] => {
     const out: THREE.InstancedMesh[] = [];
-    for (const part of v.parts) {
+    const moving = name === 'asteroids';
+    for (const part of v.parts) disposables.push(part.geometry);
+    if (!list.length) return out;
+    for (const part of moving ? v.parts : mergeComposites(v.parts).parts) {
       disposables.push(part.geometry);
-      if (!list.length) continue;
-      const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, 'tinted'), list.length);
+      const im = new THREE.InstancedMesh(part.geometry, materialTwin(part.material, moving ? 'moving' : 'tinted'), list.length);
       im.name = name;
       list.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color().setScalar(rng.range(0.85, 1.1))); });
       im.castShadow = shadow;
@@ -78,6 +80,11 @@ export async function buildOrbital(
   await Promise.all(preset.props.map(async (r, i) => {
     sets.set(r.id, await resolveVariants(r, ctx, pal, seed + i * 101, r.id === 'asteroid' ? matRock : matStation, matStation));
   }));
+  // tumbling rocks carry their pattern with them, at the same grain on a pebble and on a mountain
+  for (const v of sets.get('asteroid') ?? []) for (const p of v.parts) {
+    const ev = p.material.userData.ev as EvMaterialInfo | undefined;
+    if (ev) p.material = (ctx.materials as MaterialLibrary).get(ev.name, { space: 'rigid' });
+  }
   const setOf = (id: string): PropVariant[] => sets.get(id) ?? [];
 
   // ── keel: lattice under every deck cell

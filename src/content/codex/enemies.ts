@@ -112,7 +112,7 @@ export const ENEMY_ENTRIES: Record<EnemyKind, EnemyEntry> = {
   cantor: {
     title: 'Cantor', subtitle: 'The one that speaks', author: 'VESTA',
     body: [
-      'It is the size of a chapel, and there are organ pipes grown out of its back. When the Chorus wishes to say something aloud, it says it with this. A Cantor carries three cores, and it has never been seen to hurry.',
+      'It is the size of a chapel, and there are organ pipes grown out of its back. When the Chorus wishes to say something aloud, it says it with this. A Cantor carries three cores, and it has never been seen to hurry. With each core that it takes it walks more slowly still, so a Cantor on its way out is not yet a Cantor that has escaped.',
       'It is shielded, and the shield is renewed at each stage of its injury, along with a call for escorts. Plan for all of the stages. Keep an Arc or two charged for the shield, keep your strongest strike for the moment that the shield falls, and do not let it reach the cage with nothing in its hands.',
       'It will talk to you while you are killing it. It will be courteous. I advise answering, if only because it so plainly expects you to, and it seems to do no harm.',
       'Destroying one does not destroy the voice. It said so itself, with what I can only call good humour.',
@@ -123,7 +123,7 @@ export const ENEMY_ENTRIES: Record<EnemyKind, EnemyEntry> = {
     body: [
       'Six wings, and a ring of crystal that hangs behind the head without touching it. The Seraph had been circling in its sleep above Hearth Nine for nine years when we arrived. There is a groove in the clouds.',
       'It drops silence. Every eight seconds or so the ring flares and the towers beneath it stop. A battery built all in one place will go quiet all at once. Spread the missiles out, so that there is always one that it is not above.',
-      'It can carry two cores, and leave by a road that you cannot block. Javelins first, Arcs for the shield, and everything else that can look up.',
+      'It can carry two cores, and leave by a road that you cannot block, though each core weighs on its wings. Javelins first, Arcs for the shield, and everything else that can look up.',
       'I had thought that it was guarding the place. Now I think that it had simply been told to wait there, and that nobody had thought to go back and tell it to stop.',
     ],
   },

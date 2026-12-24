@@ -40,14 +40,14 @@ const orbitalScript: FxScript = (rt, I, phase, dt) => {
   rt.beamSet(s[0], I.x + s[3] * 6, gy + SKY, I.z + s[4] * 6, I.x, gy, I.z, inten, Math.max(0.01, width));
   if (t >= T_LOCK && s[7] < 1) {
     s[7] = 1;
-    rt.screenFlash('#cfeaff', 0.22, 0.2);
+    rt.screenFlash('#cfeaff', 0.12, 0.14);
     rt.shake(0.45);
     rt.screenPulse(0.6);
     rt.ring(I.x, gy, I.z, 16 * I.scale, 0.6, 0xbfe9ff, 1, 2);
-    rt.flashLight(I.x, gy + 3, I.z, 0xcfeaff, 9000, 70, 0.5);
+    rt.flashLight(I.x, gy + 3, I.z, 0xcfeaff, 3600, 60, 0.35);
   }
   if (t >= T_LOCK && t < T_LOCK + T_SWEEP + 0.05) {
-    if (Math.floor(t * 14) !== Math.floor((t - dt) * 14)) rt.flashLight(I.x, gy + 2, I.z, 0xffc070, 3200, 34, 0.2);
+    if (Math.floor(t * 14) !== Math.floor((t - dt) * 14)) rt.flashLight(I.x, gy + 2, I.z, 0xffc070, 1500, 34, 0.2);
     const travelled = (k * 2) * s[5];
     if (travelled - s[6] > 2.4 * I.scale || s[6] < -1e8) {
       s[6] = travelled;
@@ -199,9 +199,9 @@ export const WORLD: Record<string, EffectDef> = {
   lightning_strike: {
     color: 0xbfdcff, radius: 5,
     emitters: [
-      { p: T.STAR_T, tint: true, n: 1, life: 0.2, size: 9, y: 0.5 },
-      { p: T.FLASH_T, n: 1, life: 0.22, size: 5, y: 0.8 },
-      { p: T.HALO_T, tint: true, n: 1, life: 0.5, size: 15, y: 1.5, alpha: 0.7 },
+      { p: T.STAR_T, tint: true, n: 1, life: 0.12, size: 8, y: 0.5, alpha: 0.7 },
+      { p: T.FLASH_T, n: 1, life: 0.12, size: 3.6, y: 0.8, alpha: 0.7 },
+      { p: T.HALO_T, tint: true, n: 1, life: 0.5, size: 13, y: 1.5, alpha: 0.35 },
       { p: T.GROUND_GLOW_T, tint: true, n: 1, life: 0.6, size: 16, alpha: 0.6, onGround: true },
       { p: T.SPARK, n: 60, cone: [0, 80], speed: [5, 20], life: [0.5, 1.4], size: [0.05, 0.1], y: 0.2 },
       { p: T.SPARK_T, tint: true, n: 40, cone: [0, 85], speed: [8, 26], life: [0.3, 0.8], size: 0.05, y: 0.2 },
@@ -217,8 +217,8 @@ export const WORLD: Record<string, EffectDef> = {
     ],
     rings: [{ radius: 7, life: 0.4, color: 'tint', distortion: 1.2 }],
     decals: [{ id: 'scorch', size: 2.8, life: 45 }],
-    lights: [{ color: 'tint', intensity: 2600, radius: 60, life: 0.45, y: 3 }, { color: 'tint', intensity: 1500, radius: 40, life: 0.25, y: 8, delay: 0.09 }],
-    flash: ['#dfeaff', 0.3, 0.18], shake: 0.25, duration: 0.12,
+    lights: [{ color: 'tint', intensity: 1300, radius: 60, life: 0.35, y: 3 }, { color: 'tint', intensity: 900, radius: 40, life: 0.2, y: 8, delay: 0.09 }],
+    flash: ['#dfeaff', 0.16, 0.14], shake: 0.25, duration: 0.12,
   },
   ember_spark: {
     color: COL.fire,

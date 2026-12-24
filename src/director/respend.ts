@@ -17,6 +17,8 @@ const cunning = (ctx: Pick<WaveContext, 'difficulty'>): number => DIFFICULTY[ctx
 export const threatOf = (groups: readonly SpawnGroup[]): number => groups.reduce((s, g) => s + groupCost(g), 0);
 const fighting = (groups: readonly SpawnGroup[]): number => threatOf(groups.filter((g) => !isBoss(g.kind)));
 
+const unitsIn = (groups: readonly SpawnGroup[]): number => groups.reduce((s, g) => s + g.count, 0);
+
 /** Share of the authored threat (bosses not counted) a director may re-spend: 12 / 30 / 45 / 57% by difficulty. */
 export const respendShare = (ctx: Pick<WaveContext, 'difficulty'>): number => 0.6 * cunning(ctx);
 
@@ -87,15 +89,31 @@ export function respend(
   const seconds = Math.max(maxWaveDuration(ctx.waveIndex), ...script.groups.map(groupEnd));
   const offset = Math.min(8, Math.max(...kept.map((g) => g.delay)) * 0.25);
   for (const g of counter) g.delay = round2(g.delay + offset);
-  const grown = [...kept, ...counter];
-  fillBudget(grown, total, { groupCap: PLAN_LIMITS.maxGroupCount });
-  const groups = capFirstFlight(grown, total, ctx, issues);
-
-  const cap = Math.max(PLAN_LIMITS.maxEnemies, script.groups.reduce((s, g) => s + g.count, 0));
-  for (let over = groups.reduce((s, g) => s + g.count, 0) - cap; over > 0; over--) {
-    const big = groups.filter((g) => !isBoss(g.kind)).reduce((a, b) => (b.count > a.count ? b : a));
-    big.count--;
+  // Too many bodies for one wave: the counter-picks give way, not the author.
+  const cap = Math.max(PLAN_LIMITS.maxEnemies, unitsIn(script.groups));
+  const fit = (): void => {
+    for (let over = unitsIn(kept) + unitsIn(counter) - cap; over > 0; over--) {
+      const big = counter.reduce((a, b) => (b.count > a.count ? b : a));
+      if (big.count > 1) big.count--;
+    }
+  };
+  fit();
+  // Change goes to the counter-picks, what they cannot use back to the author's groups, never beyond their own size.
+  fillBudget(counter, purse, { groupCap: PLAN_LIMITS.maxGroupCount });
+  fit();
+  let left = purse - threatOf(counter);
+  for (let grew = true; grew; ) {
+    grew = false;
+    kept.forEach((g, i) => {
+      const unit = unitThreat(g.kind, g.elite);
+      if (unit > left || g.count >= script.groups[i].count || unitsIn(kept) + unitsIn(counter) >= cap) return;
+      g.count++;
+      left -= unit;
+      grew = true;
+    });
   }
+  const groups = capFirstFlight([...kept, ...counter], total, ctx, issues);
+
   for (const g of groups) {
     if (groupEnd(g) <= seconds) continue;
     if (g.count > 1) g.interval = Math.min(g.interval, Math.max(minInterval(g.kind), Math.floor((100 * seconds) / (g.count - 1)) / 100));

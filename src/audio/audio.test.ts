@@ -1,6 +1,6 @@
 /** Numeric checks of the synthesized bank: nobody can listen in CI, so measure every sound instead. */
 import { describe, expect, it } from 'vitest';
-import { analyze } from './analysis';
+import { analyze, measureLoudness, spectrumStats, truePeak } from './analysis';
 import { BIOMES_MUSIC, GROOVES, STATES, STINGERS } from './music/data';
 import { BANK_PEAK, SFX_DEFS, SFX_IDS, SFX_LOOP_IDS, renderSfx } from './sfx/index';
 import { cantorLayers, trimAndNormalize } from './voicedsp';
@@ -40,6 +40,37 @@ describe('sfx bank', () => {
 
   it('is deterministic', () => {
     expect(renderSfx('arc_zap', 1).channels[0]).toEqual(renderSfx('arc_zap', 1).channels[0]);
+  });
+});
+
+describe('mix balance of the bank', () => {
+  const level = (id: string): number => SFX_DEFS[id].level;
+  it('ranks weapons by size and keeps the interface under them', () => {
+    const heavy = Math.min(...['rail_fire', 'mortar_fire', 'quake_slam', 'orbital_strike'].map(level));
+    const light = Math.max(...['sentry_fire', 'arc_zap', 'javelin_launch', 'lance_start'].map(level));
+    expect(heavy - light).toBeGreaterThan(3);
+    for (const id of ['ui_hover', 'ui_click', 'ui_back', 'ui_error', 'ui_confirm', 'flux_tick']) expect(level(id), id).toBeLessThan(level('sentry_fire') - 6);
+  });
+  it('has no effect that lives above 8 kHz or in one narrow band of the 2-5 kHz range', () => {
+    for (const id of SFX_IDS) {
+      const m = spectrumStats(renderSfx(id, 0).channels, 48000);
+      expect(m.bands[3], id).toBeLessThan(0.5);
+      expect(m.harshShare > 0.3 && m.harshProminence > 12, id).toBe(false);
+    }
+  }, 60000);
+});
+
+describe('loudness meters', () => {
+  const sr = 48000;
+  const sine = (f: number, amp: number, phase = 0): Float32Array => Float32Array.from({ length: sr * 4 }, (_, i) => amp * Math.sin((2 * Math.PI * f * i) / sr + phase));
+  it('reads the BS.1770 reference tones', () => {
+    // 997 Hz at 0 dBFS in one channel is −3.01 LKFS; the same tone in both channels at −20 dBFS is −20 LUFS
+    expect(measureLoudness([sine(997, 1)], sr).integrated).toBeCloseTo(-3.01, 1);
+    expect(measureLoudness([sine(997, 0.1), sine(997, 0.1)], sr).integrated).toBeCloseTo(-20, 1);
+  });
+  it('finds inter-sample peaks', () => {
+    // a quarter-rate sine sampled 45° off its crest: samples reach 0.707, the wave reaches 1
+    expect(truePeak([sine(12000, 1, Math.PI / 4)])).toBeGreaterThan(0.97);
   });
 });
 

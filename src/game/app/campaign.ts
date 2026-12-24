@@ -85,10 +85,11 @@ export function buildMission(script: MissionScript, authored?: AuthoredMission):
       map = undefined;
     }
   }
+  const drawn = !!map;
   // Authored waves name the gates of the authored map; they cannot be used on another one.
   const own = map && authored?.waves?.length ? authored.waves : undefined;
   map ??= mapFromBrief(script);
-  return withoutCalderaFog(missionFromScript(script, map, own ?? wavesFromBrief(script, map)));
+  return withoutCalderaFog(missionFromScript(script, map, own ?? wavesFromBrief(script, map), drawn));
 }
 
 export function buildCoreCampaign(authored: Record<string, AuthoredMission> = {}): CampaignDef {

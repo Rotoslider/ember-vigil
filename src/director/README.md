@@ -12,7 +12,11 @@ Imports `src/core` and `src/data` only. Tests: `npx vitest run src/director`.
 | `HeuristicDirector` | Adaptive opponent without an LLM |
 | `ScriptedDirector` | `ctx.scripted` verbatim, else heuristic |
 | `AdaptiveDirector` | Authored wave with a cunning-scaled share re-spent on counter-picks |
-| `scaleScriptedPlan(plan, difficulty, extra?)` | Applies `DifficultyDef.enemyCount` to an authored plan |
+| `missionContext(ctx, mission, 'baseline' \| 'llm')` | The sim's report narrowed to what the mission allows |
+| `baselinePlan(ctx, mission)` | The wave without the LLM, by `directorMode`. Pass the sim's context |
+| `validateAdaptation(raw, ctx) → { plan, issues, ok }` | LLM reply → authored wave with legal counter-picks. Never throws |
+| `authoredRoster`, `isRest`, `stratagemKinds`, `respendShare`, `respendPurse`, `maxAddedStratagems` | The pieces of the contract |
+| `scaleScriptedPlan(plan, difficulty, extra?)` | An authored plan as it runs at a difficulty, for tools without a sim |
 | `generateScriptedWaves(opts) → WavePlan[]` | Baseline script |
 | `describePlan(plan)`, `previewOf(plan, accuracy, rng)`, `totalEnemies(plan)` | Logs/LLM text, Warden intel, unit count |
 | `analyzeDefense(ctx) → DefenseProfile` | Named insights, per-kind weakness, lane appeal (useful in an LLM prompt or for advisor intel) |
@@ -29,6 +33,28 @@ const { plan, issues, ok } = reply?.json
   : { plan: new HeuristicDirector().plan(ctx), issues: ['timeout'], ok: false };
 ```
 
+## The mission contract (`contract.ts`, `respend.ts`)
+
+`MissionDef.directorMode` binds every director; the game's `WavePlanner`, the LLM and `tools/balance` all go through here.
+
+| Mode | LLM off, late or useless | LLM on |
+|---|---|---|
+| `script` | as written | as written |
+| `adaptive` | `AdaptiveDirector` | `validateAdaptation()` |
+| `unbound` | `AdaptiveDirector` | `validateWavePlan()`: its own wave, inside `ctx.budget`, around authored bosses |
+
+`respend()` is the only code that changes an authored wave, for both directors:
+- At most 12 / 30 / 45 / 57% (Recruit to Nightmare) of the authored threat without bosses is taken out of the author's groups and
+  spent on counter-picks. A fifth of every group and at least one unit stays; supports and bosses are not touched, nor is the
+  timing of what stays.
+- The total stays the author's, whatever the generic budget says (±10% is enforced; exceptions fall back to the script).
+  A rest therefore stays a rest, and gets no stratagem that brings units (rest = under half the wave budget).
+- Counter-picks come from `ctx.roster`: kinds the authored waves have brought up to this one, on this difficulty. Unlock tiers do not
+  apply. Stratagems that would bring an unseen kind (Air Raid, Burrow Strike, Relay Runners, Decoy) wait as well.
+- The first-flight cap applies to the finished wave.
+- Authored stratagems always play. Up to 1 / 2 / 3 / 4 are added from what the stratagem budget leaves, none on a wave with
+  `lockStratagems`, never one from `bannedStratagems`.
+
 ## Rules that are easy to miss
 
 - **First flight.** Until the mission has sent its first flyer, `legalizeGroups(…, ctx)` caps the flyers of a wave
@@ -36,9 +62,8 @@ const { plan, issues, ok } = reply?.json
   Heuristic, adaptive and LLM plans all pass through it; `ScriptedDirector` stays verbatim. "Ever sent" is
   `ctx.flyersSent`, which the sim fills: `enemyPerformance` covers the last wave only and is just the fallback.
   Pass `ctx` to `previewOf` as well, so those flyers are always announced, with their true count.
-- **Difficulty scaling happens once.** `ctx.scripted` must already be scaled:
-  `scaleScriptedPlan(mission.waves[w], difficulty)`. The runner must not scale what a director
-  returns, whatever its `source`. `generateScriptedWaves` budgets already include the difficulty;
+- **Difficulty scaling happens once**, in `authoredWave()` of `src/data`, which the sim calls. `ctx.scripted` from the sim is already
+  scaled, gated and rolled for elites. Do not scale it again, nor what a director returns. `generateScriptedWaves` budgets already include the difficulty;
   pass `'warden'` if the result will go through `scaleScriptedPlan`.
 - **`ok: false`** means the reply was unusable and `plan` is the heuristic one (`source: 'heuristic'`).
   Ordinary repairs keep `ok: true` and are listed in `issues`.
@@ -71,11 +96,8 @@ const { plan, issues, ok } = reply?.json
    group's walk; tower-targeting ones only pick towers on the lane that group uses.
 4. `reasoning` and `taunt` are built only from insights the final plan acts on.
 
-`AdaptiveDirector` re-spends 12 / 30 / 45 / 57% of the scripted threat at most. It keeps at least one unit
-of every authored group and all bosses, supports and stratagems. With nothing learned it returns
-the script unchanged.
+With nothing learned (no towers, no memory) `AdaptiveDirector` returns the script unchanged.
 
 ## Not done
 
-Balance is unplayed: weights in `analysis.ts` and `heuristic.ts` were tuned by reading plans, not
-against the sim. Lanes are approximated as straight lines from entrance to Hearth.
+Weights in `analysis.ts` and `heuristic.ts` were tuned by reading plans; what they do in play is in `tools/balance/CAMPAIGN.md`. Lanes are approximated as straight lines from entrance to Hearth.

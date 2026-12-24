@@ -311,7 +311,7 @@ export interface WaveContext {
   /** Kinds the mission's authored waves have brought up to and including this wave. When set, a director picks
    *  from these only, whatever their unlock tier (filled by missionContext() in src/director). */
   roster?: EnemyKind[];
-  /** Already without MissionDef.bannedStratagems when it comes from missionContext(). */
+  /** Already without MissionDef.bannedStratagems when it comes from missionContext() in src/director. */
   allowedStratagems: StratagemKind[];
   /** pathLength is in CELLS (ground route entrance → Hearth). */
   entrances: { id: string; pathLength: number; x: number; z: number }[];
@@ -326,6 +326,8 @@ export interface WaveContext {
   killsByTower: Partial<Record<TowerKind, number>>;
   /** How each enemy kind fared last wave. */
   enemyPerformance: Partial<Record<EnemyKind, { sent: number; killed: number; reachedHearth: number; escapedWithCore: number; avgProgress: number }>>;
+  /** Flyers sent so far in this mission, all waves (enemyPerformance covers the last wave only). */
+  flyersSent?: number;
   /** Per-entrance leak pressure last wave (0–1: how far units from it got on average). */
   lanePressure: Record<string, number>;
   cores: { total: number; home: number; loose: number; carried: number; lost: number };

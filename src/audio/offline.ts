@@ -224,8 +224,8 @@ export async function masterCalibration(): Promise<{ smallSignalGainDb: number; 
   const run = async (amp: number): Promise<Float32Array> => {
     const ctx = new OfflineAudioContext(2, SR * 2, SR);
     const mixer = createMixer(ctx);
-    // slider² × 1.25 = 1 → unity bus gains
-    mixer.setVolumes({ master: Math.sqrt(0.8), sfx: Math.sqrt(0.8), music: 0.5, voice: 1 });
+    // slider² × 1.75 = 1 → unity bus gains
+    mixer.setVolumes({ master: Math.sqrt(1 / 1.75), sfx: Math.sqrt(1 / 1.75), music: 0.5, voice: 1 });
     const osc = ctx.createOscillator();
     osc.frequency.value = 1000;
     const g = ctx.createGain();

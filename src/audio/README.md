@@ -32,11 +32,18 @@ Things to know:
 | `sfx/*.ts`, `sfx/ids.ts` | One `def(id, category, options, recipe)` per sound; music drum kit in `sfx/drums.ts` |
 | `bank.ts`, `bank.worker.ts` | Renders all variations off-thread, loudness-normalised to each def's `level` |
 | `player.ts` | Positional model, 64-voice budget, priority stealing, repeat guards, loop virtualisation |
-| `mixer.ts`, `impulses.ts` | Buses, generated reverbs, ducking, pause filter, compressor, limiter, soft clip |
+| `mixer.ts`, `impulses.ts` | Buses, generated reverbs, voice ducking with a speech-band dip, cue dips, pause filter, compressor, limiter, soft clip, ceiling |
 | `music/data.ts` | The score as data: progressions, themes, grooves, bass lines, arps, state arrangements, stingers |
 | `music/engine.ts`, `music/band.ts` | 16th-note sequencer and the synth voices |
 | `voicefx.ts`, `voicedsp.ts` | Voice queue, level analyser, per-speaker chains, Cantor layering |
-| `analysis.ts`, `offline.ts` | Metrics and OfflineAudioContext harnesses for mixer, music, voice and a 300-enemy stress test |
+| `analysis.ts`, `offline.ts` | Metrics (BS.1770 loudness, true peak, spectrum) and OfflineAudioContext harnesses for mixer, music, voice and a 300-enemy stress test |
+| `report.ts` | Replays logged battles through the real graph and measures them (used by `tools/audio-report.mjs`) |
+
+Balance: `node tools/audio-report.mjs` measures every sound, real battles, music, ducking and the running game, and writes
+`docs/AUDIO_REPORT.md` with targets and before/after numbers. `--only sfx,battle` runs parts of it. Run it after changing levels.
+
+Where to turn things: `level` in a sound's `def()` for one sound; the bus factors in `setVolumes()` (`mixer.ts`) for effects
+against music against voice; `LOUDNESS_DB` for the whole game; `dip` in a def for how far everything else steps back under it.
 
 Verify: `npx vitest run src/audio` measures every sound; `/dev/audio.html` auditions everything.
 In that page's console, `__dev.audio` has `measureAll()`, `stressOffline()`, `renderMusicOffline({seconds, script})`,

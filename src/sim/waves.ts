@@ -6,9 +6,10 @@ import { CELL, DAMAGE_TYPES, ENEMY_KINDS, SIM_DT, STRATAGEM_KINDS } from '../cor
 import type { EnemyKind, SpawnGroup, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
 import { Rng } from '../core/util';
 import {
-  ELITE, ENEMIES, STRATAGEMS, authoredWave, availableEnemies, earlyCallBonus, eliteChance, isEndless, stratagemBudget, tierForWave,
+  ELITE, ENEMIES, STRATAGEMS, availableEnemies, earlyCallBonus, eliteChance, isEndless, stratagemBudget, tierForWave,
   waveBudget, waveClearBonus,
 } from '../data';
+import { authoredWave } from '../data/authored';
 import { addFlux } from './combat';
 import type { Ctx, StratRuntime, WaveRuntime } from './ctx';
 import { deepClone, emit, newWaveStats } from './ctx';

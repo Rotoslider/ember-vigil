@@ -53,6 +53,10 @@ const TWO_PI = Math.PI * 2;
 const MAX_INST = 512;
 const MAX_CARRIERS = 384;
 const MAX_RATE = 20;
+/** Sprites that are one large sheet of light (a flash, a ring) rather than many small particles. */
+const GLARE_SPRITES = new Set(['glow', 'star', 'ring', 'shock', 'hex', 'flare']);
+/** Recent sheets of light remembered for `VfxSystem.crowd`, and how strongly each one dims the next. */
+const GLARE_N = 96, GLARE_K = 1.5;
 const SHAPE = { point: 0, sphere: 1, disc: 2, line: 3 } as const;
 
 interface CEmitter {
@@ -60,6 +64,8 @@ interface CEmitter {
   n0: number; n1: number; rate: number; delay: number; dur: number;
   r0: number; r1: number; f0: number; f1: number; y0: number; y1: number; cosA: number; cosB: number;
   s0: number; s1: number; o0: number; o1: number; u0: number; u1: number; l0: number; l1: number; z0: number; z1: number;
+  /** Radius (m) of a big additive sprite that whites out when many land on one spot; 0 = never does. */
+  glare: number; glareLife: number;
   rot: number; spin: number; a0: number; a1: number; b0: number; b1: number;
 }
 interface CCarrier { def: CarrierDef; trail: CEmitter[]; death: CEffect | null | undefined }
@@ -71,7 +77,7 @@ interface CEffect {
 const A_BURST = 0, A_LIGHT = 1, A_RING = 2, A_DECAL = 3, A_CARRIER = 4, A_BOLT = 5;
 
 class FxInst implements FxInstanceView {
-  active = false; gen = 0; fx: CEffect | null = null; looping = false; stopped = false;
+  active = false; gen = 0; serial = 0; fx: CEffect | null = null; looping = false; stopped = false;
   x = 0; y = 0; z = 0; px = 0; py = 0; pz = 0;
   dx = 0; dy = 1; dz = 0; ux = 1; uy = 0; uz = 0; wx = 0; wy = 0; wz = 1;
   scale = 1; lifeScale = 1; age = 0; groundY = 0; intensity = 1; hasDir = false;
@@ -124,6 +130,10 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
   private inst: FxInst[] = [];
   private scratch = [new FxInst(), new FxInst(), new FxInst(), new FxInst(), new FxInst(), new FxInst()];
   private depth = 0;
+  /** Ring buffer of recent sheets of light: x, y, z, radius, end time, brightness, serial. */
+  private glare = new Float32Array(GLARE_N * 7).fill(-1e9);
+  private glareAt = 0;
+  private serial = 0;
   private tmp2 = new FxInst();
   private instCount = 0;
   // carriers (SoA)
@@ -191,8 +201,10 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     const type = this.types.register(e.p);
     const layer = this.types.layerOf[type];
     const cone = e.cone ?? [0, 180];
+    const additive = e.p.add === undefined ? layer === 1 : e.p.add === 1;
+    const glare = additive && GLARE_SPRITES.has(e.p.sprite) && !e.rate && hi(e.n ?? 0) <= 2 && hi(e.size) >= 1 ? hi(e.size) / 2 : 0;
     return {
-      def: e, type, mesh: layer === 0 ? this.back : layer === 1 ? this.front : this.distort,
+      glare, glareLife: hi(e.life), def: e, type, mesh: layer === 0 ? this.back : layer === 1 ? this.front : this.distort,
       shape: SHAPE[e.shape ?? 'point'], tint: e.tint === true, onGround: e.onGround === true,
       n0: lo(e.n ?? 0), n1: hi(e.n ?? 0), rate: e.rate ?? 0, delay: e.delay ?? 0, dur: e.dur ?? Infinity,
       r0: lo(e.rad ?? 0), r1: hi(e.rad ?? 0), f0: lo(e.fwd ?? 0), f1: hi(e.fwd ?? 0), y0: lo(e.y ?? 0), y1: hi(e.y ?? 0),
@@ -251,6 +263,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
 
   private setup(I: FxInst, fx: CEffect, x: number, y: number, z: number, dir: Vec3 | undefined, scale: number, color: string | undefined): void {
     I.fx = fx;
+    I.serial = this.serial = (this.serial + 1) % 1e6;
     I.x = I.px = x; I.y = I.py = y; I.z = I.pz = z;
     const dd = fx.def.dir;
     I.hasDir = !!dir;
@@ -311,12 +324,34 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     }
   }
 
+  /**
+   * How bright a new sheet of light may be: each one still burning around the same spot dims it, so twelve pulses or
+   * muzzle flashes on top of each other look like a strong one, not like a white hole. Also remembers the new one.
+   * The sheets of one burst (same serial) are authored together and never dim each other.
+   */
+  private crowd(serial: number, x: number, y: number, z: number, r: number, life: number): number {
+    const G = this.glare, now = this.time;
+    let load = 0;
+    for (let i = 0; i < GLARE_N; i++) {
+      const o = i * 7, left = G[o + 4] - now;
+      if (left <= 0 || G[o + 6] === serial) continue;
+      const R = Math.max(r, G[o + 3]);
+      const d = Math.hypot(G[o] - x, G[o + 1] - y, G[o + 2] - z) / R;
+      // a sheet much smaller than this one covers little of it
+      if (d < 1) load += (1 - d) * Math.min(1, (G[o + 3] / r) ** 2) * G[o + 5];
+    }
+    const k = 1 / (1 + GLARE_K * load), o = this.glareAt * 7;
+    G[o] = x; G[o + 1] = y; G[o + 2] = z; G[o + 3] = r; G[o + 4] = now + life; G[o + 5] = k; G[o + 6] = serial;
+    this.glareAt = (this.glareAt + 1) % GLARE_N;
+    return k;
+  }
+
   private action(fx: CEffect, a: CAction, I: FxInst): void {
     const def = fx.def, s = I.scale;
     switch (a.kind) {
       case A_BURST: {
         const ce = fx.emitters[a.i];
-        this.emit(ce, Math.round(this.range(ce.n0, ce.n1)), I, 0, false, 1);
+        this.emit(ce, Math.round(this.range(ce.n0, ce.n1)), I, 0, false, ce.glare > 0 ? this.crowd(I.serial, I.x, I.y, I.z, ce.glare * s, ce.glareLife * I.lifeScale) : 1);
         break;
       }
       case A_LIGHT: {
@@ -331,7 +366,8 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
       case A_RING: {
         const r = def.rings![a.i];
         const c = this.tintOf(r.color, I);
-        this.shock.add(this.time, I.x, I.groundY, I.z, r.radius * s, r.life * I.lifeScale, c.r, c.g, c.b, r.alpha ?? 1, r.distortion ?? 0, this.rng.next());
+        const cr = c.r, cg = c.g, cb = c.b, dim = this.crowd(I.serial, I.x, I.groundY, I.z, r.radius * s, r.life * I.lifeScale);
+        this.shock.add(this.time, I.x, I.groundY, I.z, r.radius * s, r.life * I.lifeScale, cr, cg, cb, (r.alpha ?? 1) * dim, r.distortion ?? 0, this.rng.next());
         break;
       }
       case A_DECAL: {
@@ -647,7 +683,9 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
 
   shockwave(pos: Vec3, radius: number, opts?: { color?: string; duration?: number; distortion?: number }): void {
     const c = this.rgb(opts?.color ?? '#ffd6a8');
-    this.shock.add(this.time, pos.x, pos.y, pos.z, radius, opts?.duration ?? 0.3 + radius * 0.035, c[0], c[1], c[2], 1, opts?.distortion ?? 1, this.rng.next());
+    const life = opts?.duration ?? 0.3 + radius * 0.035;
+    this.serial = (this.serial + 1) % 1e6;
+    this.shock.add(this.time, pos.x, pos.y, pos.z, radius, life, c[0], c[1], c[2], this.crowd(this.serial, pos.x, pos.y, pos.z, radius, life), opts?.distortion ?? 1, this.rng.next());
   }
 
   decal(id: string, pos: Vec3, size: number, opts?: { rotation?: number; life?: number; color?: string }): void {
@@ -759,6 +797,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     this.ribbons.clear(); this.beams.clear(); this.tracers.clear(); this.boltSys.clear();
     this.shock.clear(); this.decals.clear(); this.texts.clear(); this.lights.clear(); this.weather.clear();
     this.beamLight.fill(-1);
+    this.glare.fill(-1e9);
   }
 
   dispose(): void {

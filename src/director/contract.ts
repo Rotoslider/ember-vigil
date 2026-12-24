@@ -3,7 +3,8 @@
  * planner, the LLM and tools/balance all come through here, so what the bots measure is what the player gets.
  */
 import type { DifficultyId, Director, EnemyKind, MissionDef, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
-import { STRATAGEMS, groupExists, tierForWave } from '../data';
+import { STRATAGEMS, tierForWave } from '../data';
+import { groupExists } from '../data/authored';
 import { analyzeDefense } from './analysis';
 import { kindWeights } from './heuristic';
 import { PLAN_LIMITS, isBoss } from './limits';

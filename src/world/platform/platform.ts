@@ -1,7 +1,7 @@
 /**
  * buildPlatform(): assembles the colony platform (the playfield) from a MapDef.
  */
-import { mergeStatic, ShadowBake, StaticLods } from '../staticMeshes';
+import { mergeStatic, resolveSpinAxis, ShadowBake, StaticLods } from '../staticMeshes';
 import * as THREE from 'three';
 import type { WorldBuildContext } from '../../core/engine';
 import { CELL, LEVEL_H, type MapDef, type MapPortal } from '../../core/types';
@@ -22,16 +22,6 @@ interface Spinner {
   node: THREE.Object3D;
   axis: THREE.Vector3;
   speed: number;
-}
-
-/** GLB contract: `axis` is a Blender-local axis name; convert to three.js local space. */
-function resolveSpinAxis(node: THREE.Object3D): THREE.Vector3 {
-  const u = node.userData as { spinAxis?: number[]; axis?: string };
-  if (Array.isArray(u.spinAxis) && u.spinAxis.length === 3) return new THREE.Vector3(u.spinAxis[0], u.spinAxis[1], u.spinAxis[2]).normalize();
-  const a = typeof u.axis === 'string' ? u.axis.toUpperCase() : 'Z';
-  if (a === 'X') return new THREE.Vector3(1, 0, 0);
-  if (a === 'Y') return new THREE.Vector3(0, 0, -1);
-  return new THREE.Vector3(0, 1, 0);
 }
 
 function collectSpinners(root: THREE.Object3D): Spinner[] {

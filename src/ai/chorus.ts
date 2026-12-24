@@ -57,7 +57,7 @@ const ROLE: Record<EnemyKind, string> = {
   crusher: 'enormous; carries two cores; soaks up a whole kill zone; weak to quake, lance, rail',
   hexer: 'jams nearby towers; best against tight clusters; hovers over quakes',
   burrower: 'tunnels under every gun, surfaces at the Hearth; only quake reaches it',
-  cantor: 'boss: shield phases, carries three cores',
+  cantor: 'boss: shield phases, carries three cores, slower with each',
   seraph: 'flying boss: silences towers under it',
 };
 

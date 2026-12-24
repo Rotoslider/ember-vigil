@@ -5,7 +5,7 @@ import * as DATA from '../../src/data';
 import { createAiClient } from '../../src/ai';
 import { HeuristicDirector } from '../../src/director';
 import { WavePlanner } from '../../src/game/comms/planner';
-import { createSim } from '../../src/sim';
+import { SIM_RULES, createSim } from '../../src/sim';
 import { createBot } from '../../src/sim/bot';
 import type { BotSkill, SkillProfile } from '../../src/sim/bot';
 import { loadMission, missionIndex, plausibleTech } from './mission';
@@ -30,6 +30,8 @@ export interface Job {
   /** Data-table overrides for what-if runs: "TOWERS.rail.levels.0.cost" → 280. */
   set?: Record<string, number>;
   trace?: boolean;
+  /** Return the plan of every wave that ran. */
+  keepPlans?: boolean;
   /** Overrides on the bot's skill profile. */
   tune?: Partial<SkillProfile>;
   randomKinds?: boolean;
@@ -97,6 +99,7 @@ export interface RunRecord {
   bosses: BossRow[];
   ms: number;
   trace?: string[];
+  ran?: WavePlan[];
 }
 
 /** The real game server; it is only contacted with Job.llm. */
@@ -108,7 +111,7 @@ const MAX_TICKS = 90 * 60 * 30;
 export function applyOverrides(set: Record<string, number>): void {
   for (const [path, value] of Object.entries(set)) {
     const keys = path.split('.');
-    let node = DATA as unknown as Record<string, unknown>;
+    let node = { ...DATA, SIM_RULES } as unknown as Record<string, unknown>;
     for (const k of keys.slice(0, -1)) {
       node = node?.[k] as Record<string, unknown>;
       if (node === undefined || node === null) throw new Error(`--set ${path}: no such field (${k})`);
@@ -174,6 +177,7 @@ export async function play(job: Job): Promise<RunRecord> {
   const trace: string[] = [];
   const say = (line: string): void => { if (job.trace) trace.push(`${s.time.toFixed(1).padStart(7)}  ${line}`); };
   const plans: RunRecord['plans'] = {};
+  const ran: WavePlan[] = [];
   const planNext = async (): Promise<void> => {
     const next = s.wave.index + 1;
     if (next >= m.waveCount) return;
@@ -237,6 +241,7 @@ export async function play(job: Job): Promise<RunRecord> {
         case 'coreLost': lost++; say(`CORE LOST, ${e.remaining} left`); break;
         case 'waveStart':
           plans[e.source] = (plans[e.source] ?? 0) + 1;
+          if (job.keepPlans) ran.push(structuredClone(sim.getWavePlan(e.wave)!));
           waveStart = s.time; units = e.units; say(`== wave ${e.wave + 1}: ${e.units} units${e.early ? ' (called early)' : ''}: ${(sim.getWavePlan(e.wave)?.groups ?? []).map((g) => `${g.count}${g.elite ? '*' : ''} ${g.kind}`).join(', ')}${(sim.getWavePlan(e.wave)?.stratagems ?? []).map((u) => ` +${u.kind}`).join('')} [${e.source}]`);
           await planNext();
           break;
@@ -280,6 +285,6 @@ export async function play(job: Job): Promise<RunRecord> {
     abilities: bot.stats.abilities.orbital_lance + bot.stats.abilities.overclock + bot.stats.abilities.recall_pulse,
     mazeGain: Math.round(bot.stats.mazeGain), kills: sum.kills, spentBy, builtBy, fluxWaves, killsBy, damageBy, enemies, waves: rows,
     bosses: [...bosses.values()].map(({ left: _left, ...b }) => ({ ...b, exitSec: Math.round(10 * b.exitSec) / 10 })),
-    ms: Math.round(performance.now() - t0), trace: job.trace ? trace : undefined,
+    ms: Math.round(performance.now() - t0), trace: job.trace ? trace : undefined, ran: job.keepPlans ? ran : undefined,
   };
 }

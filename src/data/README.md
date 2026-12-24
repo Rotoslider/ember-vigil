@@ -53,7 +53,8 @@ flux += interestGain(flux, difficulty, coresHome, coresTotal, fxAll.interestMult
 - `TowerLevelStats.cost` is the price of that step, not cumulative (`towerTotalCost` sums).
 - `DifficultyDef.startFlux` is a **multiplier** on `MissionDef.startFlux`; `interest` is an absolute
   rate per 10 s tick; `enemyCount` scales scripted group counts while `directorBudget` scales
-  `waveBudget()` — a wave uses one or the other.
+  `waveBudget()` — a wave uses one or the other. `authoredWave()` (`authored.ts`) is the only place that applies
+  `enemyCount` (nearest unit), `minDifficulty`/`maxDifficulty` and the elite rolls to an authored wave.
 - `waveHpScale(w)` multiplies hull **and shield** of everything spawned in wave `w`; bounty is not scaled.
 - Budgets use the absolute wave index. Unlock tiers (`EnemyDef.tier`, `StratagemDef.minWave`) are on
   a 20-wave scale — compare them with `tierForWave(waveIndex, waveCount)`.
@@ -347,7 +348,7 @@ balance bot: judge every change with `tools/balance` (its README holds the targe
   min 1 on a win. `missionInsightBase(i) = 4 + floor(i/3)` gives 74 Insight for a gold Warden
   campaign against a 132-point tree.
 - **Cores** (`CORE_RULES`): hang 1.5 s, drift home at 2.2 m/s (Drone tow ×2–3, Recall Pulse ×6),
-  grab radius 2.5 m; carriers move at 90% speed.
+  grab radius 2.5 m; carriers move at 90% speed, and a boss loses another 20% per core (`SIM_RULES.bossCarrySlow` in `src/sim/rules.ts`).
 
 ## Stratagems
 

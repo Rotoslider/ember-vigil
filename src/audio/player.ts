@@ -11,6 +11,8 @@ import { SFX_DEFS, type SfxDef } from './sfx/index';
 export const MAX_ONESHOT_VOICES = 64;
 export const MAX_LOOP_VOICES = 24;
 const INAUDIBLE = 0.004;
+/** Hard-panned effects are tiring on headphones: the far ear keeps about a quarter of the level. */
+const MAX_PAN = 0.65;
 
 export interface PlayOpts { pos?: Vec3; gain?: number; pitch?: number }
 
@@ -100,6 +102,13 @@ export class SfxPlayer {
     return this.loops.length;
   }
 
+  /** Handles that have not been stopped, by id (leak checks). */
+  loopIds(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const l of this.loops) out[l.def.id] = (out[l.def.id] ?? 0) + 1;
+    return out;
+  }
+
   // ───────────────────────────────────────────── listener / spatial model
   /**
    * The listener is the camera, but a top-down strategy camera sits 40–150 m above the action, so
@@ -138,7 +147,7 @@ export class SfxPlayer {
     const zoom = Math.min(1.1, Math.max(0.4, 1.18 - this.camDist / 240)); // zoomed out → everything a bit quieter
     out.gain = zoom / (1 + x * x);
     const side = dx * this.right.x + dy * this.right.y + dz * this.right.z;
-    out.pan = Math.max(-0.85, Math.min(0.85, (side / (this.camDist * 0.55 + 12)) * 0.85));
+    out.pan = Math.max(-MAX_PAN, Math.min(MAX_PAN, (side / (this.camDist * 0.6 + 12)) * MAX_PAN));
     const far = Math.min(1, d / (reach * 1.6));
     out.cutoff = 20000 * Math.pow(0.16, far) * (this.camDist > 110 ? 0.8 : 1);
     out.wet = 1 + Math.min(2, d / reach) * 0.8;
@@ -246,7 +255,7 @@ export class SfxPlayer {
       tail = pan;
       nodes.push(pan);
     }
-    tail.connect(def.bus === 'ui' ? this.mixer.uiIn : this.mixer.worldIn);
+    tail.connect(this.input(def));
     if (def.verb !== 'none' && def.send > 0) {
       const send = ctx.createGain();
       send.gain.value = Math.min(1, def.send * sp.wet);
@@ -259,6 +268,13 @@ export class SfxPlayer {
     src.start(now);
     this.shots.push(voice);
     this.stats.played++;
+    if (def.dip > 0) this.mixer.dip(def.dip * Math.min(1, level), Math.min(2.2, buffer.duration * 0.6));
+  }
+
+  /** Interface, key cue (stays up while the battle dips) or battlefield. */
+  private input(def: SfxDef): GainNode {
+    if (def.bus === 'ui') return def.prio >= 10 ? this.mixer.stageIn : this.mixer.uiIn;
+    return def.dip > 0 || def.cat === 'core' ? this.mixer.cueIn : this.mixer.worldIn;
   }
 
   /** Drop voices whose buffer has certainly finished (belt and braces next to `onended`). */
@@ -363,7 +379,7 @@ export class SfxPlayer {
       lv.lp = lp;
       lv.pan = pan;
     }
-    tail.connect(def.bus === 'ui' ? this.mixer.uiIn : this.mixer.worldIn);
+    tail.connect(this.input(def));
     if (def.verb !== 'none' && def.send > 0) {
       const send = ctx.createGain();
       send.gain.value = def.send;
@@ -415,7 +431,7 @@ export class SfxPlayer {
   /** Game speed: 0 = paused (time-driven loops wind down), 1/2/4 = normal / faster. */
   setGameSpeed(speed: number): void {
     this.paused = speed <= 0;
-    if (!this.paused) this.speedRate = Math.min(1.6, Math.max(0.6, 1 + 0.18 * Math.log2(Math.max(0.25, speed))));
+    if (!this.paused) this.speedRate = Math.min(1.6, Math.max(0.6, 1 + 0.12 * Math.log2(Math.max(0.25, speed))));
     else {
       // tape-stop feel for time-driven loops before they are virtualised
       const t = this.ctx.currentTime;

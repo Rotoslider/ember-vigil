@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ServerConfig, TtsEngine, VoiceConfig } from './config';
 import { writeAtomic } from './files';
 import { deadline, errorText, HttpError } from './http';
-import { engineText, ttsCacheKey } from './text';
+import { engineText, ttsCacheKey, ttsInput } from './text';
 
 export interface Speech {
   audio: Buffer;
@@ -17,8 +17,6 @@ export interface Speech {
 export interface SpeakOptions {
   /** Nobody is waiting to hear it (warm-ups, baking): lines a player waits for go first. */
   background?: boolean;
-  /** Synthesise again even if the line is cached, and replace the cached take. */
-  fresh?: boolean;
 }
 
 const MAX_TEXT = 2000;
@@ -72,18 +70,16 @@ export class TtsService {
 
   /** Cached lines are served even while the bridge is down or not configured. */
   async speak(text: string, speaker: string, cue: string | undefined, signal: AbortSignal, opts: SpeakOptions = {}): Promise<Speech> {
-    const voices = this.cfg.voices;
-    const voice = Object.hasOwn(voices, speaker) ? voices[speaker] : voices.system;
-    if (!voice) throw new HttpError(400, `no voice configured for speaker "${speaker}"`);
+    const cast = ttsInput(this.cfg, speaker, text, cue);
+    if (!cast) throw new HttpError(400, `no voice configured for speaker "${speaker}"`);
     if (text.length > MAX_TEXT) throw new HttpError(400, `text is longer than ${MAX_TEXT} characters`);
     if (!engineText('plain', text)) throw new HttpError(400, 'nothing to say');
 
-    const input = engineText(voice.engine, text, cue);
-    const key = ttsCacheKey(voice.engine, voice.voice, input);
+    const { input, key } = cast;
     let job = this.jobs.get(key);
     if (!job) {
       const created: Job = { waiters: 0, urgent: false, promise: Promise.resolve() as never };
-      created.promise = this.produce(voice, text, input, key, created, opts.fresh === true).finally(() => this.jobs.delete(key));
+      created.promise = this.produce(cast, text, input, key, created).finally(() => this.jobs.delete(key));
       created.promise.catch(() => undefined); // every waiter may have left
       this.jobs.set(key, created);
       job = created;
@@ -113,8 +109,8 @@ export class TtsService {
     });
   }
 
-  private async produce(voice: VoiceConfig, text: string, input: string, key: string, job: Job, fresh: boolean): Promise<Speech> {
-    const cached = fresh ? null : await this.readCache(key);
+  private async produce(voice: VoiceConfig, text: string, input: string, key: string, job: Job): Promise<Speech> {
+    const cached = await this.readCache(key);
     if (cached) return { audio: cached, cache: 'hit', engine: voice.engine, key };
 
     const plainInput = engineText('plain', text);

@@ -74,11 +74,14 @@ PALETTE = {
     'lava_glow': _p(0x100000, 0.00, 0.60, 'emissive', emission=(0xff5a10, 9.0)),
     'foliage_a': _p(0x1f6b4a, 0.00, 0.65, 'organic', sss=0.2),
     'foliage_b': _p(0x2c8f7a, 0.00, 0.65, 'organic', sss=0.2),
+    'fungus': _p(0x5a2c86, 0.00, 0.60, 'organic', sss=0.3),   # giant cap skin
+    'moss': _p(0x35602a, 0.00, 0.95, 'organic', sss=0.1),     # matte cushions, never sways
     'bark': _p(0x3b2a22, 0.00, 0.90, 'rock'),
     'bio_glow': _p(0x04121a, 0.00, 0.40, 'emissive', emission=(0x30ffd0, 6.0)),
     'snow': _p(0xf2f6fa, 0.00, 0.75, 'organic', sss=0.3),
     'solar_cell': _p(0x0b1a3a, 0.60, 0.18, 'plain', coat=1.0),
     'light_strip': _p(0x101010, 0.00, 0.40, 'emissive', emission=(0x7fe9ff, 7.0)),
+    'lamp_warm': _p(0x101010, 0.00, 0.40, 'emissive', emission=(0xffc58a, 9.0)),   # work-light lens, steady
     'ember': _p(0x2a1000, 0.00, 0.30, 'emissive', emission=(0xffb030, 22.0)),
 }
 

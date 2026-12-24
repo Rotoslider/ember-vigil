@@ -18,6 +18,10 @@ const SPREAD = 2.0;
 /** Tower ring: radius (m) and radiance while working / while building, upgrading or jammed. */
 const TOWER_RADIUS = 2.9;
 const TOWER_ON = 0.55, TOWER_OFF = 0.18;
+/** Light a crowd may pile up on one spot, in units of a single pool: beyond it every pool is scaled down. */
+const CROWD_CAP = 1.7;
+/** The light field that measures crowding: FIELD×FIELD tiles of TILE metres, wrapping around the map. */
+const TILE = 1.5, FIELD = 128;
 const GROUND = new THREE.Color(1.0, 0.1, 0.62);
 const AIR = new THREE.Color(0.62, 0.2, 1.0);
 const ELITE = new THREE.Color(1.0, 0.4, 0.06);
@@ -47,6 +51,10 @@ export class EnemyGlow implements FeedbackPart {
   private readonly mat: THREE.ShaderMaterial;
   private readonly mesh: THREE.Mesh;
   private readonly signature = new Map<string, THREE.Color>();
+  /** Summed pool light per tile, and the tiles touched this frame (so clearing costs what the battle covers). */
+  private readonly field = new Float32Array(FIELD * FIELD);
+  private readonly touched = new Int32Array(FIELD * FIELD);
+  private touchedN = 0;
 
   constructor(private readonly ctx: ViewContext) {
     for (const [kind, def] of Object.entries(TOWERS)) this.signature.set(kind, new THREE.Color(def.color));
@@ -71,6 +79,29 @@ export class EnemyGlow implements FeedbackPart {
     ctx.engine.scene.add(this.mesh);
   }
 
+  /** Add one pool to the field: the same falloff as the shader, sampled at tile centres. */
+  private splat(x: number, z: number, r: number): void {
+    const F = this.field, x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE), z0 = Math.floor((z - r) / TILE), z1 = Math.floor((z + r) / TILE);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const d = Math.hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z) / (r + TILE * 0.5);
+      if (d >= 1) continue;
+      const k = (j & (FIELD - 1)) * FIELD + (i & (FIELD - 1));
+      if (F[k] === 0) this.touched[this.touchedN++] = k;
+      F[k] += (1 - d) * Math.sqrt(1 - d);
+    }
+  }
+
+  /** Brightest tile below a pool, seen from its centre outwards. */
+  private crowding(x: number, z: number, r: number): number {
+    const F = this.field, h = r * 0.45;
+    let best = 0;
+    for (let k = 0; k < 5; k++) {
+      const i = Math.floor((x + (k === 1 ? h : k === 2 ? -h : 0)) / TILE), j = Math.floor((z + (k === 3 ? h : k === 4 ? -h : 0)) / TILE);
+      best = Math.max(best, F[(j & (FIELD - 1)) * FIELD + (i & (FIELD - 1))]);
+    }
+    return best;
+  }
+
   update(frame: FrameInfo): void {
     const { engine, sim, world } = this.ctx;
     const p = this.pos.array as Float32Array, c = this.tint.array as Float32Array;
@@ -85,6 +116,9 @@ export class EnemyGlow implements FeedbackPart {
       c[o] = k.r; c[o + 1] = k.g; c[o + 2] = k.b;
       c[o + 3] = t.state === 'active' ? TOWER_ON : TOWER_OFF;
     }
+    const first = n;
+    for (let k = 0; k < this.touchedN; k++) this.field[this.touched[k]] = 0;
+    this.touchedN = 0;
     for (const e of sim.state.enemies) {
       if (n >= CAPACITY) break;
       if (e.hp <= 0 || !e.visible || e.cloaked || e.burrowed) continue;
@@ -97,6 +131,14 @@ export class EnemyGlow implements FeedbackPart {
       const k = e.elite ? ELITE : e.flying ? AIR : GROUND;
       c[o] = k.r; c[o + 1] = k.g; c[o + 2] = k.b;
       c[o + 3] = STRENGTH * (0.85 + 0.15 * Math.sin(frame.time * 3 + e.id));
+      this.splat(x, z, p[o + 3]);
+    }
+    // a packed group shares its light: the sum on the deck levels off instead of growing with the head count
+    for (let k = first; k < n; k++) {
+      const o = k * 4, load = this.crowding(p[o], p[o + 2], p[o + 3]);
+      if (load <= 1) continue;
+      const cap = 1 + (CROWD_CAP - 1) * (1 - Math.exp(-(load - 1) / (CROWD_CAP - 1)));
+      c[o + 3] *= cap / load;
     }
     this.geo.instanceCount = n;
     this.mesh.visible = n > 0;

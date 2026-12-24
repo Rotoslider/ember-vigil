@@ -19,7 +19,25 @@ const def = missionFromScript(MISSION_SCRIPTS_BY_ID.c1m1, map, waves); // → Mi
 
 Author `map` from `script.mapBrief` (`map.coreCount` must equal `mapBrief.cores`, because `coreLost { remaining }` beats
 depend on it) and `waves` from `script.waveBrief` (`count`, `bossWaves` and `introduces` are binding, `notes` is intent).
-`script.env` is written over `map.env` by the helper.
+The env of a hand-drawn map stands as it is (pass `authored = true`; `src/game/app/campaign.ts` does); `script.env` is
+written over `map.env` only for generated maps and for authored ones without an env. Leave `fogDensity` out on caldera maps.
+
+### Authored waves at run time
+
+- **Scaling** happens once, in the sim: `count × enemyCount` to the nearest unit (3 stays 3 on Veteran and becomes 4 on
+  Nightmare), never below one; bosses stay single.
+- **Elites.** A group without an `elite` field is rolled by the sim from wave index `ELITE.firstWave` (5) on, the whole group at
+  once, with a chance that grows with the wave and the difficulty. `elite: true` is always elite, `elite: false` never. The roll
+  depends on the mission seed and the wave only and falls when the wave is resolved, one wave ahead: the preview, the
+  directors' budget (an elite costs `ELITE.threatMult`) and the spawn all see the same result. Intel may miss a whole
+  entry on the harder difficulties, but what it shows is truthful about elites.
+- **`minDifficulty` / `maxDifficulty`** on a group: it exists only at or above / at or below that difficulty. Gating a group does
+  not change its neighbours' elite rolls. Keep at least one ungated group in every wave (if none is left, the gates are ignored).
+  A kind counts as introduced only on the difficulties where its group exists.
+- **`lockStratagems: true`** on a wave: only the stratagems written there. **`bannedStratagems`** on a mission script: no director uses
+  them, an authored wave still may.
+- What a director may change in an `adaptive` mission: 12 / 30 / 45 / 57% of the fighting threat by difficulty, and 1 / 2 / 3 / 4
+  more stratagems. See "The mission contract" in `src/director/README.md`.
 
 - **All wave numbers are 0-based**, like `WavePlan.index`.
 - `allowed*`, `insightReward` and codex unlocks are derived in `campaign.ts` from each draft's `unlocks`, `bosses` and

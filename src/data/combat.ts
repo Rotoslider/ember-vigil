@@ -15,10 +15,6 @@ export const COMBAT_RULES = {
   maxSlow: 0.7,
   /** An enemy carrying one or more cores moves at this fraction of its speed. */
   carrierSpeedMult: 0.9,
-  /** A boss loses this much more of its speed for every core it carries. */
-  bossCarrySlow: 0,
-  /** 1: a boss that carries cores has no shield of its own (its phases still call reinforcements). 0: it keeps it. */
-  bossCarryNoShield: 0,
 } as const;
 
 /** Damage types reduced by flat armor (discrete hits). */

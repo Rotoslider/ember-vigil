@@ -31,8 +31,15 @@ uniform float evmTime;
 #endif
 #ifdef EVM_WIND
   uniform vec4 evmWind;        // xy = wind direction (world xz, unit), z = strength 0..1, w = turbulence
+  #ifndef EVM_MIXED
   uniform vec4 evmWindParams;  // x = flex per metre of height, y = flutter amplitude (m)
+  #endif
   uniform vec4 evmImpulse[4];  // x, z = world position, y = radius, w = signed amplitude (decays on CPU)
+#endif
+#ifdef EVM_MIXED
+  attribute float aEvMat;      // row of the composite table (composite.ts)
+  uniform highp sampler2D evmTable;
+  flat varying int vEvmMat;
 #endif
 float evmHash11(float n) { return fract(sin(n * 127.1 + 1.7) * 43758.5453); }
 `;
@@ -42,7 +49,7 @@ export const VERT_MAIN = /* glsl */ `
 mat4 evmModel = modelMatrix;
 #ifdef USE_INSTANCING
   evmModel = modelMatrix * instanceMatrix;
-  #ifdef EVM_WORLD
+  #if defined( EVM_WORLD ) || defined( EVM_PLACED ) || defined( EVM_MIXED )
     // static scenery: seeded by place, because culled sets reorder their instances
     float evmIid = floor(dot(instanceMatrix[3].xyz, vec3(3.17, 1.31, 7.73)) * 4.0);
   #else
@@ -65,6 +72,23 @@ mat4 evmModel = modelMatrix;
 #ifdef EVM_FX
   vEvmFx = aEvFx;
   vEvmGlow = aEvGlow;
+#endif
+
+#ifdef EVM_MIXED
+  vEvmMat = int( aEvMat + 0.5 );
+  vec4 evmRow = texelFetch( evmTable, ivec2( 14, vEvmMat ), 0 );
+  vec4 evmWindParams = vec4( evmRow.xy, 0.0, 0.0 );
+  // parts that turn about an axis of the model
+  mat3 evmTurn = mat3( 1.0 );
+  vec4 evmPivot = texelFetch( evmTable, ivec2( 16, vEvmMat ), 0 );
+  if ( evmPivot.w != 0.0 ) {
+    vec4 evmAxis = texelFetch( evmTable, ivec2( 17, vEvmMat ), 0 );
+    float evmAng = evmAxis.w > 0.0 ? evmAxis.w * sin( evmTime * evmPivot.w / evmAxis.w ) : evmTime * evmPivot.w;
+    float evmC = cos( evmAng ), evmS = sin( evmAng );
+    vec3 evmK = evmAxis.xyz;
+    evmTurn = mat3( evmC ) + ( 1.0 - evmC ) * outerProduct( evmK, evmK ) + evmS * mat3( 0.0, evmK.z, -evmK.y, -evmK.z, 0.0, evmK.x, evmK.y, -evmK.x, 0.0 );
+    transformed = evmPivot.xyz + evmTurn * ( transformed - evmPivot.xyz );
+  }
 #endif
 
 #ifdef EVM_WIND
@@ -96,6 +120,23 @@ mat4 evmModel = modelMatrix;
   vEvmPos = (evmModel * vec4(position, 1.0)).xyz;
   vEvmNrm = normalize(mat3(evmModel) * objectNormal);
 #else
+  #if defined( EVM_RIGID ) || defined( EVM_PLACED ) || defined( EVM_MIXED )
+    // the pattern sticks to the object but keeps its size in metres, however much the instance is scaled
+    vec3 evmSc = max(vec3(length(evmModel[0].xyz), length(evmModel[1].xyz), length(evmModel[2].xyz)), 1e-5);
+    vEvmPos = position * evmSc;
+    vEvmNrm = objectNormal / evmSc;
+    mat3 evmNM = mat3(viewMatrix) * mat3(evmModel[0].xyz / evmSc.x, evmModel[1].xyz / evmSc.y, evmModel[2].xyz / evmSc.z);
+    #ifdef USE_INSTANCING
+      vEvmPos += (vec3(evmHash11(evmIid + 3.0), evmHash11(evmIid + 7.0), evmHash11(evmIid + 11.0)) - 0.5) * 9.0;
+    #endif
+    #ifdef EVM_MIXED
+      if (mod(evmRow.z, 2.0) > 0.5) {
+        vEvmPos = (evmModel * vec4(position, 1.0)).xyz;
+        vEvmNrm = mat3(evmModel[0].xyz / evmSc.x, evmModel[1].xyz / evmSc.y, evmModel[2].xyz / evmSc.z) * vEvmNrm;
+        evmNM = mat3(viewMatrix);
+      } else evmNM = evmNM * evmTurn; // the pattern turns with the part
+    #endif
+  #else
   vEvmPos = position;
   vEvmNrm = objectNormal;
   mat3 evmNM = normalMatrix;
@@ -107,6 +148,7 @@ mat4 evmModel = modelMatrix;
     evmNM = normalMatrix * evmIm;
     // decorrelate the projection per instance so 300 skitters do not share one scratch pattern
     vEvmPos += (vec3(evmHash11(evmIid + 3.0), evmHash11(evmIid + 7.0), evmHash11(evmIid + 11.0)) - 0.5) * 9.0;
+  #endif
   #endif
   vEvmN2V = evmNM;
 #endif

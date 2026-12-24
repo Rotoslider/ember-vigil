@@ -119,11 +119,9 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
         return sendJson(res, 200, await llm.chat(params, gone.signal));
       }
       case 'POST /tts': {
-        const { text, speaker, cue, background, fresh } = await readJsonBody(req, MB);
+        const { text, speaker, cue, background } = await readJsonBody(req, MB);
         if (typeof text !== 'string' || typeof speaker !== 'string') throw new HttpError(400, 'text and speaker are required');
-        const speech = await tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, {
-          background: background === true, fresh: fresh === true,
-        });
+        const speech = await tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, { background: background === true });
         if (res.destroyed) return;
         res.writeHead(200, {
           'Content-Type': 'audio/wav',

@@ -65,7 +65,7 @@ void main(){
     float n1 = texture2D(uNoise, vec2(u*0.07 - uTime*scroll, v*0.16 + seed)).r;
     float n2 = texture2D(uNoise, vec2(u*0.19 - uTime*scroll*1.8, v*0.3 + seed*3.1)).g;
     float n3 = texture2D(uNoise, vec2(u*0.035 - uTime*scroll*0.6, v*0.5 + seed*1.7)).a;
-    float cw = style > 3.5 ? 0.16 : 0.095; float gw = style > 3.5 ? 0.5 : 0.36;
+    float cw = style > 3.5 ? 0.16 : 0.07; float gw = style > 3.5 ? 0.5 : 0.36;
     float pulse = 0.88 + 0.12*sin(uTime*37.0 + seed*9.0);
     float core = exp(-v*v/(cw*cw))*pulse*(style > 3.5 ? 0.45 + 0.75*n1 : 1.0);
     float glow = exp(-v*v/(gw*gw));
@@ -87,7 +87,9 @@ void main(){
       body = glow*(0.7 + 0.8*n1) + streaks*1.3 + fil + exp(-v*v*3.0)*0.14*smoothstep(1.0, 0.6, abs(v));
     }
     float ends = smoothstep(0.0, 0.25, u)*smoothstep(0.0, 0.25, len - u);
-    col = vCol.rgb*body*2.4*I + vec3(1.0, 0.97, 0.94)*core*9.0*I;
+    // narrow hot core, colour around it: brighter than this and the whole beam blooms white up close
+    float hot = style > 3.5 ? 6.5 : 4.2;
+    col = vCol.rgb*body*(style > 3.5 ? 1.9 : 1.35)*I + mix(vCol.rgb, vec3(1.0, 0.97, 0.94), 0.8)*core*hot*I;
     a = clamp(body + core, 0.0, 1.0)*ends*min(I, 1.0);
   } else {
     vec2 q = vP.xy; float r = length(q); float an = atan(q.y, q.x);
@@ -95,7 +97,7 @@ void main(){
     float rays = pow(texture2D(uNoise, vec2(an*0.318 + seed, uTime*0.9)).r, 3.0)*3.0;
     float g = exp(-r*r*26.0)*1.2 + exp(-r*r*5.0)*0.35 + rays*exp(-r*4.5)*0.5;
     g *= smoothstep(1.0, 0.7, r)*fl;
-    col = vCol.rgb*g*3.0*I + vec3(1.0)*exp(-r*r*60.0)*10.0*I;
+    col = vCol.rgb*g*1.7*I + vec3(1.0)*exp(-r*r*60.0)*5.0*I;
     a = clamp(g, 0.0, 1.0)*min(I, 1.0);
   }
   if (!(a >= 0.003)) discard;

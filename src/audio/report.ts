@@ -322,9 +322,9 @@ export async function replay(log: BattleLog, o: ReplayOpts = {}): Promise<Replay
     music?.scheduleUntil(0.4);
     for (let k = 1; k * 0.05 < seconds; k++) {
       g.at(k * 0.05, () => {
-        // Chrome's compressor starts fully closed and opens within a fraction of a second: not a reading
-        if (k > 12) glue.push(r1(g.mixer.glue.reduction));
-        if (k > 12) limiter.push(r1(g.mixer.limiter.reduction));
+        // Chrome's compressor starts fully closed and takes about a second to open: not a reading
+        if (k > 40) glue.push(r1(g.mixer.glue.reduction));
+        if (k > 40) limiter.push(r1(g.mixer.limiter.reduction));
         maxVoices = Math.max(maxVoices, g.player.activeOneShots);
         if (k % 2 === 0) {
           g.player.update();
@@ -385,7 +385,7 @@ export async function measureBattle(log: BattleLog): Promise<{ result: BattleRes
     result: {
       name: log.name, info: log.info, mix: mixStats(full.channels), sfx: mixStats(sfx.channels), music: mixStats(music.channels),
       glue: grStats(full.glue), limiter: grStats(full.limiter),
-      limiterTimeline: Array.from({ length: Math.floor(full.seconds) }, (_, s) => r1(Math.max(0, ...full.limiter.slice(s * 20, s * 20 + 20).map((x) => -x)))),
+      limiterTimeline: Array.from({ length: Math.floor(full.seconds) }, (_, s) => r1(Math.max(0, ...full.limiter.slice(Math.max(0, s * 20 - 40), Math.max(0, s * 20 - 20)).map((x) => -x)))),
       stats: full.stats, maxVoices: full.maxVoices, maxLoops: full.maxLoops, rates: ratesOf(log), simEvents: log.simEvents,
     },
     channels: full.channels,
@@ -473,25 +473,23 @@ function spectrumPower(x: Float32Array, size: number): Float64Array {
 
 // ───────────────────────────────────────────── spatial
 export interface SpatialRow { zoom: number; where: string; left: number; right: number; level: number; rel: number }
-export async function measureSpatial(id = 'mortar_fire'): Promise<SpatialRow[]> {
+export async function measureSpatial(zoom: number, id = 'mortar_fire'): Promise<SpatialRow[]> {
   const rows: SpatialRow[] = [];
-  for (const zoom of [15, 30, 60, 100, 160, 260]) {
-    const reach = zoom * 0.62; // about the edge of the screen at this distance
-    const spots: [string, Vec3][] = [
-      ['centre', { x: 0, y: 0, z: 0 }], ['left edge', { x: -reach, y: 0, z: 0 }], ['right edge', { x: reach, y: 0, z: 0 }],
-      ['near edge', { x: 0, y: 0, z: reach * 0.6 }], ['far edge', { x: 0, y: 0, z: -reach * 0.9 }], ['100 m off', { x: 100, y: 0, z: 0 }],
-    ];
-    let centre = 0;
-    for (const [where, pos] of spots) {
-      const ch = await seeded(async () => {
-        const g = rig(2.2, zoom);
-        g.at(0.1, () => g.player.play(id, { pos }));
-        return g.render();
-      });
-      const level = measureLoudness(ch, SR).momentaryMax;
-      if (where === 'centre') centre = level;
-      rows.push({ zoom, where, left: r1(rmsDb([ch[0]])), right: r1(rmsDb([ch[1]])), level: r1(level), rel: r1(level - centre) });
-    }
+  const reach = zoom * 0.62; // about the edge of the screen at this distance
+  const spots: [string, Vec3][] = [
+    ['centre', { x: 0, y: 0, z: 0 }], ['left edge', { x: -reach, y: 0, z: 0 }], ['right edge', { x: reach, y: 0, z: 0 }],
+    ['near edge', { x: 0, y: 0, z: reach * 0.6 }], ['far edge', { x: 0, y: 0, z: -reach * 0.9 }], ['100 m off', { x: 100, y: 0, z: 0 }],
+  ];
+  let centre = 0;
+  for (const [where, pos] of spots) {
+    const ch = await seeded(async () => {
+      const g = rig(2.2, zoom);
+      g.at(0.1, () => g.player.play(id, { pos }));
+      return g.render();
+    });
+    const level = measureLoudness(ch, SR).momentaryMax;
+    if (where === 'centre') centre = level;
+    rows.push({ zoom, where, left: r1(rmsDb([ch[0]])), right: r1(rmsDb([ch[1]])), level: r1(level), rel: r1(level - centre) });
   }
   return rows;
 }
@@ -523,11 +521,11 @@ export async function measureTransitions(biome: string): Promise<{ rows: Transit
     const win = L.momentary.slice(Math.round((t - 1) * 10), Math.round((t + 7) * 10));
     let step = 0;
     for (let k = 4; k < win.length; k++) step = Math.max(step, win[k] - win[k - 4]);
-    return { from: path[i][1], to, before: r1(mean(t - 7, t - 0.5)), after: r1(mean(t + 5, t + 13)), peakStep: r1(step), click: r1(clickiness(slice(ch, t - 0.2, t + 5))) };
+    return { from: path[i][1], to, before: r1(mean(t - 7, t - 0.5)), after: r1(mean(t + 5, t + 13)), peakStep: r1(step), click: r1(clickiness(slice(ch, t - 0.2, t + 5)) - Math.max(clickiness(slice(ch, t - 6, t - 0.5)), clickiness(slice(ch, t + 6, t + 12)))) };
   });
   return { rows, channels: ch };
 }
-/** Largest isolated sample-to-sample jump against the local 5 ms level of jumps, dB (> 30 reads as a click). */
+/** Largest isolated sample-to-sample jump against the local 5 ms level of jumps, dB. Drum hits reach about 30, so seams are compared with steady music. */
 function clickiness(ch: readonly Float32Array[]): number {
   let worst = 0;
   const w = 240;
@@ -618,9 +616,12 @@ export interface CutRow { id: string; margin: number; band: string }
 /** For key cues: level over the battle bed in the third-octave where the cue sticks out most (needs ≥ 3 dB to be heard, 10 to grab). */
 export async function measureCut(log: BattleLog, at: number, ids: readonly string[]): Promise<CutRow[]> {
   const from = Math.max(0, Math.min(at, log.seconds - 5));
-  const bed = await replay(log, { from, to: from + 4 });
+  const plain = await replay(log, { from, to: from + 4 });
   const rows: CutRow[] = [];
   for (const id of ids) {
+    const { dip, loop } = SFX_DEFS[id];
+    // cues that push the music back are judged against the mix they leave
+    const bed = dip > 0 && !loop ? await replay(log, { from, to: from + 4, extra: (x) => x.at(0.1, () => x.mixer.dip(dip, 2)) }) : plain;
     const ch = await seeded(async () => {
       const g = rig(4);
       if (SFX_DEFS[id].loop) {
@@ -649,7 +650,8 @@ function bandFrames(ch: readonly Float32Array[], lo: number, hi: number): number
   });
   return out;
 }
-const bandPeak = (ch: readonly Float32Array[], lo: number, hi: number): number => 10 * Math.log10(quantile(bandFrames(ch, lo, hi), 0.95) + 1e-12);
+/** Second-loudest 85 ms frame, so that a 50 ms click is judged on its own length. */
+const bandPeak = (ch: readonly Float32Array[], lo: number, hi: number): number => 10 * Math.log10((bandFrames(ch, lo, hi).sort((a, b) => b - a)[1] ?? 0) + 1e-12);
 const bandMean = (ch: readonly Float32Array[], lo: number, hi: number): number => {
   const f = bandFrames(ch, lo, hi);
   return 10 * Math.log10(f.reduce((a, b) => a + b, 0) / f.length + 1e-12);

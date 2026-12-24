@@ -77,7 +77,7 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
         shaper(ctx, drive(3)), biquad(ctx, 'peaking', 1800, 1, 3), comp(ctx, -20, 3.5),
       ]);
       room = 0.07;
-      level = 1.5;
+      level = 1.3;
       break;
     case 'atlas': {
       const [a, b] = series([biquad(ctx, 'highpass', 90), biquad(ctx, 'highshelf', 7000, 0.7, 3), shaper(ctx, drive(1.2))]);

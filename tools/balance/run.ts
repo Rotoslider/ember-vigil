@@ -247,7 +247,7 @@ async function main(): Promise<void> {
   console.log(`\n${records.length} runs in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
-main().catch((e: unknown) => {
+if (process.argv[1]?.endsWith('run.ts')) main().catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exitCode = 1;
 });

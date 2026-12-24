@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYERS } from '../../core/engine';
-import { materialTwin } from '../../materials';
+import { materialTwin, mergeComposites, type PartSpin } from '../../materials';
 import { castWithLod, lodView, requestLods, viewDistance, type LodSet } from '../../render';
 
 /** Ground-cover density: everything up to `full` metres, then falling with distance to `min`. */
@@ -120,7 +120,7 @@ interface PropPart {
   meshes: THREE.InstancedMesh[];
 }
 
-export interface PropPartSource { geometry: THREE.BufferGeometry; material: THREE.Material }
+export interface PropPartSource { geometry: THREE.BufferGeometry; material: THREE.Material; spin?: PartSpin }
 
 const _frustum = new THREE.Frustum();
 const _m = new THREE.Matrix4();
@@ -128,6 +128,7 @@ const _m = new THREE.Matrix4();
 /** All instances of one prop variant. */
 export class PropField {
   private parts: PropPart[] = [];
+  private owned: THREE.BufferGeometry[] = [];
   /** One caster for all parts of the model. */
   private shadow: THREE.InstancedMesh | null = null;
   private n: number;
@@ -149,7 +150,11 @@ export class PropField {
       this.scale[i] = m.getMaxScaleOnAxis();
       this.x[i] = p.x; this.y[i] = p.y; this.z[i] = p.z; this.r[i] = this.radius * this.scale[i];
     });
-    for (const src of sources) {
+    // many palette materials, one draw per level of detail
+    const joined = mergeComposites(sources);
+    for (const src of joined.parts) {
+      const joint = 'composite' in src;
+      if (joint) this.owned.push(src.geometry);
       const material = materialTwin(src.material, 'tinted');
       const make = (suffix: string): THREE.InstancedMesh => {
         const g = new THREE.BufferGeometry();
@@ -170,7 +175,7 @@ export class PropField {
         parent.add(im);
         return im;
       };
-      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4, extraAttribute: 'aFx', vanish: sources.length > 1 }), meshes: [] };
+      const part: PropPart = { lods: requestLods(src.geometry, PROP_LODS, { colorWeight: 0.4, extraAttribute: 'aFx', vanish: joined.parts.length > 1, groupAttribute: joint ? 'aEvMat' : undefined }), meshes: [] };
       for (let b = 0; b < BANDS; b++) part.meshes.push(make(`_lod${b}`));
       this.parts.push(part);
     }
@@ -264,6 +269,8 @@ export class PropField {
   dispose(): void {
     if (this.shadow) (this.shadow.material as THREE.Material).dispose();
     for (const m of [...this.parts.flatMap((p) => p.meshes), ...(this.shadow ? [this.shadow] : [])]) { this.parent.remove(m); m.geometry.dispose(); m.dispose(); }
+    for (const g of this.owned) g.dispose();
+    this.owned = [];
     this.parts = [];
   }
 }

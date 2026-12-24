@@ -121,6 +121,8 @@ describe('campaign', () => {
     const def = missionFromScript(MISSION_SCRIPTS_BY_ID.c1m1, map, []);
     expect(def.map.env?.sky).toBe('clear');
     expect(map.env?.sky).toBe('night');
+    // a hand-drawn map keeps its own look, without leftovers of the script's
+    expect(missionFromScript(MISSION_SCRIPTS_BY_ID.c4m1, map, [], true).map.env).toEqual({ sky: 'night' });
     for (const k of ['mapBrief', 'waveBrief', 'env', 'bosses']) expect(k in def).toBe(false);
   });
 });

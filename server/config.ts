@@ -28,6 +28,8 @@ export interface ServerConfig {
     /** Disk cache budget; the least recently used lines are pruned at startup. */
     maxCacheMb: number;
     voices: Record<string, VoiceConfig>;
+    /** config/voice-takes.json: what the expressive engine is given instead, for lines it gets wrong. Keys from takeKey(). */
+    takes: Record<string, string>;
   };
   stt: { url: string; format: SttFormat; model: string; apiKey: string; timeoutMs: number };
   /** Holds cache/ and store/. */
@@ -47,6 +49,7 @@ export const DEFAULT_CONFIG: ServerConfig = {
     concurrency: 1,
     maxCacheMb: 4096,
     voices: {},
+    takes: {},
   },
   stt: { url: '', format: 'openai', model: 'whisper-1', apiKey: '', timeoutMs: 20_000 },
   dataDir: path.join(PROJECT_ROOT, 'data'),
@@ -103,6 +106,7 @@ const noSlash = (s: string): string => s.replace(/\/+$/, '');
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = path.join(PROJECT_ROOT, 'config')): ServerConfig {
   let cfg = mergeConfig(DEFAULT_CONFIG, readJson(path.join(configDir, 'ai.config.json')));
   cfg = mergeConfig(cfg, readJson(path.join(configDir, 'ai.local.json')));
+  cfg = mergeConfig(cfg, { tts: { takes: readJson(path.join(configDir, 'voice-takes.json')) } });
   cfg = mergeConfig(cfg, {
     server: { port: envPort(env.EV_PORT), host: env.EV_HOST || undefined },
     llm: { baseUrl: envUrl(env.EV_LLM_URL), model: env.EV_LLM_MODEL || undefined, apiKey: env.EV_LLM_KEY || undefined },

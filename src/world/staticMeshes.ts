@@ -6,7 +6,29 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYERS, type QualityLevel } from '../core/engine';
+import type { PartSpin } from '../materials';
 import { lodView, requestLods, viewDistance, type LodSet } from '../render';
+
+/** GLB contract: `axis` is a Blender-local axis name; convert to three.js local space. */
+export function resolveSpinAxis(node: THREE.Object3D): THREE.Vector3 {
+  const u = node.userData as { spinAxis?: number[]; axis?: string };
+  if (Array.isArray(u.spinAxis) && u.spinAxis.length === 3) return new THREE.Vector3(u.spinAxis[0], u.spinAxis[1], u.spinAxis[2]).normalize();
+  const a = typeof u.axis === 'string' ? u.axis.toUpperCase() : 'Z';
+  if (a === 'X') return new THREE.Vector3(1, 0, 0);
+  if (a === 'Y') return new THREE.Vector3(0, 0, -1);
+  return new THREE.Vector3(0, 1, 0);
+}
+
+/** How a mesh turns if it hangs below a `spin*` node, in the space of the model root (`inv` = root world matrix inverse). */
+export function spinOf(mesh: THREE.Object3D, inv: THREE.Matrix4): PartSpin | undefined {
+  for (let n: THREE.Object3D | null = mesh; n; n = n.parent) {
+    if (!/^spin/i.test(n.name) || (n as THREE.Mesh).isMesh && n.parent && /^spin/i.test(n.parent.name)) continue;
+    const speed = Number((n.userData as { speed?: number }).speed ?? 0.6), m = new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld);
+    if (!Number.isFinite(speed) || speed === 0) return undefined;
+    return { pivot: new THREE.Vector3().setFromMatrixPosition(m), axis: resolveSpinAxis(n).transformDirection(m), speed };
+  }
+  return undefined;
+}
 
 const ERRORS = [0.012, 0.035, 0.08];
 /** Shadow casters may deviate this much, metres (about one shadow texel at the gameplay camera). */
@@ -30,7 +52,7 @@ export class StaticLods {
   add(mesh: THREE.Mesh): void {
     if (Array.isArray(mesh.material) || mesh.geometry.getAttribute('position').count < 60) return;
     const e = (mesh.material as THREE.MeshStandardMaterial).emissive as THREE.Color | undefined;
-    const lods = requestLods(mesh.geometry, ERRORS, { vanish: !!e && e.r + e.g + e.b === 0 });
+    const lods = requestLods(mesh.geometry, ERRORS, { vanish: !!e && e.r + e.g + e.b === 0, groupAttribute: mesh.geometry.getAttribute('aEvMat') ? 'aEvMat' : undefined });
     mesh.geometry = shallowGeometry(mesh.geometry);
     mesh.updateWorldMatrix(true, false);
     this.items.push({ mesh, lods, scale: mesh.matrixWorld.getMaxScaleOnAxis() });

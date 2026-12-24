@@ -7,6 +7,7 @@
  *   --record            capture new battle logs (otherwise data/audio-report/logs/*.json is reused if present)
  *   --baseline          store this run as the "before" column of the report
  *   --no-wav            skip writing WAV files
+ *   --jobs 6            pages rendering at the same time
  *   --md                only rebuild the Markdown from the last results
  *
  * How: a private Vite server (no hot reload, own cache) and headless system Chrome. Battles are real missions
@@ -58,18 +59,30 @@ const launch = (autoplay) => chromium.launch({
 });
 function watch(page, tag) {
   page.on('pageerror', (e) => console.log(`[${tag}] ${String(e).slice(0, 300)}`));
-  page.on('console', (m) => { if (m.type() === 'error') console.log(`[${tag}] ${m.text().slice(0, 300)}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/404|NETWORK_CHANGED/.test(m.text())) console.log(`[${tag}] ${m.text().slice(0, 300)}`); });
 }
 async function open(url, { init, route, b = browser, size = { width: 640, height: 360 }, timeout = 240000 } = {}) {
   const page = await b.newPage({ viewport: size });
   watch(page, url.split('?')[0]);
   if (init) await page.addInitScript(init);
   if (route) await route(page);
-  await page.goto(base + url, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__ready === true, null, { timeout, polling: 250 });
-  return page;
+  // a network change on the host aborts every request, even to localhost: load again
+  let broken = false;
+  page.on('console', (m) => { if (m.text().includes('ERR_NETWORK_CHANGED')) broken = true; });
+  for (let n = 0; ; n++) {
+    broken = false;
+    await page.goto(base + url, { waitUntil: 'load', timeout: 120000 }).catch((e) => { if (!String(e).includes('ERR_NETWORK_CHANGED')) throw e; broken = true; });
+    const end = Date.now() + timeout;
+    while (!broken && Date.now() < end) {
+      if (await page.evaluate(() => window.__ready === true).catch(() => false)) return page;
+      await sleep(250);
+    }
+    if (!broken || n >= 4) throw new Error(`${url} did not get ready`);
+    await sleep(1500);
+  }
 }
 const saveWav = (name, b64) => { if (b64 && !has('--no-wav')) fs.writeFileSync(path.join(outDir, `${name}.wav`), Buffer.from(b64, 'base64')); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const step = (t) => console.log(`[${new Date().toTimeString().slice(0, 8)}] ${t}`);
 
 // ───────────────────────────────────────────── battle logs
@@ -162,9 +175,17 @@ async function record(b) {
 // ───────────────────────────────────────────── offline sections
 async function lab() {
   const page = await open('/dev/audio.html?report=1', { timeout: 120000 });
-  step('rendering the bank');
   await page.evaluate(() => { window.R = window.__dev.audio.report; window.R.reportBank(); window.LOGS = {}; });
   return page;
+}
+const LABS = has('--jobs') ? Number(args[args.indexOf('--jobs') + 1]) : 6;
+let labs = [];
+/** Runs `fn(page, item)` over the items on a few lab pages at once; results keep the order of the items. */
+async function pool(items, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(labs.map(async (page) => { while (next < items.length) { const i = next++; out[i] = await fn(page, items[i]); } }));
+  return out;
 }
 const loaded = new WeakSet();
 async function giveLogs(page) {
@@ -176,84 +197,79 @@ async function giveLogs(page) {
   }
 }
 const REPEAT_IDS = ['sentry_fire', 'hit_kinetic', 'hit_energy', 'heavy_step', 'death_small', 'death_medium', 'explosion_small', 'explosion_medium', 'arc_zap', 'spawn'];
+/** Start of the loudest 4 s of fighting in the late battle (away from the wave horn and the wave-clear chime). */
+const heavySpot = (page) => page.evaluate(async () => {
+  const m = window.R.mixStats((await window.R.replay(window.LOGS.late)).channels).momentary;
+  const big = window.LOGS.late.events.filter((e) => e.k === 'sfx' && (e.id === 'wave_horn' || e.id === 'wave_clear')).map((e) => e.t);
+  let best = 0, at = 0;
+  for (let i = 50; i + 40 < m.length; i++) { if (big.some((t) => t > i / 10 - 9 && t < i / 10 + 9)) continue; const v = m.slice(i, i + 40).reduce((a, x) => a + 10 ** (x / 10), 0); if (v > best) { best = v; at = i / 10; } }
+  return at;
+});
+const CUES = ['alarm_core', 'core_grab', 'core_lost', 'wave_horn', 'ability_ready', 'ui_error', 'ui_click', 'orbital_strike'];
 const SECTIONS = {
-  async sfx(page) {
-    const rows = [];
-    for (const id of await page.evaluate(() => window.R.reportIds())) {
-      const { row, wav } = await page.evaluate(async (i) => { const r = await window.R.measureSfx(i); return { row: r.row, wav: window.R.wavBase64(r.channels) }; }, id);
+  async sfx([page]) {
+    return pool(await page.evaluate(() => window.R.reportIds()), async (p, id) => {
+      const { row, wav } = await p.evaluate(async (i) => { const r = await window.R.measureSfx(i); return { row: r.row, wav: window.R.wavBase64(r.channels) }; }, id);
       saveWav(`sfx_${id}`, wav);
-      rows.push(row);
-    }
-    return rows;
-  },
-  async repeat(page) {
-    const rows = [];
-    const run = async (id, log, rate) => {
-      const { row, wav } = await page.evaluate(async ([i, l, r]) => { const x = await window.R.measureRepeat(i, l ? window.LOGS[l] : null, r); return { row: x.row, wav: window.R.wavBase64(x.channels) }; }, [id, log, rate]);
-      saveWav(`repeat_${id}_${log ?? `${rate}ps`}`, wav);
-      rows.push(row);
-    };
-    for (const id of REPEAT_IDS) {
-      if (await page.evaluate((i) => (window.LOGS.late?.events ?? []).filter((e) => e.k === 'sfx' && e.id === i).length >= 5, id)) await run(id, 'late');
-    }
-    await run('sentry_fire', null, 20);
-    await run('hit_kinetic', null, 16);
-    return rows;
-  },
-  spatial: (page) => page.evaluate(() => window.R.measureSpatial()),
-  async battle(page) {
-    const out = [];
-    for (const b of BATTLES) {
-      const { result, wav } = await page.evaluate(async (n) => { const r = await window.R.measureBattle(window.LOGS[n]); return { result: r.result, wav: window.R.wavBase64(r.channels) }; }, b.name);
-      saveWav(`battle_${b.name}`, wav);
-      out.push({ ...result, label: b.label });
-      step(`  ${b.name}: ${result.mix.lufs} LUFS, ${result.mix.truePeak} dBTP`);
-    }
-    const cut = await page.evaluate(async () => {
-      const l = window.LOGS.late;
-      const m = window.R.mixStats((await window.R.replay(l)).channels).momentary;
-      let best = 0, at = 0;
-      for (let i = 0; i + 40 < m.length; i++) { const v = m.slice(i, i + 40).reduce((a, x) => a + 10 ** (x / 10), 0); if (v > best) { best = v; at = i / 10; } }
-      window.HEAVY = at;
-      return { at, rows: await window.R.measureCut(l, at, ['alarm_core', 'core_grab', 'core_lost', 'wave_horn', 'ability_ready', 'ui_error', 'ui_click', 'orbital_strike']) };
+      return row;
     });
-    return { battles: out, cut };
   },
-  async music(page) {
-    const rows = [];
+  async repeat([page]) {
+    const used = await page.evaluate((ids) => ids.filter((i) => window.LOGS.late.events.filter((e) => e.k === 'sfx' && e.id === i).length >= 5), REPEAT_IDS);
+    const jobs = [...used.map((i) => [i, 'late']), ['sentry_fire', null, 20], ['hit_kinetic', null, 16]];
+    return pool(jobs, async (p, [id, log, rate]) => {
+      const { row, wav } = await p.evaluate(async ([i, l, r]) => { const x = await window.R.measureRepeat(i, l ? window.LOGS[l] : null, r); return { row: x.row, wav: window.R.wavBase64(x.channels) }; }, [id, log, rate]);
+      saveWav(`repeat_${id}_${log ?? `${rate}ps`}`, wav);
+      return row;
+    });
+  },
+  spatial: async () => (await pool([15, 30, 60, 100, 160, 260], (p, z) => p.evaluate((x) => window.R.measureSpatial(x), z))).flat(),
+  async battle([page]) {
+    const battles = await pool(BATTLES, async (p, b) => {
+      const { result, wav } = await p.evaluate(async (n) => { const r = await window.R.measureBattle(window.LOGS[n]); return { result: r.result, wav: window.R.wavBase64(r.channels) }; }, b.name);
+      saveWav(`battle_${b.name}`, wav);
+      step(`  ${b.name}: ${result.mix.lufs} LUFS, ${result.mix.truePeak} dBTP`);
+      return { ...result, label: b.label };
+    });
+    const at = await heavySpot(page);
+    const rows = (await pool(CUES, (p, id) => p.evaluate(([t, i]) => window.R.measureCut(window.LOGS.late, t, [i]), [at, id]))).flat();
+    return { battles, cut: { at, rows } };
+  },
+  async music() {
+    const jobs = [];
     for (const biome of ['verdant', 'glacier', 'dunes', 'caldera', 'orbital']) {
       const list = biome === 'caldera'
         ? [['menu', 0.4], ['briefing', 0.4], ['build', 0.2], ['build', 0.8], ['combat', 0.2], ['combat', 0.55], ['combat', 1], ['crisis', 0.9], ['boss', 0.9], ['victory', 0.3], ['defeat', 0.3]]
         : [['build', 0.3], ['combat', 0.7], ['boss', 0.9]];
-      for (const [state, k] of list) {
-        const { row, wav } = await page.evaluate(async (a) => { const r = await window.R.measureMusicState(...a); return { row: r.row, wav: window.R.wavBase64(r.channels) }; }, [biome, state, k]);
-        saveWav(`music_${biome}_${state}_${k}`, wav);
-        rows.push(row);
-      }
+      for (const [state, k] of list) jobs.push([biome, state, k]);
     }
-    const { t, wav } = await page.evaluate(async () => { const r = await window.R.measureTransitions('caldera'); return { t: r.rows, wav: window.R.wavBase64(r.channels) }; });
-    saveWav('music_transitions', wav);
-    return { rows, transitions: t };
+    let transitions;
+    const rows = await pool([null, ...jobs], async (p, job) => {
+      if (!job) {
+        const { t, wav } = await p.evaluate(async () => { const r = await window.R.measureTransitions('caldera'); return { t: r.rows, wav: window.R.wavBase64(r.channels) }; });
+        saveWav('music_transitions', wav);
+        transitions = t;
+        return null;
+      }
+      const { row, wav } = await p.evaluate(async (a) => { const r = await window.R.measureMusicState(...a); return { row: r.row, wav: window.R.wavBase64(r.channels) }; }, job);
+      saveWav(`music_${job.join('_')}`, wav);
+      return row;
+    });
+    return { rows: rows.slice(1), transitions };
   },
-  async voice(page) {
-    const rows = [];
+  async voice([page]) {
+    const at = await heavySpot(page);
     let source = 'game server TTS';
-    for (const speaker of ['vesta', 'rook', 'atlas', 'cantor', 'system']) {
-      const r = await page.evaluate(async ([sp, line]) => {
+    const rows = await pool(['vesta', 'rook', 'atlas', 'cantor', 'system'], async (p, speaker) => {
+      const r = await p.evaluate(async ([sp, line, t]) => {
         const v = await window.__dev.audio.fetchLine(line, sp);
-        const l = window.LOGS.late;
-        if (window.HEAVY === undefined) {
-          const m = window.R.mixStats((await window.R.replay(l)).channels).momentary;
-          let best = 0;
-          for (let i = 0; i + 40 < m.length; i++) { const e = m.slice(i, i + 40).reduce((a, x) => a + 10 ** (x / 10), 0); if (e > best) { best = e; window.HEAVY = i / 10; } }
-        }
-        const x = await window.R.measureVoice(l, window.HEAVY - 4, v.wav, sp);
+        const x = await window.R.measureVoice(window.LOGS.late, t - 4, v.wav, sp);
         return { row: x.row, source: v.source, wav: window.R.wavBase64(x.channels) };
-      }, [speaker, LINE]);
+      }, [speaker, LINE, at]);
       if (r.source !== 'game server') source = r.source;
       saveWav(`voice_${speaker}_over_battle`, r.wav);
-      rows.push(r.row);
-    }
+      return r.row;
+    });
     return { source, rows };
   },
 };
@@ -269,8 +285,7 @@ function liveInit() {
     return start.apply(this, a);
   };
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-SECTIONS.runtime = async (labPage) => {
+SECTIONS.runtime = async ([labPage]) => {
   const out = { volumes: await labPage.evaluate(() => window.R.measureVolumes()) };
   const init = `(${liveInit.toString()})()`;
   const live = (p) => p.evaluate(() => ({ state: window.__live.ctx.map((c) => c.state), clock: window.__live.ctx.map((c) => c.currentTime), started: window.__live.started, loops: window.__live.loops.size }));
@@ -306,7 +321,7 @@ SECTIONS.runtime = async (labPage) => {
     await page.evaluate(() => { window.__dev.view.dispose(); });
     await sleep(1500);
     const disposed = await page.evaluate(() => window.__dev.audio.debug());
-    out.sell = { sold, before: before.loopsTotal, after: left.loopsTotal, towersLeft: left.towers, paused: paused.loopsReal, disposed: disposed.loopsTotal, live: (await live(page)).loops };
+    out.sell = { sold, before: before.loopsTotal, after: left.loopsTotal, afterIds: left.loopIds, disposedIds: disposed.loopIds, towersLeft: left.towers, paused: paused.loopsReal, disposed: disposed.loopsTotal, live: (await live(page)).loops };
     await page.close();
   }
 
@@ -332,6 +347,7 @@ const pct = (v) => `${Math.round(v * 100)}`;
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((_, i) => (i ? ' ---: ' : ' --- ')).join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
 /** The numbers kept as the "before" column. */
 const digest = (r) => ({
+  checks: Object.fromEntries(checks(r).map((c) => [c[0], c[2]])),
   sfx: Object.fromEntries((r.sfx ?? []).map((s) => [s.id, [s.loud, s.truePeak]])),
   battles: (r.battle?.battles ?? []).map((b) => [b.name, b.mix.lufs, b.mix.range, b.mix.truePeak, b.sfx.lufs, b.music.lufs, b.limiter.p95, b.limiter.max, b.glue.p95]),
   repeat: Object.fromEntries((r.repeat ?? []).map((x) => [`${x.id} ${x.source}`, [x.build, x.loud]])),
@@ -340,7 +356,8 @@ const digest = (r) => ({
 });
 const HEAVY = ['rail_fire', 'mortar_fire', 'quake_slam', 'orbital_strike'];
 const LIGHT = ['sentry_fire', 'arc_zap', 'javelin_launch', 'lance_start'];
-const INTERFACE = ['ui_hover', 'ui_click', 'ui_back', 'ui_error', 'ui_confirm', 'flux_tick', 'ability_ready', 'build_place', 'build_done', 'upgrade_done', 'sell'];
+const INTERFACE = ['ui_hover', 'ui_click', 'ui_back', 'ui_error', 'ui_confirm', 'flux_tick'];
+const COMMANDS = ['build_place', 'build_done', 'upgrade_done', 'sell'];
 function checks(r) {
   const S = Object.fromEntries((r.sfx ?? []).map((s) => [s.id, s]));
   const B = Object.fromEntries((r.battle?.battles ?? []).map((b) => [b.name, b]));
@@ -355,14 +372,16 @@ function checks(r) {
     add('Limiter in the late battle', 'under 3 dB for 95 % of the time', `${f1(B.late.limiter.p95)} dB`, B.late.limiter.p95 < 3);
     add('Music under effects (late)', 'at least 3 LU below', `${f1(B.late.sfx.lufs - B.late.music.lufs)} LU below`, B.late.sfx.lufs - B.late.music.lufs >= 3);
     const c = Object.fromEntries(r.battle.cut.rows.map((x) => [x.id, x.margin]));
+    add('`ability_ready` over the same battle', 'at least 3 dB (heard, not pushy)', `${f1(c.ability_ready)} dB`, c.ability_ready >= 3);
     for (const id of ['alarm_core', 'core_lost', 'wave_horn']) add(`\`${id}\` over the loudest 4 s of battle`, 'at least 10 dB in its best band', `${f1(c[id])} dB`, c[id] >= 10);
   }
   if (r.sfx) {
     const h = Math.min(...HEAVY.map((i) => S[i].loud)), l = Math.max(...LIGHT.map((i) => S[i].loud));
     add('Rail, mortar, quake, lance strike over light weapons', 'at least 2 LU', `${f1(h - l)} LU`, h - l >= 2);
     const w = [...HEAVY.slice(0, 3), ...LIGHT].map((i) => S[i].loud).reduce((a, b) => a + b, 0) / 7;
-    const u = INTERFACE.map((i) => S[i].loud);
-    add('Interface sounds under the average weapon', '6 to 10 dB (hover and flux ticks lower)', `${f1(w - Math.max(...u))} dB for the loudest`, w - Math.max(...u) >= 4.5);
+    const under = (ids) => w - Math.max(...ids.map((i) => S[i].loud));
+    add('Interface sounds under the average weapon', '6 to 10 dB for the loudest (hover, clicks and ticks lower)', `${f1(under(INTERFACE))} dB`, under(INTERFACE) >= 5.8 && under(INTERFACE) <= 10.5);
+    add('Build, upgrade and sell sounds under the average weapon', '3 dB or more', `${f1(under(COMMANDS))} dB`, under(COMMANDS) >= 3);
     const bad = r.sfx.filter((s) => s.flags.length);
     add('Silent, harsh, mostly above 8 kHz, DC, clicks', 'none', bad.length ? bad.map((s) => `${s.id}: ${s.flags.join(', ')}`).join('; ') : 'none', !bad.length);
   }
@@ -378,13 +397,15 @@ function checks(r) {
   }
   if (r.music) {
     const st = Math.max(...r.music.transitions.map((t) => t.click));
-    add('Music transitions', 'no click (isolated jump under 30 dB)', `${f1(st)} dB`, st < 30);
+    add('Music transitions', 'no sharper edges than the drums on either side (+4 dB)', `${st > 0 ? '+' : ''}${f1(st)} dB`, st < 4);
   }
   if (r.runtime) {
     const a = r.runtime.autoplay, s = r.runtime.sell, q = r.runtime.session;
     add('Audio waits for the first click', 'suspended, then running', `${a.before.state.join('/')}, then ${a.after.state.join('/')}`, a.before.state.every((x) => x === 'suspended') && a.after.state.every((x) => x === 'running') && a.after.state.length > 0);
     add('Loops after the mission is torn down', '0', `${q.after.loops} (was ${q.before.loops})`, q.after.loops === 0);
-    add('Tower loops after selling every tower', 'only ambience left', `${s.after} of ${s.before}`, s.after <= 3);
+    const TOWER_LOOPS = ['scorch_loop', 'lance_loop', 'stasis_loop', 'arc_charge_loop', 'drone_loop'];
+    const tl = TOWER_LOOPS.reduce((n, id) => n + (s.afterIds?.[id] ?? 0), 0);
+    add('Tower loops 4 s after selling every tower', '0', `${tl} (${s.after} loops of enemies, cores and ambience go on)`, tl === 0);
     const v0 = r.runtime.volumes[0], v5 = r.runtime.volumes.find((x) => x.slider === 0.5);
     add('Volume sliders', '0 silent, 0.5 about -12 dB', `${v0.master <= -90 ? 'silent' : f1(v0.master)}, ${f1(v5.master)} dB`, v0.master <= -90 && Math.abs(v5.master + 12) < 2);
   }
@@ -397,7 +418,7 @@ function writeMd(r) {
   const base0 = has('--baseline') || !kept ? digest(r) : JSON.parse(kept);
   const hand = old.match(HAND)?.[0] ?? '<!-- hand -->\n<!-- /hand -->';
   const L = ['# Audio report', '', 'Written by `node tools/audio-report.mjs`; only the part between the `hand` markers is edited by hand. WAVs of everything are in `data/audio-report/`.', '', hand, '',
-    '## Targets', '', table(['Check', 'Target', 'Measured', 'Met'], checks(r)), ''];
+    '## Targets', '', table(['Check', 'Target', 'First run', 'Now', 'Met'], checks(r).map(([what, target, value, ok]) => [what, target, base0.checks?.[what] ?? '-', value, ok])), ''];
   const p = (...a) => L.push(...a, '');
   if (r.battle) {
     p('## Full mix in real battles', 'Real missions with the auto-builder, logged on a virtual 60 fps clock and replayed offline through the shipped mixer. Effects-only and music-only are separate renders of the same log.');
@@ -417,8 +438,8 @@ function writeMd(r) {
   }
   if (r.music) {
     p('## Music alone', table(['Biome', 'State', 'Intensity', 'LUFS', 'Range', 'Loudest 400 ms', 'True peak', '<120 Hz %', '120-2k %', '2-8k %', '>8k %'], r.music.rows.map((m) => [m.biome, m.state, m.intensity, f1(m.lufs), f1(m.range), f1(m.momentaryMax), f1(m.truePeak), ...m.bands.map(pct)])));
-    p('Transitions (Caldera). "Largest rise" is the biggest jump of the 400 ms loudness within 0.4 s; "click" is the largest isolated sample jump over its surroundings (30 dB and more would be audible as a click).', '',
-      table(['From', 'To', 'Level before', 'Level after', 'Largest rise dB', 'Click dB'], r.music.transitions.map((t) => [t.from, t.to, f1(t.before), f1(t.after), f1(t.peakStep), f1(t.click)])));
+    p('Transitions (Caldera). "Largest rise" is the biggest jump of the 400 ms loudness within 0.4 s; "edge" compares the sharpest sample jump around the seam with the sharpest one in the steady music on either side (a click would stand out by several dB).', '',
+      table(['From', 'To', 'Level before', 'Level after', 'Largest rise dB', 'Edge dB'], r.music.transitions.map((t) => [t.from, t.to, f1(t.before), f1(t.after), f1(t.peakStep), f1(t.click)])));
   }
   if (r.repeat) p('## Repetition (10 s each)', '"Build-up" is the loudest 400 ms of the run over one hit alone. "Twins" are copies of the same recording less than 40 ms apart, the cause of comb filtering; ripple is the unevenness of the spectrum against one hit.', '',
     table(['Sound', 'Source', 'Asked', 'Played', 'Dropped', 'Stolen', 'Twins', 'One hit LUFS', 'Run max LUFS', 'Build-up before', 'Build-up dB', 'Ripple dB', 'True peak', 'Limiter max dB'],
@@ -432,7 +453,7 @@ function writeMd(r) {
     p('## In the running game', table(['Slider', 'Master dB', 'Effects dB', 'Music dB', 'Voice dB'], r.runtime.volumes.map((v) => [v.slider, ...['master', 'sfx', 'music', 'voice'].map((k) => (v[k] < -90 ? 'silent' : f1(v[k])))])));
     const { autoplay: a, sell: s, session: q } = r.runtime;
     p(`- First gesture: context ${a.before.state.join('/')} with its clock at ${a.before.clock.map((c) => c.toFixed(2)).join('/')} s before a click, ${a.after.state.join('/')} after it.`,
-      `- Selling ${s.sold} towers: ${s.before} loops before, ${s.after} after (${s.towersLeft} towers left), ${s.disposed} after the view is disposed.`, `- Paused: ${s.paused} loops keep sounding behind the low-pass (time-driven ones stop).`,
+      `- Selling ${s.sold} towers: ${s.before} loops before, ${s.after} after (${s.towersLeft} towers left${s.afterIds ? `: ${Object.entries(s.afterIds).map(([k, n]) => `${k} x${n}`).join(', ')}` : ''}), ${s.disposed} after the view is disposed.`, `- Paused: ${s.paused} loops keep sounding behind the low-pass (time-driven ones stop).`,
       `- Session: ${q.before.loops} looping sources in the fight, ${q.quit.loops} after quitting, ${q.after.loops} after the session is disposed.`);
   }
   if (r.sfx) p('## Every sound alone', 'Through the default mix (camera 100 m away, sound in the centre). One-shots: loudest 400 ms in LUFS; loops: integrated. Attack is the time to the loudest 5 ms, tail the time from there to -40 dB. Shares are percent of the power.', '',
@@ -449,12 +470,13 @@ if (!has('--md')) {
   await boot();
   try {
     for (const b of BATTLES) if (has('--record') || !fs.existsSync(path.join(logDir, `${b.name}.json`))) await record(b);
-    const page = await lab();
-    await giveLogs(page);
+    step(`rendering the bank on ${LABS} pages`);
+    labs = await Promise.all(Array.from({ length: LABS }, lab));
+    for (const page of labs) await giveLogs(page);
     for (const s of ALL) {
       if (!only.includes(s) || !SECTIONS[s]) continue;
       step(`measuring: ${s}`);
-      results[s] = await SECTIONS[s](page);
+      results[s] = await SECTIONS[s](labs);
       fs.writeFileSync(resultsFile, JSON.stringify(results));
     }
   } finally {

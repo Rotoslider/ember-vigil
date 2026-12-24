@@ -33,7 +33,8 @@ export interface WaveBrief {
 
 /** A campaign mission minus the parts authored later (map, waves). */
 export type MissionScript = Omit<MissionDef, 'map' | 'waves'> & {
-  /** Opening environment. MissionDef has no slot for it: missionFromScript() writes it to `map.env`. */
+  /** Opening environment. MissionDef has no slot for it: missionFromScript() writes it to `map.env`,
+   *  unless a hand-drawn map brings its own. */
   env: EnvSettings;
   mapBrief: MapBrief;
   waveBrief: WaveBrief;
