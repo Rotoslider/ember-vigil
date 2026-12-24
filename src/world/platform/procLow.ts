@@ -156,7 +156,7 @@ export function lowTurbine(): GeoBuilder {
     const a = (i / 11) * Math.PI * 2;
     g.pushE(0, y + 0.2, 0, 0, a, 0);
     g.pushE(0.76, 0, 0, 0.62, 0, 0);
-    g.box('metal_bare', 0, 0, 0, 0.92, 0.025, 0.3, 0.008);
+    g.box('metal_dark', 0, 0, 0, 0.92, 0.025, 0.3, 0.008);
     g.pop();
     g.pop();
   }

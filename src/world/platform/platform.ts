@@ -260,6 +260,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
     },
     showBuildGrid(on, o): void {
       gridOn = on;
+      guides.setFocus(on);
       lastOpts = o;
       buildGrid.show(on, o, isInternalOccupied);
     },
@@ -273,6 +274,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
       power.update(dt, elapsed);
       ctx.materials.uniforms.powerLevel.value = power.level;
       lights.update(dt);
+      guides.update(dt);
       lods.update(dt);
       sites.update(dt, elapsed);
       buildGrid.update(dt, elapsed);

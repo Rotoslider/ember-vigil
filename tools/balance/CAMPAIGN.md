@@ -1,5 +1,8 @@
 # The campaign ladder
 
+> **Stale for Nightmare.** After this table was measured, Nightmare enemy hull went from 1.65 to 1.75 and the
+> chapter designers began a second tuning pass. The final ladder replaces this file when they finish.
+
 Measured 2026-12-23 with the harness that plays what the game plays: the missions' own `directorMode` through the game's planner,
 LLM off, no tech perks, 8 seeds a cell (520 runs). Repeat it with
 

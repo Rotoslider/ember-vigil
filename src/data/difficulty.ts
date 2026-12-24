@@ -62,7 +62,7 @@ export const DIFFICULTY: Record<DifficultyId, DifficultyDef> = {
     id: 'nightmare',
     name: 'Nightmare',
     description: 'The Chorus at full voice. One Ember fewer, thin margins, and every stratagem it knows.',
-    enemyHp: 1.65,
+    enemyHp: 1.75,
     enemySpeed: 1.1,
     enemyCount: 1.2,
     bounty: 0.85,
