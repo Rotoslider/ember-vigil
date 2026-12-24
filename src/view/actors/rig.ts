@@ -1,13 +1,19 @@
 /**
- * RigBatch: draws any number of copies of a small rigid model (core, drone, shell, missile) with one
- * InstancedMesh per (animated part, material). `spin*` nodes (nested ones too) rotate per instance.
+ * RigBatch: draws any number of copies of a small rigid model (core, drone, shell, missile) with one InstancedMesh per
+ * material, posed on the GPU from a RigTexture, plus one shadow caster. `spin*` nodes (nested ones too) rotate per
+ * instance. Level of detail follows the nearest copy.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createInstancedFx, type InstancedFx } from '../../materials';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LAYERS } from '../../core/engine';
+import { shareGeometry, toFxMaterial } from '../../materials';
+import { requestLods, viewDistance, type LodSet } from '../../render';
+import { mergeParts, RigTexture } from '../shared/rigTexture';
 
 interface AnimNode { parent: number; rest: THREE.Matrix4; axis: THREE.Vector3; speed: number }
-interface Part { node: number; fx: InstancedFx }
+interface Part { mesh: THREE.InstancedMesh; lods: LodSet }
+
+const LODS = [0.004, 0.012, 0.03, 0.07];
 
 const KEEP = new Set(['position', 'normal', 'color', 'tangent']);
 
@@ -36,6 +42,11 @@ export class RigBatch {
   private world: THREE.Matrix4[] = [];
   private parts: Part[] = [];
   private anchors = new Map<string, THREE.Vector3>();
+  private tex: RigTexture;
+  private bases: THREE.InstancedBufferAttribute;
+  private fx: THREE.InstancedBufferAttribute;
+  private caster: THREE.InstancedMesh | null = null;
+  private near = Infinity;
 
   constructor(template: THREE.Object3D, readonly capacity: number, name: string) {
     this.root.name = `actors:${name}`;
@@ -65,29 +76,63 @@ export class RigBatch {
       for (const c of o.children) visit(c, n, base);
     };
     visit(template, 0, new THREE.Matrix4());
-    for (const g of groups.values()) {
-      // a merge needs one attribute set; keep what every geometry has
-      if (g.geos.some((x) => !x.index)) g.geos = g.geos.map((x) => (x.index ? x.toNonIndexed() : x));
-      const common = [...KEEP].filter((k) => g.geos.every((x) => x.hasAttribute(k)));
-      for (const x of g.geos) for (const k of Object.keys(x.attributes)) if (!common.includes(k)) x.deleteAttribute(k);
-      const geo = g.geos.length > 1 ? mergeGeometries(g.geos) : g.geos[0];
-      if (!geo) continue;
-      const mesh = new THREE.InstancedMesh(geo, g.material, capacity);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      mesh.castShadow = g.shadow;
+    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; bone: number }[]>();
+    const casters: THREE.BufferGeometry[] = [];
+    for (const g of groups.values()) for (const geometry of g.geos) {
+      const list = byMaterial.get(g.material);
+      if (list) list.push({ geometry, bone: g.node }); else byMaterial.set(g.material, [{ geometry, bone: g.node }]);
+      if (g.shadow) casters.push(geometry.clone().applyMatrix4(this.restWorld(g.node)));
+    }
+    this.tex = new RigTexture(capacity * this.nodes.length, true);
+    this.bases = new THREE.InstancedBufferAttribute(Float32Array.from({ length: capacity }, (_, i) => i * this.nodes.length), 1);
+    this.fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    for (const [material, list] of byMaterial) {
+      const merged = mergeParts(list, true);
+      const lods = requestLods(merged, LODS, { groupAttribute: 'aBone' }, `actor_${name}:${this.parts.length}`);
+      const geo = shareGeometry(merged);
+      geo.setAttribute('aEvFx', this.fx);
+      geo.setAttribute('aRigBase', this.bases);
+      const mesh = new THREE.InstancedMesh(geo, this.tex.material(toFxMaterial(material)), 1);
       mesh.receiveShadow = true;
-      mesh.count = 0;
-      this.parts.push({ node: g.node, fx: createInstancedFx(mesh) });
-      this.root.add(mesh);
+      this.addPart(mesh, lods, material.name);
+    }
+    if (casters.length) {
+      // the shadow is cast by the rest pose: at this size nobody can tell a turned rotor from a still one
+      for (const c of casters) for (const k of Object.keys(c.attributes)) if (k !== 'position') c.deleteAttribute(k);
+      const flat = casters.map((c) => (c.index ? c.toNonIndexed() : c));
+      const geo = casters.length > 1 ? mergeGeometries(flat) : flat[0];
+      if (geo) {
+        const merged = mergeVertices(geo, 1e-4);
+        const mesh = this.caster = new THREE.InstancedMesh(shareGeometry(merged), new THREE.MeshBasicMaterial(), capacity);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.layers.set(LAYERS.SHADOW_ONLY);
+        mesh.castShadow = true;
+        this.addPart(mesh, requestLods(merged, LODS, { shadow: true }, `actor_${name}:shadow`), 'shadow');
+      }
     }
     this.world = this.nodes.map(() => new THREE.Matrix4());
+  }
+
+  private addPart(mesh: THREE.InstancedMesh, lods: LodSet, name: string): void {
+    mesh.name = `${this.root.name}:${name}`;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    this.parts.push({ mesh, lods });
+    this.root.add(mesh);
+  }
+
+  private restWorld(node: number): THREE.Matrix4 {
+    const m = new THREE.Matrix4();
+    for (let k = node; k > 0; k = this.nodes[k].parent) m.premultiply(this.nodes[k].rest);
+    return m;
   }
 
   /** Rest position of a named node in model space, or null. */
   anchor(name: string): THREE.Vector3 | null { return this.anchors.get(name) ?? null; }
 
-  begin(): void { this.count = 0; }
+  begin(): void { this.count = 0; this.near = Infinity; }
 
   /** Add one copy. `spin` is the accumulated spin time in seconds, `glow` the emissive gain. */
   push(matrix: THREE.Matrix4, spin: number, glow = 1): void {
@@ -99,25 +144,31 @@ export class RigBatch {
       R.makeRotationAxis(n.axis, (spin * n.speed) % (Math.PI * 2));
       this.world[k].multiplyMatrices(this.world[n.parent], M.multiplyMatrices(n.rest, R));
     }
-    for (let p = 0; p < this.parts.length; p++) {
-      const part = this.parts[p];
-      part.fx.mesh.setMatrixAt(i, this.world[part.node]);
-      part.fx.glow[i] = glow;
+    const e = matrix.elements, base = i * this.nodes.length;
+    this.near = Math.min(this.near, viewDistance(e[12], e[13], e[14]));
+    for (let k = 0; k < this.nodes.length; k++) {
+      this.tex.set(base + k, this.world[k].elements, 0);
+      this.tex.setGlow(base + k, glow);
     }
+    this.caster?.setMatrixAt(i, matrix);
   }
 
   end(): void {
     for (let p = 0; p < this.parts.length; p++) {
-      const { mesh } = this.parts[p].fx;
+      const { mesh, lods } = this.parts[p];
       mesh.count = this.count;
-      if (!this.count) continue;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.geometry.getAttribute('aEvGlow').needsUpdate = true;
+      mesh.visible = this.count > 0;
+      if (mesh.visible) mesh.geometry.index = mesh === this.caster ? lods.forShadow(this.near) : lods.pick(this.near);
     }
+    if (!this.count) return;
+    this.tex.upload();
+    if (this.caster) this.caster.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
-    for (const p of this.parts) p.fx.mesh.dispose();
+    for (const p of this.parts) { p.mesh.geometry.dispose(); p.mesh.dispose(); }
+    (this.caster?.material as THREE.Material | undefined)?.dispose();
+    this.tex.dispose();
     this.root.removeFromParent();
   }
 }

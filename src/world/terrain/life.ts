@@ -15,7 +15,7 @@ import type { FootprintField } from './footprint';
 import type { HeightField } from './heightfield';
 import { REACTIVE_GLSL, type ReactiveFieldInternal } from './reactiveField';
 import { SHARED_PARS, type SharedUniforms } from './shared';
-import { buildSheetGeometry } from './terrainMesh';
+import { buildSheetGeometry, tileSheet } from './terrainMesh';
 import type { BiomePreset } from './types';
 
 const OUT_CHUNKS = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -270,11 +270,14 @@ export function buildLife(
         vertexShader: FOG_VERT, fragmentShader: FOG_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = `fog_bank_${i}`;
-      mesh.renderOrder = 4 + i * 0.1;
-      mesh.frustumCulled = false;
-      group.add(mesh);
+      for (const g of tileSheet(geo, 160)) {
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.name = `fog_bank_${i}`;
+        mesh.renderOrder = 4 + i * 0.1;
+        mesh.matrixAutoUpdate = false;
+        group.add(mesh);
+        disposables.push(g);
+      }
       disposables.push(geo, mat);
     }
   }

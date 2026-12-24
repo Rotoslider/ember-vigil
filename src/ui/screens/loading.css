@@ -12,3 +12,6 @@
 .ev-load__pct { font: 600 4rem/0.9 var(--font-display); font-variant-numeric: tabular-nums; color: var(--tone-hi); }
 .ev-load__pct small { font-size: 0.5em; margin-left: 0.15em; color: var(--text-mute); }
 .ev-load__tip { min-height: 1.7rem; font: 400 1.1875rem/1.4 var(--font-ui); color: var(--text-dim); animation: ev-fade-in 700ms both; }
+.ev-load__sub > b { margin-right: 1rem; padding: 0.1875rem 0.625rem; font-weight: 700; color: #071016; background: var(--bio); }
+.ev-load.has-biome .ev-load__title { text-shadow: 0 0 3rem color-mix(in srgb, var(--bio) 50%, transparent), 0 0.25rem 0.5rem rgba(0, 0, 0, 0.8); }
+.ev-load.has-biome .ev-load__pct { color: var(--bio-hi); }

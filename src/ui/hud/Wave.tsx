@@ -9,12 +9,14 @@ import { enemyIntel } from './intel';
 import { runAction } from './keys';
 import { useHud } from './local';
 
-/** Largest value seen while `key` stays the same (wave size, countdown length): the bridge sends only "remaining". */
-function usePeak(key: string, value: number): number {
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Full length of a bar: what the bridge says, else the largest value seen while `key` stays the same. */
+function useFull(key: string, value: number, given: number | undefined): number {
   const ref = useRef({ key, peak: value });
   if (ref.current.key !== key) ref.current = { key, peak: value };
   ref.current.peak = Math.max(ref.current.peak, value);
-  return Math.max(ref.current.peak, 1e-6);
+  return Math.max(given && given > 0 ? given : ref.current.peak, value, 1e-6);
 }
 
 /** Waves to draw on the strip: all of them, or a sliding window for long and endless missions. */
@@ -38,8 +40,8 @@ function Timeline({ w, progress }: { w: HudWave; progress: number }): VNode {
 }
 
 export function WaveTracker(): VNode {
-  const w = useHud((h) => ({ ...h.wave, countdown: 0, earlyBonus: 0 }));
-  const size = usePeak(`${w.index}:${w.inProgress}`, w.enemiesRemaining);
+  const w = useHud((h) => ({ ...h.wave, countdown: 0, countdownTotal: 0, earlyBonus: 0 }));
+  const size = useFull(`${w.index}:${w.inProgress}`, w.enemiesRemaining, w.waveSize);
   const progress = w.inProgress ? 1 - w.enemiesRemaining / size : 0;
   const waiting = Math.max(0, w.enemiesRemaining - w.enemiesAlive);
   return (
@@ -52,7 +54,7 @@ export function WaveTracker(): VNode {
         <div class="ev-h-wave__info">
           <div class="ev-row ev-between">
             {w.inProgress
-              ? <span class="ev-h-wave__left"><b class="ev-t-num">{fmtInt(w.enemiesRemaining)}</b> hostiles left</span>
+              ? <span class="ev-h-wave__left"><b class="ev-t-num">{fmtInt(w.enemiesRemaining)}</b> {w.enemiesRemaining === 1 ? 'hostile' : 'hostiles'} left</span>
               : <span class="ev-h-wave__left ev-t-dim">{w.index === 0 ? 'Prepare your defences' : 'Field clear'}</span>}
             {w.inProgress && waiting > 0 && <span class="ev-h-wave__field">{fmtInt(w.enemiesAlive)} on field</span>}
           </div>
@@ -66,7 +68,8 @@ export function WaveTracker(): VNode {
 function Countdown({ index }: { index: number }): VNode {
   // tenths while it is close, whole seconds otherwise: at most ten renders a second
   const cd = useHud((h) => (h.wave.countdown < 10 ? Math.round(h.wave.countdown * 10) / 10 : Math.ceil(h.wave.countdown)));
-  const full = usePeak(String(index), cd);
+  const total = useHud((h) => h.wave.countdownTotal);
+  const full = useFull(String(index), cd, total);
   const soon = cd <= 5;
   return (
     <RadialMeter value={cd / full} size={4.5} thickness={0.25} tone={soon ? 'red' : 'amber'} class={cx('ev-h-next__ring', soon && 'is-soon')}>
@@ -100,14 +103,14 @@ export function NextWave(): VNode | null {
         <div class="ev-h-next__title">
           <span class="ev-t-label ev-t-tone">{final ? 'Final wave' : w.live ? 'Next up' : 'Incoming'}</span>
           {!final && <span class="ev-t-title">Wave {next}{w.total > 0 && next === w.total && ' · Final'}</span>}
-          {!w.live && <span class="ev-h-next__sum">{count > 0 ? `${count} contacts · ${units.length} types` : 'Composition unknown'}</span>}
+          {!w.live && <span class="ev-h-next__sum">{count > 0 ? `${plural(count, 'contact')} · ${plural(new Set(units.map((u) => u.kind)).size, 'type')}` : 'Composition unknown'}</span>}
         </div>
-        {w.live && count > 0 && <Badge tone="violet" variant="outline">{count} contacts</Badge>}
+        {w.live && count > 0 && <Badge tone="violet" variant="outline">{plural(count, 'contact')}</Badge>}
       </div>
       {units.length > 0 && (
         <div class="ev-h-next__units">
           {units.map((u, i) => {
-            const e = enemyIntel(u.kind);
+            const e = enemyIntel(u);
             return (
               <Tooltip key={`${u.kind}${u.elite ? '*' : ''}${i}`} placement="right" tone={u.elite ? 'amber' : 'violet'}
                 content={<TooltipCard title={e.name} kicker={u.elite ? 'Elite' : 'Chorus unit'} tone={u.elite ? 'amber' : 'violet'} icon={<EnemyIcon kind={u.kind} />} aside={`×${u.count}`} footer={e.traits.length ? e.traits.join(' · ') : undefined}>{e.description}</TooltipCard>}>

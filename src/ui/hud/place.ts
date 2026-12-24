@@ -29,6 +29,8 @@ export function placePanel(p: PlaceInput): Placed {
   // candidate rows: the natural one, plus just above / below every obstacle
   const rows = [wantY];
   for (const o of obstacles) rows.push(o.y - h - gap * 0.2, o.y + o.h + gap * 0.2);
+  // open away from the middle of the screen, where the fight is; once open, stay on that side
+  const prefer: Side = p.side ?? (a.x < b.x + b.w / 2 ? 'left' : 'right');
   let best: Placed = { x: b.x, y: b.y, side: 'right' };
   let bestCost = Infinity;
   for (const side of ['right', 'left'] as const) {
@@ -39,7 +41,7 @@ export function placePanel(p: PlaceInput): Placed {
       const box: Box = { x, y, w, h };
       let cost = Math.abs(y - wantY) * 0.6 + Math.abs(x - wantX) * 1.5 + overlapArea(box, tower) * 0.25;
       for (const o of obstacles) cost += overlapArea(box, o) * 0.08;
-      if (p.side ? p.side !== side : side === 'left') cost += gap * 1.5;
+      if (side !== prefer) cost += gap * 1.5;
       if (cost < bestCost) {
         bestCost = cost;
         best = { x, y, side };

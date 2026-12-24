@@ -1,6 +1,7 @@
 /**
  * buildPlatform(): assembles the colony platform (the playfield) from a MapDef.
  */
+import { mergeStatic, ShadowBake, StaticLods } from '../staticMeshes';
 import * as THREE from 'three';
 import type { WorldBuildContext } from '../../core/engine';
 import { CELL, LEVEL_H, type MapDef, type MapPortal } from '../../core/types';
@@ -107,6 +108,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
     }
   }
   const spinners = collectSpinners(hearthObj);
+  const mergedGeos = mergeStatic(hearthObj, (o) => /^spin/i.test(o.name));
 
   // ── portals
   const rifts = { entrance: createRiftMaterial('entrance'), exit: createRiftMaterial('exit') };
@@ -164,6 +166,25 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
     exits[x.id] = p.position.clone();
   }
 
+  // ── static scenery: levels of detail in the main view, one merged caster for the shadows
+  const lods = new StaticLods();
+  const shadows = new ShadowBake();
+  root.updateMatrixWorld(true);
+  const addStatic = (o: THREE.Object3D, moving = false): void => {
+    const spin = moving || spinners.some((s) => s.node === o);
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.name !== 'rift') {
+      if (!spin) shadows.add(mesh);
+      lods.add(mesh);
+    }
+    for (const c of o.children) addStatic(c, spin);
+    if (!spin) o.matrixAutoUpdate = false;
+  };
+  addStatic(layout.group);
+  addStatic(hearthObj);
+  for (const p of byCell.values()) addStatic(p.object);
+  void shadows.finish(root);
+
   // ── lights, guides, overlays
   const guides = buildGuides(grid, power);
   root.add(guides.mesh);
@@ -175,6 +196,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
     quality: ctx.quality,
     focus: () => ctx.engine.cameraRig.target,
     hearth: hearthFx.clone(),
+    maxLamps: opts.lightBudget === undefined ? undefined : Math.max(2, opts.lightBudget - portalLights.length - 1),
   });
   root.add(lights.group);
 
@@ -247,6 +269,7 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
       power.update(dt, elapsed);
       ctx.materials.uniforms.powerLevel.value = power.level;
       lights.update(dt);
+      lods.update(dt);
       sites.update(dt, elapsed);
       buildGrid.update(dt, elapsed);
       rifts.entrance.uniforms.uTime.value = elapsed;
@@ -265,6 +288,9 @@ export async function buildPlatform(map: MapDef, ctx: WorldBuildContext, opts: P
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      shadows.dispose();
+      lods.dispose();
+      for (const g of mergedGeos) g.dispose();
       guides.dispose();
       sites.dispose();
       buildGrid.dispose();

@@ -1,35 +1,166 @@
-/** Heightfield → one indexed mesh (position, normal, aMask). */
+/** Heightfield → tiles with distance-based resolution (position, normal, aMask), and liquid sheets. */
 import * as THREE from 'three';
+import { LAYERS, type QualityLevel } from '../../core/engine';
+import { lodView } from '../../render';
+import type { TerrainPart } from './buildTerrain';
 import type { HeightField } from './heightfield';
 
-export function buildTerrainGeometry(hf: HeightField): THREE.BufferGeometry {
+/** Grid cells per tile side. */
+const TILE = 128;
+const STRIDES = [1, 2, 4, 8];
+/** A grid cell may cover this many (tier-scaled) pixels before the tile drops to every second vertex. */
+const CELL_PIXELS: Record<QualityLevel, number> = { ultra: 7, high: 7, medium: 6, low: 5 };
+
+interface Tile { mesh: THREE.Mesh; box: THREE.Box3; cell: number; levels: THREE.BufferAttribute[] }
+
+/**
+ * One vertex buffer for the whole field, one index buffer per tile and stride. Tiles carry a skirt (their border
+ * repeated a little lower) that closes the hairline cracks between neighbours of different resolution.
+ */
+export function buildTerrainTiles(hf: HeightField, material: THREE.Material, quality: QualityLevel): TerrainPart & { group: THREE.Group } {
   const { n, xs, zs, h } = hf;
-  const pos = new Float32Array(n * n * 3);
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const k = (j * n + i) * 3;
-      pos[k] = xs[i]; pos[k + 1] = h[j * n + i]; pos[k + 2] = zs[j];
-    }
+  const cells = n - 1, count = Math.ceil(cells / TILE);
+  const perTile = 4 * (TILE + 1);
+  const total = n * n + count * count * perTile;
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), mask = new Float32Array(total * 4);
+  nor.set(hf.normals);
+  mask.set(hf.mask);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = (j * n + i) * 3;
+    pos[k] = xs[i]; pos[k + 1] = h[j * n + i]; pos[k + 2] = zs[j];
   }
-  const idx = new Uint32Array((n - 1) * (n - 1) * 6);
-  let o = 0;
-  for (let j = 0; j < n - 1; j++) {
-    for (let i = 0; i < n - 1; i++) {
-      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      // alternate the diagonal so the warped grid has no directional grain
-      if ((i + j) & 1) { idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
-      else { idx[o++] = a; idx[o++] = c; idx[o++] = d; idx[o++] = a; idx[o++] = d; idx[o++] = b; }
-    }
+  let next = n * n;
+  const position = new THREE.BufferAttribute(pos, 3), normal = new THREE.BufferAttribute(nor, 3), aMask = new THREE.BufferAttribute(mask, 4);
+  const group = new THREE.Group();
+  group.name = 'terrain_surface';
+  const tiles: Tile[] = [];
+
+  for (let tj = 0; tj < count; tj++) for (let ti = 0; ti < count; ti++) {
+    const i0 = ti * TILE, j0 = tj * TILE, i1 = Math.min(cells, i0 + TILE), j1 = Math.min(cells, j0 + TILE);
+    const cell = Math.max((xs[i1] - xs[i0]) / (i1 - i0), (zs[j1] - zs[j0]) / (j1 - j0));
+    // skirt vertices, one row per side
+    const drop = cell * 1.5 + 0.3;
+    const skirt = (len: number, at: (k: number) => number): number => {
+      const start = next;
+      for (let k = 0; k <= len; k++) {
+        const src = at(k), d = next++;
+        pos[d * 3] = pos[src * 3]; pos[d * 3 + 1] = pos[src * 3 + 1] - drop; pos[d * 3 + 2] = pos[src * 3 + 2];
+        nor.copyWithin(d * 3, src * 3, src * 3 + 3);
+        mask.copyWithin(d * 4, src * 4, src * 4 + 4);
+      }
+      return start;
+    };
+    const w = i1 - i0, d = j1 - j0;
+    const sides: { len: number; at: (k: number) => number; start: number; flip: boolean }[] = [
+      { len: w, at: (k) => j0 * n + i0 + k, start: 0, flip: false },
+      { len: w, at: (k) => j1 * n + i0 + k, start: 0, flip: true },
+      { len: d, at: (k) => (j0 + k) * n + i0, start: 0, flip: true },
+      { len: d, at: (k) => (j0 + k) * n + i1, start: 0, flip: false },
+    ];
+    for (const s of sides) s.start = skirt(s.len, s.at);
+
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) box.expandByPoint(v.set(xs[i], h[j * n + i], zs[j]));
+    const levels = STRIDES.map((st) => {
+      const idx: number[] = [];
+      for (let j = j0; j < j1; j += st) for (let i = i0; i < i1; i += st) {
+        const ie = Math.min(i1, i + st), je = Math.min(j1, j + st);
+        const a = j * n + i, b = j * n + ie, c = je * n + i, e = je * n + ie;
+        // alternate the diagonal so the warped grid has no directional grain
+        if (((i + j) / st) & 1) idx.push(a, c, b, b, c, e); else idx.push(a, c, e, a, e, b);
+      }
+      for (const s of sides) for (let k = 0; k < s.len; k += st) {
+        const ke = Math.min(s.len, k + st), a = s.at(k), b = s.at(ke), c = s.start + k, e = s.start + ke;
+        if (s.flip) idx.push(a, c, b, b, c, e); else idx.push(a, b, c, b, e, c);
+      }
+      return new THREE.BufferAttribute(Uint32Array.from(idx), 1);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', position);
+    geo.setAttribute('normal', normal);
+    geo.setAttribute('aMask', aMask);
+    geo.setIndex(levels[0]);
+    geo.boundingBox = box;
+    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.name = 'terrain_tile';
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+    tiles.push({ mesh, box, cell, levels });
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(hf.normals, 3));
-  geo.setAttribute('aMask', new THREE.BufferAttribute(hf.mask, 4));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  const cx = (xs[0] + xs[n - 1]) / 2, cz = (zs[0] + zs[n - 1]) / 2;
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0, cz), hf.size);
-  geo.boundingBox = new THREE.Box3(new THREE.Vector3(xs[0], -200, zs[0]), new THREE.Vector3(xs[n - 1], 600, zs[n - 1]));
-  return geo;
+
+  // Shadow casters: bigger tiles at half resolution. Only slopes that face away from the sun cast (three renders back
+  // faces into shadow maps), so the coarser surface cannot shade the ground it stands on.
+  const casterMaterial = new THREE.MeshBasicMaterial();
+  const casters: THREE.Mesh[] = [];
+  const CT = TILE * 2, CS = 2;
+  for (let j0 = 0; j0 < cells; j0 += CT) for (let i0 = 0; i0 < cells; i0 += CT) {
+    const i1 = Math.min(cells, i0 + CT), j1 = Math.min(cells, j0 + CT);
+    const idx: number[] = [];
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let j = j0; j < j1; j += CS) for (let i = i0; i < i1; i += CS) {
+      const ie = Math.min(i1, i + CS), je = Math.min(j1, j + CS);
+      const a = j * n + i, b = j * n + ie, c = je * n + i, e = je * n + ie;
+      box.expandByPoint(v.fromBufferAttribute(position, a)).expandByPoint(v.fromBufferAttribute(position, e));
+      if (((i + j) / CS) & 1) idx.push(a, c, b, b, c, e); else idx.push(a, c, e, a, e, b);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', position);
+    geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1));
+    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(geo, casterMaterial);
+    mesh.name = 'terrain_caster';
+    mesh.layers.set(LAYERS.SHADOW_ONLY);
+    mesh.castShadow = true;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+    casters.push(mesh);
+  }
+
+  const eye = new THREE.Vector3();
+  return {
+    group,
+    update() {
+      eye.set(lodView.x, lodView.y, lodView.z);
+      for (let i = 0; i < tiles.length; i++) {
+        const t = tiles[i];
+        const allowed = t.box.distanceToPoint(eye) * lodView.metresPerPixel * CELL_PIXELS[quality];
+        let l = 0;
+        while (l < STRIDES.length - 1 && t.cell * STRIDES[l + 1] <= allowed) l++;
+        t.mesh.geometry.index = t.levels[l];
+      }
+    },
+    dispose() {
+      group.removeFromParent();
+      for (const t of tiles) t.mesh.geometry.dispose();
+      for (const c of casters) c.geometry.dispose();
+      casterMaterial.dispose();
+    },
+  };
+}
+
+/** Split an indexed sheet into square tiles that share its vertices, so three can cull them. */
+export function tileSheet(geo: THREE.BufferGeometry, size = 90): THREE.BufferGeometry[] {
+  const P = geo.getAttribute('position'), index = geo.index!;
+  const buckets = new Map<string, { idx: number[]; box: THREE.Box3 }>();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    const key = `${Math.floor(P.getX(a) / size)},${Math.floor(P.getZ(a) / size)}`;
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, b = { idx: [], box: new THREE.Box3() });
+    for (let k = 0; k < 3; k++) { const q = index.getX(i + k); b.idx.push(q); b.box.expandByPoint(v.fromBufferAttribute(P, q)); }
+  }
+  return [...buckets.values()].map(({ idx, box }) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of Object.keys(geo.attributes)) g.setAttribute(name, geo.attributes[name]);
+    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1));
+    g.boundingSphere = box.expandByScalar(1.5).getBoundingSphere(new THREE.Sphere());
+    return g;
+  });
 }
 
 /**

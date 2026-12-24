@@ -75,7 +75,7 @@ function ModalBody(p: ModalProps & { state: string }): VNode {
         title={p.title}
         kicker={p.kicker}
         icon={p.icon}
-        actions={p.onClose && !p.noClose ? <IconButton variant="ghost" size="sm" icon={<Icon name="close" />} label="Close" keycap="Esc" tooltip={false} sound="back" onClick={p.onClose} /> : undefined}
+        actions={p.onClose && !p.noClose ? <IconButton variant="ghost" size="sm" icon={<Icon name="close" />} label="Close" tooltip={false} sound="back" onClick={p.onClose} /> : undefined}
         footer={p.footer}
       >
         {p.children}
@@ -114,6 +114,11 @@ export interface ToastStackProps {
   items: readonly ToastItem[];
   /** Makes toasts clickable to dismiss. */
   onDismiss?: (id: number | string) => void;
+  /** Items that lead somewhere: clicking one that `canPick` accepts calls `onPick`. */
+  canPick?: (item: ToastItem) => boolean;
+  onPick?: (item: ToastItem) => void;
+  /** Hint shown on a pickable item. */
+  pickLabel?: string;
   /** Alignment of the items inside the stack. */
   align?: 'start' | 'center' | 'end';
   /** Newest at the top (default) or bottom. */
@@ -124,7 +129,7 @@ export interface ToastStackProps {
 }
 
 /** A column of alert plates that slide in and collapse out. Position it with your own layout/class. */
-export function ToastStack({ items, onDismiss, align = 'center', newest = 'top', max = 5, class: cls }: ToastStackProps): VNode {
+export function ToastStack({ items, onDismiss, canPick, onPick, pickLabel, align = 'center', newest = 'top', max = 5, class: cls }: ToastStackProps): VNode {
   const visible = items.length > max ? items.slice(items.length - max) : items;
   const ordered = newest === 'top' ? [...visible].reverse() : visible;
   const present = usePresenceList(ordered, (t) => t.id, 320);
@@ -132,11 +137,13 @@ export function ToastStack({ items, onDismiss, align = 'center', newest = 'top',
     <div class={cx('ev-toasts', `ev-toasts--${align}`, cls)} role="status" aria-live="polite">
       {present.map(({ item, key, leaving }) => {
         const level = item.level ?? 'info';
+        const pick = !leaving && onPick != null && canPick?.(item) === true;
         return (
           <div key={key} class={cx('ev-toast-slot', leaving && 'is-leaving')}>
             <div
-              class={cx('ev-toast ev-cb', `ev-tone-${LEVEL_TONE[level]}`, `ev-toast--${level}`, onDismiss && 'ev-toast--click')}
-              onClick={onDismiss ? () => onDismiss(item.id) : undefined}
+              class={cx('ev-toast ev-cb', `ev-tone-${LEVEL_TONE[level]}`, `ev-toast--${level}`, (onDismiss || pick) && 'ev-toast--click')}
+              role={pick ? 'button' : undefined}
+              onClick={pick ? () => onPick?.(item) : onDismiss ? () => onDismiss(item.id) : undefined}
             >
               <i class="ev-toast__flash" />
               <span class="ev-toast__icon">{item.icon ?? <Icon name={LEVEL_ICON[level]} />}</span>
@@ -144,6 +151,7 @@ export function ToastStack({ items, onDismiss, align = 'center', newest = 'top',
                 {item.title != null && <span class="ev-toast__title">{item.title}</span>}
                 <span class="ev-toast__msg">{item.text}</span>
               </div>
+              {pick && <span class="ev-toast__pick">{pickLabel}<Icon name="crosshair" /></span>}
             </div>
           </div>
         );

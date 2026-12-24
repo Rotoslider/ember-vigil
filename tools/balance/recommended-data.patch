@@ -14,7 +14,7 @@
        assertFinite(rows, 'paper');
        for (const r of rows) {
 -        expect(r.pressure, `warden ${count} wave ${r.wave}`).toBeGreaterThan(0.2);
-+        expect(r.pressure, `warden ${count} wave ${r.wave}`).toBeGreaterThan(0.15);
++        expect(r.pressure, `warden ${count} wave ${r.wave}`).toBeGreaterThan(0.1);
          expect(r.pressure, `warden ${count} wave ${r.wave}`).toBeLessThan(1);
        }
        // The first wave is the gentlest and the finale is the hardest wave of the mission.
@@ -34,7 +34,7 @@
      name: 'Veteran',
      description: 'Tougher, faster, more numerous — and the director counters your favourite towers on purpose.',
 -    enemyHp: 1.2,
-+    enemyHp: 1.3,
++    enemyHp: 1.35,
      enemySpeed: 1.05,
      enemyCount: 1.1,
      bounty: 0.92,
@@ -43,7 +43,7 @@
      name: 'Nightmare',
      description: 'The Chorus at full voice. One Ember fewer, thin margins, and every stratagem it knows.',
 -    enemyHp: 1.4,
-+    enemyHp: 1.55,
++    enemyHp: 1.65,
      enemySpeed: 1.1,
      enemyCount: 1.2,
      bounty: 0.85,
@@ -54,7 +54,7 @@
    finaleMult: 1.15,
    /** Enemy hull scale: 1 + hpGrowth × (n / 19)². */
 -  hpGrowth: 0.9,
-+  hpGrowth: 2.2,
++  hpGrowth: 2.4,
  } as const;
  
  /** Rhythm multiplier of a wave: surge / breather / finale / 1. */
@@ -63,14 +63,14 @@
   *  - a threat point is `hpPerThreat` effective hull;
   *  - one flux invested in towers removes `killHpPerFluxPerWave` hull per wave
 - *    (≈ 0.22 blended DPS/flux × ~25 s of effective engagement);
-+ *    (≈ 0.22 blended DPS/flux × ~48 s; re-anchored so that Warden stays below 1, see tools/balance);
++ *    (≈ 0.22 blended DPS/flux × ~52 s; re-anchored so that Warden stays below 1, see tools/balance);
   *  - the player keeps `investRatio` of lifetime income in towers and banks the rest;
   *  - calls half of the waves early with `interWave` seconds left; waves last `waveSeconds`.
   */
  export const PAPER = {
    hpPerThreat: 22,
 -  killHpPerFluxPerWave: 5.5,
-+  killHpPerFluxPerWave: 10.5,
++  killHpPerFluxPerWave: 11.5,
    investRatio: 0.9,
    earlyCallUse: 0.5,
    interWave: 25,

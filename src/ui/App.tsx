@@ -11,7 +11,7 @@ import type { Screen, UiBridge } from '../core/ui';
 import { BridgeContext } from './lib/bridge';
 import { previousScreen } from './lib/nav';
 import { OverlayContext } from './lib/overlay';
-import { ScreenFx, Toaster } from './components/Overlays';
+import { ScreenFx, Toaster, toast } from './components/Overlays';
 import { Hud } from './hud/Hud';
 import { SCREENS } from './screens';
 import './app.css';
@@ -62,6 +62,24 @@ function ScreenRouter({ screen }: { screen: Screen }): VNode {
   );
 }
 
+/** An expansion takes minutes: tell the player when it is done, wherever in the menus they are. */
+function useExpansionNotice({ state }: UiBridge): void {
+  const status = state.expansion.value.status;
+  const was = useRef(status);
+  useEffect(() => {
+    const before = was.current;
+    was.current = status;
+    if (before !== 'writing' || status === 'writing') return;
+    const at = state.screen.peek();
+    if (status === 'failed') {
+      if (at !== 'expansions') toast('ATLAS could not finish the expansion', { level: 'warn', ms: 6000 });
+      return;
+    }
+    const made = state.campaigns.peek().filter((c) => c.origin === 'atlas').pop();
+    toast(made ? `${made.name} is ready` : 'The expansion is ready', { level: 'good', title: 'ATLAS', ms: 6000 });
+  }, [status]);
+}
+
 export interface AppProps {
   bridge: UiBridge;
   /** Display dressing (scanlines, grain, vignette). Default true. */
@@ -71,6 +89,7 @@ export interface AppProps {
 export function App({ bridge, fx = true }: AppProps): VNode {
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
   const screen = bridge.state.screen.value;
+  useExpansionNotice(bridge);
   return (
     <BridgeContext.Provider value={bridge}>
       <div class="ev-root ev-tone-cyan" data-screen={screen}>

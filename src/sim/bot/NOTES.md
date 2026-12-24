@@ -1,5 +1,6 @@
-# balance-bot notes (src/sim/bot + tools/balance)
-Done: bot (skills/routes/model/bot), harness (mission/play/pool/run), calibration of FIELD_FACTOR (model.ts).
-In progress: data fit → tools/balance/recommended-data.patch; tests src/sim/bot/bot.test.ts; tools/balance/README.md.
-Tuned: expert patience 60 / plugsGaps 0.1; competent patience 32 / 0.55. Study tool: tools/balance/worth.ts.
-Findings so far: upgrades too expensive vs. going wide; stasis/scorch/quake weak; manta underpriced; upper difficulties too soft once the bot plays well.
+# src/sim/bot + tools/balance: working notes
+Files: `skills.ts` (the three profiles), `routes.ts` (lanes, path sketch, maze planner), `model.ts` (how a defence is valued),
+`bot.ts` (decisions, abilities, early calls), `bot.test.ts`. Usage and results: `tools/balance/README.md`.
+
+Done: bot, harness, worth study, tests, recommended-data.patch, README.
+Next, if anyone continues: re-measure once the patch is applied and the authored missions exist; Crusher 108; map difficulty rating.

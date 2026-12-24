@@ -58,23 +58,6 @@ export function confirmStep(id: ArmedAction): boolean {
 }
 
 // ───────────────────────────────────────────────────────────── view preferences
-const pref = (key: string, fallback: boolean): boolean => {
-  try {
-    const v = localStorage.getItem(key);
-    return v == null ? fallback : v === '1';
-  } catch {
-    return fallback;
-  }
-};
-const FPS_KEY = 'ember-vigil.hud.fps';
-/** Performance readout (F3 / pause menu). HUD-local until Settings has a field for it. */
-export const showFps = signal(pref(FPS_KEY, false));
-export function toggleFps(): void {
-  showFps.value = !showFps.peek();
-  try {
-    localStorage.setItem(FPS_KEY, showFps.peek() ? '1' : '0');
-  } catch { /* private mode */ }
-}
 /** Comms log expanded to its tall form. */
 export const logOpen = signal(false);
 

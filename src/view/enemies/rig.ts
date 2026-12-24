@@ -72,6 +72,8 @@ export interface Rig {
   legLen: number;
   /** Longest foot travel relative to the body during one stance that the legs can reach. */
   travel: number;
+  /** Smallest fore-aft distance between neighbouring feet of one side: a longer stance would make them cross. */
+  footGap: number;
   tailCount: number;
   wingPairs: number;
 }
@@ -277,12 +279,15 @@ export function parseRig(kind: EnemyKind, root: THREE.Object3D, placeholder: boo
   if (!legs.length) travel = 1;
   travel = Math.min(Math.max(travel * 0.92, legLen * 0.28), Math.max(0.2, legLen * 0.72));
 
+  let footGap = Infinity;
+  for (const L of legs) for (const M of legs) if (M.side === L.side && M.pair === L.pair + 1) footGap = Math.min(footGap, L.footZ - M.footZ);
+
   const size = bounds.getSize(new THREE.Vector3());
   return {
     kind, placeholder, nodes, legs, pairs,
     body: Math.max(0, find(/^body/)), head: find(/^head/),
     hitCenter: find(/^hit_center/), fxMain: find(/^fx_main/),
     coreAnchors: nodes.map((n, i) => ({ n, i })).filter((q) => /^core_anchor/.test(q.n.name)).sort((p, q) => (p.n.name < q.n.name ? -1 : 1)).map((q) => q.i),
-    bounds, height: size.y, length: size.z, width: size.x, legLen, travel, tailCount, wingPairs,
+    bounds, height: size.y, length: size.z, width: size.x, legLen, travel, footGap, tailCount, wingPairs,
   };
 }

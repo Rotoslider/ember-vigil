@@ -1,26 +1,33 @@
 /**
- * Static reference text for tooltips (descriptions, base stats, enemy names). The bridge carries only
- * live state, so this one file reads the pure data tables in src/data. Everything here is Mk I base
- * data: live values (after tech, mutators, buffs) come from `hud.selection.stats`.
+ * Reference text for tooltips. The bridge may carry it (`HudTowerOption.description/stats`,
+ * `HudWave.preview[].name/description`), with tech and mutators applied; whatever it leaves out is filled
+ * from the pure tables in src/data (Mk I base values).
  */
-import type { AbilityKind, EnemyKind, TowerKind } from '../../core/types';
-import { ABILITIES, ENEMIES, TOWERS, towerDps } from '../../data';
+import type { DamageType, EnemyKind, TowerKind } from '../../core/types';
+import type { HudTowerOption, HudWave } from '../../core/ui';
+import { ENEMIES, TOWERS, towerDps } from '../../data';
 import type { IconName } from '../icons';
 
 export interface IntelStat { icon: IconName; label: string; value: string }
 export interface TowerIntel {
   description: string;
-  damageType: string | null;
+  damageType: DamageType | null;
   ground: boolean;
   air: boolean;
   stats: IntelStat[];
 }
 
+const STAT_ICON: [RegExp, IconName][] = [
+  [/damage|dps|burn/i, 'damage'], [/rate|interval|salvo|barrels/i, 'rate'], [/range|leash/i, 'range'], [/splash|radius|blast/i, 'splash'], [/slow|charge|time|stagger|ramp/i, 'clock'],
+  [/pierce|tow|speed/i, 'move'], [/chain/i, 'link'], [/drone/i, 'air'], [/mark/i, 'crosshair'], [/bounty/i, 'bounty'], [/type/i, 'info'], [/armou?r/i, 'shield'],
+];
+export const statIcon = (label: string): IconName => STAT_ICON.find(([re]) => re.test(label))?.[1] ?? 'dot';
+
 const num = (v: number): string => (v >= 10 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1));
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 const towerCache = new Map<TowerKind, TowerIntel>();
-export function towerIntel(kind: TowerKind): TowerIntel {
+function baseIntel(kind: TowerKind): TowerIntel {
   const hit = towerCache.get(kind);
   if (hit) return hit;
   const d = TOWERS[kind];
@@ -43,7 +50,14 @@ export function towerIntel(kind: TowerKind): TowerIntel {
   return out;
 }
 
-export function enemyIntel(kind: EnemyKind): { name: string; description: string; traits: string[] } {
+/** Tooltip content of a build card: the bridge's live numbers, else base data. */
+export function towerIntel(o: Pick<HudTowerOption, 'kind' | 'description' | 'stats'>): TowerIntel {
+  const base = baseIntel(o.kind);
+  const live = o.stats?.filter((r) => r.label !== 'Type').slice(0, 6).map((r) => ({ icon: statIcon(r.label), label: r.label, value: r.value }));
+  return { ...base, description: o.description || base.description, stats: live?.length ? live : base.stats };
+}
+
+export function enemyIntel({ kind, name, description }: Pick<HudWave['preview'][number], 'name' | 'description'> & { kind: EnemyKind }): { name: string; description: string; traits: string[] } {
   const e = ENEMIES[kind];
   const traits: string[] = [];
   if (e.flying) traits.push('Air');
@@ -51,7 +65,5 @@ export function enemyIntel(kind: EnemyKind): { name: string; description: string
   if (e.armor >= 4) traits.push('Armoured');
   if (e.shield > 0) traits.push('Shielded');
   if (e.carry > 1) traits.push(`Carries ${e.carry}`);
-  return { name: e.name, description: e.description, traits };
+  return { name: name || e.name, description: description || e.description, traits };
 }
-
-export const abilityCooldown = (kind: AbilityKind): number => ABILITIES[kind].cooldown;

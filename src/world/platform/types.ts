@@ -3,6 +3,8 @@ import type * as THREE from 'three';
 import type { PlatformGrid } from './grid';
 
 export interface PlatformOptions {
+  /** Point lights the whole platform may use (portals and Hearth first, lamp posts get the rest). */
+  lightBudget?: number;
   /** Depth of the support pillars below the lowest deck when `groundHeightAt` is not given (default 10 m). */
   pillarDepth?: number;
   /** Terrain height sampler: pillars are extended down to the ground it reports. */

@@ -11,7 +11,7 @@
  */
 import type { AbilityKind, TowerKind } from '../../core/types';
 import type { HudSelection, HudState, UiBridge } from '../../core/ui';
-import { confirmStep, disarm, focusComms, nudge, toggleFps } from './local';
+import { confirmStep, disarm, focusComms, nudge } from './local';
 
 export const SPEEDS = [1, 2, 4] as const;
 
@@ -19,6 +19,7 @@ export type HudAction =
   | { do: 'build'; kind: TowerKind }
   | { do: 'ability'; kind: AbilityKind }
   | { do: 'speed'; dir: 1 | -1 }
+  | { do: 'core'; index: number }
   | { do: 'cancel' | 'pause' | 'upgrade' | 'sell' | 'targeting' | 'callWave' | 'rewind' | 'hearth' | 'comms' | 'talk' | 'fps' };
 
 export interface KeyLike { code: string; key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
@@ -82,6 +83,28 @@ export function stepSpeed(speed: number, dir: 1 | -1): number {
   if (i < 0) i = SPEEDS.length - 1;
   return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))];
 }
+
+type Cores = HudState['cores'];
+export type CoreState = 'home' | 'loose' | 'carried' | 'lost';
+/** The pips, in HUD order. */
+export function corePips(c: Cores): CoreState[] {
+  const out: CoreState[] = [];
+  for (const s of ['home', 'loose', 'carried', 'lost'] as const) for (let i = 0; i < c[s]; i++) out.push(s);
+  while (out.length < c.total) out.push('lost');
+  return out;
+}
+/**
+ * Which `focusCore` calls bring the camera to pip `index`; null when that core is not out in the field.
+ * The HUD knows how many cores are out, not which: the session ignores indices of cores that are at home,
+ * so every index is offered and the one that was asked for goes last and wins if it is valid.
+ */
+export function coreFocusOrder(c: Cores, index: number): number[] | null {
+  const pips = corePips(c);
+  if (pips[index] !== 'loose' && pips[index] !== 'carried') return null;
+  return [...pips.keys()].filter((i) => i !== index).concat(index);
+}
+/** The pip to look at when an alert about a core is clicked: a carried one first. -1 when none is out. */
+export const urgentCore = (c: Cores): number => (c.carried > 0 ? c.home + c.loose : c.loose > 0 ? c.home : -1);
 
 /**
  * Perform an action against the bridge, with sound and refusal feedback.
@@ -185,6 +208,13 @@ export function runAction(bridge: UiBridge, a: HudAction, quiet = false): void {
       ok();
       cmd.focusHearth();
       return;
+    case 'core': {
+      const order = coreFocusOrder(hud.cores, a.index);
+      if (!order) return;
+      ok();
+      for (const i of order) cmd.focusCore(i);
+      return;
+    }
     case 'comms':
       focusComms();
       return;
@@ -192,7 +222,8 @@ export function runAction(bridge: UiBridge, a: HudAction, quiet = false): void {
       if (!hud.listening) cmd.talk(true);
       return;
     case 'fps':
-      toggleFps();
+      ok();
+      cmd.updateSettings({ showFps: !state.settings.peek().showFps });
       return;
   }
 }

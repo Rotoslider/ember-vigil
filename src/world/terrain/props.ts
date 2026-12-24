@@ -14,6 +14,7 @@ import type { HeightField } from './heightfield';
 import { sstep } from './noise';
 import { generateProp, hasGenerator, type PropPalette } from './proceduralProps';
 import { createPropMaterial, TOP_COVER } from './propMaterial';
+import { PropCuller, PropField } from './scatter';
 import type { SharedUniforms } from './shared';
 import type { BiomePreset, PropRule } from './types';
 
@@ -85,6 +86,8 @@ export async function resolveVariants(
   return out;
 }
 
+/** Props farther than this cast no shadow, metres. */
+const SHADOW_DISTANCE = { low: 120, medium: 170, high: 240, ultra: 330 } as const;
 const QUALITY_SCALE = { low: 0.35, medium: 0.6, high: 0.85, ultra: 1 } as const;
 
 export async function buildProps(
@@ -99,13 +102,14 @@ export async function buildProps(
   const mat = createPropMaterial(shared, map.biome, trail, { key: 'prop', topCover: top.amount, topRough: top.rough, glowGain: map.biome === 'caldera' ? 5 : 3.2 });
   const matFoliage = createPropMaterial(shared, map.biome, trail, { key: 'foliage', doubleSide: true, swayAmp: 1.1, impulseAmp: 1.3, glowGain: 3.2 });
   const disposables: { dispose(): void }[] = [mat, matFoliage];
+  const culler = new PropCuller(ctx.engine.camera, SHADOW_DISTANCE[ctx.quality]);
   const rng = new Rng(hf.seed ^ 0x9a3c11);
   const N = hf.noise;
   const L = hf.liquidLevel ?? -1e6;
   const qs = QUALITY_SCALE[ctx.quality];
   const nrm = { x: 0, y: 1, z: 0 };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), col = new THREE.Color();
+  const up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3();
   const variantSets = await Promise.all(preset.props.map((r, i) => resolveVariants(r, ctx, pal, hf.seed + i * 101, mat, matFoliage)));
   /** Occupancy for big props so trees/landmarks don't interpenetrate. */
   const placed: { x: number; z: number; r: number }[] = [];
@@ -168,26 +172,27 @@ export async function buildProps(
     variants.forEach((v, vi) => {
       const list = lists[vi];
       if (!list.length) { for (const part of v.parts) part.geometry.dispose(); return; }
-      for (const part of v.parts) {
-        const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-        im.name = `prop_${rule.id}_${vi}`;
-        for (let i = 0; i < list.length; i++) {
-          im.setMatrixAt(i, list[i]);
-          const b = tints[vi][i * 2], w = tints[vi][i * 2 + 1];
-          im.setColorAt(i, col.setRGB(b * w, b, b * (2 - w)));
-        }
-        im.instanceMatrix.needsUpdate = true;
-        if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        im.castShadow = rule.id !== 'canopy';
-        im.receiveShadow = true;
-        im.computeBoundingSphere();
-        group.add(im);
-        disposables.push(part.geometry);
+      const colors = new Float32Array(list.length * 3);
+      const bounds = new THREE.Sphere();
+      for (let i = 0; i < list.length; i++) {
+        const b = tints[vi][i * 2], w = tints[vi][i * 2 + 1];
+        colors.set([b * w, b, b * (2 - w)], i * 3);
       }
+      v.parts.forEach((part, pi) => {
+        if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
+        const s0 = part.geometry.boundingSphere!;
+        if (pi === 0) bounds.copy(s0); else bounds.union(s0);
+        disposables.push(part.geometry);
+      });
+      culler.fields.push(new PropField(group, `prop_${rule.id}_${vi}`, v.parts, list, colors, bounds.radius, bounds.center, rule.id !== 'canopy'));
     });
   });
 
-  // ── creep crystals: dormant (scale 0) until the creep channel reaches them
+  // ── creep crystals: dormant (scale 0, not even drawn) until the creep channel reaches them
+  const crystals = new THREE.Group();
+  crystals.name = 'creep_crystals';
+  crystals.visible = false;
+  group.add(crystals);
   if (map.entrances.length) {
     const matCr = createPropMaterial(shared, map.biome, trail, { key: 'crystal', grow: true, glowGain: 4.5 });
     disposables.push(matCr);
@@ -218,7 +223,7 @@ export async function buildProps(
       im.frustumCulled = false;
       im.castShadow = false;
       im.receiveShadow = true;
-      group.add(im);
+      crystals.add(im);
       disposables.push(g);
     }
   }
@@ -267,7 +272,9 @@ export async function buildProps(
   let power = 1;
   return {
     setPower(level) { power = level; },
-    update(_dt, elapsed) {
+    setCreep(amount) { if (amount > 0) crystals.visible = true; },
+    update(dt, elapsed) {
+      culler.update(dt);
       for (let i = 0; i < beaconLights.length; i++) {
         const l = beaconLights[i];
         const flick = power < 0.55 ? (Math.sin(Math.floor(elapsed * 9) * 12.9898 + i * 7) * 43758.5 % 1 > -0.4 ? 1 : 0.15) : 1;
@@ -276,6 +283,7 @@ export async function buildProps(
     },
     dispose() {
       group.removeFromParent();
+      culler.dispose();
       for (const d of disposables) d.dispose();
     },
   };

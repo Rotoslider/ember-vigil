@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
+import { requestLods, viewDistance, type LodSet } from '../../render';
 import type { Rig } from './rig';
 import { mergeParts, type RigTexture } from './rigTexture';
 import type { Unit } from './unit';
@@ -15,6 +16,9 @@ const SHADOW_LAYER = 13;
 /** Parts smaller than this (bounding radius, m) cast no shadow. */
 const MIN_SHADOW_RADIUS = 0.09;
 
+/** Surface deviation of the simplified meshes, metres (before the unit's scale). */
+const ENEMY_LODS = [0.01, 0.03, 0.07, 0.14];
+
 interface Part {
   name: string;
   geometry: THREE.BufferGeometry;
@@ -22,6 +26,7 @@ interface Part {
   depth?: THREE.Material;
   eyes: boolean;
   shadowOnly: boolean;
+  lods: LodSet;
 }
 
 export class EnemyBatch {
@@ -41,6 +46,8 @@ export class EnemyBatch {
   private used: Uint8Array = new Uint8Array(0);
   private high = 0;
   private count = 0;
+  /** Distance of the nearest unit written this frame. */
+  private near = Infinity;
 
   constructor(readonly rig: Rig, capacity: number, private tex: RigTexture) {
     this.group.name = `enemies_${rig.kind}`;
@@ -69,15 +76,20 @@ export class EnemyBatch {
     }
     for (const [material, list] of byMaterial) {
       const info = material.userData.ev as EvMaterialInfo | undefined;
+      const geometry = mergeParts(list, true), name = info?.name ?? material.name;
       this.parts.push({
-        name: info?.name ?? material.name, geometry: mergeParts(list, true), material: tex.material(toFxMaterial(material)),
-        eyes: info?.name === 'eye', shadowOnly: false,
+        name, geometry, material: tex.material(toFxMaterial(material)), eyes: info?.name === 'eye', shadowOnly: false,
+        lods: requestLods(geometry, ENEMY_LODS, { groupAttribute: 'aBone' }, `enemy_${rig.kind}:${name}:${this.parts.length}`),
       });
     }
     if (casters.length && casterMaterial) {
       const fx = toFxMaterial(casterMaterial);
       const depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial() ?? new THREE.MeshDepthMaterial();
-      this.parts.push({ name: 'shadow', geometry: mergeParts(casters, false), material: tex.material(fx), depth: tex.material(depth), eyes: false, shadowOnly: true });
+      const geometry = mergeParts(casters, false);
+      this.parts.push({
+        name: 'shadow', geometry, material: tex.material(fx), depth: tex.material(depth), eyes: false, shadowOnly: true,
+        lods: requestLods(geometry, ENEMY_LODS, { groupAttribute: 'aBone', shadow: true }, `enemy_${rig.kind}:shadow`),
+      });
     }
     this.resize(capacity);
   }
@@ -101,7 +113,7 @@ export class EnemyBatch {
       b.setUsage(THREE.DynamicDrawUsage);
       return b;
     };
-    for (const m of this.meshes) { this.group.remove(m); m.dispose(); }
+    for (const m of this.meshes) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
     this.meshes.length = 0;
     this.fx = attr(4, 0, this.fx);
     this.eyeFx = attr(4, 0, this.eyeFx);
@@ -163,6 +175,7 @@ export class EnemyBatch {
   write(u: Unit): void {
     const s = u.slot;
     if (u.hidden) { this.hide(s); return; }
+    this.near = Math.min(this.near, viewDistance(u.world[12], u.world[13], u.world[14]));
     const o = this.base + s * this.bones.length;
     for (let i = 0; i < this.bones.length; i++) this.tex.set(o + i, u.world, this.bones[i] * 16);
     const f = s * 4;
@@ -181,7 +194,13 @@ export class EnemyBatch {
     const on = this.count > 0;
     this.group.visible = on;
     if (!on) return false;
-    for (let i = 0; i < this.meshes.length; i++) this.meshes[i].count = this.high;
+    const near = Number.isFinite(this.near) ? this.near : 0;
+    this.near = Infinity;
+    for (let i = 0; i < this.meshes.length; i++) {
+      const mesh = this.meshes[i], part = this.parts[i];
+      mesh.count = this.high;
+      mesh.geometry.index = part.shadowOnly ? part.lods.forShadow(near) : part.lods.pick(near);
+    }
     this.fx.needsUpdate = this.eyeFx.needsUpdate = this.glow.needsUpdate = this.eyeGlow.needsUpdate = true;
     return true;
   }
@@ -193,7 +212,7 @@ export class EnemyBatch {
   }
 
   dispose(): void {
-    for (const m of this.meshes) m.dispose();
+    for (const m of this.meshes) { m.geometry.dispose(); m.dispose(); }
     for (const p of this.parts) p.geometry.dispose();
     this.group.removeFromParent();
   }

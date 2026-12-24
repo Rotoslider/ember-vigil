@@ -4,11 +4,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { AlertStack, Button, Keycap, Modal, Toggle } from '../components';
 import { Icon } from '../icons';
 import { cx, fmtInt, fmtTime, useBridge } from '../lib';
-import { showFps, toggleFps, useHud } from './local';
+import { runAction, urgentCore } from './keys';
+import { useHud } from './local';
+
+/** Alerts carry no target, only text: these are the ones about a core. */
+export const isCoreAlert = (text: string): boolean => /\bcore\b/i.test(text);
 
 export function Alerts(): VNode {
   const items = useHud((h) => h.alerts);
-  return <AlertStack items={items} max={4} class="ev-hud__alert-stack" />;
+  const bridge = useBridge();
+  const target = useHud((h) => urgentCore(h.cores));
+  return <AlertStack items={items} max={4} class="ev-hud__alert-stack" canPick={(a) => target >= 0 && a.level !== 'good' && isCoreAlert(String(a.text))}
+    onPick={() => runAction(bridge, { do: 'core', index: target })} pickLabel="Look" />;
 }
 
 /** Red breathing glow at the screen edges while cores are being carried off, and a hard flash when one is lost. */
@@ -81,7 +88,7 @@ export function PauseMenu(): VNode {
           <Button block icon={<Icon name="settings" />} onClick={() => cmd.goto('settings')}>Settings</Button>
           <Button block variant="danger" icon={<Icon name="exit" />} onClick={() => setAsk('quit')}>Abandon mission</Button>
         </div>
-        <div class="ev-h-pmenu__foot"><Toggle checked={showFps.value} onChange={toggleFps} label="Performance readout" /><Keycap k="F3" size="sm" /></div>
+        <div class="ev-h-pmenu__foot"><Toggle checked={state.settings.value.showFps} onChange={(showFps) => cmd.updateSettings({ showFps })} label="Performance readout" /><Keycap k="F3" size="sm" /></div>
         {/* nested, so its Esc closes only the question */}
       <Modal open={open && c != null} onClose={() => setAsk(null)} title={c?.title} tone={ask === 'rewind' ? 'amber' : 'red'} icon={<Icon name="warning" />} width={26} scrim="dim"
         footer={<><span class="ev-grow" /><Button variant="ghost" keycap="Esc" sound="back" onClick={() => setAsk(null)}>Keep playing</Button><Button variant={ask === 'rewind' ? 'primary' : 'danger'} tone={ask === 'rewind' ? 'amber' : undefined} onClick={go}>{c?.go}</Button></>}>

@@ -3,7 +3,7 @@ import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NumberTicker, Portrait, ProgressBar, TypeText } from '../components';
 import { cx, onFrame, useBridge } from '../lib';
-import { hashStr } from './parts';
+import { BIOME, biomeStyle, hashStr } from './parts';
 import './loading.css';
 
 /** Marching-squares contour segments of a random height field; [x0,y0,x1,y1,level,reveal 0–1]. */
@@ -81,16 +81,20 @@ function SurveyScope({ seed, progress, rgb }: { seed: number; progress: number; 
   return <canvas ref={ref} class="ev-load__scope" aria-hidden="true" />;
 }
 
+const hexRgb = (h: string): string => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
+
 export function Loading(): VNode {
   const { state } = useBridge();
   const l = state.loading.value;
   const atlas = l.log.length > 0;
   // the tip may stay the same for a whole load; keep it mounted, animate only on change
   const [t0] = useState(() => l.title);
+  const biome = l.biome;
+  const rgb = biome ? hexRgb(BIOME[biome].base) : atlas ? '96,240,170' : '255,176,84';
   const from = Math.max(0, l.log.length - 6);
   return (
-    <div class={cx('ev-load', atlas ? 'ev-tone-green is-atlas' : 'ev-tone-amber')}>
-      <SurveyScope seed={hashStr(t0)} progress={l.progress} rgb={atlas ? '96,240,170' : '255,176,84'} />
+    <div class={cx('ev-load', atlas ? 'ev-tone-green is-atlas' : 'ev-tone-amber', biome && 'has-biome')} style={biome ? biomeStyle(biome) : undefined}>
+      <SurveyScope seed={hashStr(t0)} progress={l.progress} rgb={rgb} />
       <i class="ev-load__shade" />
       {atlas && (
         <div class="ev-load__atlas">
@@ -103,7 +107,7 @@ export function Loading(): VNode {
       <div class="ev-load__foot">
         <div class="ev-row ev-between ev-end">
           <div class="ev-col ev-gap-2">
-            <span class="ev-load__sub">{l.subtitle}</span>
+            <span class="ev-load__sub">{biome && <b>{BIOME[biome].name}</b>}{l.subtitle}</span>
             <h1 key={l.title} class="ev-load__title">{l.title}</h1>
           </div>
           <b class="ev-load__pct"><NumberTicker value={Math.round(l.progress * 100)} /><small>%</small></b>

@@ -129,7 +129,7 @@ function stepLegs(u: Unit, env: PoseEnv, dt: number): void {
   const rig = u.rig, T = u.tune, legs = rig.legs;
   const s = u.baseScale;
   const c = Math.cos(u.yaw), sn = Math.sin(u.yaw);
-  const travel = rig.travel * T.stride * s;
+  const travel = Math.min(rig.travel * T.stride, rig.footGap * 1.15) * s;
   const stride = travel / T.duty;
   const swing = 1 - T.duty;
   const len = rig.legLen * s;
@@ -285,7 +285,8 @@ export function animate(u: Unit, dt: number, env: PoseEnv): void {
     bodyY += T.hover + amp * Math.sin(w) - u.shockK * 0.3 + u.grabK * (u.fly ? -0.6 : 0.3);
     bodyX += amp * 0.6 * Math.sin(w * 0.63 + 1.3);
     pitch += clamp(u.speed * T.lean, 0, 0.35) + 0.03 * Math.sin(w * 0.8) + clamp(-u.vy * 0.06, -0.35, 0.4) + u.carryK * 0.05;
-    roll += clamp(-u.yawRate * (u.fly ? 0.32 : 0.14), -0.75, 0.75) + 0.025 * Math.sin(w * 0.7 + 2);
+    const bank = u.boss ? 0.32 : 0.75; // a boss does not throw its weight around
+    roll += clamp(-u.yawRate * (u.fly ? 0.32 : 0.14), -bank, bank) + 0.025 * Math.sin(w * 0.7 + 2);
     if (T.flap > 0) {
       const glide = u.boss || rig.kind === 'manta' ? 0.55 + 0.45 * Math.sin(clock * 0.5 + seed) : 1;
       u.flapPhase += dt * tempo * TAU * T.flap * (0.8 + 0.35 * clamp01(u.speed / 5) + clamp(u.vy * 0.12, 0, 0.5) + u.grabK * 0.6);
@@ -314,7 +315,7 @@ export function animate(u: Unit, dt: number, env: PoseEnv): void {
     const H = rig.height;
     waveK = TAU / Math.max(2.5, rig.length * 0.62);
     waveP = u.dist * waveK * 0.8 + clock * 0.7;
-    waveA = lerp(H * 0.09, H * 0.42, u.burrowK) * (alive ? 1 : 0);
+    waveA = lerp(H * 0.09, H * 0.34, u.burrowK) * (alive ? 1 : 0);
     const depth = H * 1.02 * u.burrowK;
     bodyY += -depth + waveA * Math.sin(waveP);
     pitch += Math.atan(waveA * waveK * Math.cos(waveP)) * -1;
@@ -462,7 +463,7 @@ function tailRotation(u: Unit, i: number, rig: Rig, dt: number, clock: number, s
     const ripple = T.tailWave * (1 - u.burrowK) * Math.sin(clock * 3.4 - n.depth * 1.15 + seed);
     let px = n.depth > 0 ? wave(back) - wave(pback) : wave(back) - u.bodyPitch;
     if (n.depth === 0) px -= slope;
-    eulerYXZ(clamp(wrapPi(yaw - parentTail), -0.8, 0.8) + ripple - (n.depth ? 0.6 * T.tailWave * (1 - u.burrowK) * Math.sin(clock * 3.4 - (n.depth - 1) * 1.15 + seed) : 0), clamp(px, -0.9, 0.9) + curl * 0.3, 0);
+    eulerYXZ(clamp(wrapPi(yaw - parentTail), -0.45, 0.45) + ripple - (n.depth ? 0.6 * T.tailWave * (1 - u.burrowK) * Math.sin(clock * 3.4 - (n.depth - 1) * 1.15 + seed) : 0), clamp(px, -0.9, 0.9) + curl * 0.3, 0);
     return;
   }
   const w = clock * 2.1 + seed - n.depth * 0.85;

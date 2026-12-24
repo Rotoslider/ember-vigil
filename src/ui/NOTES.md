@@ -1,5 +1,4 @@
-# UI foundation — running log
-Done: all brief deliverables (see README.md). Reviewed at 720p/1080p/4K and over the real 3D world.
-Fixed on resume: base.css reset overrode component padding/fonts and tooltip positioning (now zero specificity);
-mock 'speaking' could become 'warden'; back from in-mission Settings returns to the mission.
-Next: HUD (hud/) and menus (screens/) engineers replace the placeholders.
+# UI — running log
+Foundation, HUD and menus: done (see README.md, hud/README.md, screens/README.md).
+Phase 2 (ui-fix): narration voice, expansion state, bridge data, focusCore, showFps, biome loading are in. In progress: checking the HUD
+and every screen in the real app at 1080p and 4K.

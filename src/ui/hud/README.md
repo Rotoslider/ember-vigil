@@ -1,7 +1,8 @@
 # In-mission HUD
 
 `Hud` (exported from `Hud.tsx` / `index.ts`) is the `mission` screen. It renders `bridge.state.hud` and calls
-`bridge.commands`; static tooltip text comes from the pure tables in `src/data`, through `intel.ts` only.
+`bridge.commands`. Tooltip text comes from the bridge (`HudTowerOption.description/stats`, `preview[].name/description`);
+`intel.ts`, the only file that reads `src/data`, fills in what is absent.
 
 | File | What |
 |---|---|
@@ -11,15 +12,15 @@
 | `BuildBar.tsx` | tower cards, abilities, placing/aiming ribbon |
 | `Selection.tsx`, `place.ts` | tower panel beside its tower; placement is a pure function |
 | `Comms.tsx` | portrait, typed subtitle, log, message to VESTA, push-to-talk |
-| `Overlays.tsx` | alerts, danger glow, paused banner, pause menu with confirmations |
+| `Overlays.tsx` | alerts (those about a core are clickable), danger glow, paused banner, pause menu with confirmations |
 | `keys.ts` | `resolveKey` (pure) → `HudAction` → `runAction(bridge, action)`, shared by keys and buttons |
-| `local.ts` | `useHud(selector)`, two-step confirms, FPS preference |
+| `local.ts` | `useHud(selector)`, two-step confirms, log size |
 | `dev/variants.ts` | extra states on the mock bridge |
 
 ## Keys
 `1–9 0 -` towers and ability letters come from the hotkeys in HudState. `Esc` cancel → deselect → pause menu ·
 `Space` pause · `+` `=` `]` faster · `[` `Shift+-` `Numpad -` slower · `U` upgrade · `X` sell (twice for Mk III) · `T` targeting ·
-`N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS.
+`N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS (`Settings.showFps`).
 
 - Plain `-` belongs to the eleventh tower; it only slows time when no tower claims it.
 - `W A S D Q E` are the camera's: do not give abilities those keys.
@@ -27,6 +28,10 @@
   not bind them again (Esc in particular). Nothing fires while typing or while a modal is open.
 
 ## For the game layer
+- **Core pips and core alerts** call `focusCore`. HudState has only counts, so the HUD does not know which core a pip is: it offers every index,
+  the clicked one last (`coreFocusOrder` in `keys.ts`). That works both with sim indices (today) and with HUD order (home, loose, carried, lost).
+  With several cores out, a pip may show another core that is out. A single call will do once the session maps HUD order to cores.
+- Bars use `wave.waveSize` and `wave.countdownTotal` when present, else the largest value seen so far.
 - `hud` may be replaced as often as you like; components re-render only when their slice changes in content.
 - `selection.screen` is CSS px relative to the UI root. The panel follows it every frame; `null` docks it at the right.
 - A tower that cannot be afforded is refused here (error sound + shake); `selectBuild` is not called.

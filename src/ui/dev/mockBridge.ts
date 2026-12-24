@@ -9,12 +9,13 @@
  * Variants (dev page: ?state=…):
  *   mission  default | build | prewave | boss | danger | paused | early
  *   debrief  default (victory) | defeat          loading  default (ATLAS log) | mission
+ *   expansions  failed | writing
  *   any      fresh (new profile) | offline (AI down)
  */
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, CommsEntry, DebriefData, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, UiBridge, UiCommands, UiState,
+  BriefingData, CommsEntry, DebriefData, ExpansionState, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, UiBridge, UiCommands, UiState,
 } from '../../core/ui';
 import type {
   AbilityKind, CampaignDef, DifficultyId, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
@@ -279,8 +280,10 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     mutators: signal<MutatorDef[]>(MOCK_MUTATORS),
     nemesis: signal<string[]>(variant === 'fresh' ? [] : MOCK_NEMESIS),
     voiceLevel: signal(0),
-    menuSpeaking: signal<{ speaker: import('../../core/types').Speaker; line: number } | null>(null),
-    expansion: signal<import('../../core/ui').ExpansionState>({ status: 'idle', progress: 0, log: [], error: null }),
+    menuSpeaking: signal<{ speaker: Speaker; line: number } | null>(null),
+    expansion: signal<ExpansionState>(
+      variant === 'failed' ? { status: 'failed', progress: 0.4, log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
+        : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null } : { status: 'idle', progress: 0, log: [], error: null }),
   };
 
   const calls: MockBridge['calls'] = [];
@@ -298,6 +301,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   };
   let seq = 100;
   let speakUntil = 0;
+  let voiceToken = 0;
   let clock = 0;
 
   const say: MockBridge['say'] = (speaker, text, kind = 'line') => {
@@ -361,7 +365,21 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       startLoading(cfg.mapSource === 'atlas' ? 'Saltglass Reach' : `Survey ${cfg.seed}`, cfg.mapSource === 'atlas' ? 'ATLAS is charting a new world' : 'Procedural survey', cfg.mapSource === 'atlas', () => enterMission('Saltglass Reach'));
     },
     generateExpansion: (prompt) => {
-      startLoading('New expansion', `ATLAS is writing: "${prompt.slice(0, 60)}"`, true, () => { state.screen.value = 'expansions'; });
+      const fails = /fail/i.test(prompt); // ask for a failure to see one
+      state.expansion.value = { status: 'writing', progress: 0, log: [], error: null };
+      const step = (): void => {
+        const e = state.expansion.value;
+        const progress = Math.min(1, e.progress + 0.05);
+        const log = ATLAS_LOG.slice(0, Math.ceil(progress * ATLAS_LOG.length));
+        if (fails && progress > 0.5) state.expansion.value = { ...e, status: 'failed', error: 'ATLAS lost the thread. Try again, or ask for something else.' };
+        else if (progress < 1) { state.expansion.value = { ...e, progress, log }; later(300, step); }
+        else {
+          const made = buildExpansion();
+          state.campaigns.value = [...state.campaigns.value, { ...made, id: `${made.id}-${++seq}`, name: 'Commissioned Ground' }];
+          state.expansion.value = { status: 'idle', progress: 1, log: [], error: null };
+        }
+      };
+      later(300, step);
     },
     restartMission: () => enterMission(state.hud.value.missionName),
     quitToMenu: () => { state.pauseMenu.value = false; state.screen.value = 'title'; },
@@ -439,8 +457,17 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     updateSettings: (patch) => { state.settings.value = { ...state.settings.value, ...patch }; },
     resetProfile: () => { state.profile.value = buildProfile(campaign, true); state.nemesis.value = []; },
     uiSound: () => {},
-    speakLine: () => {},
-    stopVoice: () => {},
+    speakLine: (line, index) => {
+      const token = ++voiceToken;
+      state.menuSpeaking.value = null;
+      if (!state.ai.value.tts || !state.settings.value.aiVoices) return;
+      later(500, () => { // fetching speech takes a moment
+        if (token !== voiceToken) return;
+        state.menuSpeaking.value = { speaker: line.speaker, line: index };
+        later(600 + line.text.length * 62, () => { if (token === voiceToken) state.menuSpeaking.value = null; });
+      });
+    },
+    stopVoice: () => { voiceToken++; state.menuSpeaking.value = null; },
     focusCore: () => {},
   };
 
@@ -552,13 +579,13 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     raf = requestAnimationFrame(frame);
     const t = performance.now() / 1000;
     const screen = state.screen.peek();
-    const speaking = screen === 'mission' ? state.hud.peek().speaking != null : screen === 'briefing' || screen === 'debrief' || screen === 'loading' || screen === 'title';
+    const speaking = screen === 'mission' ? state.hud.peek().speaking != null : screen === 'briefing' || screen === 'debrief' ? state.menuSpeaking.peek() != null : screen === 'loading' || screen === 'title';
     let target = 0;
     if (speaking) {
       const syll = Math.max(0, Math.sin(t * 13.1) * 0.5 + Math.sin(t * 7.3 + 1.3) * 0.35 + Math.sin(t * 23.7) * 0.2);
       const phrase = Math.sin(t * 0.9) > -0.55 ? 1 : 0; // short pauses between phrases
       target = Math.min(1, syll * 1.15) * phrase;
-      if (screen !== 'mission') target *= Math.sin(t * 0.35) > 0 ? 1 : 0; // menus: speak in bursts
+      if (screen === 'loading' || screen === 'title') target *= Math.sin(t * 0.35) > 0 ? 1 : 0; // menus: speak in bursts
     }
     voice += (target - voice) * (target > voice ? 0.45 : 0.14);
     const v = voice < 0.004 ? 0 : voice;

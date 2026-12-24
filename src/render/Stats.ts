@@ -40,6 +40,12 @@ export class StatsOverlay {
   private worst = 0;
   private worstT = 0;
   private textT = 0;
+  // per-pass profiling (off by default: it replaces the whole-frame query by one query per pass)
+  private profiling = false;
+  private passName = '';
+  private passPending: { name: string; q: WebGLQuery }[] = [];
+  /** Smoothed GPU ms per pass while profiling is on. */
+  readonly passes: Record<string, number> = {};
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.gl = renderer.getContext() as WebGL2RenderingContext;
@@ -60,8 +66,47 @@ export class StatsOverlay {
     }
   }
 
+  setProfiling(on: boolean): void {
+    this.profiling = on && this.ext !== null;
+    for (const k of Object.keys(this.passes)) delete this.passes[k];
+  }
+
+  /** Everything drawn from here until the next mark counts as `name` (no-op unless profiling). */
+  mark(name: string): void {
+    if (!this.profiling || !this.ext) return;
+    const gl = this.gl;
+    if (this.active) {
+      gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+      this.passPending.push({ name: this.passName, q: this.active });
+      this.active = null;
+    }
+    if (name && this.passPending.length < 200) {
+      const q = gl.createQuery();
+      if (q) {
+        gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
+        this.active = q;
+        this.passName = name;
+      }
+    }
+  }
+
+  private collectPasses(): void {
+    const gl = this.gl;
+    while (this.passPending.length && gl.getQueryParameter(this.passPending[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+      const { name, q } = this.passPending.shift()!;
+      const ms = (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6;
+      const old = this.passes[name];
+      this.passes[name] = old === undefined ? ms : old + (ms - old) * 0.12;
+      gl.deleteQuery(q);
+    }
+  }
+
   begin(): void {
     this.t0 = performance.now();
+    if (this.profiling) {
+      this.mark('update');
+      return;
+    }
     if (this.ext && !this.active && this.pending.length < 4) {
       const q = this.gl.createQuery();
       if (q) {
@@ -74,7 +119,10 @@ export class StatsOverlay {
   end(sceneCalls: number, width: number, height: number, quality: string): void {
     const gl = this.gl;
     const s = this.stats;
-    if (this.ext && this.active) {
+    if (this.profiling) {
+      this.mark('');
+      this.collectPasses();
+    } else if (this.ext && this.active) {
       gl.endQuery(this.ext.TIME_ELAPSED_EXT);
       this.pending.push(this.active);
       this.active = null;

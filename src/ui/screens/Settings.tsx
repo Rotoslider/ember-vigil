@@ -63,6 +63,7 @@ export function Settings(): VNode {
             {slide('cameraShake', 'Shake', 0, 1, 0.05)}
             {flag('cameraEdgePan', 'Pan at screen edges')}
             {flag('showDamageNumbers', 'Damage numbers')}
+            {flag('showFps', 'Performance readout', 'Frames per second beside the time controls')}
           </div></ScrollArea>
         </Panel>
         <Panel title="Sound" icon={<Icon name="volume" />} reveal={1} pad="none">

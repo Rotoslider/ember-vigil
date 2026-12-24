@@ -329,6 +329,9 @@ function dirFrom(azDeg: number, elDeg: number, out: RGB): RGB {
 }
 const luma = (c: RGB): number => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 
+/** Density the distance fog saturates towards (exp2, 1/m). */
+const FOG_SOFT = 0.011;
+
 const _t1: RGB = [0, 0, 0];
 const _t2: RGB = [0, 0, 0];
 
@@ -404,7 +407,8 @@ export function resolveAtmosphere(inp: AtmoInput, out: AtmoFrame): AtmoFrame {
   mix3(out.fogZenith, out.fogColor, out.zenith, 0.55);
   set(out.fogSun, out.horizonSun);
   mul(out.fogSun, c.fogTint);
-  out.fogDensity = inp.fogDensity * n.fogMul;
+  const fd = inp.fogDensity * n.fogMul;
+  out.fogDensity = fd / (1 + fd / FOG_SOFT); // authored densities span 0.002–0.02: thick weather stays thick, never a wall
   // the sky's horizon IS the fog colour, so distant terrain melts into it
   set(out.horizon, out.fogColor);
   set(out.horizonSun, out.fogSun);

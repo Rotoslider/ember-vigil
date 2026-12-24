@@ -4,7 +4,7 @@
  * density noise, slope and shoreline rules; flattened and blackened by the ReactiveField.
  */
 import * as THREE from 'three';
-import type { WorldBuildContext } from '../../core/engine';
+import type { QualityLevel, WorldBuildContext } from '../../core/engine';
 import type { MapDef } from '../../core/types';
 import { Rng } from '../../core/util';
 import type { TerrainPart } from './buildTerrain';
@@ -13,19 +13,25 @@ import type { HeightField } from './heightfield';
 import { sstep } from './noise';
 import { generateCover } from './proceduralProps';
 import { createPropMaterial } from './propMaterial';
+import { CoverField, type CoverFalloff } from './scatter';
 import type { SharedUniforms } from './shared';
 import type { BiomePreset, CoverRule } from './types';
 
 const QUALITY_SCALE = { low: 0.25, medium: 0.5, high: 0.8, ultra: 1 } as const;
 
-const KIND: Record<CoverRule['kind'], { sway: number; impulse: number; flatten: number; rough: number; align: number; width: [number, number]; shadow: boolean }> = {
-  blade: { sway: 0.55, impulse: 0.9, flatten: 0.85, rough: 0.62, align: 0.3, width: [0.9, 1.5], shadow: false },
-  fern: { sway: 0.4, impulse: 0.8, flatten: 0.8, rough: 0.6, align: 0.4, width: [0.8, 1.4], shadow: false },
-  tuft: { sway: 0.5, impulse: 0.9, flatten: 0.85, rough: 0.8, align: 0.3, width: [0.8, 1.4], shadow: false },
-  sprout: { sway: 0.35, impulse: 0.7, flatten: 0.8, rough: 0.5, align: 0.2, width: [0.9, 1.3], shadow: false },
-  pebble: { sway: 0, impulse: 0, flatten: 0, rough: 0.9, align: 1, width: [0.7, 1.6], shadow: true },
-  drift: { sway: 0, impulse: 0, flatten: 0.45, rough: 0.78, align: 1, width: [0.8, 1.6], shadow: false },
-  shard: { sway: 0, impulse: 0, flatten: 0, rough: 0.2, align: 0.5, width: [0.8, 1.3], shadow: true },
+/** Full density up to `full` metres from the camera, then thinning to `min` (see scatter.ts). */
+const FALLOFF: Record<QualityLevel, CoverFalloff> = {
+  low: { full: 45, min: 0.12 }, medium: { full: 60, min: 0.16 }, high: { full: 80, min: 0.2 }, ultra: { full: 105, min: 0.25 },
+};
+
+const KIND: Record<CoverRule['kind'], { sway: number; impulse: number; flatten: number; rough: number; align: number; width: [number, number] }> = {
+  blade: { sway: 0.55, impulse: 0.9, flatten: 0.85, rough: 0.62, align: 0.3, width: [0.9, 1.5] },
+  fern: { sway: 0.4, impulse: 0.8, flatten: 0.8, rough: 0.6, align: 0.4, width: [0.8, 1.4] },
+  tuft: { sway: 0.5, impulse: 0.9, flatten: 0.85, rough: 0.8, align: 0.3, width: [0.8, 1.4] },
+  sprout: { sway: 0.35, impulse: 0.7, flatten: 0.8, rough: 0.5, align: 0.2, width: [0.9, 1.3] },
+  pebble: { sway: 0, impulse: 0, flatten: 0, rough: 0.9, align: 1, width: [0.7, 1.6] },
+  drift: { sway: 0, impulse: 0, flatten: 0.45, rough: 0.78, align: 1, width: [0.8, 1.6] },
+  shard: { sway: 0, impulse: 0, flatten: 0, rough: 0.2, align: 0.5, width: [0.8, 1.3] },
 };
 
 export function buildGroundCover(
@@ -36,6 +42,7 @@ export function buildGroundCover(
   group.name = 'terrain_cover';
   root.add(group);
   const disposables: { dispose(): void }[] = [];
+  const fields: CoverField[] = [];
   const rng = new Rng(hf.seed ^ 0x51c0ffee);
   const N = hf.noise;
   const L = hf.liquidLevel ?? -1e6;
@@ -48,10 +55,10 @@ export function buildGroundCover(
   preset.cover.forEach((rule, ri) => {
     const k = KIND[rule.kind];
     const target = Math.round(rule.count * qs);
-    const geo = generateCover(rule.kind, hf.seed + ri);
+    const falloff = FALLOFF[ctx.quality];
     const mat = createPropMaterial(shared, map.biome, trail, {
       key: `cover_${rule.kind}`,
-      cover: { color: rule.color, colorTip: rule.colorTip, radius: rule.radius, cx: fp.cx, cz: fp.cz, flatten: k.flatten, rough: k.rough },
+      cover: { color: rule.color, colorTip: rule.colorTip, radius: rule.radius, cx: fp.cx, cz: fp.cz, flatten: k.flatten, rough: k.rough, falloff },
       swayAmp: k.sway, impulseAmp: k.impulse, glowGain: rule.glow ?? 0,
     });
     const matrices = new Float32Array(target * 16);
@@ -89,21 +96,17 @@ export function buildGroundCover(
       colors[made * 3] = b * (1 + hue); colors[made * 3 + 1] = b; colors[made * 3 + 2] = b * (1 - hue);
       made++;
     }
-    if (!made) { geo.dispose(); mat.dispose(); return; }
-    const im = new THREE.InstancedMesh(geo, mat, made);
-    im.name = `cover_${rule.kind}`;
-    im.instanceMatrix = new THREE.InstancedBufferAttribute(matrices.subarray(0, made * 16), 16);
-    im.instanceColor = new THREE.InstancedBufferAttribute(colors.subarray(0, made * 3), 3);
-    im.castShadow = k.shadow;
-    im.receiveShadow = true;
-    im.frustumCulled = false;
-    group.add(im);
-    disposables.push(geo, mat);
+    disposables.push(mat);
+    if (!made) return;
+    const geos = [0, 1, 2].map((lod) => generateCover(rule.kind, hf.seed + ri, lod));
+    fields.push(new CoverField(group, `cover_${rule.kind}`, geos, mat, matrices, colors, made, falloff, rule.height[1] * k.width[1] * 2.2 + 1));
   });
 
   return {
+    update() { for (const f of fields) f.update(); },
     dispose() {
       group.removeFromParent();
+      for (const f of fields) f.dispose();
       for (const d of disposables) d.dispose();
     },
   };

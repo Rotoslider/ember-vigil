@@ -42,7 +42,12 @@ export const VERT_MAIN = /* glsl */ `
 mat4 evmModel = modelMatrix;
 #ifdef USE_INSTANCING
   evmModel = modelMatrix * instanceMatrix;
-  float evmIid = float(gl_InstanceID);
+  #ifdef EVM_WORLD
+    // static scenery: seeded by place, because culled sets reorder their instances
+    float evmIid = floor(dot(instanceMatrix[3].xyz, vec3(3.17, 1.31, 7.73)) * 4.0);
+  #else
+    float evmIid = float(gl_InstanceID);
+  #endif
   vEvmSeed = evmHash11(evmIid + 1.0);
 #else
   // continuous (no fract) so moving objects never pop; static objects get a stable phase

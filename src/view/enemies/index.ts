@@ -15,6 +15,7 @@ import { animate, wrapPi, type PoseEnv } from './pose';
 import { buildProxy } from './proxy';
 import { parseRig, type Rig } from './rig';
 import { RigTexture } from './rigTexture';
+import { CARRY_SCALE } from './tuning';
 import { LIFE, Unit } from './unit';
 
 /** A heavy foot hit the ground. `strength` 0–1 (1 = the Cantor). */
@@ -29,6 +30,8 @@ export type FootfallListener = (e: Readonly<Footfall>) => void;
 export interface EnemyViewQuery extends EnemyQuery {
   /** Subscribe to the steps of large, huge and boss walkers. The event object is reused: copy what you keep. */
   onFootfall(cb: FootfallListener): () => void;
+  /** Scale a core should be drawn at while this unit carries it (small carriers have small cradles); 1 for unknown ids. */
+  carryScale(id: number): number;
 }
 export interface EnemySystem extends ViewSystem {
   readonly query: EnemyViewQuery;
@@ -80,6 +83,7 @@ class EnemyViewSystem implements EnemySystem {
       anchor: (id, name, out, index) => this.anchor(id, name, out, index ?? 0),
       pick: (ray) => this.pick(ray),
       onFootfall: (cb) => this.onFootfall(cb),
+      carryScale: (id) => { const u = this.units.get(id); return u ? (CARRY_SCALE[u.kind] ?? 1) * Math.sqrt(u.baseScale) : 1; },
     };
   }
 

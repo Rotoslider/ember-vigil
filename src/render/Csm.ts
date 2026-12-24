@@ -52,6 +52,11 @@ export class CascadedShadows {
   private mapSize = 2048;
   private blockerTaps = 10;
   private pcfTaps = 18;
+  private ratio = 1.7;
+  /** Light-space bounds (along _x / _y) of what each cascade must catch: tighter than its map, used to cull casters. */
+  private readonly cull = Array.from({ length: MAX_CASCADES }, () => ({ minX: 0, maxX: 0, minY: 0, maxY: 0 }));
+  private readonly axisX = new THREE.Vector3(1, 0, 0);
+  private readonly axisY = new THREE.Vector3(0, 0, 1);
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < MAX_CASCADES; i++) {
@@ -66,17 +71,29 @@ export class CascadedShadows {
       lm.disable(LAYERS.DISTORTION);
       lm.disable(LAYERS.DEBUG);
       l.shadow.camera.up.copy(UP);
+      const shadow = l.shadow as THREE.DirectionalLightShadow & { _frustum: THREE.Frustum };
+      const update = shadow.updateMatrices;
+      const box = this.cull[i];
+      shadow.updateMatrices = (light) => {
+        update.call(shadow, light);
+        const p = shadow._frustum.planes;
+        p[0].normal.copy(this.axisX).negate(); p[0].constant = box.maxX;
+        p[1].normal.copy(this.axisX); p[1].constant = -box.minX;
+        p[2].normal.copy(this.axisY); p[2].constant = -box.minY;
+        p[3].normal.copy(this.axisY).negate(); p[3].constant = box.maxY;
+      };
       scene.add(l, l.target);
       this.lights.push(l);
     }
-    this.configure(4, 2048, 10, 18);
+    this.configure(4, 2048, 10, 18, 1.7);
   }
 
-  configure(cascades: number, mapSize: number, blockerTaps: number, pcfTaps: number): void {
+  configure(cascades: number, mapSize: number, blockerTaps: number, pcfTaps: number, ratio: number): void {
     this.count = Math.min(MAX_CASCADES, Math.max(1, cascades));
     this.mapSize = mapSize;
     this.blockerTaps = blockerTaps;
     this.pcfTaps = pcfTaps;
+    this.ratio = ratio;
     this.lights.forEach((l, i) => {
       l.visible = i < this.count;
       if (l.shadow.mapSize.x !== mapSize) {
@@ -89,6 +106,8 @@ export class CascadedShadows {
   get cascadeCount(): number {
     return this.count;
   }
+  /** Cascades drawn this frame. */
+  active = 4;
 
   /** Visible receiver depth range → [near, far] view depths. */
   private fitDepthRange(camera: THREE.PerspectiveCamera): [number, number] {
@@ -138,8 +157,11 @@ export class CascadedShadows {
    * Writes cascade data into the shader globals and positions the lights.
    */
   update(camera: THREE.PerspectiveCamera, lightDir: THREE.Vector3): void {
-    const n = this.count;
     const [zn, zf] = this.fitDepthRange(camera);
+    // Steep cameras see a shallow depth range, where a cascade more would cover almost the same ground at almost the
+    // same resolution: draw only as many as the range is worth. The light count (and every program) stays the same.
+    const n = Math.min(this.count, Math.max(1, Math.ceil(Math.log(zf / zn) / Math.log(this.ratio) - 0.05)));
+    this.active = n;
     const lambda = 0.72;
     this.splits[0] = zn;
     for (let i = 1; i <= n; i++) {
@@ -152,13 +174,22 @@ export class CascadedShadows {
     _dir.copy(lightDir).normalize();
     _x.crossVectors(UP, _dir).normalize();
     _y.crossVectors(_dir, _x);
+    this.axisX.copy(_x);
+    this.axisY.copy(_y);
     const e = camera.matrixWorld.elements;
     _fwd.set(-e[8], -e[9], -e[10]);
     const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const tx = ty * camera.aspect;
+    _right.set(e[0], e[1], e[2]);
+    _up.set(e[4], e[5], e[6]);
+    const camX = _c.set(e[12], e[13], e[14]).dot(_x), camY = _c.dot(_y);
+    const fX = _fwd.dot(_x), fY = _fwd.dot(_y);
+    const sX = Math.abs(_right.dot(_x)) * tx + Math.abs(_up.dot(_x)) * ty, sY = Math.abs(_right.dot(_y)) * tx + Math.abs(_up.dot(_y)) * ty;
     const k2 = ty * ty * (1 + camera.aspect * camera.aspect);
 
     for (let i = 0; i < MAX_CASCADES; i++) {
       const l = this.lights[i];
+      l.shadow.autoUpdate = i < n;
       if (i >= n) {
         setG(G.CASCADE0 + i, 1e9, 1e9, 1, 1);
         continue;
@@ -171,6 +202,11 @@ export class CascadedShadows {
       let r = Math.sqrt((b - cz) * (b - cz) + b * b * k2);
       r = quantUp(r, 1.07);
       const texel = (2 * r) / this.mapSize;
+      const box = this.cull[i], pad = this.maxPenumbra + texel * 4 + 0.5;
+      box.minX = camX + Math.min(a * (fX - sX), b * (fX - sX)) - pad;
+      box.maxX = camX + Math.max(a * (fX + sX), b * (fX + sX)) + pad;
+      box.minY = camY + Math.min(a * (fY - sY), b * (fY - sY)) - pad;
+      box.maxY = camY + Math.max(a * (fY + sY), b * (fY + sY)) + pad;
       _c.set(e[12], e[13], e[14]).addScaledVector(_fwd, cz);
       // snap the centre to whole texels in light space
       const cx = _c.dot(_x);
@@ -200,7 +236,7 @@ export class CascadedShadows {
       this.depthRange[i] = range;
       setG(G.CASCADE0 + i, this.splits[i], b, texel, range);
     }
-    setG(G.CSM, n, this.fade, this.lightSize, this.maxPenumbra);
+    setG(G.CSM, this.count, this.fade, this.lightSize, this.maxPenumbra);
     setG(G.SHADOW_Q, this.blockerTaps, this.pcfTaps, 1.25, this.strength);
   }
 

@@ -15,13 +15,13 @@ setUiScale(1.15);                                  // optional user scale, 0.75�
 | `icons/` | SVG icon set |
 | `lib/` | hooks, bridge access, formatting, overlays, navigation memory |
 | `App.tsx` | router with cross-fade; `screens/index.ts` maps `Screen` → component, `mission` → `hud/Hud.tsx` |
-| `hud/`, `screens/` | working placeholders, to be replaced by their owners (**keep the export names**) |
+| `hud/`, `screens/` | the in-mission HUD and the menu screens, each with its own README |
 | `dev/` | `createMockBridge()`, gallery, painted backdrop |
 
 ## Dev page
 `/dev/ui.html?screen=<Screen>&state=<variant>`, `/dev/ui.html?screen=gallery&tab=controls|data|icons|portraits|overlays`
 - `&bg=fake|world|none` (`world` = the real 3D scene, slower; also `&biome=…`), `&freeze=1`, `&fx=0`, `&scale=1.2`, `&log=1`
-- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; any screen `fresh` (new profile) or `offline` (AI down)
+- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; expansions `failed writing`; any screen `fresh` (new profile) or `offline` (AI down)
 - `window.__dev.mock` exposes `bridge`, `say(speaker, text, kind?)`, `alert(text, level?)`, `calls`
 - Screenshots: use `--wait 2000`; glass only frosts about 0.9 s after a screen appears.
 
@@ -51,7 +51,7 @@ setUiScale(1.15);                                  // optional user scale, 0.75�
 <Tabs tabs={[{id,label,icon,badge}]} active onChange keys={['Q','E']}/>      // bind the keys with useHotkey + cycleTab(tabs, active, ±1)
 <TextInput value onInput onSubmit rows={3} icon trailing/>  <Field label hint stack>control</Field>
 <Modal open onClose title footer width={34} scrim="blur|dim|none">…</Modal>
-toast('Saved', { level: 'good', title: 'Hearth' })      // global; <AlertStack items={hud.alerts}/> for HUD alerts
+toast('Saved', { level: 'good', title: 'Hearth' })      // global; <AlertStack items={hud.alerts}/> for HUD alerts: click-through, except items accepted by `canPick`, which call `onPick`
 <NumberTicker value flash from={0} format/>  <StatRow label value next icon unit dense/>  <Badge tone dot pulse variant/>
 <ScrollArea stickBottom>…</ScrollArea>       // needs a bounded height (flex child or explicit)
 <SectionTitle kicker aside/>  <Divider label/>  <TypeText text cps/>  <ThinkingDots/>  <Spinner/>  <Keycap k="shift+R"/>  <KeyHint k label/>
@@ -77,5 +77,6 @@ export function FluxReadout() {
 - During the cross-fade the outgoing screen stays mounted for about 0.4 s: tolerate null data (`briefing`, `debrief`).
 
 ## Status
-Finished: theme, components, icons, portraits, router, mock bridge, gallery. Placeholders: `hud/Hud.tsx` and every file in `screens/` (functional, plain layout).
+Finished and checked in the real app (`/?save=0&nointro=1&…`, see src/game/app/README.md) at 1080p and 4K.
+`App` also announces a finished or failed expansion with a toast, on any menu screen.
 Tests: `npx vitest run src/ui`.

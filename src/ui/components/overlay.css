@@ -52,7 +52,7 @@
 .ev-toast {
   --cut-tl: var(--cut-sm); --cut-br: var(--cut-sm);
   position: relative; display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0.4375rem 1.125rem 0.4375rem 0.75rem; margin: 0.1875rem 0; max-width: 34rem;
-  pointer-events: auto; overflow: hidden;
+  overflow: hidden; /* informational: clicks reach the battlefield behind it */
   --cb-bg: linear-gradient(90deg, color-mix(in srgb, var(--tone) 26%, rgba(7, 11, 16, 0.92)), rgba(7, 11, 16, 0.9) 55%);
   --cb-edge: linear-gradient(90deg, var(--tone-hi), color-mix(in srgb, var(--tone) 35%, transparent) 60%, color-mix(in srgb, var(--tone) 55%, transparent));
   box-shadow: 0 0.5rem 1.25rem -0.375rem rgba(0, 0, 0, 0.7);
@@ -60,7 +60,7 @@
 }
 @keyframes ev-toast-in { from { opacity: 0; transform: translate3d(0, -0.5rem, 0) scale(0.96); } }
 .ev-toast::before { border-left: 0.1875rem solid var(--tone); }
-.ev-toast--click { cursor: pointer; }
+.ev-toast--click { cursor: pointer; pointer-events: auto; }
 .ev-toast__icon { font-size: 1.25rem; color: var(--tone-hi); display: grid; flex: none; filter: drop-shadow(0 0 0.375rem var(--tone)); }
 .ev-toast__text { display: flex; flex-direction: column; min-width: 0; }
 .ev-toast__title { font-family: var(--font-label); font-weight: 600; font-size: 0.625rem; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--tone); }
@@ -70,3 +70,5 @@
 @keyframes ev-toast-alarm { 50% { filter: brightness(1.5) drop-shadow(0 0 0.75rem var(--red-400)); } }
 .ev-toast__flash { position: absolute; inset: 0; background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--tone-hi) 60%, transparent) 40%, transparent); animation: ev-fade-out 520ms var(--ease-out) both; pointer-events: none; mix-blend-mode: screen; }
 .ev-toaster { position: absolute; right: var(--safe); bottom: calc(var(--safe) + 3.5rem); z-index: var(--z-toast); pointer-events: none; }
+.ev-toast__pick { display: inline-flex; align-items: center; gap: 0.3125rem; margin-left: 0.5rem; padding-left: 0.75rem; border-left: var(--hair) solid color-mix(in srgb, var(--tone) 45%, transparent); font-family: var(--font-label); font-weight: 600; font-size: var(--fs-xs); color: var(--tone-hi); }
+.ev-toast--click:hover { filter: brightness(1.25); }

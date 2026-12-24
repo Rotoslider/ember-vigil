@@ -8,12 +8,13 @@ import * as THREE from 'three';
 import type { BiomeId } from '../../core/types';
 import { REACTIVE_GLSL } from './reactiveField';
 import { patchShader, SHARED_PARS, TRIPLANAR_GLSL, WIND_GLSL, type SharedUniforms } from './shared';
+import { COVER_DENSITY_GLSL, type CoverFalloff } from './scatter';
 import { REACTIVE_SURFACE_GLSL } from './terrainMaterial';
 
 export interface PropMaterialOpts {
   key: string;
   /** Ground-cover mode: colours come from a root→tip ramp, normals lean up, flattens under trails/burns/creep. */
-  cover?: { color: string; colorTip: string; radius: number; cx: number; cz: number; flatten: number; rough: number };
+  cover?: { color: string; colorTip: string; radius: number; cx: number; cz: number; flatten: number; rough: number; falloff: CoverFalloff };
   /** Creep crystals: scale with the creep channel at the instance origin. */
   grow?: boolean;
   /** Glow follows base power (survey beacons). */
@@ -39,6 +40,9 @@ uniform vec4 uCoverFade;
 ${SHARED_PARS}
 ${REACTIVE_GLSL}
 ${WIND_GLSL}
+#ifdef PROP_COVER
+${COVER_DENSITY_GLSL}
+#endif
 `;
 
 const VERT_PROJECT = /* glsl */ `
@@ -60,6 +64,10 @@ float fade = 1.0;
   float flat_ = max(rfv.y * 0.8, max(smoothstep(0.1, 0.5, rfv.x) * 0.85, smoothstep(0.2, 0.6, rfv.z))) * uProp2.x;
   transformed.y *= 1.0 - flat_;
   transformed.xz *= 1.0 + flat_ * 0.4;
+  // thin out with distance: the last instances before the cut shrink away, the others widen to keep the ground covered
+  float dens = coverDensity(distance(origin, cameraPosition));
+  fade *= 1.0 - smoothstep(dens * 0.8, dens, aRank * step(dens, 0.999));
+  transformed.xz *= min(1.0 / sqrt(dens), 2.2);
   transformed *= fade;
 #endif
 vec4 wpos = modelMatrix * instM * vec4(transformed, 1.0);
@@ -163,6 +171,7 @@ export function createPropMaterial(shared: SharedUniforms, biome: BiomeId, trail
     uCovA: { value: new THREE.Color(o.cover?.color ?? '#ffffff') },
     uCovB: { value: new THREE.Color(o.cover?.colorTip ?? '#ffffff') },
     uTrail: { value: trail },
+    uCoverLod: { value: new THREE.Vector2(o.cover?.falloff.full ?? 1e6, o.cover?.falloff.min ?? 1) },
   };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own);

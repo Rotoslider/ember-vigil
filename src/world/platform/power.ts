@@ -61,7 +61,7 @@ vec3 platGlow(vec3 nominal, vec3 wp) {
 export const ADDITIVE_FOG_GLSL = /* glsl */ `
 #ifdef USE_FOG
   #ifdef FOG_EXP2
-    float platFog = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+    float platFog = evG[ 3 ].w > 0.5 ? evFog( vFogDepth ).a : 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
   #else
     float platFog = smoothstep( fogNear, fogFar, vFogDepth );
   #endif

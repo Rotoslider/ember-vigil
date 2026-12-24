@@ -91,6 +91,8 @@ export interface PlatformLightsOptions {
   focus: () => THREE.Vector3;
   /** Extra always-on lights (Hearth glow) that follow power. */
   hearth?: THREE.Vector3;
+  /** Upper limit for the pool of real lamp lights (the world shares a fixed light budget). */
+  maxLamps?: number;
 }
 
 export class PlatformLights {
@@ -113,7 +115,7 @@ export class PlatformLights {
   constructor(private lamps: readonly LampAnchor[], grid: PlatformGrid, private power: PowerState, private opts: PlatformLightsOptions) {
     this.group.name = 'platform_lights';
     this.zones = lamps.map((l) => power.zoneOf(l.pos.x, l.pos.z));
-    const n = Math.min(POOL_SIZE[opts.quality] ?? 12, lamps.length);
+    const n = Math.min(POOL_SIZE[opts.quality] ?? 12, lamps.length, opts.maxLamps ?? Infinity);
     for (let i = 0; i < n; i++) {
       const light = new THREE.PointLight(LAMP_COLOR, 0, 17, 1.6);
       light.name = `lamp_pool_${i}`;

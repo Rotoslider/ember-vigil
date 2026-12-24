@@ -643,66 +643,97 @@ const GENERATORS: Record<string, Gen> = {
   },
 };
 
-/** Ground-cover pieces (tiny, instanced by the tens of thousands). */
-const COVER_GEN: Record<string, (rng: Rng) => THREE.BufferGeometry> = {
-  blade(rng) {
+/**
+ * Flat stand-ins for strip(): level 1 keeps the bend (one quad and a tip per leaf), level 2 is a single wider triangle.
+ * `belly` = where along the leaf it is widest.
+ */
+function leaf(pts: THREE.Vector3[], width: (t: number) => number, out: THREE.Vector3, fold: number, lod: number, belly = 0): THREE.BufferGeometry {
+  if (lod === 0) return strip(pts, width, out, fold);
+  const n = pts.length - 1, pos: number[] = [];
+  const push = (i: number, w: number): void => { const p = pts[i]; pos.push(p.x + out.x * w, p.y + out.y * w, p.z + out.z * w); };
+  const idx: number[] = [];
+  if (lod === 1) {
+    const m = belly > 0 ? Math.max(1, Math.round(n * belly)) : n >> 1;
+    push(0, -width(0)); push(0, width(0)); push(m, -width(m / n)); push(m, width(m / n)); push(n, 0);
+    idx.push(0, 2, 1, 1, 2, 3, 2, 4, 3);
+  } else if (belly > 0) {
+    const m = Math.max(1, Math.round(n * belly)), w = width(m / n) * 1.25;
+    push(0, 0); push(m, -w); push(m, w); push(n, 0);
+    idx.push(0, 1, 2, 1, 3, 2);
+  } else {
+    const w = width(0) * 1.5;
+    push(0, -w); push(0, w); push(n, 0);
+    idx.push(0, 2, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Ground-cover pieces (tiny, instanced by the tens of thousands), at three levels of detail (0 = close up). */
+const COVER_GEN: Record<string, (rng: Rng, lod: number) => THREE.BufferGeometry> = {
+  blade(rng, lod) {
     const b = new Builder();
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * 6.28 + rng.range(-0.5, 0.5), lean = rng.range(0.12, 0.55), hgt = rng.range(0.6, 1.0);
       const ca = Math.cos(a), sa = Math.sin(a), ox = ca * rng.range(0, 0.14), oz = sa * rng.range(0, 0.14);
       const spine = arc(3, (t) => [ox + ca * lean * t * t, hgt * t, oz + sa * lean * t * t]);
-      b.add(strip(spine, (t) => 0.06 * (1 - t) ** 0.7 + 0.005, new THREE.Vector3(-sa, 0, ca), 0.2), { color: (p) => [p.y, p.y, p.y], sway: (p) => p.y * p.y });
+      b.add(leaf(spine, (t) => 0.06 * (1 - t) ** 0.7 + 0.005, new THREE.Vector3(-sa, 0, ca), 0.2, lod), { color: (p) => [p.y, p.y, p.y], sway: (p) => p.y * p.y });
     }
     return b.build();
   },
-  tuft(rng) {
+  tuft(rng, lod) {
     const b = new Builder();
     for (let i = 0; i < 9; i++) {
       const a = rng.range(0, 6.28), lean = rng.range(0.2, 0.75), hgt = rng.range(0.5, 1.0);
       const ca = Math.cos(a), sa = Math.sin(a);
       const spine = arc(3, (t) => [ca * lean * t, hgt * t * (1 - 0.25 * t), sa * lean * t]);
-      b.add(strip(spine, (t) => 0.022 * (1 - t) + 0.004, new THREE.Vector3(-sa, 0, ca), 0), { color: (p) => [p.y, p.y, p.y], sway: (p) => p.y * p.y });
+      b.add(leaf(spine, (t) => 0.022 * (1 - t) + 0.004, new THREE.Vector3(-sa, 0, ca), 0, lod), { color: (p) => [p.y, p.y, p.y], sway: (p) => p.y * p.y });
     }
     return b.build();
   },
-  fern(rng) {
+  fern(rng, lod) {
     const b = new Builder();
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * 6.28 + rng.range(-0.3, 0.3), len = rng.range(0.7, 1.0), rise = rng.range(0.45, 0.8);
       const ca = Math.cos(a), sa = Math.sin(a);
       const spine = arc(5, (t) => [ca * len * t, rise * Math.sin(t * 2.3) - t * t * 0.2, sa * len * t]);
-      b.add(strip(spine, (t) => 0.16 * Math.sin(Math.min(1, t * 1.1) * Math.PI) ** 0.6 + 0.01, new THREE.Vector3(-sa, 0, ca), 0.4), { color: (p) => { const t = sat(Math.hypot(p.x, p.z)); return [t, t, t]; }, sway: (p) => sat(Math.hypot(p.x, p.z)) ** 1.5 });
+      b.add(leaf(spine, (t) => 0.16 * Math.sin(Math.min(1, t * 1.1) * Math.PI) ** 0.6 + 0.01, new THREE.Vector3(-sa, 0, ca), 0.4, lod, 0.5), { color: (p) => { const t = sat(Math.hypot(p.x, p.z)); return [t, t, t]; }, sway: (p) => sat(Math.hypot(p.x, p.z)) ** 1.5 });
     }
     return b.build();
   },
-  sprout(rng) {
+  sprout(rng, lod) {
     const b = new Builder();
     for (let i = 0; i < 3; i++) {
       const ox = rng.range(-0.18, 0.18), oz = rng.range(-0.18, 0.18), h = rng.range(0.5, 1.0), lx = rng.range(-0.15, 0.15);
-      b.add(tube(arc(4, (t) => [ox + lx * t * t, h * t, oz]), (t) => 0.02 * (1.4 - t), 4), { flat: true, color: (p) => [p.y * 0.5, p.y * 0.5, p.y * 0.5], sway: (p) => p.y * p.y });
-      b.add(new THREE.OctahedronGeometry(0.07, 1), { m: T(ox + lx, h + 0.04, oz, 0, 0, 0, 1, 1.5, 1), color: [1, 1, 1], glow: 1, sway: 1 });
+      const spine = arc(4, (t) => [ox + lx * t * t, h * t, oz]);
+      const stem = (t: number): number => 0.02 * (1.4 - t);
+      b.add(lod === 0 ? tube(spine, stem, 4) : leaf(spine, stem, new THREE.Vector3(1, 0, 0), 0, lod), { flat: true, color: (p) => [p.y * 0.5, p.y * 0.5, p.y * 0.5], sway: (p) => p.y * p.y });
+      b.add(lod === 2 ? new THREE.TetrahedronGeometry(0.095) : new THREE.OctahedronGeometry(lod === 0 ? 0.07 : 0.076, lod === 0 ? 1 : 0), { m: T(ox + lx, h + 0.04, oz, 0, 0, 0, 1, 1.5, 1), color: [1, 1, 1], glow: 1, sway: 1 });
     }
     return b.build();
   },
-  pebble(rng) {
+  pebble(rng, lod) {
     const b = new Builder();
-    const s = rockPart(rng, 1, 0.3, 3, 0.62, rng.int(1, 999));
-    b.add(s.geo, { flat: true, displace: s.displace, m: T(0, 0.2, 0), color: (p) => { const t = sat(0.35 + p.y * 0.9); return [t, t, t]; } });
+    const s = rockPart(rng, lod === 0 ? 1 : 0, 0.3, 3, 0.62, rng.int(1, 999));
+    b.add(lod === 2 ? new THREE.OctahedronGeometry(1.1, 0) : s.geo, { flat: true, displace: s.displace, m: T(0, 0.2, 0), color: (p) => { const t = sat(0.35 + p.y * 0.9); return [t, t, t]; } });
     return b.build();
   },
-  drift() {
+  drift(_rng, lod) {
     const b = new Builder();
-    b.add(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), {
+    b.add(new THREE.SphereGeometry(1, lod === 0 ? 10 : 7, lod === 0 ? 5 : lod === 1 ? 3 : 2, 0, Math.PI * 2, 0, Math.PI / 2), {
       displace: (p) => { p.y = p.y * 0.42 * (1 + 0.3 * n3(p.x * 2, 0, p.z * 2, 5)); p.x *= 1.9 * (p.x > 0 ? 1.5 : 0.8); p.z *= 0.9; },
       color: (p) => { const t = sat(0.55 + p.y * 1.2); return [t, t, t]; },
     });
     return b.build();
   },
-  shard(rng) {
+  shard(rng, lod) {
     const b = new Builder();
     for (let i = 0; i < 4; i++) {
       const h = rng.range(0.45, 1.0), a = rng.range(0, 6.28), d = i === 0 ? 0 : rng.range(0.1, 0.35);
-      b.add(new THREE.ConeGeometry(h * 0.16, h, 4, 1), { flat: true, gloss: 0.85, m: T(Math.cos(a) * d, h * 0.4, Math.sin(a) * d, rng.range(-0.5, 0.5), rng.range(0, 6), rng.range(-0.5, 0.5)), color: (p) => { const t = sat(p.y); return [t, t, t]; }, glow: (p) => sat(p.y) * 0.5 });
+      // the buried base of the cone is never seen
+      b.add(new THREE.ConeGeometry(h * 0.16, h, lod === 2 ? 3 : 4, 1, lod > 0), { flat: true, gloss: 0.85, m: T(Math.cos(a) * d, h * 0.4, Math.sin(a) * d, rng.range(-0.5, 0.5), rng.range(0, 6), rng.range(-0.5, 0.5)), color: (p) => { const t = sat(p.y); return [t, t, t]; }, glow: (p) => sat(p.y) * 0.5 });
     }
     return b.build();
   },
@@ -718,9 +749,9 @@ export function generateProp(id: string, seed: number, pal: PropPalette, variant
 }
 
 /** Cover geometry: vertex colour is a 0–1 root→tip ramp (R channel) that the shader maps to the rule's colours. */
-export function generateCover(kind: string, seed: number): THREE.BufferGeometry {
+export function generateCover(kind: string, seed: number, lod = 0): THREE.BufferGeometry {
   const gen = COVER_GEN[kind] ?? COVER_GEN.pebble;
-  const g = gen(new Rng(seed * 31337 + 7));
+  const g = gen(new Rng(seed * 31337 + 7), lod);
   // move the ramp into aFx.z (the "gloss" slot) and whiten the vertex colour so instance tint stays pure
   const col = g.getAttribute('color') as THREE.BufferAttribute, fx = g.getAttribute('aFx') as THREE.BufferAttribute;
   for (let i = 0; i < col.count; i++) { fx.setZ(i, Math.min(1, Math.max(0, col.getX(i)))); col.setXYZ(i, 1, 1, 1); }

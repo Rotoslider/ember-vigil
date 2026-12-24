@@ -63,18 +63,18 @@ export const FIRE_T: ParticleTypeDef = {
 // ───────────────────────────────────────────── smoke / dust
 export const SMOKE_DARK: ParticleTypeDef = {
   sprite: 'smoke', layer: 'back', add: 0, lit: 1, soft: 1.4, wind: 1,
-  ramp: [[0, 0x231d19, 1, 0], [0.1, 0x241e1a, 1, 0.82], [0.45, 0x35302c, 1, 0.6], [1, 0x57524e, 1, 0]],
+  ramp: [[0, 0x2e2722, 1, 0], [0.1, 0x332c27, 1, 0.52], [0.4, 0x4a443f, 1, 0.3], [1, 0x6b6661, 1, 0]],
   size: [[0, 0.45], [0.25, 0.95], [1, 1.9]], drag: 1.7, gravity: -1.5, turb: [1.1, 0.07, 0.22],
 };
 /** Blast smoke that starts glowing from within then cools. */
 export const SMOKE_HOT: ParticleTypeDef = {
   ...SMOKE_DARK,
-  ramp: [[0, 0xff7a20, 2.2, 0], [0.06, 0x8a3410, 1.4, 0.85], [0.2, 0x2a1d17, 1, 0.85], [0.55, 0x332e2a, 1, 0.6], [1, 0x57524e, 1, 0]],
+  ramp: [[0, 0xff7a20, 2.2, 0], [0.06, 0x9a3c12, 1.5, 0.8], [0.2, 0x3a2a22, 1, 0.56], [0.5, 0x4a443f, 1, 0.3], [1, 0x6b6661, 1, 0]],
   add: [[0, 0.7], [0.15, 0.1], [0.3, 0]], lit: 0.9,
 };
 export const SMOKE_GREY: ParticleTypeDef = {
   sprite: 'smoke', layer: 'back', add: 0, lit: 1, soft: 1.2, wind: 1,
-  ramp: [[0, 0x8d8882, 1, 0], [0.12, 0x8d8882, 1, 0.55], [0.5, 0x9a958f, 1, 0.35], [1, 0xaaa59f, 1, 0]],
+  ramp: [[0, 0x8d8882, 1, 0], [0.12, 0x8d8882, 1, 0.42], [0.5, 0x9a958f, 1, 0.22], [1, 0xaaa59f, 1, 0]],
   size: [[0, 0.45], [0.3, 1], [1, 2.0]], drag: 1.6, gravity: -1.1, turb: [0.9, 0.08, 0.22],
 };
 export const STEAM: ParticleTypeDef = {
@@ -89,7 +89,7 @@ export const WISP: ParticleTypeDef = {
 };
 export const DUST: ParticleTypeDef = {
   sprite: 'smoke', layer: 'back', add: 0, lit: 1, soft: 1.0, wind: 1,
-  ramp: [[0, 0x8f7c64, 1, 0], [0.1, 0x8f8272, 1, 0.46], [0.5, 0x9c9080, 1, 0.27], [1, 0xa8977f, 1, 0]],
+  ramp: [[0, 0x8f7c64, 1, 0], [0.1, 0x8f8272, 1, 0.36], [0.5, 0x9c9080, 1, 0.18], [1, 0xa8977f, 1, 0]],
   size: [[0, 0.4], [0.3, 1], [1, 1.9]], drag: 2.4, gravity: -0.25, turb: [0.5, 0.1, 0.15],
 };
 /** Tinted lit haze (Chorus violet fog, spore fog…). */

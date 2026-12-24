@@ -1,6 +1,7 @@
 /** Expansions: campaigns ATLAS has written, and a desk to commission another. */
 import type { VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignDef } from '../../core/types';
 import { Badge, Button, Panel, Portrait, ProgressBar, ScreenShell, ScrollArea, TextInput, TypeText } from '../components';
 import { Icon, MedalIcon } from '../icons';
@@ -10,23 +11,34 @@ import './expansions.css';
 
 const IDEAS = ['A dead Hearth under the ice that starts answering', 'A supply convoy crossing the dunes, hunted', 'The forge runs out of time', 'A quiet orbital posting that is not quiet'];
 
+function Log({ lines }: { lines: readonly string[] }): VNode {
+  const from = Math.max(0, lines.length - 7);
+  return <div class="ev-exp__log">{lines.slice(from).map((l, i) => <p key={from + i} class={from + i === lines.length - 1 ? 'is-new' : ''}>{from + i === lines.length - 1 ? <TypeText text={l} cps={80} /> : l}</p>)}</div>;
+}
+
+/** The wish being written. Kept here because the player may leave the screen, and the bridge does not repeat it. */
+const lastWish = signal('');
+
 export function Expansions(): VNode {
   const { state, commands: cmd } = useBridge();
   const [prompt, setPrompt] = useState('');
-  const [asked, setAsked] = useState<{ prompt: string; had: number } | null>(null);
   const list = state.campaigns.value.filter((c) => c.origin === 'atlas');
   const [openId, setOpenId] = useState<string | null>(null);
   const prof = state.profile.value;
   const ai = state.ai.value;
-  const load = state.loading.value;
-  // The bridge has no "expansion finished" signal: a new campaign in the list, or full progress, ends the wait.
-  const writing = !!asked && list.length <= asked.had && load.progress < 1;
-  useEffect(() => { if (asked && !writing) setAsked(null); }, [writing]);
+  const job = state.expansion.value;
+  const writing = job.status === 'writing';
+  // open what has just been written
+  const was = useRef(job.status);
+  useEffect(() => {
+    if (was.current === 'writing' && job.status === 'idle') setOpenId(list[list.length - 1]?.id ?? null);
+    was.current = job.status;
+  }, [job.status]);
   const cur = list.find((c) => c.id === openId) ?? list[0];
-  const send = (): void => {
-    const p = prompt.trim();
+  const send = (text = prompt): void => {
+    const p = text.trim();
     if (!p || writing || !ai.llm) return;
-    setAsked({ prompt: p, had: list.length });
+    lastWish.value = p;
     cmd.generateExpansion(p);
     setPrompt('');
   };
@@ -42,19 +54,29 @@ export function Expansions(): VNode {
           <ScrollArea><div class="ev-exp__desk">
             <div class="ev-row ev-gap-5">
               <Portrait who="atlas" size={9} level={state.voiceLevel} />
-              <p class="ev-exp__say">{!ai.llm ? 'I cannot write without the language model. Start it, and I will be here.' : writing ? 'Writing. I have found somewhere interesting. You may leave the desk if you like.' : 'Tell me where, and what goes wrong there. I will find the world, draw the ground and write the rest.'}</p>
+              <p class="ev-exp__say">{writing ? 'Writing. I have found somewhere interesting. You may leave the desk if you like.' : !ai.llm ? 'I cannot write without the language model. Start it, and I will be here.' : job.status === 'failed' ? 'I lost the thread. The idea was good. Give it to me again, or a different one.' : 'Tell me where, and what goes wrong there. I will find the world, draw the ground and write the rest.'}</p>
             </div>
             {writing ? (
               <div class="ev-col ev-gap-4">
-                <p class="ev-t-body ev-t-bright">“{asked.prompt}”</p>
-                <ProgressBar tone="green" value={load.progress} indeterminate={load.progress <= 0} label="Writing" valueText={fmtPct(load.progress)} />
-                <div class="ev-exp__log">{load.log.slice(-7).map((l, i, a) => <p key={l} class={i === a.length - 1 ? 'is-new' : ''}>{i === a.length - 1 ? <TypeText text={l} cps={80} /> : l}</p>)}</div>
+                {lastWish.value && <p class="ev-t-body ev-t-bright">“{lastWish.value}”</p>}
+                <ProgressBar tone="green" value={job.progress} indeterminate={job.progress <= 0} label="Writing" valueText={fmtPct(job.progress)} />
+                <Log lines={job.log} />
               </div>
             ) : (
               <>
-                <TextInput block rows={5} maxLength={600} tone="green" value={prompt} disabled={!ai.llm} onInput={setPrompt} onSubmit={send} aria-label="Campaign idea" placeholder="Four missions on a frozen moon. The Chorus got there first." />
+                {job.status === 'failed' && (
+                  <div class="ev-exp__fail ev-tone-red" role="alert">
+                    <Icon name="warning" size={1.75} />
+                    <div class="ev-col ev-gap-2 ev-grow">
+                      <b>The commission failed</b><p>{job.error ?? 'ATLAS stopped before the campaign was finished.'}</p>
+                      {job.log.length > 0 && <small>Last heard: {job.log[job.log.length - 1]}</small>}
+                    </div>
+                    {lastWish.value && <Button size="sm" tone="red" icon={<Icon name="restart" />} disabled={!ai.llm} onClick={() => send(lastWish.value)}>Try again</Button>}
+                  </div>
+                )}
+                <TextInput block rows={5} maxLength={600} tone="green" value={prompt} disabled={!ai.llm} onInput={setPrompt} onSubmit={() => send()} aria-label="Campaign idea" placeholder="Four missions on a frozen moon. The Chorus got there first." />
                 <div class="ev-row ev-gap-2 ev-wrap">{IDEAS.map((t) => <button key={t} type="button" class="ev-chip ev-hit" disabled={!ai.llm} onClick={() => { cmd.uiSound('click'); setPrompt(t); }}>{t}</button>)}</div>
-                <div><Button variant="primary" tone="green" size="lg" icon={<Icon name="send" />} disabled={!prompt.trim() || !ai.llm} onClick={send}>Commission</Button></div>
+                <div><Button variant="primary" tone="green" size="lg" icon={<Icon name="send" />} disabled={!prompt.trim() || !ai.llm} onClick={() => send()}>Commission</Button></div>
               </>
             )}
           </div></ScrollArea>

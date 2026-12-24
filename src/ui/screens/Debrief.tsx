@@ -1,37 +1,31 @@
 /** Debrief: medal ceremony, score, cores, after-action table, and what the Chorus was thinking. */
 import type { VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
 import type { DebriefData } from '../../core/ui';
 import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS } from '../../data';
-import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, TypeText } from '../components';
+import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, ThinkingDots, TypeText } from '../components';
 import { AbilityIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtTime, useBridge } from '../lib';
 import { MEDAL_COLORS, SPEAKERS } from '../theme';
-import { DIFF_TONE, EmberField, cap, diffName, usePrimaryKey, useSpatialNav } from './parts';
+import { DIFF_TONE, EmberField, cap, diffName, useNarration, usePrimaryKey, useSpatialNav } from './parts';
 import './debrief.css';
 
 const MEDAL_NAME = { none: 'No medal', bronze: 'Bronze vigil', silver: 'Silver vigil', gold: 'Gold vigil' } as const;
 const SOURCE = { llm: ['violet', 'Reasoned live'], heuristic: ['steel', 'Instinct'], script: ['steel', 'Rehearsed'] } as const;
 
 function Lines({ d }: { d: DebriefData }): VNode | null {
-  const { state } = useBridge();
-  const [i, setI] = useState(0);
-  const [typed, setTyped] = useState(false);
-  const line = d.lines[Math.min(i, d.lines.length - 1)];
-  useEffect(() => {
-    if (!typed || i >= d.lines.length - 1) return;
-    const t = setTimeout(() => { setTyped(false); setI(i + 1); }, 2600);
-    return () => clearTimeout(t);
-  }, [typed, i, d.lines.length]);
+  const { state, commands: cmd } = useBridge();
+  // the first line waits for the medal
+  const n = useNarration({ screen: 'debrief', id: d, lines: d.lines, delay: 1500, loop: true });
+  const { line } = n;
   if (!line) return null;
   const s = SPEAKERS[line.speaker];
   return (
     <button type="button" class={cx('ev-debrief__line ev-hit', `ev-tone-${s.tone}`)} aria-label="Next line"
-      onClick={() => { setTyped(false); setI((i + 1) % d.lines.length); }}>
-      <Portrait who={line.speaker} size={4.25} level={state.voiceLevel} speaking={!typed} />
+      onClick={() => { cmd.uiSound('click'); n.next(); }}>
+      <Portrait who={line.speaker} size={4.25} level={state.voiceLevel} speaking={n.voiced || n.phase === 'type'} />
       <span class="ev-col ev-gap-1 ev-grow">
-        <span class="ev-t-label ev-t-tone">{s.name}</span>
-        <TypeText key={i} text={line.text} cps={70} delay={i ? 0 : 1500} onDone={() => setTyped(true)} class="ev-t-body ev-t-bright" />
+        <span class="ev-row ev-gap-3"><span class="ev-t-label ev-t-tone">{s.name}</span>{d.lines.length > 1 && <span class="ev-debrief__of">{n.at + 1} of {d.lines.length}</span>}</span>
+        <span class="ev-t-body ev-t-bright">{n.phase === 'read' ? line.text : n.phase === 'type' ? <TypeText key={n.key} text={line.text} cps={n.cps} onDone={n.onTyped} /> : <ThinkingDots />}</span>
       </span>
     </button>
   );
@@ -120,7 +114,7 @@ export function Debrief(): VNode {
         <Panel tone="violet" kicker="Intercepted" title="What the Chorus was thinking" icon={<Icon name="chorus" />} reveal={9} pad="none" class="ev-debrief__chorus"
           footer={d.nemesisNote ? (
             <div class="ev-debrief__note">
-              <Portrait who="cantor" size={4} level={state.voiceLevel} />
+              <Portrait who="cantor" size={4} level={state.voiceLevel} speaking={state.menuSpeaking.value?.speaker === 'cantor'} />
               <div class="ev-col ev-gap-1 ev-grow"><span class="ev-t-label ev-t-hi">It will remember this</span><p>{d.nemesisNote}</p></div>
             </div>
           ) : undefined}>

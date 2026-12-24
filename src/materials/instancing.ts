@@ -44,8 +44,9 @@ function swapToFx(mesh: THREE.Mesh): void {
 
 /**
  * A new BufferGeometry sharing all attribute buffers / index with `src` (no vertex data is copied
- * or re-uploaded). Do NOT call dispose() on the wrapper — that would free the shared GPU buffers;
- * just drop the reference.
+ * or re-uploaded). Dispose the wrapper together with its mesh: that also frees the shared GPU buffers, which is
+ * harmless for other users (their vertex arrays keep the old ones alive, new users upload again), but do not do it
+ * while buffers that change every frame are still in use elsewhere.
  */
 export function shareGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();

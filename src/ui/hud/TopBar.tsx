@@ -5,8 +5,9 @@ import type { HudState } from '../../core/ui';
 import { Badge, Button, IconButton, Keycap, NumberTicker, Panel, SegmentedControl, Tooltip, TooltipCard } from '../components';
 import { Icon, SpeedIcon } from '../icons';
 import { cx, fmtInt, fmtSigned, fmtTime, useBridge } from '../lib';
-import { runAction } from './keys';
-import { armed, showFps, useHud } from './local';
+import { corePips, runAction } from './keys';
+import type { CoreState } from './keys';
+import { armed, useHud } from './local';
 
 // ───────────────────────────────────────────────────────────── flux
 /** Gains and costs that arrive close together merge into one floating "+42" / "−180". */
@@ -52,8 +53,8 @@ function Flux(): VNode {
 }
 
 // ───────────────────────────────────────────────────────────── cores
-type CoreState = 'home' | 'loose' | 'carried' | 'lost';
 const CORE_TEXT: Record<CoreState, string> = { home: 'Home', loose: 'Loose — drifting home', carried: 'Carried by the enemy', lost: 'Lost' };
+const isOut = (s: CoreState): boolean => s === 'loose' || s === 'carried';
 
 /** One Ember core. State is readable by shape as well as colour (disc / open ring / caged / broken). */
 export function CorePip({ state }: { state: CoreState }): VNode {
@@ -72,9 +73,8 @@ export function CorePip({ state }: { state: CoreState }): VNode {
 
 function Cores(): VNode {
   const c = useHud((h) => h.cores);
-  const list: CoreState[] = [];
-  for (const [state, n] of [['home', c.home], ['loose', c.loose], ['carried', c.carried], ['lost', c.lost]] as const) for (let i = 0; i < n; i++) list.push(state);
-  while (list.length < c.total) list.push('lost');
+  const bridge = useBridge();
+  const list = corePips(c);
   return (
     <div class="ev-h-cores ev-tone-amber">
       <div class="ev-row ev-gap-2 ev-h-cores__head">
@@ -86,7 +86,11 @@ function Cores(): VNode {
       </div>
       <div class={cx('ev-h-cores__row', list.length > 12 && 'is-many')}>
         {list.map((s, i) => (
-          <Tooltip key={`${i}-${s}`} placement="bottom" tone={s === 'carried' ? 'red' : 'amber'} content={CORE_TEXT[s]}><span class="ev-hit"><CorePip state={s} /></span></Tooltip>
+          <Tooltip key={`${i}-${s}`} placement="bottom" tone={s === 'carried' ? 'red' : 'amber'} content={isOut(s) ? <span>{CORE_TEXT[s]}<br />Click to look</span> : CORE_TEXT[s]}>
+            {isOut(s)
+              ? <button type="button" class="ev-hit ev-h-pipbtn" aria-label={`${CORE_TEXT[s]}. Look at it`} onClick={() => runAction(bridge, { do: 'core', index: i })}><CorePip state={s} /></button>
+              : <span class="ev-hit"><CorePip state={s} /></span>}
+          </Tooltip>
         ))}
       </div>
     </div>
@@ -135,7 +139,7 @@ export function Controls(): VNode {
       </Panel>
       <div class="ev-hud__sub">
         <span class="ev-hud__mission">{h.name}</span>
-        {showFps.value && <Fps />}
+        {bridge.state.settings.value.showFps && <Fps />}
       </div>
       {h.cp && (
         <div class={cx('ev-hud__rewind', (h.lost > 0 || rewindArmed) && 'is-urgent')}>
@@ -152,5 +156,5 @@ export function Controls(): VNode {
 
 function Fps(): VNode {
   const fps = useHud((h) => Math.round(h.fps));
-  return <Badge tone={fps >= 55 ? 'green' : fps >= 30 ? 'amber' : 'red'} variant="outline">{fmtInt(fps)} fps</Badge>;
+  return <Badge tone={fps >= 55 ? 'green' : fps >= 30 ? 'amber' : 'red'} class="ev-hud__fps">{fmtInt(fps)} fps</Badge>;
 }

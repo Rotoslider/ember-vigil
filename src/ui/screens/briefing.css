@@ -14,7 +14,7 @@
 .ev-brief__text.is-long { font-size: 1.25rem; }
 .ev-brief__more { position: absolute; right: var(--sp-5); bottom: var(--sp-4); font-size: 1.5rem; color: var(--tone); animation: ev-breathe 1.4s var(--ease-in-out) infinite; }
 .ev-brief__log { flex: 0 1 auto; min-height: 0; max-width: 64rem; }
-.ev-brief__log .ev-scroll__view { padding-top: var(--sp-2); }
+.ev-brief__log .ev-scroll__view { padding: var(--sp-2) 0; }
 .ev-brief__past { display: grid; grid-template-columns: 7rem 1fr; gap: var(--sp-4); padding: 0.625rem var(--sp-5); animation: ev-fade-in 500ms both; }
 .ev-brief__past > span { font: 600 var(--fs-md)/1.6 var(--font-display); letter-spacing: 0.05em; color: var(--tone); }
 .ev-brief__past > p { font: 400 1rem/1.5 var(--font-ui); color: var(--text-dim); max-width: 48rem; }

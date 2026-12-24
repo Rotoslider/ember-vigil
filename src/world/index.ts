@@ -3,7 +3,7 @@
  * behind the single WorldApi the game uses.
  */
 import * as THREE from 'three';
-import type { WorldApi, WorldBuildContext } from '../core/engine';
+import type { QualityLevel, WorldApi, WorldBuildContext } from '../core/engine';
 import type { EnvSettings, MapDef, Vec3 } from '../core/types';
 import { buildPlatform } from './platform';
 import type { PlatformHandle } from './platform';
@@ -23,6 +23,19 @@ export interface BuildWorldOptions {
   onProgress?: (stage: string, fraction: number) => void;
 }
 
+/**
+ * Point lights of every world of a tier. Lit shaders are compiled for an exact number of lights, so all maps have the
+ * same number: lamp posts share what portals, beacons and glowing pools leave over, and dark lights fill the rest.
+ */
+export const WORLD_LIGHTS: Record<QualityLevel, number> = { low: 16, medium: 24, high: 32, ultra: 32 };
+const LIGHT_STEP = 8;
+
+function countPointLights(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => { if ((o as THREE.PointLight).isPointLight) n++; });
+  return n;
+}
+
 /** Environment for a map: the biome's default look overlaid by the map's own settings. */
 export function envForMap(map: MapDef): EnvSettings {
   return { ...BIOME_PRESETS[map.biome].env, ...(map.env ?? {}) };
@@ -37,8 +50,18 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
   opts.onProgress?.('terrain', 0.05);
   const terrain = await buildTerrain(map, ctx);
   opts.onProgress?.('platform', 0.55);
-  const platform = await buildPlatform(map, ctx, { groundHeightAt: (x, z) => terrain.heightAt(x, z) });
+  const platform = await buildPlatform(map, ctx, {
+    groundHeightAt: (x, z) => terrain.heightAt(x, z),
+    lightBudget: WORLD_LIGHTS[ctx.quality] - countPointLights(terrain.root),
+  });
   root.add(terrain.root, platform.root);
+  const lights = countPointLights(root);
+  const want = Math.max(WORLD_LIGHTS[ctx.quality], Math.ceil(lights / LIGHT_STEP) * LIGHT_STEP);
+  for (let i = lights; i < want; i++) {
+    const pad = new THREE.PointLight(0x000000, 0, 0.01);
+    pad.position.y = -1e4;
+    root.add(pad);
+  }
   ctx.engine.scene.add(root);
   ctx.vfx?.setWeather(env.weather, env.weatherIntensity, env.windDir);
   opts.onProgress?.('done', 1);

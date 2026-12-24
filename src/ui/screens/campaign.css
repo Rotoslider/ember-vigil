@@ -1,6 +1,6 @@
 .ev-camp__empty { max-width: 34rem; }
 .ev-camp__grid { grid-template-columns: minmax(0, 1fr) 28rem; gap: var(--sp-5); }
-.ev-camp__map { position: relative; flex: 1; min-height: 0; background: radial-gradient(circle at center, rgba(140, 190, 230, 0.13) 0 0.05rem, transparent 0.08rem) 0 0 / 2.5rem 2.5rem; mask-image: linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent); }
+.ev-camp__map { position: relative; flex: 1; min-height: 0; background: radial-gradient(circle at center, rgba(140, 190, 230, 0.13) 0 0.05rem, transparent 0.08rem) 0 0 / 2.5rem 2.5rem; }
 .ev-camp__world { position: absolute; width: 0; height: 0; opacity: 0.8; transition: opacity 500ms, filter 500ms; pointer-events: none; }
 .ev-camp__world > canvas { position: absolute; left: -11rem; top: -11rem; transition: transform 900ms var(--ease-out), opacity 700ms; }
 .ev-camp__world.is-on { opacity: 1; }

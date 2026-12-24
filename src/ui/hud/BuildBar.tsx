@@ -4,14 +4,13 @@ import type { HudAbility, HudTowerOption } from '../../core/ui';
 import { Keycap, KeyHint, Panel, RadialMeter, Tooltip, TooltipCard } from '../components';
 import { AbilityIcon, DamageIcon, Icon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge } from '../lib';
-import type { DamageType } from '../../core/types';
 import { towerIntel } from './intel';
 import { runAction } from './keys';
 import { useHud } from './local';
 import { PausedBanner } from './Overlays';
 
 function TowerTip({ o }: { o: HudTowerOption }): VNode {
-  const t = towerIntel(o.kind);
+  const t = towerIntel(o);
   return (
     <div style={{ '--tone': o.color } as CSSProperties} class="ev-h-tiptower">
       <TooltipCard title={o.name} kicker={o.role} keycap={o.hotkey} icon={<TowerIcon kind={o.kind} />} aside={<><Icon name="flux" />{o.cost}</>}
@@ -22,7 +21,7 @@ function TowerTip({ o }: { o: HudTowerOption }): VNode {
           {t.stats.map((s) => <span key={s.label}><Icon name={s.icon} /><small>{s.label}</small><b>{s.value}</b></span>)}
         </div>
         <div class="ev-h-tiptower__tags">
-          {t.damageType && <span><DamageIcon type={t.damageType as DamageType} />{t.damageType}</span>}
+          {t.damageType && <span><DamageIcon type={t.damageType} />{t.damageType}</span>}
           {t.ground && <span><Icon name="ground" />Ground</span>}
           {t.air && <span><Icon name="air" />Air</span>}
         </div>

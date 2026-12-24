@@ -1,12 +1,14 @@
 /**
- * Instanced rendering of all towers that share a model (kind + mark). Every mesh of the model is one InstancedMesh;
- * meshes on the same bone share one matrix attribute, all meshes share the per-tower FX attribute (flash, dissolve,
- * tint, cloak) and each glow* part has its own emissive gain. 60 towers therefore cost as many draw calls as the number
- * of distinct models on the map, not the number of towers.
+ * Instanced rendering of all towers that share a model (kind + mark). The parts of a model are merged per material and
+ * posed on the GPU from one RigTexture (matrix and emissive gain per part), so a model costs one draw per material plus
+ * one shadow caster, whatever its number of moving parts and of towers. Level of detail follows the nearest tower.
  */
 import * as THREE from 'three';
+import { LAYERS } from '../../core/engine';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
-import { mergeLocal, type RigModel } from './rig';
+import { requestLods, viewDistance, type LodSet } from '../../render';
+import { mergeParts, type RigTexture } from '../shared/rigTexture';
+import type { RigModel } from './rig';
 
 /** What a batch needs from a tower occupying one of its slots. */
 export interface BatchMember {
@@ -14,9 +16,10 @@ export interface BatchMember {
   readonly bones: THREE.Object3D[];
 }
 
+/** Surface deviation of the simplified meshes, metres. */
+export const TOWER_LODS = [0.012, 0.035, 0.08, 0.16];
+
 const noRaycast = (): void => undefined;
-/** Main-pass material of the shadow casters: they only have instances while the shadow pass draws them. */
-const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 function dyn(array: Float32Array, size: number): THREE.InstancedBufferAttribute {
   const a = new THREE.InstancedBufferAttribute(array, size);
@@ -24,94 +27,117 @@ function dyn(array: Float32Array, size: number): THREE.InstancedBufferAttribute 
   return a;
 }
 
+interface Merged { geometry: THREE.BufferGeometry; material: THREE.Material; depth: THREE.Material | undefined; lods: LodSet; shadow: boolean }
+
 export class ModelBatch {
   readonly members: BatchMember[] = [];
   private cap = 0;
-  private meshes: THREE.InstancedMesh[] = [];
-  /** One depth-only caster per bone instead of one per material: roughly 5× fewer draws in every shadow cascade. */
-  private casters: THREE.InstancedMesh[] = [];
-  private casterGeo = new Map<number, THREE.BufferGeometry>();
-  /** One matrix attribute per bone that carries geometry. */
-  private boneAttr: { bone: number; fixed: boolean; attr: THREE.InstancedBufferAttribute }[] = [];
+  private meshes: { mesh: THREE.InstancedMesh; lods: LodSet; shadow: boolean }[] = [];
+  private merged: Merged[] | null = null;
+  /** Model bones that carry geometry, in rig-texture order, and the glow each of them follows (−1 = body). */
+  private bones: { bone: number; fixed: boolean; glow: number }[] = [];
   private fx!: THREE.InstancedBufferAttribute;
-  private bodyGlow!: THREE.InstancedBufferAttribute;
-  private glow: THREE.InstancedBufferAttribute[] = [];
+  private bases!: THREE.InstancedBufferAttribute;
+  private bodyGlow = new Float32Array(0);
+  private glow: Float32Array[] = [];
+  private base = 0;
   private fixedDirty = true;
 
-  constructor(readonly model: RigModel, private parent: THREE.Object3D) {}
+  constructor(readonly model: RigModel, private parent: THREE.Object3D, private tex: RigTexture, private relayout: () => void) {}
+
+  /** Slots reserved in the rig texture. */
+  get matrices(): number { return this.cap * this.bones.length; }
+
+  /** Assign the batch's range in the rig texture. */
+  layout(base: number): void {
+    this.base = base;
+    this.fixedDirty = true;
+    if (!this.cap) return;
+    const a = this.bases.array as Float32Array;
+    for (let i = 0; i < this.cap; i++) a[i] = base + i * this.bones.length;
+    this.bases.needsUpdate = true;
+  }
+
+  private merge(): Merged[] {
+    if (this.merged) return this.merged;
+    const M = this.model, index = new Map<number, number>();
+    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; bone: number }[]>();
+    const casters: { geometry: THREE.BufferGeometry; bone: number }[] = [];
+    let depth: THREE.Material | undefined, casterMaterial: THREE.Material | undefined;
+    for (const p of M.parts) {
+      let bone = index.get(p.bone);
+      if (bone === undefined) {
+        bone = this.bones.length;
+        index.set(p.bone, bone);
+        this.bones.push({ bone: p.bone, fixed: p.fixed, glow: p.glow });
+      }
+      const item = { geometry: p.geometry, bone };
+      const list = byMaterial.get(p.material);
+      if (list) list.push(item); else byMaterial.set(p.material, [item]);
+      const info = p.material.userData.ev as EvMaterialInfo | undefined;
+      if (info && !info.castShadow) continue;
+      casters.push(item);
+      casterMaterial ??= p.material;
+    }
+    const out: Merged[] = [];
+    for (const [material, list] of byMaterial) {
+      const geometry = mergeParts(list, true);
+      out.push({
+        geometry, material: this.tex.material(toFxMaterial(material)), depth: undefined, shadow: false,
+        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone' }, `${M.name}:${out.length}`),
+      });
+    }
+    if (casterMaterial) {
+      const geometry = mergeParts(casters, false), fx = toFxMaterial(casterMaterial);
+      depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial() ?? new THREE.MeshDepthMaterial();
+      out.push({
+        geometry, material: this.tex.material(fx), depth: this.tex.material(depth), shadow: true,
+        lods: requestLods(geometry, TOWER_LODS, { groupAttribute: 'aBone', shadow: true }, `${M.name}:shadow`),
+      });
+    }
+    return this.merged = out;
+  }
 
   private allocate(cap: number): void {
     this.release();
-    this.cap = cap;
+    const parts = this.merge();
     const M = this.model;
+    this.cap = cap;
     this.fx = dyn(new Float32Array(cap * 4), 4);
-    this.bodyGlow = dyn(new Float32Array(cap).fill(1), 1);
-    this.glow = M.glows.map(() => dyn(new Float32Array(cap).fill(1), 1));
-    const byBone = new Map<number, THREE.InstancedBufferAttribute>();
-    const cast = new Map<number, { geos: THREE.BufferGeometry[]; depth: THREE.Material | undefined }>();
-    for (const p of M.parts) {
-      let m = byBone.get(p.bone);
-      if (!m) {
-        m = dyn(new Float32Array(cap * 16), 16);
-        byBone.set(p.bone, m);
-        this.boneAttr.push({ bone: p.bone, fixed: p.fixed, attr: m });
-      }
+    this.bases = dyn(new Float32Array(cap), 1);
+    this.bodyGlow = new Float32Array(cap).fill(1);
+    this.glow = M.glows.map(() => new Float32Array(cap).fill(1));
+    for (const p of parts) {
       const geo = shareGeometry(p.geometry);
       geo.setAttribute('aEvFx', this.fx);
-      geo.setAttribute('aEvGlow', p.glow >= 0 ? this.glow[p.glow] : this.bodyGlow);
-      const mat = toFxMaterial(p.material);
-      const mesh = new THREE.InstancedMesh(geo, mat, 0);
-      mesh.instanceMatrix = m;
+      geo.setAttribute('aRigBase', this.bases);
+      const mesh = new THREE.InstancedMesh(geo, p.material, 1);
       mesh.count = 0;
-      mesh.name = `${M.name}:${M.bones[p.bone].name}`;
-      const info = mat.userData.ev as EvMaterialInfo | undefined;
-      mesh.castShadow = false;
-      if (info ? info.castShadow : true) {
-        const c = cast.get(p.bone);
-        if (c) c.geos.push(p.geometry); else cast.set(p.bone, { geos: [p.geometry], depth: info?.shadowMaterial() });
+      mesh.name = `${M.name}:${p.shadow ? 'shadow' : p.material.name}`;
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.raycast = noRaycast;
+      mesh.castShadow = p.shadow;
+      mesh.receiveShadow = !p.shadow;
+      if (p.shadow) {
+        mesh.layers.set(LAYERS.SHADOW_ONLY);
+        mesh.customDepthMaterial = p.depth;
       }
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      mesh.matrixAutoUpdate = false;
-      mesh.raycast = noRaycast;
-      this.meshes.push(mesh);
+      this.meshes.push({ mesh, lods: p.lods, shadow: p.shadow });
       this.parent.add(mesh);
     }
-    for (const [bone, c] of cast) {
-      let src = this.casterGeo.get(bone);
-      if (!src) { src = mergeLocal(c.geos); this.casterGeo.set(bone, src); }
-      const geo = shareGeometry(src);
-      geo.setAttribute('aEvFx', this.fx);
-      geo.setAttribute('aEvGlow', this.bodyGlow);
-      const mesh = new THREE.InstancedMesh(geo, HIDDEN, 0);
-      mesh.instanceMatrix = byBone.get(bone)!;
-      mesh.count = 0;
-      mesh.name = `${M.name}:${M.bones[bone].name}:shadow`;
-      mesh.castShadow = true;
-      mesh.customDepthMaterial = c.depth;
-      mesh.frustumCulled = false;
-      mesh.matrixAutoUpdate = false;
-      mesh.raycast = noRaycast;
-      mesh.onBeforeShadow = () => { mesh.count = this.members.length; };
-      mesh.onAfterShadow = () => { mesh.count = 0; };
-      this.casters.push(mesh);
-      this.parent.add(mesh);
-    }
-    this.fixedDirty = true;
+    this.relayout();
   }
 
   private release(): void {
-    for (const m of this.meshes) { this.parent.remove(m); m.dispose(); }
-    for (const m of this.casters) { this.parent.remove(m); m.dispose(); }
+    for (const m of this.meshes) { this.parent.remove(m.mesh); m.mesh.geometry.dispose(); m.mesh.dispose(); }
     this.meshes = [];
-    this.casters = [];
-    this.boneAttr = [];
   }
 
   add(m: BatchMember): void {
-    if (this.members.length >= this.cap) this.allocate(Math.max(8, this.cap * 2));
     m.slot = this.members.length;
     this.members.push(m);
+    if (this.members.length > this.cap) this.allocate(Math.max(4, this.cap * 2));
     this.fixedDirty = true;
   }
 
@@ -129,34 +155,73 @@ export class ModelBatch {
     const a = this.fx.array as Float32Array, o = slot * 4;
     a[o] = flash; a[o + 1] = dissolve; a[o + 2] = tint; a[o + 3] = cloak;
   }
-  setBodyGlow(slot: number, v: number): void { (this.bodyGlow.array as Float32Array)[slot] = v; }
-  setGlow(index: number, slot: number, v: number): void { (this.glow[index].array as Float32Array)[slot] = v; }
+  setBodyGlow(slot: number, v: number): void { this.bodyGlow[slot] = v; }
+  setGlow(index: number, slot: number, v: number): void { this.glow[index][slot] = v; }
 
-  /** Upload this frame's bones and FX values. */
-  commit(): void {
+  /** Write this frame's bones and FX values. Returns whether the model is on the field. */
+  commit(): boolean {
     const n = this.members.length;
-    if (this.cap === 0) return;
-    for (let i = 0; i < this.meshes.length; i++) { const m = this.meshes[i]; m.count = n; m.visible = n > 0; }
-    for (let i = 0; i < this.casters.length; i++) this.casters[i].visible = n > 0;
-    if (n === 0) return;
-    for (let i = 0; i < this.boneAttr.length; i++) {
-      const b = this.boneAttr[i];
-      if (b.fixed && !this.fixedDirty) continue;
-      const arr = b.attr.array as Float32Array;
-      for (let k = 0; k < n; k++) this.members[k].bones[b.bone].matrixWorld.toArray(arr, k * 16);
-      b.attr.needsUpdate = true;
+    if (this.cap === 0) return false;
+    if (n === 0) {
+      for (let i = 0; i < this.meshes.length; i++) this.meshes[i].mesh.visible = false;
+      return false;
+    }
+    let near = Infinity;
+    const stride = this.bones.length;
+    for (let k = 0; k < n; k++) {
+      const m = this.members[k], o = this.base + k * stride;
+      const e = m.bones[0].matrixWorld.elements;
+      near = Math.min(near, viewDistance(e[12], e[13], e[14]));
+      for (let i = 0; i < stride; i++) {
+        const b = this.bones[i];
+        if (!b.fixed || this.fixedDirty) this.tex.set(o + i, m.bones[b.bone].matrixWorld.elements, 0);
+        this.tex.setGlow(o + i, b.glow >= 0 ? this.glow[b.glow][k] : this.bodyGlow[k]);
+      }
+    }
+    for (let i = 0; i < this.meshes.length; i++) {
+      const { mesh, lods, shadow } = this.meshes[i];
+      mesh.count = n;
+      mesh.visible = true;
+      mesh.geometry.index = shadow ? lods.forShadow(near) : lods.pick(near);
     }
     this.fixedDirty = false;
     this.fx.needsUpdate = true;
-    this.bodyGlow.needsUpdate = true;
-    for (let i = 0; i < this.glow.length; i++) this.glow[i].needsUpdate = true;
+    return true;
   }
 
   dispose(): void {
     this.release();
-    for (const g of this.casterGeo.values()) g.dispose();
-    this.casterGeo.clear();
+    for (const m of this.merged ?? []) m.geometry.dispose();
+    this.merged = null;
+    this.bones = [];
     this.members.length = 0;
     this.cap = 0;
   }
+}
+
+/**
+ * Stand-ins that make every tower program compile while the mission loads: one empty instanced mesh per material, with
+ * the vertex layout the real batches use. Remove the group once compiled; the programs stay with the materials.
+ */
+export function warmupGroup(models: Iterable<RigModel>, tex: RigTexture): THREE.Group {
+  const group = new THREE.Group();
+  const geo = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4], ['aBone', 1]] as const) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+  for (const [name, size] of [['aEvFx', 4], ['aRigBase', 1]] as const) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(size), size));
+  const seen = new Set<THREE.Material>();
+  const add = (material: THREE.Material): void => {
+    if (seen.has(material)) return;
+    seen.add(material);
+    const mesh = new THREE.InstancedMesh(geo, material, 1);
+    mesh.count = 0;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  for (const m of models) for (const p of m.parts) {
+    const fx = toFxMaterial(p.material);
+    add(tex.material(fx));
+    const depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial();
+    if (depth) add(tex.material(depth));
+  }
+  return group;
 }

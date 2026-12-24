@@ -18,8 +18,8 @@ export function explosion(R: number, opts: { carriers?: number; crater?: boolean
       { p: T.FIRE, n: n(5 + R * 3), shape: 'sphere', rad: [0, R * 0.3], cone: [55, 95], speed: [R * 2.2, R * 5], life: [0.45, 0.8], size: [R * 0.6, R * 1.05], y: R * 0.2, spin: 0.8 },
       { p: T.FIRE_FAST, n: n(5 + R * 2.5), cone: [0, 85], speed: [R * 5, R * 11], life: [0.28, 0.5], size: [R * 0.3, R * 0.6], y: R * 0.2 },
       // smoke: hot core smoke then a darker rising column
-      { p: T.SMOKE_HOT, n: n(5 + R * 3), delay: 0.05, shape: 'sphere', rad: [0, R * 0.5], cone: [0, 85], speed: [R * 0.8, R * 2.6], up: [0.4, 1.6], life: [1.6, 2.8], size: [R * 0.9, R * 1.5], y: R * 0.3, spin: 0.5 },
-      { p: T.SMOKE_DARK, n: n(4 + R * 3), delay: 0.16, shape: 'sphere', rad: [0, R * 0.45], cone: [0, 40], speed: [R * 0.5, R * 1.6], up: [1.2, 3.2], life: [2.2, 3.8], size: [R * 0.9, R * 1.7], y: R * 0.5, spin: 0.4 },
+      { p: T.SMOKE_HOT, n: n(4 + R * 2), delay: 0.05, shape: 'sphere', rad: [0, R * 0.5], cone: [0, 85], speed: [R * 0.8, R * 2.6], up: [0.6, 2.0], life: [0.9, 1.7], size: [R * 0.75, R * 1.25], y: R * 0.3, spin: 0.5 },
+      { p: T.SMOKE_DARK, n: n(3 + R * 1.6), delay: 0.16, shape: 'sphere', rad: [0, R * 0.45], cone: [0, 40], speed: [R * 0.5, R * 1.6], up: [1.8, 4.2], life: [1.2, 2.2], size: [R * 0.7, R * 1.25], y: R * 0.5, spin: 0.4 },
       // sparks & debris
       { p: T.SPARK, n: n(26 + R * 22), cone: [0, 88], speed: [R * 3, R * 10], life: [0.5, 1.5], size: [0.05, 0.11], y: R * 0.15 },
       { p: T.DEBRIS_HOT, n: n(4 + R * 4), cone: [0, 70], speed: [R * 2.5, R * 6.5], life: [0.9, 1.8], size: [0.09, 0.2], spin: 16, y: R * 0.15 },
@@ -32,7 +32,7 @@ export function explosion(R: number, opts: { carriers?: number; crater?: boolean
       n: opts.carriers, cone: [8, 68], speed: [R * 2.6, R * 5.2], up: [1, 3], life: [0.9, 1.7], gravity: 13, y: R * 0.3,
       trail: [
         { p: T.FIRE_TRAIL, rate: 70, life: [0.22, 0.45], size: [R * 0.09, R * 0.18], speed: [0, 0.6] },
-        { p: T.SMOKE_DARK, rate: 26, life: [0.9, 1.5], size: [R * 0.16, R * 0.3], speed: [0, 0.5], alpha: [0.4, 0.7] },
+        { p: T.SMOKE_DARK, rate: 26, life: [0.6, 1.0], size: [R * 0.16, R * 0.3], speed: [0, 0.5], alpha: [0.4, 0.7] },
       ],
       death: 'ember_spark', deathScale: 1.4,
     }] : undefined,
@@ -178,8 +178,8 @@ export const COMBAT: Record<string, EffectDef> = {
       { p: T.GRING_T, tint: true, rate: 0.9, life: 2.2, size: 16.6, onGround: true, alpha: 0.5, rot: 0 },
       { p: T.MOTE_T, tint: true, rate: 34, shape: 'disc', rad: [1, 8], y: [0.2, 3.2], out: [-0.5, -0.1], up: [-0.05, 0.12], life: [1.6, 3.0], size: [0.06, 0.12] },
       { p: T.FLARE_T, tint: true, rate: 7, shape: 'disc', rad: [0.5, 7.5], y: [0.3, 3], life: [0.5, 1.0], size: [0.3, 0.6], alpha: 0.8 },
-      { p: T.HAZE_T, tint: true, rate: 3.5, shape: 'disc', rad: [0, 6], y: [0.4, 1.4], life: [2.5, 4], size: [4, 6.5], alpha: 0.35 },
-      { p: T.GROUND_GLOW_T, tint: true, rate: 1.2, life: 2.0, size: 15, onGround: true, alpha: 0.25, rot: 0 },
+      { p: T.HAZE_T, tint: true, rate: 3.5, shape: 'disc', rad: [0, 6], y: [0.4, 1.4], life: [2.5, 4], size: [4, 6.5], alpha: 0.18 },
+      { p: T.GROUND_GLOW_T, tint: true, rate: 1.2, life: 2.0, size: 15, onGround: true, alpha: 0.14, rot: 0 },
     ],
     lights: [{ color: 'tint', intensity: 50, radius: 12, life: 0, y: 2, flicker: 0.15 }],
   },

@@ -51,7 +51,7 @@ export const G = {
   CLOUD2: 14,
   /** rgb fog colour looking up, a = max fog opacity. */
   FOG_ZENITH: 15,
-  /** x lightning flash 0–1 (adds to key light), yzw spare. */
+  /** x lightning flash 0–1 (adds to key light), y clear radius of the distance fog around the lens (m), zw spare. */
   MISC: 16,
 } as const;
 
@@ -143,7 +143,10 @@ vec4 evFog( float viewZ ) {
 	vec2 ndc = gl_FragCoord.xy * vec2( evG[ 4 ].w, evG[ 5 ].w ) * 2.0 - 1.0;
 	vec3 ray = evG[ 6 ].xyz + ndc.x * evG[ 4 ].xyz + ndc.y * evG[ 5 ].xyz;
 	float len = length( ray );
-	float d = evG[ 0 ].a * evFogDistance( len * viewZ, ray.y * viewZ );
+	float dist = len * viewZ;
+	// the playfield in focus stays clear of haze at any zoom; the fog gathers behind it
+	float beyond = max( dist - evG[ 16 ].y, 0.0 ) / max( dist, 1.0 );
+	float d = evG[ 0 ].a * evFogDistance( dist, ray.y * viewZ ) * beyond;
 	float f = ( 1.0 - exp( - d * d ) ) * evG[ 15 ].a;
 	return vec4( evFogColor( ray / len ), f );
 }
@@ -366,6 +369,10 @@ export function installShaderGlobals(): void {
   if (a >= 0 && b > a) {
     chunks.lights_pars_begin = chunks.lights_pars_begin + LIGHTS_PARS_EXTRA;
     chunks.lights_fragment_begin = lf.slice(0, a) + DIR_LIGHT_LOOP + lf.slice(b);
+    // point lights out of range (most of the pool, most of the screen) skip the whole BRDF
+    const lit = /(getPointLightInfo\( pointLight, geometryPosition, directLight \);[\s\S]*?)(RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);)/;
+    if (lit.test(chunks.lights_fragment_begin)) chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(lit, '$1if ( directLight.visible ) { $2 }');
+    else warn('point light loop');
   } else warn('lights_fragment_begin');
 
   // soft basic shadows

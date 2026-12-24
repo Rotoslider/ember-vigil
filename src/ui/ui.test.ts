@@ -33,7 +33,7 @@ describe('mock bridge', () => {
 
   it('has data for every screen', () => {
     const { state } = make({ screen: 'mission' });
-    for (const [k, s] of Object.entries(state)) expect(s.value, k).not.toBeNull();
+    for (const [k, s] of Object.entries(state)) if (k !== 'menuSpeaking') expect(s.value, k).not.toBeNull();
     expect(state.hud.value.buildMenu).toHaveLength(11);
     expect(Object.keys(SCREENS)).toHaveLength(12);
   });

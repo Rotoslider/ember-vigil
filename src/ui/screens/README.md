@@ -7,19 +7,22 @@ Every screen outside a mission, on top of the VIGIL OS library (`../README.md`).
 | `Boot` | Self-test with AI status, logo ignition. Any key or click goes to the title (the gesture unlocks audio). |
 | `Title` | Logotype, continue card (first unwon mission), menu, profile, rotating nemesis memories. |
 | `Campaign` | Sector map: chapters are placed automatically for any count, stations along a route. Click a station, pick a difficulty, Enter opens the briefing. |
-| `Briefing` | One speaker at a time. Moves on when the line had time to be read **and** `voiceLevel` was silent for 0.9 s (14 s cap). Space or click: finish the line, then next. |
+| `Briefing` | One speaker at a time, voiced through `useNarration`. Space or click: finish the text, then cut the voice and go to the next line. |
 | `Skirmish` | Builds a `SkirmishConfig`, kept while the page lives. `R` rolls a seed. `prompt` is sent only for ATLAS maps. |
-| `Expansions` | Commission desk and `origin: 'atlas'` campaigns. While it waits it shows `state.loading` progress and log. |
+| `Expansions` | Commission desk and `origin: 'atlas'` campaigns. Follows `state.expansion`: progress and log while writing, reason and Try again after a failure, opens the new campaign when done. |
 | `Tech` | Tree laid out from `requires` (`parts/techLayout.ts`), four branches. Select, then Enter researches. |
 | `Codex` | Text from `src/content`, numbers from `src/data`, unlocks from `profile.codex` + `unlockedTowers`. Q/E switch tabs. |
-| `Settings` | Every `Settings` field, live AI status, defaults, profile reset behind a confirm. |
-| `Loading` | Contours revealed by `progress`. Green with ATLAS when `log` has lines, amber without. |
-| `Debrief` | Medal ceremony, score, tower table, chorus log, nemesis note, unlocks. |
+| `Settings` | Every `Settings` field including `showFps`, live AI status, defaults, profile reset behind a confirm. Back returns to a running mission. |
+| `Loading` | Contours revealed by `progress`, tinted by `LoadingState.biome`. ATLAS narrates when `log` has lines. |
+| `Debrief` | Medal ceremony, score, voiced lines (first one after 1.5 s; click past the last to hear them again), tower table, chorus log, nemesis note, unlocks. |
 | `Credits` | |
 
 ## parts/
 - `Logo` (`width` rem, `ignite`), `EmberCore`, `EmberField` (sparks, optional `burst`), `Planet` (CPU-painted once per biome, cached), `MapPreview` (schematic of any `MapDef`; "Survey pending" when it has no cells).
 - `meta.ts`: biome and difficulty presentation, mission status, medals. `menuMemory` keeps the chosen difficulty and mission between screens.
+- `narration.ts`: `useNarration({ screen, id, lines, delay?, loop? })` reads lines aloud and keeps text, portrait and voice together. It calls
+  `speakLine` / `stopVoice` and follows `menuSpeaking`; the pure `pace()` holds the timing. The text waits up to 2 s for a voice; without one, reading time sets the pace.
+  It stops when `state.screen` changes, **not** on unmount: the outgoing screen outlives the change by 0.4 s and would cut off the next screen's first line.
 - `nav.ts`: `useSpatialNav()` moves focus with the arrows. `usePrimaryKey(fn)` binds Enter to the main action unless the focus was placed by keyboard. Do not use `:focus-visible` for that: Chrome turns it on for a mouse-focused button as soon as a key goes down.
 
 ## Rules learned

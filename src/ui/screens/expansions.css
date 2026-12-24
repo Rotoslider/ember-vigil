@@ -27,3 +27,9 @@
 .ev-exp__mission.is-locked { cursor: not-allowed; }
 .ev-exp__mission.is-locked > i { background: rgba(168, 185, 199, 0.14); color: var(--text-mute); }
 .ev-exp__mission.is-locked :is(b, small) { color: var(--text-mute); }
+.ev-exp__fail { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4); background: linear-gradient(90deg, color-mix(in srgb, var(--red-900) 85%, transparent), color-mix(in srgb, var(--red-900) 35%, transparent)); border-left: 0.1875rem solid var(--red-400); }
+.ev-exp__fail > .ev-icon { flex: none; color: var(--red-400); }
+.ev-exp__fail b { font: 600 1.0625rem/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--red-200); }
+.ev-exp__fail p { font: 400 1rem/1.4 var(--font-ui); color: var(--text); }
+.ev-exp__fail small { font: 400 var(--fs-sm)/1.35 var(--font-ui); color: var(--text-dim); }
+.ev-exp__fail > .ev-btn { flex: none; }

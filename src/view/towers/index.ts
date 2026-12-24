@@ -5,7 +5,8 @@ import { smoothstep } from '../../core/util';
 import { TOWERS } from '../../data';
 import type { SimEvent, TowerState } from '../../sim';
 import type { FrameInfo, TowerQuery, ViewContext, ViewSystem } from '../types';
-import { ModelBatch } from './batch';
+import { RigTexture } from '../shared/rigTexture';
+import { ModelBatch, warmupGroup } from './batch';
 import { Casings } from './casings';
 import { Holograms, Orbs, Rings } from './holo';
 import { parseRig, type RigModel } from './rig';
@@ -22,6 +23,7 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
 
   const models = new Map<string, RigModel>();
   const batches = new Map<RigModel, ModelBatch>();
+  const tex = new RigTexture(256, true);
   const views = new Map<number, TowerView>();
   const dying: TowerView[] = [];
   const holos = new Holograms(group);
@@ -49,8 +51,17 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
 
   function batchOf(model: RigModel): ModelBatch {
     let b = batches.get(model);
-    if (!b) { b = new ModelBatch(model, group); batches.set(model, b); }
+    if (!b) { b = new ModelBatch(model, group, tex, layout); batches.set(model, b); }
     return b;
+  }
+
+  /** Give every batch its range of the rig texture (after one of them grew). */
+  function layout(): void {
+    let n = 0;
+    for (const b of batches.values()) n += b.matrices;
+    tex.ensure(n);
+    n = 0;
+    for (const b of batches.values()) { b.layout(n); n += b.matrices; }
   }
 
   function setOccupied(cx: number, cz: number, on: boolean): void {
@@ -128,6 +139,12 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
       const jobs: Promise<void>[] = [];
       for (const kind of TOWER_KINDS) for (let m = 0; m < 3; m++) jobs.push(loadModel(kind, m));
       await Promise.all(jobs);
+      const warm = warmupGroup(models.values(), tex);
+      group.add(warm);
+      try {
+        await Promise.race([ctx.engine.renderer.compileAsync(warm, ctx.engine.camera, ctx.engine.scene), new Promise((r) => setTimeout(r, 12000))]);
+      } catch (e) { console.warn('[view/towers] shader warm-up failed', e); }
+      group.remove(warm);
       ready = true;
       reconcile();
     },
@@ -203,7 +220,9 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
         const v = dying[i];
         if (!v.updateDying(frame.dt, frame.time)) { v.batch.remove(v); dying.splice(i, 1); }
       }
-      for (const b of batches.values()) b.commit();
+      let any = false;
+      for (const b of batches.values()) if (b.commit()) any = true;
+      if (any) tex.upload();
       holos.end(); rings.end(); orbs.end();
       casings.update(env.dt);
     },
@@ -224,6 +243,7 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
       clearAll();
       for (const b of batches.values()) b.dispose();
       batches.clear();
+      tex.dispose();
       holos.dispose(); rings.dispose(); orbs.dispose(); casings.dispose();
       ctx.root.remove(group);
       ready = false;

@@ -23,7 +23,7 @@ import {
   DEPTH_FILL_FRAG, DOF_FRAG, FINAL_FRAG, FXAA_FRAG, GTAO_FRAG, VOLUMETRIC_FRAG,
 } from './shaders/post.glsl';
 
-const MASK_SPECIAL = (1 << LAYERS.FX) | (1 << LAYERS.DISTORTION) | (1 << LAYERS.DEBUG);
+const MASK_SPECIAL = (1 << LAYERS.FX) | (1 << LAYERS.DISTORTION) | (1 << LAYERS.DEBUG) | (1 << LAYERS.SHADOW_ONLY);
 const MASK_A = (0xffffffff & ~MASK_SPECIAL) | 0;
 const MASK_B = ((1 << LAYERS.FX) | (1 << LAYERS.DEBUG)) | 0;
 const MASK_D = (1 << LAYERS.DISTORTION) | 0;
@@ -54,6 +54,8 @@ export class PostPipeline implements PostFxApi {
   sceneTriangles = 0;
   tonemap: TonemapMode = 'agx';
   debug: DebugView = 'none';
+  /** GPU profiler hook: called with the name of the pass that starts now. */
+  mark: (pass: string) => void = () => undefined;
   /** Art-direction constants (tweakable from dev pages). */
   readonly tune = {
     aoRadius: 1.7, aoPower: 1.55, aoStrength: 1.0,
@@ -290,9 +292,11 @@ export class PostPipeline implements PostFxApi {
     r.shadowMap.autoUpdate = false;
 
     // ── depth copy for soft particles
+    this.mark('depth');
     this.pDepthCopy.render(r, this.rtDepthCopy);
 
     // ── ambient occlusion
+    this.mark('ao');
     if (t.aoScale > 0) {
       const g = this.pGtao.uniforms;
       (g.uInvRes.value as THREE.Vector2).set(1 / w, 1 / h);
@@ -312,14 +316,17 @@ export class PostPipeline implements PostFxApi {
     }
 
     // ── combine (also transfers depth so FX depth-test against the scene)
+    this.mark('combine');
     this.pCombine.render(r, this.rtHdr);
 
     // ── stage B: FX + debug gizmos
+    this.mark('fx');
     camera.layers.mask = MASK_B;
     r.setRenderTarget(this.rtHdr);
     r.render(scene, camera);
 
     // ── distortion buffer
+    this.mark('distort');
     if (f.hasDistortion) {
       r.setRenderTarget(this.rtDistort);
       r.setClearColor(0x000000, 0);
@@ -340,6 +347,7 @@ export class PostPipeline implements PostFxApi {
     this.sceneTriangles = r.info.render.triangles;
 
     // ── volumetric light shafts
+    this.mark('shafts');
     const c = this.pComposite.uniforms;
     const shaftStrength = f.look.n.shafts;
     const useVol = t.volScale > 0 && shaftStrength > 0.002 && f.atmo.keyIntensity > 0.01;
@@ -348,7 +356,7 @@ export class PostPipeline implements PostFxApi {
       const names = ['tShadow0', 'tShadow1', 'tShadow2', 'tShadow3'];
       const mats = v.uShadowMat.value as THREE.Matrix4[];
       for (let i = 0; i < 4; i++) {
-        const l = f.csm.lights[Math.min(i, f.csm.cascadeCount - 1)];
+        const l = f.csm.lights[Math.min(i, f.csm.active - 1)];
         v[names[i]].value = l.shadow.map?.depthTexture ?? null;
         mats[i].copy(l.shadow.matrix);
       }
@@ -372,6 +380,7 @@ export class PostPipeline implements PostFxApi {
     }
 
     // ── depth of field / tilt-shift
+    this.mark('dof');
     if (t.dof && this.dofShown > 0.004) {
       const d = this.pDof.uniforms;
       (d.uInvRes.value as THREE.Vector2).set(1 / w, 1 / h);
@@ -385,6 +394,7 @@ export class PostPipeline implements PostFxApi {
     }
 
     // ── bloom pyramid
+    this.mark('bloom');
     const n = this.bloomDown.length;
     const exposure = f.atmo.exposure;
     if (n > 0) {
@@ -415,6 +425,7 @@ export class PostPipeline implements PostFxApi {
     }
 
     // ── composite
+    this.mark('composite');
     const ln = f.look.n, lc = f.look.c;
     (c.uInvRes.value as THREE.Vector2).set(1 / w, 1 / h);
     c.uAspect.value = w / h;
@@ -433,6 +444,7 @@ export class PostPipeline implements PostFxApi {
     this.pComposite.render(r, this.rtLdrA);
 
     // ── anti-aliasing
+    this.mark('aa');
     if (t.aa === 'smaa') {
       r.setClearColor(0x000000, 0);
       this.smaa.render(r, this.rtLdrB, this.rtLdrA, f.dt, false);
@@ -442,6 +454,7 @@ export class PostPipeline implements PostFxApi {
     }
 
     // ── present
+    this.mark('present');
     const fin = this.pFinal.uniforms;
     (fin.uInvRes.value as THREE.Vector2).set(1 / w, 1 / h);
     fin.uSharpen.value = t.sharpen;

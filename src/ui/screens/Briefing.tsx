@@ -1,14 +1,13 @@
 /** Briefing: the crew talks you through the mission as live comms, beside the map, new intel and rules. */
 import type { VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
 import { DAMAGE_TYPES } from '../../core/types';
 import type { EnemyDef, EnemyKind, TowerKind } from '../../core/types';
 import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
-import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, Tooltip, TypeText } from '../components';
+import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, ThinkingDots, Tooltip, TypeText } from '../components';
 import { DamageIcon, EnemyIcon, Icon, MedalIcon, TowerIcon } from '../icons';
-import { cx, fmtInt, onFrame, useBridge, useHotkey } from '../lib';
+import { cx, fmtInt, useBridge, useHotkey } from '../lib';
 import { SPEAKERS } from '../theme';
-import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, usePrimaryKey, useSpatialNav } from './parts';
+import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, useNarration, usePrimaryKey, useSpatialNav } from './parts';
 import './briefing.css';
 
 function weakness(e: EnemyDef): string {
@@ -40,35 +39,10 @@ export function Briefing(): VNode {
   const { state, commands: cmd } = useBridge();
   const b = state.briefing.value;
   const lines = b?.mission.briefing ?? [];
-  const [at, setAt] = useState(0);
-  const [typed, setTyped] = useState(false);
-  const last = at >= lines.length - 1;
-  const text = lines[at]?.text ?? '';
   const mid = b?.mission.id;
-  useEffect(() => { setAt(0); setTyped(false); }, [mid]);
-  const next = (): void => {
-    if (!typed) { setTyped(true); return; } // first press completes the line
-    if (last) return;
-    setTyped(false);
-    setAt(at + 1);
-  };
-  // Move on by itself once the line has had time to be read AND the voice has been quiet for a moment.
-  useEffect(() => {
-    if (last || !lines.length) return;
-    const start = performance.now();
-    let spoke = start;
-    let fired = false; // frames keep coming until the re-render lands: never advance twice
-    const min = 1600 + text.length * 52;
-    return onFrame(() => {
-      const now = performance.now();
-      if (state.voiceLevel.peek() > 0.02) spoke = now;
-      const t = now - start;
-      if (fired || t < min || (now - spoke < 900 && t < min + 14000)) return;
-      fired = true;
-      setTyped(false);
-      setAt((n) => Math.min(n + 1, lines.length - 1));
-    });
-  }, [at, last, text, lines.length]);
+  const n = useNarration({ screen: 'briefing', id: b, lines });
+  const { at, line, last, next } = n;
+  const text = line?.text ?? '';
   const launch = (): void => { if (b) cmd.startMission(b.mission.id, b.difficulty); };
   useSpatialNav();
   usePrimaryKey(() => { cmd.uiSound('confirm'); launch(); }, !!b);
@@ -78,26 +52,25 @@ export function Briefing(): VNode {
   if (!b) return <ScreenShell title="Briefing" onBack={() => cmd.goto('campaign')} />;
   const m = b.mission;
   const biome = m.map.biome;
-  const line = lines[at];
   const sp = line ? SPEAKERS[line.speaker] : SPEAKERS.system;
   const muts = (m.mutators ?? []).map((id) => state.mutators.value.find((x) => x.id === id) ?? { id, name: cap(id), description: '' });
   const intel = b.newTowers.length + b.newEnemies.length > 0;
   const def = DIFFICULTY[b.difficulty];
   return (
     <ScreenShell class="ev-brief" title={m.name} kicker="Mission briefing" subtitle={m.subtitle} onBack={back}
-      hints={!last && <KeyHint k="Space" label="Next line" />}
+      hints={!last && <KeyHint k="Space" label={n.phase === 'read' ? 'Next line' : 'Show it all'} />}
       actions={<Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={launch}>Launch mission</Button>}>
       <div class="ev-brief__planet" style={biomeStyle(biome)}><Planet biome={biome} size={62} /></div>
       <div class="ev-cols ev-brief__grid" style={biomeStyle(biome)}>
         <section class="ev-brief__comms">
           {line && (
             <button type="button" class={cx('ev-brief__live ev-hit', `ev-tone-${sp.tone}`)} aria-label="Next line" onClick={() => { cmd.uiSound('click'); next(); }}>
-              <Portrait key={line.speaker} who={line.speaker} size={13} level={state.voiceLevel} class="ev-brief__face" />
+              <Portrait key={line.speaker} who={line.speaker} size={13} level={state.voiceLevel} speaking={n.voiced || n.phase === 'type'} class="ev-brief__face" />
               <span class="ev-brief__speech">
-                <span class="ev-brief__who"><b>{sp.name}</b><small>{sp.role}</small></span>
-                <span class={cx('ev-brief__text', text.length > 210 && 'is-long')}>{typed ? text : <TypeText key={at} text={text} cps={48} onDone={() => setTyped(true)} />}</span>
+                <span class="ev-brief__who"><b>{sp.name}</b><small>{sp.role}</small>{n.voiced && <i class="ev-lamp ev-lamp--pulse" />}</span>
+                <span class={cx('ev-brief__text', text.length > 210 && 'is-long')}>{n.phase === 'read' ? text : n.phase === 'type' ? <TypeText key={n.key} text={text} cps={n.cps} onDone={n.onTyped} /> : <ThinkingDots />}</span>
               </span>
-              {!last && typed && <span class="ev-brief__more"><Icon name="forward" /></span>}
+              {!last && n.phase === 'read' && <span class="ev-brief__more"><Icon name="forward" /></span>}
             </button>
           )}
           {at > 0 && <Panel class="ev-brief__log" variant="thin" title="Earlier" icon={<Icon name="voice" />} pad="none" reveal={0}

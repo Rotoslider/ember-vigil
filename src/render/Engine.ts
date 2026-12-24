@@ -17,6 +17,7 @@ import {
 import { RtsCameraRig } from './CameraRig';
 import { CascadedShadows } from './Csm';
 import { G, installShaderGlobals, setG } from './globals';
+import { lodView } from './lod';
 import { PostPipeline, type DebugView, type TonemapMode } from './PostPipeline';
 import { QUALITY_TIERS, type QualityTier } from './quality';
 import { Sky } from './Sky';
@@ -34,6 +35,9 @@ export const DEFAULT_ENV: EnvSettings = {
   windDir: { x: 1, z: 0 },
   windStrength: 0.3,
 };
+
+/** The distance fog starts at this fraction of the camera's focus distance. */
+const FOG_CLEAR = 0.92;
 
 export interface EngineOptions {
   quality?: QualityLevel;
@@ -59,6 +63,10 @@ export interface RenderEngine extends EngineApi {
   lightning(strength?: number): void;
   /** World-height slab that holds shadow receivers (tightens the cascades). */
   setShadowBounds(minY: number, maxY: number): void;
+  /** Time every render pass on the GPU (dev; replaces the whole-frame timer while on). */
+  profileGpu(on: boolean): void;
+  /** Smoothed GPU ms per pass while profiling. */
+  readonly gpuPasses: Readonly<Record<string, number>>;
   /** Art-direction constants of the post chain (dev tuning). */
   readonly tune: PostPipeline['tune'];
 }
@@ -161,6 +169,15 @@ class Engine implements RenderEngine {
     this.scene.fog = this.fog;
     this.post = new PostPipeline(r, this.tier);
     this.statsOverlay = new StatsOverlay(r);
+    this.post.mark = (pass) => this.statsOverlay.mark(pass);
+    const shadows = r.shadowMap;
+    const renderShadows = shadows.render;
+    shadows.render = (lights, scene, camera) => {
+      if (!shadows.autoUpdate) return;
+      this.statsOverlay.mark('shadow');
+      renderShadows.call(shadows, lights, scene, camera);
+      this.statsOverlay.mark('scene');
+    };
     this.applyTier();
 
     let wantStats = opts.stats === true;
@@ -271,6 +288,11 @@ class Engine implements RenderEngine {
     this.updateEnvironment(dt);
     this.csm.update(cam, this.keyDir);
     this.writeCameraGlobals();
+    lodView.x = cam.position.x;
+    lodView.y = cam.position.y;
+    lodView.z = cam.position.z;
+    lodView.metresPerPixel = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5)) / this.post.height) * this.tier.lodPixels;
+    lodView.shadowTexel = this.csm.texelWorld[0];
     const hasDistortion = this.scanScene();
 
     const prevAutoClear = r.autoClear;
@@ -338,6 +360,12 @@ class Engine implements RenderEngine {
     this.flashQueue = Math.random() < 0.6 ? 0.08 + Math.random() * 0.1 : 0;
     this.sky.uniforms.uLightningPos.value.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
   }
+  profileGpu(on: boolean): void {
+    this.statsOverlay.setProfiling(on);
+  }
+  get gpuPasses(): Readonly<Record<string, number>> {
+    return this.statsOverlay.passes;
+  }
   setShadowBounds(minY: number, maxY: number): void {
     this.csm.minY = minY;
     this.csm.maxY = maxY;
@@ -346,7 +374,7 @@ class Engine implements RenderEngine {
   // ─────────────────────────────────────────────── internals
   private applyTier(): void {
     const t = this.tier;
-    this.csm.configure(t.cascades, t.shadowMapSize, t.shadowBlockerTaps, t.shadowPcfTaps);
+    this.csm.configure(t.cascades, t.shadowMapSize, t.shadowBlockerTaps, t.shadowPcfTaps, t.cascadeRatio);
     this.sky.setQuality(t.skyOctaves, t.auroraSteps, t.envSize);
   }
 
@@ -401,7 +429,7 @@ class Engine implements RenderEngine {
     const cs = look.n.cloudShadow * (f.keyIsMoon ? 0.6 : 1);
     setG(G.CLOUD, 0.012, look.n.cloudShadowCover, 0.14, cs);
     setG(G.CLOUD2, this.sky.cloudOffset.x * 3.0, this.sky.cloudOffset.y * 3.0, 140, 7);
-    setG(G.MISC, fl, 0, 0, 0);
+    setG(G.MISC, fl, this.rig.distance * FOG_CLEAR, 0, 0);
     this.fog.color.setRGB(f.fogColor[0], f.fogColor[1], f.fogColor[2]);
     this.fog.density = dens;
     if (this.scene.fog !== this.fog && this.scene.fog === null) this.scene.fog = this.fog;
@@ -432,7 +460,8 @@ class Engine implements RenderEngine {
 
   /** Make every light reach the FX stage and report whether anything wants the distortion pass. */
   private scanScene(): boolean {
-    const fxBits = (1 << LAYERS.FX) | (1 << LAYERS.DEBUG);
+    // every stage must see the same lights: three re-resolves all lit programs whenever the light setup changes
+    const fxBits = (1 << LAYERS.FX) | (1 << LAYERS.DEBUG) | (1 << LAYERS.DISTORTION);
     const distBit = 1 << LAYERS.DISTORTION;
     let distortion = false;
     this.scene.traverseVisible((o) => {

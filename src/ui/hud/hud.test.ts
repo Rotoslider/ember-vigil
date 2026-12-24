@@ -3,9 +3,11 @@ import { createMockBridge } from '../dev/mockBridge';
 import type { MockBridge } from '../dev/mockBridge';
 import type { HudState } from '../../core/ui';
 import { featuredLine } from './Comms';
-import { resolveKey, runAction, stepSpeed, upgradeState } from './keys';
+import { enemyIntel, towerIntel } from './intel';
+import { coreFocusOrder, corePips, resolveKey, runAction, stepSpeed, upgradeState, urgentCore } from './keys';
 import type { HudAction, KeyLike } from './keys';
 import { disarm, sameData } from './local';
+import { isCoreAlert } from './Overlays';
 import { overlapArea, placePanel } from './place';
 import { waveWindow } from './Wave';
 
@@ -51,6 +53,38 @@ describe('resolveKey', () => {
     const hud = setup().state.hud.value;
     for (const c of ['W', 'A', 'S', 'D', 'Q', 'E']) expect(resolveKey(key(`Key${c}`, c.toLowerCase()), hud)).toBeNull();
     expect(resolveKey(key('KeyR', 'r', { ctrlKey: true }), hud)).toBeNull();
+  });
+});
+
+describe('cores', () => {
+  const c = { total: 6, home: 2, loose: 1, carried: 2, lost: 1 };
+  it('shows home, loose, carried, lost and never fewer pips than the total', () => {
+    expect(corePips(c)).toEqual(['home', 'home', 'loose', 'carried', 'carried', 'lost']);
+    expect(corePips({ total: 3, home: 1, loose: 0, carried: 0, lost: 0 })).toEqual(['home', 'lost', 'lost']);
+  });
+  it('focuses the clicked pip last, and only cores that are out', () => {
+    expect(coreFocusOrder(c, 0)).toBeNull();
+    expect(coreFocusOrder(c, 5)).toBeNull();
+    expect(coreFocusOrder(c, 3)).toEqual([0, 1, 2, 4, 5, 3]);
+    expect(corePips(c)[urgentCore(c)]).toBe('carried');
+    expect(urgentCore({ ...c, carried: 0 })).toBe(2);
+    expect(urgentCore({ total: 6, home: 6, loose: 0, carried: 0, lost: 0 })).toBe(-1);
+  });
+  it('recognises alerts about cores', () => {
+    for (const t of ['Core taken', 'Core lost, 3 left', 'The last core is lost']) expect(isCoreAlert(t)).toBe(true);
+    for (const t of ['Wave 3 cleared', 'Recall Pulse recharging: 4 s']) expect(isCoreAlert(t)).toBe(false);
+  });
+});
+
+describe('intel', () => {
+  it('prefers what the bridge says and falls back to base data', () => {
+    const live = towerIntel({ kind: 'sentry', description: 'Tuned', stats: [{ label: 'Range', value: '18 m' }, { label: 'Type', value: 'Kinetic' }] });
+    expect(live.description).toBe('Tuned');
+    expect(live.stats).toEqual([{ icon: 'range', label: 'Range', value: '18 m' }]);
+    expect(towerIntel({ kind: 'sentry' }).stats.length).toBeGreaterThan(1);
+    expect(towerIntel({ kind: 'sentry', stats: [] }).stats.length).toBeGreaterThan(1);
+    expect(enemyIntel({ kind: 'husk', name: 'Gilded Husk' }).name).toBe('Gilded Husk');
+    expect(enemyIntel({ kind: 'husk' }).description).not.toBe('');
   });
 });
 
@@ -146,6 +180,10 @@ describe('placePanel', () => {
       expect(overlapArea(box, comms) + overlapArea(box, bar), `${x},${y}`).toBe(0);
       expect(x > p.x && x < p.x + 344 && y > p.y && y < p.y + 390, `${x},${y}`).toBe(false);
     }
+  });
+  it('opens away from the middle of the screen', () => {
+    const at = (x: number) => placePanel({ anchor: { x, y: 500 }, w: 344, h: 390, bounds, gap: 80, obstacles: [comms, bar] }).side;
+    expect([at(740), at(1250), at(200), at(1800)]).toEqual(['left', 'right', 'right', 'left']);
   });
   it('keeps its side when both would do', () => {
     const at = (side: 'left' | 'right') => placePanel({ anchor: { x: 960, y: 500 }, w: 344, h: 390, bounds, gap: 80, obstacles: [], side }).side;

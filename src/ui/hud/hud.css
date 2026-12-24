@@ -32,6 +32,8 @@
 .ev-h-cores__row { display: flex; gap: 0.1875rem; --pip: 1.875rem; }
 .ev-h-cores__row.is-many { --pip: 1.25rem; gap: 0.0625rem; }
 .ev-h-pip { display: block; width: var(--pip); height: var(--pip); animation: ev-pop-in 420ms var(--ease-out) both; }
+.ev-h-pipbtn { display: block; cursor: pointer; transition: transform var(--t-fast) var(--ease-out); }
+.ev-h-pipbtn:is(:hover, :focus-visible) { transform: scale(1.18); }
 .ev-h-pip svg { width: 100%; height: 100%; overflow: visible; }
 .ev-h-pip__cage { fill: color-mix(in srgb, var(--ember-warm) 14%, rgba(3, 6, 10, 0.7)); stroke: color-mix(in srgb, var(--amber-400) 80%, transparent); stroke-width: 1.2; }
 .ev-h-pip__halo { fill: var(--ember-warm); opacity: 0.32; }
@@ -280,3 +282,4 @@
 @media (prefers-reduced-motion: reduce) {
   .ev-h-danger > i, .ev-h-comms.is-hostile .ev-h-comms__top, .ev-h-pip *, .ev-h-boss__sigil { animation: none !important; }
 }
+.ev-hud__fps { min-width: 4.25rem; justify-content: center; --cb-bg: color-mix(in srgb, var(--tone-deep) 55%, rgba(3, 6, 10, 0.88)); }

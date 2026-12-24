@@ -10,7 +10,7 @@ import { createLiquidMaterial } from './liquid';
 import { createReactiveField } from './reactiveField';
 import { createSharedUniforms } from './shared';
 import { createTerrainMaterial, trailParams } from './terrainMaterial';
-import { buildSheetGeometry, buildTerrainGeometry } from './terrainMesh';
+import { buildSheetGeometry, buildTerrainTiles, tileSheet } from './terrainMesh';
 import type { TerrainFootprint, TerrainHandle } from './types';
 import { buildProps } from './props';
 import { buildGroundCover } from './groundCover';
@@ -21,6 +21,7 @@ import { buildOrbital } from './orbital';
 export interface TerrainPart {
   update?(dt: number, elapsed: number): void;
   setPower?(level: number): void;
+  setCreep?(amount: number): void;
   dispose(): void;
 }
 
@@ -65,22 +66,23 @@ export async function buildTerrain(map: MapDef, ctx: WorldBuildContext, footprin
     heightAt = hf.heightAt;
     liquidLevel = hf.liquidLevel;
     size = hf.size;
-    const geo = buildTerrainGeometry(hf);
     const mat = createTerrainMaterial(shared, map.biome, trail);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'terrain_surface';
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    root.add(mesh);
-    disposables.push(geo, mat);
+    const tiles = buildTerrainTiles(hf, mat, ctx.quality);
+    root.add(tiles.group);
+    parts.push(tiles);
+    disposables.push(mat);
     if (preset.water !== 'none' && hf.liquidLevel !== null) {
       const lgeo = buildSheetGeometry(hf, hf.liquidLevel, 0.25, 1, 860);
       const lmat = createLiquidMaterial(preset.water, shared, trail);
-      const lmesh = new THREE.Mesh(lgeo, lmat);
-      lmesh.name = `terrain_${preset.water}`;
-      lmesh.receiveShadow = true;
-      lmesh.renderOrder = 2;
-      root.add(lmesh);
+      for (const g of tileSheet(lgeo)) {
+        const lmesh = new THREE.Mesh(g, lmat);
+        lmesh.name = `terrain_${preset.water}`;
+        lmesh.receiveShadow = true;
+        lmesh.renderOrder = 2;
+        lmesh.matrixAutoUpdate = false;
+        root.add(lmesh);
+        disposables.push(g);
+      }
       disposables.push(lgeo, lmat);
     }
     await yieldFrame();
@@ -119,6 +121,7 @@ export async function buildTerrain(map: MapDef, ctx: WorldBuildContext, footprin
     setCreep(entranceId: string, amount: number) {
       const i = entranceIndex.get(entranceId);
       if (i !== undefined) field.setCreep(i, amount);
+      for (const p of parts) p.setCreep?.(amount);
     },
     update(dt: number, elapsed: number) {
       if (disposed) return;
@@ -134,7 +137,7 @@ export async function buildTerrain(map: MapDef, ctx: WorldBuildContext, footprin
       const fog = ctx.engine.scene.fog;
       if (fog) {
         shared.uFogColorLin.value.copy(tmpCol.copy(fog.color));
-        shared.uFogDensity.value = (fog as THREE.FogExp2).isFogExp2 ? (fog as THREE.FogExp2).density : 0.002;
+        shared.uFogDensity.value = ((fog as THREE.FogExp2).isFogExp2 ? (fog as THREE.FogExp2).density : 0.002) * 0.4; // the scene's fog starts behind the playfield
       }
       field.update(renderer, dt, elapsed);
       for (const p of parts) p.update?.(dt, elapsed);

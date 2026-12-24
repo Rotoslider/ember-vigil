@@ -694,7 +694,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
       sh.uFogColor.value.copy(fog.color);
       // the engine integrates height fog (falloff ≈ 0.02/m): thin it by the camera height so distant smoke matches the scene
       const t = Math.max(0, e.camera.position.y) * 0.02;
-      sh.uFogDensity.value = (fog as THREE.FogExp2).density * (t > 1e-3 ? (1 - Math.exp(-t)) / t : 1);
+      sh.uFogDensity.value = (fog as THREE.FogExp2).density * 0.4 * (t > 1e-3 ? (1 - Math.exp(-t)) / t : 1); // ×0.4: the scene's fog starts behind the playfield
     }
     else sh.uFogDensity.value = 0;
     const depth = e.getDepthTexture();

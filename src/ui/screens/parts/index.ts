@@ -5,3 +5,4 @@ export { EmberField } from './EmberField';
 export type { EmberFieldProps } from './EmberField';
 export { Planet } from './Planet';
 export { MapPreview } from './MapPreview';
+export { useNarration } from './narration';

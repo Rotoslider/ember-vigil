@@ -3,8 +3,8 @@ import type { CSSProperties, VNode } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { Button, IconButton, Keycap, Meter, Panel, SegmentedControl, StatRow } from '../components';
 import { Icon, TARGETING_LABEL, TargetingIcon, TowerIcon } from '../icons';
-import type { IconName } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtMark, onFrame, useBridge } from '../lib';
+import { statIcon } from './intel';
 import { runAction, upgradeState } from './keys';
 import { armed, useHud } from './local';
 import { placePanel } from './place';
@@ -15,12 +15,6 @@ const BUSY = {
   upgrading: { label: 'Upgrading', tone: 'amber' },
   jammed: { label: 'Jammed', tone: 'red' },
 } as const;
-
-const STAT_ICON: [RegExp, IconName][] = [
-  [/damage|dps|burn/i, 'damage'], [/rate|interval|salvo/i, 'rate'], [/range|leash/i, 'range'], [/splash|radius/i, 'splash'], [/slow|charge|time/i, 'clock'],
-  [/pierce/i, 'move'], [/chain/i, 'link'], [/drone/i, 'air'], [/mark/i, 'crosshair'], [/bounty/i, 'bounty'], [/type/i, 'info'],
-];
-const statIcon = (label: string): IconName => STAT_ICON.find(([re]) => re.test(label))?.[1] ?? 'dot';
 
 function Actions(): VNode | null {
   const bridge = useBridge();
