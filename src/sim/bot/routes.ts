@@ -5,10 +5,14 @@
  */
 import { CELL, cellAt, levelAt } from '../../core/types';
 import type { MapDef } from '../../core/types';
+import { ENEMIES } from '../../data';
 import type { Sim } from '../sim';
 
 /** Route samples on the way out count for less: only what already reached the Hearth walks them. */
 const EXIT_WEIGHT = 0.45;
+
+const burrow = ENEMIES.burrower.abilities.find((a) => a.type === 'burrow');
+const SURFACE_CELLS = burrow?.type === 'burrow' ? burrow.surfaceCells : 5;
 
 export interface Lane { id: string; air: boolean; }
 
@@ -21,6 +25,8 @@ export interface Routes {
   /** Metres of route this sample stands for × importance. */
   w: Float32Array;
   lane: Uint8Array;
+  /** 1 where burrowers walk in the open: the last cells before the Hearth and the whole way out. */
+  open: Uint8Array;
 }
 
 type Pt = { x: number; z: number };
@@ -31,7 +37,8 @@ export function buildRoutes(map: MapDef, ground: { id: string; path: Pt[] }[], e
   const z: number[] = [];
   const w: number[] = [];
   const lane: number[] = [];
-  const addPath = (path: Pt[], l: number, weight: number): void => {
+  const open: number[] = [];
+  const addPath = (path: Pt[], l: number, weight: number, out: boolean): void => {
     for (let i = 0; i < path.length; i++) {
       const a = path[Math.max(0, i - 1)];
       const b = path[Math.min(path.length - 1, i + 1)];
@@ -39,12 +46,13 @@ export function buildRoutes(map: MapDef, ground: { id: string; path: Pt[] }[], e
       z.push(path[i].z);
       w.push(weight * 0.5 * (Math.hypot(path[i].x - a.x, path[i].z - a.z) + Math.hypot(b.x - path[i].x, b.z - path[i].z)));
       lane.push(l);
+      open.push(out || i >= path.length - 1 - SURFACE_CELLS ? 1 : 0);
     }
   };
   for (const g of ground) {
     lanes.push({ id: g.id, air: false });
-    addPath(g.path, lanes.length - 1, 1);
-    addPath(exit, lanes.length - 1, EXIT_WEIGHT);
+    addPath(g.path, lanes.length - 1, 1, false);
+    addPath(exit, lanes.length - 1, EXIT_WEIGHT, true);
   }
   const hx = (map.hearth.x + 0.5) * CELL;
   const hz = (map.hearth.z + 0.5) * CELL;
@@ -65,10 +73,10 @@ export function buildRoutes(map: MapDef, ground: { id: string; path: Pt[] }[], e
       const d = Math.hypot(p.x - hx, p.z - hz);
       if (d < nd) { nd = d; near = i; }
     });
-    addPath(pts.slice(0, near + 1), lanes.length - 1, 1);
-    addPath(pts.slice(near), lanes.length - 1, EXIT_WEIGHT);
+    addPath(pts.slice(0, near + 1), lanes.length - 1, 1, false);
+    addPath(pts.slice(near), lanes.length - 1, EXIT_WEIGHT, true);
   }
-  return { lanes, n: x.length, x: Float32Array.from(x), z: Float32Array.from(z), w: Float32Array.from(w), lane: Uint8Array.from(lane) };
+  return { lanes, n: x.length, x: Float32Array.from(x), z: Float32Array.from(z), w: Float32Array.from(w), lane: Uint8Array.from(lane), open: Uint8Array.from(open) };
 }
 
 export function currentRoutes(sim: Sim): Routes {

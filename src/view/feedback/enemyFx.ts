@@ -19,9 +19,9 @@ const HIT_SFX: Partial<Record<DamageType, string>> = { kinetic: 'hit_kinetic', e
 interface DeathLook { fx: string; sfx: string; impulse: number; shake: number; scorch: number; splat: number }
 const DEATH: Record<EnemySize, DeathLook> = {
   small: { fx: 'enemy_death_small', sfx: 'death_small', impulse: 3, shake: 0, scorch: 0.9, splat: 0 },
-  medium: { fx: 'enemy_death_medium', sfx: 'death_medium', impulse: 5, shake: 0.03, scorch: 1.5, splat: 3 },
-  large: { fx: 'enemy_death_large', sfx: 'death_large', impulse: 8, shake: 0.16, scorch: 2.6, splat: 5 },
-  huge: { fx: 'enemy_death_large', sfx: 'death_large', impulse: 13, shake: 0.38, scorch: 4, splat: 8 },
+  medium: { fx: 'enemy_death_medium', sfx: 'death_medium', impulse: 5, shake: 0.03, scorch: 1.5, splat: 0 },
+  large: { fx: 'enemy_death_large', sfx: 'death_large', impulse: 8, shake: 0.16, scorch: 2.6, splat: 3 },
+  huge: { fx: 'enemy_death_large', sfx: 'death_large', impulse: 13, shake: 0.38, scorch: 4, splat: 5 },
   boss: { fx: 'enemy_death_boss', sfx: 'death_boss', impulse: 24, shake: 0.5, scorch: 6, splat: 0 },
 };
 
@@ -182,7 +182,7 @@ export class EnemyFx implements FeedbackPart {
       }
       if (look.splat > 0 && this.pulseBudget.take(0.5)) {
         this.q.y += 0.04;
-        vfx.decal('creep', this.q, look.splat, { life: 14, color: '#b03aa0' });
+        vfx.decal('creep', this.q, look.splat, { life: 9, color: '#b03aa0' });
       }
     }
     world.impulse(e, look.impulse, clamp(look.impulse / 10, 0.3, 1.6));

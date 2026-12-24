@@ -301,7 +301,10 @@ export interface WaveContext {
   stratagemBudget: number;
   allowedEnemies: EnemyKind[];
   allowedStratagems: StratagemKind[];
+  /** pathLength is in CELLS (ground route entrance → Hearth). */
   entrances: { id: string; pathLength: number; x: number; z: number }[];
+  /** Map size in cells (for bounds checks on stratagem targets). */
+  mapSize?: { width: number; height: number };
   airLanes: string[];
   hearth: Vec2;
   towers: TowerReport[];
@@ -469,6 +472,7 @@ export interface Settings {
   cameraShake: number; // 0–1
   showDamageNumbers: boolean;
   colorblind: boolean;
+  showFps: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -486,6 +490,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraShake: 0.6,
   showDamageNumbers: false,
   colorblind: false,
+  showFps: false,
 };
 
 // ───────────────────────────────────────────────────────────── helpers

@@ -6,3 +6,6 @@ Files: rig.ts (parse GLB), batch.ts (instancing), holo.ts (hologram, rings, spri
 missing GLBs), view.ts (per tower animation), weapons.ts (fx + audio per kind), casings.ts, index.ts (system + query).
 Status: see bottom.
 Status: all files written; next: verify each tower in sandbox, README.
+Verified in the sandbox (private non-HMR vite; the shared one reloads pages whenever anyone saves): all 11 weapons fire,
+build / upgrade / jam / sell, resync, pick, dispose. Done: README, merged shadow casters.
+Next: when quake, mortar, javelin, arc, beacon, dronebay GLBs land, check their anim_* direction and fx_* names.

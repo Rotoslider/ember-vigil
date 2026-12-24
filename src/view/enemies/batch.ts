@@ -1,22 +1,22 @@
 /**
- * Instanced drawing of one enemy kind. Every rig node owns one instance-matrix buffer shared by all its meshes
- * (one InstancedMesh per material), and the whole kind shares one FX attribute pair (plus one for the eyes), so a
- * frame uploads `nodes + 4` small buffers per kind no matter how many materials the model uses.
- * Slots are stable for a unit's life: library shaders decorrelate patterns by gl_InstanceID.
+ * Instanced drawing of one enemy kind: one InstancedMesh per material (all parts merged, posed through the shared
+ * RigTexture) plus a single merged shadow caster on a layer only the shadow cameras see. The kind shares one FX
+ * attribute pair (and a second one for the eyes). Slots are stable for a unit's life because the library shaders
+ * decorrelate surface patterns by gl_InstanceID.
  */
 import * as THREE from 'three';
 import { shareGeometry, toFxMaterial, type EvMaterialInfo } from '../../materials';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rig } from './rig';
+import { mergeParts, type RigTexture } from './rigTexture';
 import type { Unit } from './unit';
 
-/** Layer seen by the shadow cameras but not by the main camera: merged per-node shadow casters live here. */
+/** Layer seen by the shadow cameras but not by the main camera. */
 const SHADOW_LAYER = 13;
 /** Parts smaller than this (bounding radius, m) cast no shadow. */
 const MIN_SHADOW_RADIUS = 0.09;
 
 interface Part {
-  node: number;
+  name: string;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   depth?: THREE.Material;
@@ -24,76 +24,90 @@ interface Part {
   shadowOnly: boolean;
 }
 
-/** Positions + normals of all opaque pieces of a node, merged for the shadow pass. */
-function shadowGeometry(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
-  const packed = list.every((g) => g.index && !(g.getAttribute('position') as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute);
-  const ready = list.map((g) => {
-    const s = new THREE.BufferGeometry();
-    s.setAttribute('position', g.getAttribute('position'));
-    s.setAttribute('normal', g.getAttribute('normal'));
-    if (g.index) s.setIndex(g.index);
-    return packed || !g.index ? s : s.toNonIndexed();
-  });
-  return ready.length === 1 ? ready[0] : mergeGeometries(ready, false);
-}
-
 export class EnemyBatch {
   readonly group = new THREE.Group();
+  /** First matrix of slot 0 in the rig texture; assigned by layout(). */
+  private base = 0;
+  /** Rig nodes that carry geometry, in bone order. */
+  private bones: number[] = [];
   private parts: Part[] = [];
   private meshes: THREE.InstancedMesh[] = [];
-  /** Per rig node: the shared matrix buffer (null when nothing hangs on the node). */
-  private matrices: (THREE.InstancedBufferAttribute | null)[] = [];
   private fx!: THREE.InstancedBufferAttribute;
   private glow!: THREE.InstancedBufferAttribute;
   private eyeFx!: THREE.InstancedBufferAttribute;
   private eyeGlow!: THREE.InstancedBufferAttribute;
+  private bases!: THREE.InstancedBufferAttribute;
   private capacity = 0;
   private used: Uint8Array = new Uint8Array(0);
   private high = 0;
-  private dirty = false;
+  private count = 0;
 
-  constructor(readonly rig: Rig, capacity: number) {
+  constructor(readonly rig: Rig, capacity: number, private tex: RigTexture) {
     this.group.name = `enemies_${rig.kind}`;
+    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; bone: number }[]>();
+    const casters: { geometry: THREE.BufferGeometry; bone: number }[] = [];
+    let casterMaterial: THREE.Material | undefined;
     for (let i = 0; i < rig.nodes.length; i++) {
-      const casters: THREE.BufferGeometry[] = [];
-      let caster: THREE.Material | undefined;
+      const meshes = rig.nodes[i].meshes;
+      if (!meshes.length) continue;
+      const bone = this.bones.length;
+      this.bones.push(i);
       let radius = 0;
-      for (const m of rig.nodes[i].meshes) {
+      const solid: THREE.BufferGeometry[] = [];
+      for (const m of meshes) {
+        const list = byMaterial.get(m.material);
+        if (list) list.push({ geometry: m.geometry, bone });
+        else byMaterial.set(m.material, [{ geometry: m.geometry, bone }]);
         const info = m.material.userData.ev as EvMaterialInfo | undefined;
-        const material = toFxMaterial(m.material);
-        this.parts.push({ node: i, geometry: m.geometry, material, eyes: info?.name === 'eye', shadowOnly: false });
-        if (info ? info.castShadow : true) {
-          casters.push(m.geometry);
-          if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-          radius = Math.max(radius, m.geometry.boundingSphere!.radius);
-          caster ??= material;
-        }
+        if (info && !info.castShadow) continue;
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        radius = Math.max(radius, m.geometry.boundingSphere!.radius);
+        solid.push(m.geometry);
+        casterMaterial ??= m.material;
       }
-      if (!casters.length || radius < MIN_SHADOW_RADIUS || !caster) continue;
-      const geometry = shadowGeometry(casters);
-      if (!geometry) continue;
-      const depth = (caster.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial();
-      this.parts.push({ node: i, geometry, material: caster, depth, eyes: false, shadowOnly: true });
+      if (radius >= MIN_SHADOW_RADIUS) for (const geometry of solid) casters.push({ geometry, bone });
+    }
+    for (const [material, list] of byMaterial) {
+      const info = material.userData.ev as EvMaterialInfo | undefined;
+      this.parts.push({
+        name: info?.name ?? material.name, geometry: mergeParts(list, true), material: tex.material(toFxMaterial(material)),
+        eyes: info?.name === 'eye', shadowOnly: false,
+      });
+    }
+    if (casters.length && casterMaterial) {
+      const fx = toFxMaterial(casterMaterial);
+      const depth = (fx.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial() ?? new THREE.MeshDepthMaterial();
+      this.parts.push({ name: 'shadow', geometry: mergeParts(casters, false), material: tex.material(fx), depth: tex.material(depth), eyes: false, shadowOnly: true });
     }
     this.resize(capacity);
   }
 
+  /** Matrices this batch needs in the rig texture. */
+  get matrices(): number { return this.capacity * this.bones.length; }
+
+  /** Assign the batch's range in the rig texture. */
+  layout(base: number): void {
+    this.base = base;
+    const a = this.bases.array as Float32Array;
+    for (let i = 0; i < this.capacity; i++) a[i] = base + i * this.bones.length;
+    this.bases.needsUpdate = true;
+  }
+
   private resize(capacity: number): void {
-    const attr = (n: number, fill: number, old?: THREE.InstancedBufferAttribute): THREE.InstancedBufferAttribute => {
+    const attr = (n: number, fill: number, old: THREE.InstancedBufferAttribute | undefined): THREE.InstancedBufferAttribute => {
       const a = new Float32Array(capacity * n).fill(fill);
       if (old) a.set(old.array as Float32Array);
       const b = new THREE.InstancedBufferAttribute(a, n);
       b.setUsage(THREE.DynamicDrawUsage);
       return b;
     };
-    const first = this.capacity === 0;
     for (const m of this.meshes) { this.group.remove(m); m.dispose(); }
     this.meshes.length = 0;
-    this.fx = attr(4, 0, first ? undefined : this.fx);
-    this.eyeFx = attr(4, 0, first ? undefined : this.eyeFx);
-    this.glow = attr(1, 1, first ? undefined : this.glow);
-    this.eyeGlow = attr(1, 1, first ? undefined : this.eyeGlow);
-    this.matrices = this.rig.nodes.map((n, i) => (n.meshes.length ? attr(16, 0, this.matrices[i] ?? undefined) : null));
+    this.fx = attr(4, 0, this.fx);
+    this.eyeFx = attr(4, 0, this.eyeFx);
+    this.glow = attr(1, 1, this.glow);
+    this.eyeGlow = attr(1, 1, this.eyeGlow);
+    this.bases = attr(1, 0, undefined);
     const used = new Uint8Array(capacity);
     used.set(this.used);
     this.used = used;
@@ -102,11 +116,11 @@ export class EnemyBatch {
       const geo = shareGeometry(p.geometry);
       geo.setAttribute('aEvFx', p.eyes ? this.eyeFx : this.fx);
       geo.setAttribute('aEvGlow', p.eyes ? this.eyeGlow : this.glow);
+      geo.setAttribute('aRigBase', this.bases);
       const mesh = new THREE.InstancedMesh(geo, p.material, 1);
-      mesh.instanceMatrix = this.matrices[p.node]!;
-      mesh.name = `${this.rig.kind}:${this.rig.nodes[p.node].name}${p.shadowOnly ? ':shadow' : ''}`;
+      mesh.name = `${this.rig.kind}:${p.name}`;
       mesh.count = this.high;
-      mesh.frustumCulled = false; // instances roam the whole map; the kind is hidden when it has no units
+      mesh.frustumCulled = false; // instances roam the whole map; the kind is hidden while it has no units
       mesh.matrixAutoUpdate = false;
       if (p.shadowOnly) {
         mesh.layers.set(SHADOW_LAYER);
@@ -121,41 +135,36 @@ export class EnemyBatch {
     }
   }
 
-  alloc(): number {
+  /** Reserve a slot. Returns true in `grown` when the texture layout must be rebuilt. */
+  alloc(): { slot: number; grown: boolean } {
     let i = 0;
     while (i < this.capacity && this.used[i]) i++;
-    if (i === this.capacity) this.resize(this.capacity * 2);
+    const grown = i === this.capacity;
+    if (grown) this.resize(this.capacity * 2);
     this.used[i] = 1;
+    this.count++;
     if (i >= this.high) this.high = i + 1;
-    this.dirty = true;
-    return i;
+    return { slot: i, grown };
   }
 
   free(slot: number): void {
-    if (slot < 0) return;
+    if (slot < 0 || !this.used[slot]) return;
     this.used[slot] = 0;
+    this.count--;
     this.hide(slot);
     while (this.high > 0 && !this.used[this.high - 1]) this.high--;
-    this.dirty = true;
   }
 
   private hide(slot: number): void {
-    for (const m of this.matrices) if (m) (m.array as Float32Array).fill(0, slot * 16, slot * 16 + 16);
-    this.dirty = true;
+    this.tex.clear(this.base + slot * this.bones.length, this.bones.length);
   }
 
   /** Copy a unit's pose and FX channels into its slot. */
   write(u: Unit): void {
     const s = u.slot;
-    this.dirty = true;
     if (u.hidden) { this.hide(s); return; }
-    const W = u.world, o = s * 16;
-    for (let i = 0; i < this.matrices.length; i++) {
-      const m = this.matrices[i];
-      if (!m) continue;
-      const a = m.array as Float32Array;
-      for (let k = 0, q = i * 16; k < 16; k++) a[o + k] = W[q + k];
-    }
+    const o = this.base + s * this.bones.length;
+    for (let i = 0; i < this.bones.length; i++) this.tex.set(o + i, u.world, this.bones[i] * 16);
     const f = s * 4;
     const fx = this.fx.array as Float32Array, ex = this.eyeFx.array as Float32Array;
     fx[f] = ex[f] = u.flash;
@@ -167,28 +176,25 @@ export class EnemyBatch {
     (this.eyeGlow.array as Float32Array)[s] = u.eyeGlow;
   }
 
-  /** Upload what changed this frame. */
-  commit(): void {
-    const on = this.high > 0;
+  /** Upload the frame's FX channels; returns whether the kind is on the field. */
+  commit(): boolean {
+    const on = this.count > 0;
     this.group.visible = on;
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (const m of this.meshes) m.count = this.high;
-    if (!on) return;
-    for (const m of this.matrices) if (m) m.needsUpdate = true;
+    if (!on) return false;
+    for (let i = 0; i < this.meshes.length; i++) this.meshes[i].count = this.high;
     this.fx.needsUpdate = this.eyeFx.needsUpdate = this.glow.needsUpdate = this.eyeGlow.needsUpdate = true;
+    return true;
   }
 
-  /** Make every material compile during loading: draws one zero-size instance per mesh. */
+  /** Make every material compile during loading: one instance per mesh, posed by zero matrices. */
   warm(on: boolean): void {
-    this.group.visible = on || this.high > 0;
+    this.group.visible = on || this.count > 0;
     for (const m of this.meshes) m.count = on ? 1 : this.high;
   }
 
-  get drawCalls(): number { return this.meshes.length; }
-
   dispose(): void {
     for (const m of this.meshes) m.dispose();
+    for (const p of this.parts) p.geometry.dispose();
     this.group.removeFromParent();
   }
 }

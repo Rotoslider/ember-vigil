@@ -6,7 +6,7 @@
 import type { Signal } from '@preact/signals';
 import type { AiStatus } from './ai';
 import type {
-  AbilityKind, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MissionDef, MissionResult, MutatorDef,
+  AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MissionDef, MissionResult, MutatorDef,
   Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind, WavePlan,
 } from './types';
 
@@ -23,6 +23,9 @@ export interface HudTowerOption {
   hotkey: string;
   affordable: boolean;
   unlocked: boolean;
+  /** Tooltip text and key numbers with tech/mutators applied (Mk I). */
+  description?: string;
+  stats?: HudStatRow[];
 }
 
 export interface HudStatRow {
@@ -60,7 +63,10 @@ export interface HudWave {
   enemiesAlive: number;
   enemiesRemaining: number; // not yet spawned + alive
   /** Composition of the NEXT wave as far as the Warden's intel knows. */
-  preview: { kind: EnemyKind; count: number; elite?: boolean }[];
+  preview: { kind: EnemyKind; count: number; elite?: boolean; name?: string; description?: string }[];
+  /** Units the current wave fields in total, and the full length of the running countdown (for progress bars). */
+  waveSize?: number;
+  countdownTotal?: number;
   /** VESTA's read of the next wave / the Chorus's declared intent. */
   intent: string;
   canCallEarly: boolean;
@@ -151,6 +157,16 @@ export interface LoadingState {
   tip: string;
   /** ATLAS narration while generating a map. */
   log: string[];
+  /** Biome of what is loading (tints the screen). */
+  biome?: BiomeId;
+}
+
+/** State of an ATLAS expansion being written. */
+export interface ExpansionState {
+  status: 'idle' | 'writing' | 'failed';
+  progress: number; // 0–1
+  log: string[];
+  error: string | null;
 }
 
 export interface UiState {
@@ -171,6 +187,9 @@ export interface UiState {
   nemesis: Signal<string[]>;
   /** 0–1 smoothed voice level of whoever is speaking (portrait visualizers). Updated every frame. */
   voiceLevel: Signal<number>;
+  /** Who is speaking outside missions (briefing/debrief), with the index of the line in the list being read. */
+  menuSpeaking: Signal<{ speaker: Speaker; line: number } | null>;
+  expansion: Signal<ExpansionState>;
 }
 
 export interface UiCommands {
@@ -200,12 +219,17 @@ export interface UiCommands {
   /** Push-to-talk. */
   talk(start: boolean): void;
   focusHearth(): void;
+  /** Move the camera to a core (index into hud.cores order) that is carried or loose. */
+  focusCore(index: number): void;
   // meta
   buyTech(id: string): void;
   updateSettings(patch: Partial<Settings>): void;
   resetProfile(): void;
   /** UI feedback sounds: 'hover' | 'click' | 'back' | 'error' | 'confirm'. */
   uiSound(id: string): void;
+  /** Briefing/debrief: voice this line now (index = its position in the list); stopVoice cuts it. */
+  speakLine(line: DialogueLine, index: number): void;
+  stopVoice(): void;
 }
 
 export interface UiBridge {

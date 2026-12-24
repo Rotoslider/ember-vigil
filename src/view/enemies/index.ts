@@ -14,6 +14,7 @@ import { Overlays } from './overlays';
 import { animate, wrapPi, type PoseEnv } from './pose';
 import { buildProxy } from './proxy';
 import { parseRig, type Rig } from './rig';
+import { RigTexture } from './rigTexture';
 import { LIFE, Unit } from './unit';
 
 /** A heavy foot hit the ground. `strength` 0–1 (1 = the Cantor). */
@@ -34,7 +35,8 @@ export interface EnemySystem extends ViewSystem {
   onFootfall(cb: FootfallListener): () => void;
 }
 
-const CAPACITY: Record<string, number> = { small: 96, medium: 48, large: 24, huge: 8, boss: 2 };
+/** Initial instance slots per kind by body size (doubles on demand). */
+const CAPACITY: Record<string, number> = { small: 64, medium: 32, large: 16, huge: 6, boss: 2 };
 const MAX_CORPSES = 90;
 
 interface TemplateStore { template(name: string): Promise<THREE.Object3D> }
@@ -47,6 +49,7 @@ class EnemyViewSystem implements EnemySystem {
   private list: Unit[] = [];
   private corpses = 0;
   private overlays: Overlays;
+  private tex = new RigTexture(1);
   private root = new THREE.Group();
   private listeners: FootfallListener[] = [];
   private stamp = 0;
@@ -108,11 +111,12 @@ class EnemyViewSystem implements EnemySystem {
       this.rigs.set(kind, rig);
     }));
     for (const kind of ENEMY_KINDS) {
-      const batch = new EnemyBatch(this.rigs.get(kind)!, CAPACITY[ENEMIES[kind].size] ?? 24);
+      const batch = new EnemyBatch(this.rigs.get(kind)!, CAPACITY[ENEMIES[kind].size] ?? 16, this.tex);
       this.batches.set(kind, batch);
       this.batchList.push(batch);
       this.root.add(batch.group);
     }
+    this.layout();
     // compile every material variant now instead of on the first spawn
     for (const b of this.batchList) b.warm(true);
     try {
@@ -129,10 +133,21 @@ class EnemyViewSystem implements EnemySystem {
     const batch = this.batches.get(e.kind);
     if (!rig || !batch) return null;
     const u = new Unit(e, rig, spawning);
-    u.slot = batch.alloc();
+    const { slot, grown } = batch.alloc();
+    u.slot = slot;
+    if (grown) this.layout();
     this.units.set(e.id, u);
     this.list.push(u);
     return u;
+  }
+
+  /** Give every batch its range in the rig texture (all live units rewrite their matrices in the same frame). */
+  private layout(): void {
+    let n = 0;
+    for (const b of this.batchList) n += b.matrices;
+    this.tex.ensure(n);
+    n = 0;
+    for (const b of this.batchList) { b.layout(n); n += b.matrices; }
   }
 
   private removeAt(i: number): void {
@@ -258,7 +273,7 @@ class EnemyViewSystem implements EnemySystem {
       if (u.life === LIFE.ALIVE) {
         if (u.stamp !== stamp) { this.removeAt(i); continue; } // left the sim without an event
         updateStatus(u, dt, frame.dt);
-        if (!u.hidden) animate(u, dt, this.env);
+        animate(u, dt, this.env); // hidden units too: their anchors must stay valid
         this.decorate(u, dt);
       } else if (u.life === LIFE.DYING) {
         if (updateCorpse(u, dt, frame.dt, this.ctx.world.heightAt(u.x, u.z))) { this.removeAt(i); continue; }
@@ -270,7 +285,9 @@ class EnemyViewSystem implements EnemySystem {
       }
       this.batches.get(u.kind)!.write(u);
     }
-    for (const b of this.batchList) b.commit();
+    let any = false;
+    for (let i = 0; i < this.batchList.length; i++) any = this.batchList[i].commit() || any;
+    if (any) this.tex.upload();
     this.overlays.end();
   }
 
@@ -397,6 +414,7 @@ class EnemyViewSystem implements EnemySystem {
   dispose(): void {
     for (const b of this.batchList) b.dispose();
     this.overlays.dispose();
+    this.tex.dispose();
     this.units.clear();
     this.list.length = 0;
     this.listeners.length = 0;

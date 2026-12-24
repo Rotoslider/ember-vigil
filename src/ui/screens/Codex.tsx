@@ -160,7 +160,7 @@ export function Codex(): VNode {
                   <h2>{e.title}</h2>
                   <p class="ev-codex__sub">{e.subtitle}</p>
                   {e.body.map((p, i) => <p key={i} class="ev-codex__p">{p}</p>)}
-                  <footer>{(['ROOK', 'VESTA', 'ATLAS'] as const).filter((n) => e.author === n).map((n) => <Portrait key={n} who={n.toLowerCase() as 'rook'} size={3} level={0} />)}<span>Filed by {e.author}</span></footer>
+                  <footer>{(['ROOK', 'VESTA', 'ATLAS'] as const).filter((n) => e.author === n).map((n) => <Portrait key={n} who={n.toLowerCase() as 'rook'} size={3} level={0} />)}<span>{['ROOK', 'VESTA', 'ATLAS'].includes(e.author) ? `Filed by ${e.author}` : e.author}</span></footer>
                 </article>
               </ScrollArea>
             </Panel>

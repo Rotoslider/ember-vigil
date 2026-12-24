@@ -1,0 +1,1 @@
+- **enemy_shade** done (16.5k tris): low stalker, three pairs of swept vanes (`_enemies_c_kit.vane`) with bone edges and glowing slits, slit eyes, scythe tail.

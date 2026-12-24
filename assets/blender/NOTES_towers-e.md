@@ -1,0 +1,1 @@
+- drone_warden finished and exported (21.7k tris): quad-fan drone, origin 0.30 m above its skids (matches the engine's dock offset), tow_anchor, muzzle1/2, 4 spin_* empties with rotor_* meshes.

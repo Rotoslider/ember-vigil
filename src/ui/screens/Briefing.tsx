@@ -1,6 +1,6 @@
 /** Briefing: the crew talks you through the mission as live comms, beside the map, new intel and rules. */
 import type { VNode } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { DAMAGE_TYPES } from '../../core/types';
 import type { EnemyDef, EnemyKind, TowerKind } from '../../core/types';
 import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
@@ -53,17 +53,20 @@ export function Briefing(): VNode {
     setAt(at + 1);
   };
   // Move on by itself once the line has had time to be read AND the voice has been quiet for a moment.
-  const nextRef = useRef(next);
-  nextRef.current = next;
   useEffect(() => {
     if (last || !lines.length) return;
-    let t = 0;
-    let quiet = 0;
-    const min = 1.6 + text.length * 0.052;
-    return onFrame((dt) => {
-      t += dt;
-      quiet = state.voiceLevel.peek() > 0.02 ? 0 : quiet + dt;
-      if (t > min && (quiet > 0.9 || t > min + 14)) { setTyped(false); setAt((n) => Math.min(n + 1, lines.length - 1)); }
+    const start = performance.now();
+    let spoke = start;
+    let fired = false; // frames keep coming until the re-render lands: never advance twice
+    const min = 1600 + text.length * 52;
+    return onFrame(() => {
+      const now = performance.now();
+      if (state.voiceLevel.peek() > 0.02) spoke = now;
+      const t = now - start;
+      if (fired || t < min || (now - spoke < 900 && t < min + 14000)) return;
+      fired = true;
+      setTyped(false);
+      setAt((n) => Math.min(n + 1, lines.length - 1));
     });
   }, [at, last, text, lines.length]);
   const launch = (): void => { if (b) cmd.startMission(b.mission.id, b.difficulty); };

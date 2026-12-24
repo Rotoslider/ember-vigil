@@ -79,6 +79,7 @@ const outline = await writeExpansion(ai, wish, { onLog });
 ## Measured
 
 2026-12-23, qwen/qwen4-35b-a3b on LM Studio, thinking off, through the real server code (`tools/ai-probe.ts`).
+The director's taunt wording and the expansion prompts were adjusted slightly after these runs and rechecked with 10 and 1 trials.
 Fixtures are invented battlefields; nothing here was measured in a running mission.
 
 | Call | Trials | Result | p50 | p90 | max |

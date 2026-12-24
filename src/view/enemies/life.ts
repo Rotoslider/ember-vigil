@@ -94,7 +94,7 @@ export function beginDeath(u: Unit, type: DamageType, groundY: number): void {
   u.lifeT = 0;
   u.deathDur = u.tune.death;
   u.sim = null;
-  u.flash = 0.8;
+  u.flash = 0.5;
   const blast = type === 'explosive' ? 1.5 : type === 'seismic' ? 1.25 : type === 'kinetic' ? 1 : 0.65;
   const r = Math.sin(u.seed * 1000), q = Math.sin(u.seed * 1734.3 + 1);
   const air = u.y - groundY > 1.5;

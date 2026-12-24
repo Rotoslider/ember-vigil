@@ -16,6 +16,8 @@
 ## Worth knowing
 - Cores: a state change keeps drawing from the old position and eases into the new pose (`off` decays), so slot →
   claws → deck → slot never pops. Home slots come from `world.anchors.coreSlots`, not the sim's own ring.
+- The sim never updates `CoreState.px/py/pz`; `CoreActors.sample` derives the previous tick itself. Do not switch back to
+  `lerpPos` for cores unless the sim is fixed.
 - Core lights are the `core_idle` loop lights, so they share the vfx pool of 8 real lights (strongest win).
 - `coreLost`: 1.15 s spiral into the portal; the `core_lost` burst is timed so its flash meets the core.
 - Drones follow the sim through a critically damped spring and dock on `fx_pad<slot>`; without that anchor they use the

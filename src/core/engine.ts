@@ -32,6 +32,8 @@ export interface CameraRigApi {
   setEnabled(on: boolean): void;
   /** Scripted orbit for menus/cinematics. Returns a stop function. */
   orbit(center: Vec3, opts?: { distance?: number; pitchDeg?: number; speedDegPerSec?: number }): () => void;
+  /** Pan when the cursor touches a screen edge (settings toggle). */
+  setEdgePan(on: boolean): void;
   update(dt: number): void;
 }
 
@@ -79,6 +81,8 @@ export interface EngineApi {
   /** Render one frame manually (used by tools/screenshots when the loop is stopped). */
   renderFrame(dt: number): void;
 
+  /** Trigger a sky lightning flash (storms also strike on their own). */
+  lightning(strength?: number): void;
   /** Ray from normalized device coords (−1..1). */
   rayFromNdc(x: number, y: number): THREE.Ray;
   resize(width: number, height: number): void;
@@ -90,6 +94,8 @@ export interface AssetStoreApi {
   /** Load `public/models/<name>.glb` (cached), with library materials applied. Never rejects: a
    *  missing file yields a labelled placeholder so the game keeps running. Returns a fresh clone. */
   load(name: string): Promise<THREE.Object3D>;
+  /** The cached original (read-only: never add it to a scene or mutate it). For rig parsing / instancing. */
+  template(name: string): Promise<THREE.Object3D>;
   /** Preload a list; resolves when all settled. `onProgress(done, total)`. */
   preload(names: string[], onProgress?: (done: number, total: number) => void): Promise<void>;
   /** True if the GLB exists (after it has been attempted). */
@@ -109,6 +115,10 @@ export interface MaterialLibraryApi {
     /** 0–1 base power (light strips, emissive deck lines dim as cores are lost). */
     powerLevel: { value: number };
   };
+  /** Global wind for foliage/cloth shaders. */
+  setWind(dirX: number, dirZ: number, strength: number, turbulence?: number): void;
+  /** A blast pushing foliage away from (x,z). */
+  addImpulse(x: number, z: number, radius: number, strength?: number): void;
   update(dt: number): void;
 }
 
@@ -119,6 +129,9 @@ export interface FxHandle {
   /** Move a looping/attached effect. */
   setPosition?(p: Vec3): void;
   setIntensity?(v: number): void;
+  /** Re-aim a directional looping effect (flame cone). */
+  setDirection?(d: Vec3): void;
+  setScale?(s: number): void;
   readonly alive: boolean;
 }
 
@@ -145,6 +158,8 @@ export interface VfxApi {
   text(text: string, pos: Vec3, opts?: { color?: string; size?: number }): void;
   /** Ambient weather particles around the camera. */
   setWeather(kind: WeatherKind, intensity: number, wind?: { x: number; z: number }): void;
+  /** Ground height lookup so bounces, dust, decals and shockwaves land on the real surface (null = y 0). */
+  setGroundSampler(fn: ((x: number, z: number) => number) | null): void;
   update(dt: number): void;
   /** Remove everything (mission end). */
   clear(): void;
@@ -182,6 +197,8 @@ export interface AudioApi {
     setIntensity(v: number): void;
     /** Biome flavours the scale/instrumentation. */
     setBiome(b: string): void;
+    /** 0–1 core threat: fades in the Chorus motif. */
+    setThreat(v: number): void;
   };
   voice: {
     /** Play encoded audio (wav) through the speaker's FX chain. Queues behind the current line unless `interrupt`. */
@@ -194,6 +211,10 @@ export interface AudioApi {
   };
   /** Scale time-dependent sounds with game speed; duck/lowpass on pause. */
   setGameSpeed(speed: number): void;
+  /** Stop every sfx and loop (mission end). */
+  stopAllSfx(fadeSec?: number): void;
+  /** Resolves when the given sounds (or the whole bank) are rendered — for loading screens. */
+  whenReady(ids?: readonly string[]): Promise<void>;
   dispose(): void;
 }
 

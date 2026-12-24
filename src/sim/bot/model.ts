@@ -40,7 +40,7 @@ const CROWD = ENEMY_KINDS.map((k) => {
  * "Calibrating the bot"). Reach and area beat the paper; short range and overkill fall short of it.
  */
 const FIELD_FACTOR: Record<TowerKind, number> = {
-  sentry: 0.95, scorch: 0.72, lance: 0.8, stasis: 1, rail: 1.8, quake: 0.95, mortar: 1.9, javelin: 1.55, arc: 0.6, beacon: 1, dronebay: 0.9,
+  sentry: 0.95, scorch: 0.55, lance: 0.8, stasis: 1, rail: 1.8, quake: 0.95, mortar: 1.9, javelin: 1.55, arc: 0.6, beacon: 1, dronebay: 0.9,
 };
 
 /** Hull per second one tower removes from one kind while it streams past (Mk × kind), before effects. */
@@ -64,6 +64,7 @@ function buildRates(): Record<TowerKind, Float32Array[]> {
         rate *= 1 + (towerNominalTargets(kind, level) - 1) * CROWD[i];
         if (kind === 'mortar' && e.speed > 5) rate *= 0.5; // shells land where the runner was
         if (kind === 'rail' && e.speed > 5) rate *= 0.75;
+        if (kind === 'quake' && ek === 'burrower') rate *= 1.5;
         row[i] = rate * FIELD_FACTOR[kind];
       });
       return row;
@@ -112,6 +113,7 @@ export class DefenceModel {
   private load = new Float32Array(0);
   private readonly tmpA = new Float32Array(8);
   private readonly tmpW = new Float32Array(8);
+  private readonly tmpO = new Float32Array(8);
   private hasBay = false;
 
   constructor(private readonly sim: Sim, private readonly skill: SkillProfile) {
@@ -291,15 +293,17 @@ export class DefenceModel {
     }
   }
 
-  /** Fills tmpA (metres under fire, slows and marks included) and tmpW (same, revealed part only) per lane. */
+  /** Fills tmpA (metres under fire, slows and marks included) and tmpW (same, revealed part only), tmpO (same, where burrowers are exposed) per lane. */
   private exposure(x: number, z: number, kind: TowerKind, level: number): void {
     const r = this.routes;
     this.tmpA.fill(0);
     this.tmpW.fill(0);
+    this.tmpO.fill(0);
     for (const i of this.samples(x, z, this.range(kind, level), TOWERS[kind].levels[level].minRange ?? 0)) {
       const v = (r.w[i] / (1 - this.slow[i])) * (1 + this.mark[i]);
       this.tmpA[r.lane[i]] += v;
       if (this.seen[i]) this.tmpW[r.lane[i]] += v;
+      if (r.open[i] || kind === 'quake') this.tmpO[r.lane[i]] += v;
     }
   }
 
@@ -308,6 +312,7 @@ export class DefenceModel {
     let a = this.tmpA[lane];
     if (a <= 0) return 0;
     if (ENEMY_KINDS[k] === 'shade') a = 0.35 * a + 0.65 * this.tmpW[lane];
+    if (ENEMY_KINDS[k] === 'burrower') { a = this.tmpO[lane]; if (a <= 0) return 0; }
     // a tower works for as long as the stream passes it, plus the walk of a single unit through its range
     return rate[k] * (a / this.speed[k] + (BOSS[k] ? 0 : this.outlook.stream[lane] * Math.min(1, a / 24)));
   }
@@ -372,6 +377,7 @@ export class DefenceModel {
     }
     let g = 0;
     for (let i = 0; i < L * K; i++) if (add[i] > 0) g += weight[i] * (this.sat(cap[i] + add[i], (i / K) | 0) - this.sat(cap[i], (i / K) | 0));
+    if (s > 0) g *= 0.6;
     if (m > 0) g *= revealed > 0 ? 1 : 1.1; // the bounty bonus
     return g * this.skill.synergy;
   }

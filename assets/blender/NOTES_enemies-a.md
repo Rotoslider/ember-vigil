@@ -1,0 +1,2 @@
+- **enemy_dart** done (9.8k tris): arrowhead skull, digitigrade legs (hock is part of the `_b` mesh), folded snatching arms (`anim_arm_L/R`, hinge X 18), tail with bone fletching. Carried core reads best scaled to about 0.5.
+- **enemy_husk** done (25k tris): layered dome, forward-rimmed hood over the head, rear two tergites are the `abdomen` node. A full 0.8 m core fits between the pipe rows at `core_anchor`.

@@ -279,6 +279,8 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     mutators: signal<MutatorDef[]>(MOCK_MUTATORS),
     nemesis: signal<string[]>(variant === 'fresh' ? [] : MOCK_NEMESIS),
     voiceLevel: signal(0),
+    menuSpeaking: signal<{ speaker: import('../../core/types').Speaker; line: number } | null>(null),
+    expansion: signal<import('../../core/ui').ExpansionState>({ status: 'idle', progress: 0, log: [], error: null }),
   };
 
   const calls: MockBridge['calls'] = [];
@@ -437,6 +439,9 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     updateSettings: (patch) => { state.settings.value = { ...state.settings.value, ...patch }; },
     resetProfile: () => { state.profile.value = buildProfile(campaign, true); state.nemesis.value = []; },
     uiSound: () => {},
+    speakLine: () => {},
+    stopVoice: () => {},
+    focusCore: () => {},
   };
 
   // wrap every command to record (and optionally log) the call

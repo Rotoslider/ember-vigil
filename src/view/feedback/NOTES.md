@@ -1,4 +1,6 @@
 # view-feedback — working notes
-Plan: budget.ts (rate limits) -> enemyFx.ts (A1) -> worldFx.ts (A2) -> stakes.ts (A3, A5) -> economy.ts (A4)
--> tactical.ts / routes.ts / ghost.ts / label.ts / interaction.ts (B6-8) -> index.ts wires everything.
-DONE (code written, typechecks, unit tests pass): all files. NEXT: visual checks in the sandbox, README.
+Done and seen in the sandbox: placement (ok / refused), routes with wipe, selection + target line, all three reticles, storm strike,
+core carried / lost, defeat, victory, boss phase and boss death, creep, rewind, music build -> combat -> crisis -> defeat, dispose.
+CPU cost: about 0.43 ms per frame with 300 synthetic enemies and 20 hit flushes per second (loaded machine).
+Not checked: how the mix sounds; frame rate on an idle GPU; jam, heal and burrow events looked at closely; colour-blind palette.
+Ideas: a "what if" route while hovering (needs a sim query for a hypothetical blocked cell); air lane preview for anti-air towers.

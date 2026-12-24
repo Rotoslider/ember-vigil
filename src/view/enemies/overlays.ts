@@ -298,7 +298,7 @@ export class Overlays {
     if (p.n >= p.cap || strength < 0.01) return;
     const [a, b, c, d] = p.data;
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = radius;
-    b[i] = strength; b[i + 1] = kind === 2 ? 5 : radius * 1.1; b[i + 2] = kind; b[i + 3] = seed;
+    b[i] = strength; b[i + 1] = kind === 2 ? 5 : radius * 1.6; b[i + 2] = kind; b[i + 3] = seed;
     for (let k = 0; k < 4; k++) { c[i + k] = rip ? rip[k] : k === 3 ? 9 : 0; d[i + k] = rip ? rip[4 + k] : k === 3 ? 9 : 0; }
     p.n++;
   }

@@ -33,9 +33,9 @@ void main(){
   float sweep = exp(-abs(fract(y*0.22 - uTime*0.45) - 0.5)*18.0);
   // Solid, shaded body (planes stay readable against the lit deck) wrapped in a hot rim.
   float key = max(dot(n, normalize(vec3(0.55, 0.75, 0.35))), 0.0);
-  float body = (0.05 + 0.34*key*key)*scan;
+  float body = (0.08 + 0.5*key*key)*scan;
   float edge = exp(-(uRise - y)*6.0);
-  float a = body + rim*2.1 + sweep*0.35 + edge*2.0;
+  float a = body + rim*2.4 + sweep*0.35 + edge*2.0;
   vec3 c = mix(uColor, uCore, clamp(rim*0.6 + key*0.25 + edge*0.6, 0.0, 0.9));
   gl_FragColor = vec4(c*a*1.3*uAlpha, clamp(0.93 + rim*0.05, 0.0, 0.98)*uAlpha);
 }`;

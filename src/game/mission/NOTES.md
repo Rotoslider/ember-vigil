@@ -1,3 +1,4 @@
 # game-mission: running log
-Done: stats/hud/camera/outcome/paths/input/autoplay/session/index written, typecheck clean; dev/session.html boots, intro + framing OK.
-In progress: interaction test by synthetic pointer events, full run to the end, checkpoint rewind, unit tests, README.
+Done: everything in the brief; see README.md. Verified by synthetic pointer/key events (place, shift-place, refuse, select,
+cancel, aim-drag, pause, rewind), bot victory → debrief, defeat, settings freeze, dispose.
+Not measured: 4K / 300 enemies frame time (the machine was shared with heavy jobs).

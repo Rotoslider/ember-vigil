@@ -1,0 +1,53 @@
+# src/game/mission: the mission session
+
+`createMissionSession(services, launch, hooks?) → Promise<MissionSession>` (contracts in `src/game/types.ts`) turns a
+`MissionLaunch` into a running battle and resolves `session.finished` with a `MissionOutcome`.
+
+```ts
+const session = await createMissionSession(services, launch, { onProgress, modules: [createDirectorModule, createCommsModule] });
+ui.screen.value = 'mission';                 // the battle is frozen until this is the visible screen
+const outcome = await session.finished;      // victory | defeat | quit; never rejects
+session.dispose();                           // the battlefield keeps rendering behind the debrief until you call this
+```
+
+What the caller must know
+- **Who updates what**: while a session is alive it calls `world.update` and `services.vfx.update` (with game time, so
+  effects follow pause and speed). The app keeps updating `materials`, and must NOT call `vfx.update` itself during a mission.
+- **Frozen when not looking**: any screen other than `mission`, or an open pause menu, stops the sim.
+- `session.commands` is mutated by `registerCommands`; look methods up when called (`session.commands.talk(true)`),
+  do not copy them at start.
+- `createMissionSession` rejects if the world or view cannot be built (everything is torn down first).
+- The session computes `debrief.unlocked` (towers, abilities, insight) but never writes the profile.
+- For an endless launch (`waveCount: 0`) the only endings are defeat and quit, so medal and insight are always none/0.
+
+## Files
+| File | Role |
+|---|---|
+| `session.ts` | boot, frame loop, commands, checkpoints, environment events, modules, ending |
+| `hud.ts` | `HudState` at 10 Hz (plus right after commands), alerts, comms log, `HudController`; hotkey tables |
+| `input.ts` | canvas pointer input → `InteractionState`, fallback keyboard layer |
+| `stats.ts`, `paths.ts`, `camera.ts`, `outcome.ts` | pure helpers: stat rows and refusal texts, route direction, framing, result + debrief |
+| `autoplay.ts` | `createAutoplay(sim)`: bot used by `?autoplay=1` (any page) and the tests |
+
+## Behaviour
+- **Frame order**: sim steps (30 Hz × speed, at most 16 per frame) → drain events → input hover → session reactions →
+  `view.frame` → world → vfx → modules (`onEvents`, `update`) → HUD.
+- **Input**: left click places (Shift keeps placing, Shift-drag paints), selects, or fires the aimed ability. Orbital Lance:
+  press-drag sets the direction, otherwise it follows the nearest route. Recall Pulse needs no aim and is refused when no
+  core is loose. Right click without a drag, or Esc, cancels.
+- **Keys**: the HUD owns the hotkeys. Esc is taken in the capture phase only while there is something to cancel; every other
+  key is handled here only if nobody called `preventDefault()`.
+- **Checkpoints**: snapshot in the tick a wave starts, last 3 kept. Rewinding pauses the game so the player can rebuild.
+  Rewinding again within 3 mission seconds goes one checkpoint further back.
+- **Intel**: `setPreview`/`setIntent` hold until the next `waveStart`. The sim's own preview is shown when there are no modules,
+  or if modules publish nothing for 6 s.
+- **Alerts**: core taken/lost and boss alerts come from the comms module; the session raises them only without modules.
+- **Environment**: `envEvents` are applied when their 0-based wave starts and recomputed on rewind. The Night Raid mutator is applied here.
+- **Ending**: 4.5 s slow-motion orbit of the Hearth, in parallel with the modules' `onEnd` (10 s limit).
+
+## Dev
+`/dev/session.html?mission=sample&diff=warden&speed=4`: real UI, HUD and session on a sample map (params in `src/dev/session.ts`;
+`mock=1` attaches a fake module, `autoplay=1` lets the bot play). `window.__game = { session, sim, view, world }`.
+Tests: `npx vitest run src/game/mission`.
+
+Stubbed: `askAdvisor` and `talk` only say that the channel is offline until a module registers them.

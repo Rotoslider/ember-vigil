@@ -26,9 +26,12 @@ export function Tech(): VNode {
   const tech = state.tech.value;
   const trees = useMemo(() => BRANCH.map((b) => ({ ...b, nodes: place(tech.filter((t) => t.branch === b.id)) })), [tech]);
   const stateOf = (t: TechDef): NodeState => prof.tech.includes(t.id) ? 'owned' : !(t.requires ?? []).every((r) => prof.tech.includes(r)) ? 'locked' : prof.insight < t.cost ? 'poor' : 'ready';
-  const [sel, setSel] = useState<string | null>(() => tech.find((t) => stateOf(t) === 'ready')?.id ?? tech[0]?.id ?? null);
+  const [picked, setSel] = useState<string | null>(null);
   const [just, setJust] = useState<string | null>(null);
-  const cur = tech.find((t) => t.id === sel) ?? null;
+  // the table may arrive after the screen, so always resolve to a node that exists
+  const [first] = useState(() => tech.find((t) => stateOf(t) === 'ready')?.id);
+  const cur = tech.find((t) => t.id === (picked ?? first)) ?? tech.find((t) => stateOf(t) === 'ready') ?? tech[0] ?? null;
+  const sel = cur?.id ?? null;
   const cs = cur ? stateOf(cur) : 'locked';
   const tone = BRANCH.find((b) => b.id === cur?.branch)?.tone ?? 'cyan';
   const missing = (cur?.requires ?? []).filter((r) => !prof.tech.includes(r)).map((r) => tech.find((t) => t.id === r)?.name ?? r);
@@ -40,7 +43,7 @@ export function Tech(): VNode {
     setJust(cur.id);
   };
   useSpatialNav();
-  usePrimaryKey(buy, !!cur);
+  usePrimaryKey(buy);
   return (
     <ScreenShell title="Tech" kicker="Research" veil="heavy" onBack={() => cmd.goto('title')}
       aside={<div class="ev-tech__bank"><Icon name="insight" size={2} /><b class="ev-t-num"><NumberTicker value={prof.insight} flash /></b><span>Insight<small>Earned by holding Hearths</small></span></div>}

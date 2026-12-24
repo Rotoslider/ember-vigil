@@ -4,7 +4,7 @@ import type { FxHandle, SfxLoopHandle } from '../../core/engine';
 import { clamp01, damp, smoothstep } from '../../core/util';
 import type { CoreState, SimEvent } from '../../sim';
 import type { FrameInfo } from '../types';
-import { COL, lerpPos, type ActorShared } from './common';
+import { COL, type ActorShared } from './common';
 import { GLOW, MARK } from './fxGlow';
 import type { RigBatch } from './rig';
 
@@ -32,6 +32,10 @@ interface CoreView {
   drawn: boolean;
   lostT: number;
   exit: THREE.Vector3;
+  /** Sim tick last sampled, position then, and position one tick earlier. */
+  tick: number;
+  cur: THREE.Vector3;
+  prev: THREE.Vector3;
 }
 
 export class CoreActors {
@@ -65,6 +69,7 @@ export class CoreActors {
       v = {
         id: c.id, pos: new THREE.Vector3(), off: new THREE.Vector3(), mode: 'none', key: '', idle: null, trail: null, hum: null,
         scale: 1, spin: c.id * 3.7, seed: (c.id * 0.618) % 1, t: 0, sparkT: 0, drawn: false, lostT: -1, exit: new THREE.Vector3(),
+        tick: -1, cur: new THREE.Vector3(), prev: new THREE.Vector3(),
       };
       this.views.set(c.id, v);
     }
@@ -145,7 +150,22 @@ export class CoreActors {
     if (!home && this.hearthHum) { this.hearthHum.stop(1.5); this.hearthHum = null; }
   }
 
+  /**
+   * The sim does not maintain CoreState.px/py/pz, so derive the previous tick's position here
+   * (several ticks can pass between frames at high game speed).
+   */
+  private sample(c: CoreState, v: CoreView): void {
+    const tick = this.sh.ctx.sim.state.tick, n = tick - v.tick;
+    if (n === 0) return;
+    this.s.set(c.x, c.y, c.z);
+    if (v.tick < 0 || n < 0 || this.s.distanceToSquared(v.cur) > 64) v.prev.copy(this.s);
+    else v.prev.copy(this.s).lerp(v.cur, 1 / n);
+    v.cur.copy(this.s);
+    v.tick = tick;
+  }
+
   private updateCore(c: CoreState, v: CoreView, f: FrameInfo): void {
+    this.sample(c, v);
     const { ctx, glow, marks } = this.sh;
     const gdt = f.gameDt;
     const target = this.a;
@@ -160,20 +180,20 @@ export class CoreActors {
         decay = 3.2; wantScale = 0.92;
         break;
       case 'carried':
-        if (!ctx.query.enemies.anchor(c.carrierId, 'core_anchor', target, c.carryIdx)) lerpPos(c, f.alpha, target);
+        if (!ctx.query.enemies.anchor(c.carrierId, 'core_anchor', target, c.carryIdx)) target.lerpVectors(v.prev, v.cur, f.alpha);
         decay = 8; wantScale = 1.05; spinRate = 2.2; glowGain = 1.15;
         break;
       case 'dropped':
-        lerpPos(c, f.alpha, target);
+        target.lerpVectors(v.prev, v.cur, f.alpha);
         target.y += bob * 1.6;
         break;
       case 'towed':
-        lerpPos(c, f.alpha, target);
+        target.lerpVectors(v.prev, v.cur, f.alpha);
         target.y += bob * 0.7;
         spinRate = 1.8;
         break;
       default:
-        lerpPos(c, f.alpha, target);
+        target.lerpVectors(v.prev, v.cur, f.alpha);
         target.y += bob * 1.4;
         spinRate = c.rushing ? 5 : 1.9;
     }
@@ -203,6 +223,7 @@ export class CoreActors {
     v.trail?.setPosition?.(v.pos);
     v.hum?.setPosition(v.pos);
     if (c.state === 'dropped') v.idle?.setIntensity?.(0.35 + 0.7 * pulse);
+    else if (c.state === 'carried') v.idle?.setIntensity?.(0.3); // let the carrier stay readable
 
     // halo: visible from any zoom; loose cores keep a much larger minimum size and shine through cover
     this.col.copy(COL.ember);
@@ -210,7 +231,7 @@ export class CoreActors {
     else if (c.state === 'carried') this.col.lerp(COL.magenta, 0.12 + 0.12 * Math.sin(f.time * 7));
     if (loose) {
       const urgent = c.state === 'dropped' ? 1 + pulse * 0.6 : 1;
-      glow.add(GLOW.halo, v.pos, 3.6 * urgent, this.col, 1.5 * urgent, 30, 0.45, v.seed);
+      glow.add(GLOW.halo, v.pos, (c.state === 'carried' ? 2.6 : 3.6) * urgent, this.col, 1.4 * urgent, 30, 0.45, v.seed);
       glow.add(GLOW.star, v.pos, 2.3 * urgent, COL.emberHot, c.rushing ? 1.5 : 0.7, 20, 0.2, v.seed);
       const gy = ctx.world.heightAt(v.pos.x, v.pos.z);
       const near = clamp01(1.4 - (v.pos.y - gy) / 6);
@@ -218,7 +239,7 @@ export class CoreActors {
         marks.disc(MARK.alarm, v.pos.x, gy, v.pos.z, 4.4, this.col, 1.7, beat);
         glow.add(GLOW.ring, v.pos, 0.9 + beat * 1.9, this.col, (1 - beat) * 0.9, 18 + beat * 26, 0.6);
       } else {
-        marks.disc(MARK.glow, v.pos.x, gy, v.pos.z, c.rushing ? 6 : 4.6, COL.ember, 1.5 * near);
+        marks.disc(MARK.glow, v.pos.x, gy, v.pos.z, c.rushing ? 6 : 4.6, COL.ember, (c.state === 'carried' ? 0.7 : 1.2) * near);
         if (c.state !== 'carried') marks.disc(MARK.ring, v.pos.x, gy, v.pos.z, 1.25 + 0.12 * Math.sin(f.time * 4), COL.ember, 1.1, 0.05);
       }
     } else {
@@ -280,7 +301,7 @@ export class CoreActors {
       v.idle?.stop();
       v.idle = mode === 'none' ? null : vfx.loop('core_idle', v.pos, mode === 'home' ? { scale: 0.6 } : { scale: 1 });
       // twelve cores share the Hearth: keep each one's particles and light modest
-      v.idle?.setIntensity?.(mode === 'home' ? 0.4 : 0.6);
+      v.idle?.setIntensity?.(mode === 'home' ? 0.4 : 0.5);
     }
     v.trail?.stop();
     v.trail = mode === 'trail' ? vfx.loop('core_trail', v.pos, { scale: 1.15 })

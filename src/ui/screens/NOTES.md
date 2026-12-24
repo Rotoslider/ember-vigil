@@ -1,4 +1,3 @@
-# ui-menus — running log
-Plan: shared parts (parts/) → Title, Boot, Debrief → Campaign, Briefing → Skirmish, Tech, Codex → Settings, Expansions, Loading, Credits.
-Done: parts/, Title, Boot, Debrief, Campaign, Briefing, Skirmish (screenshotted at 1080p).
-In progress: Tech, Codex, Settings, Expansions, Loading, Credits. Then: 4K pass, fresh/offline variants, keyboard check, README.
+# ui-menus: running log
+Done: all 12 screens and parts/, unit tests, README. Driven in Chrome with real keyboard and mouse; checked for overflow at 1920x1080, 3840x2160, 2560x1080 and 1280x800 with the real tech and mutator tables.
+Next (optional): gamepad buttons, spoken-line sync once the bridge says who is talking, biome-tinted loading once LoadingState carries a biome.

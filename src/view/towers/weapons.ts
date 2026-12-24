@@ -67,6 +67,15 @@ export class Weapons {
     if (!id || !this.ctx.query.enemies.anchor(id, 'hit_center', out)) out.set(x, y, z);
   }
 
+  /** Hit point of a live unit; falls back to the sim position when the enemy view has no model for it. */
+  private locate(id: number, out: THREE.Vector3): boolean {
+    if (!id) return false;
+    if (this.ctx.query.enemies.anchor(id, 'hit_center', out)) return true;
+    const es = this.ctx.sim.state.enemies;
+    for (let i = 0; i < es.length; i++) if (es[i].id === id) { out.set(es[i].x, es[i].y + es[i].radius, es[i].z); return true; }
+    return false;
+  }
+
   // ───────────────────────────────────────────────────────── events
   fire(v: TowerView, e: SimEventOf<'towerFire'>): void {
     const w = v.weapon, color = TOWERS[e.kind].color;
@@ -201,7 +210,7 @@ export class Weapons {
     A.set(e.x, Math.max(e.y, v.y + 1), e.z);
     this.burst('impact_energy', A, 1.3, UP, TOWERS.dronebay.color);
     this.ctx.vfx.shockwave(A, 1.8, { color: TOWERS.dronebay.color, duration: 0.35, distortion: 0.4 });
-    this.sfx('drone_launch', A, 0.9);
+    // the launch sound belongs to the drone itself (view/actors)
   }
 
   jammed(v: TowerView): void {
@@ -269,7 +278,7 @@ export class Weapons {
 
   private beam(v: TowerView, t: TowerState, on: boolean, dt: number): void {
     const w = v.weapon, vfx = this.ctx.vfx, color = TOWERS.lance.color;
-    const seen = on && this.ctx.query.enemies.anchor(t.targetId, 'hit_center', B);
+    const seen = on && this.locate(t.targetId, B);
     w.hold = seen ? 0.1 : w.hold - dt;
     if (w.hold <= 0) { if (w.beam) this.stop(v, 0.12); return; }
     if (!seen) return; // keep the last frame's beam through a one-tick target switch
@@ -364,11 +373,10 @@ export class Weapons {
       this.sfx('beacon_ping', A, 0.7);
     }
     // marker beams: painted units, nearest first; the set is refreshed a few times a second
-    const q = this.ctx.query.enemies;
     const marks = (w.marks ??= []);
     for (let i = marks.length - 1; i >= 0; i--) {
       const m = marks[i];
-      if (q.anchor(m.id, 'hit_center', B) && Math.hypot(B.x - v.x, B.z - v.z) <= t.range + 1) m.beam.set(A, B, 0.34 + 0.1 * Math.sin(this.now * 7 + m.id));
+      if (this.locate(m.id, B) && Math.hypot(B.x - v.x, B.z - v.z) <= t.range + 1) m.beam.set(A, B, 0.34 + 0.1 * Math.sin(this.now * 7 + m.id));
       else { m.beam.stop(); marks.splice(i, 1); this.marks--; }
     }
     w.aux -= dt;
@@ -382,7 +390,7 @@ export class Weapons {
         if (d >= bd || marks.some((m) => m.id === e.id)) continue;
         bd = d; best = e.id;
       }
-      if (!best || !q.anchor(best, 'hit_center', B)) break;
+      if (!best || !this.locate(best, B)) break;
       marks.push({ id: best, beam: this.ctx.vfx.beam('shield_link', A, B, { color: TOWERS.beacon.color, width: 0.11 }) });
       this.marks++;
       this.burst('impact_energy', B, 0.6, UP, TOWERS.beacon.color);

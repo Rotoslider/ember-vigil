@@ -1,0 +1,31 @@
+# Menu screens
+
+Every screen outside a mission, on top of the VIGIL OS library (`../README.md`). `index.ts` exports `SCREENS` (screen id → component) and the components; `App.tsx` routes to them.
+
+| Screen | Notes |
+|---|---|
+| `Boot` | Self-test with AI status, logo ignition. Any key or click goes to the title (the gesture unlocks audio). |
+| `Title` | Logotype, continue card (first unwon mission), menu, profile, rotating nemesis memories. |
+| `Campaign` | Sector map: chapters are placed automatically for any count, stations along a route. Click a station, pick a difficulty, Enter opens the briefing. |
+| `Briefing` | One speaker at a time. Moves on when the line had time to be read **and** `voiceLevel` was silent for 0.9 s (14 s cap). Space or click: finish the line, then next. |
+| `Skirmish` | Builds a `SkirmishConfig`, kept while the page lives. `R` rolls a seed. `prompt` is sent only for ATLAS maps. |
+| `Expansions` | Commission desk and `origin: 'atlas'` campaigns. While it waits it shows `state.loading` progress and log. |
+| `Tech` | Tree laid out from `requires` (`parts/techLayout.ts`), four branches. Select, then Enter researches. |
+| `Codex` | Text from `src/content`, numbers from `src/data`, unlocks from `profile.codex` + `unlockedTowers`. Q/E switch tabs. |
+| `Settings` | Every `Settings` field, live AI status, defaults, profile reset behind a confirm. |
+| `Loading` | Contours revealed by `progress`. Green with ATLAS when `log` has lines, amber without. |
+| `Debrief` | Medal ceremony, score, tower table, chorus log, nemesis note, unlocks. |
+| `Credits` | |
+
+## parts/
+- `Logo` (`width` rem, `ignite`), `EmberCore`, `EmberField` (sparks, optional `burst`), `Planet` (CPU-painted once per biome, cached), `MapPreview` (schematic of any `MapDef`; "Survey pending" when it has no cells).
+- `meta.ts`: biome and difficulty presentation, mission status, medals. `menuMemory` keeps the chosen difficulty and mission between screens.
+- `nav.ts`: `useSpatialNav()` moves focus with the arrows. `usePrimaryKey(fn)` binds Enter to the main action unless the focus was placed by keyboard. Do not use `:focus-visible` for that: Chrome turns it on for a mouse-focused button as soon as a key goes down.
+
+## Rules learned
+- A `ScrollArea` directly inside a Panel is bounded by a rule in `screens.css`. Test lists with the real tables (`src/data`), the mock ones are short.
+- Data imports are limited to pure modules: `src/data`, `src/content`. No sim, three.js or audio.
+- State changes from `onFrame` must fire once: frames keep coming until the re-render lands.
+
+## Check
+`npx vitest run src/ui` and `/dev/ui.html?screen=<name>[&state=fresh|offline|defeat|mission][&bg=world]`.

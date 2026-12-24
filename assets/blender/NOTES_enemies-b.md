@@ -1,0 +1,1 @@
+- **enemy_warder** done (17.8k tris): tuning fork + spin_node resonator (fx_main) over a broad carapace, pauldrons, core cradle behind the fork. Shared helpers in enemies/_enemies_b_kit.py (curve_loft, crystal_beam, bipyramid, chain, polar_shell).

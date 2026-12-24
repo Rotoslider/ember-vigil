@@ -24,3 +24,7 @@
 .ev-map__scan { position: absolute; inset: 0; overflow: hidden; }
 .ev-map__scan::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 18%; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bio, var(--tone)) 16%, transparent) 96%, color-mix(in srgb, var(--bio-hi, var(--tone-hi)) 45%, transparent)); animation: ev-map-scan 6.5s linear infinite; }
 @keyframes ev-map-scan { from { transform: translateY(-110%); } to { transform: translateY(660%); } }
+
+/* A ScrollArea that is a panel's body needs a bounded height, or long lists run past the panel. */
+.ev-screen .ev-panel__body:has(> .ev-scroll) { display: flex; flex-direction: column; }
+.ev-screen .ev-panel__body > .ev-scroll { flex: 1 1 auto; min-height: 0; height: auto; }

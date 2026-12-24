@@ -49,7 +49,7 @@ export interface MissionLaunch {
 export type MissionCommands = Pick<
   UiCommands,
   | 'selectBuild' | 'upgradeSelected' | 'sellSelected' | 'setTargeting' | 'deselect' | 'aimAbility' | 'setSpeed'
-  | 'togglePause' | 'setPauseMenu' | 'callNextWave' | 'rewindCheckpoint' | 'askAdvisor' | 'talk' | 'focusHearth'
+  | 'togglePause' | 'setPauseMenu' | 'callNextWave' | 'rewindCheckpoint' | 'askAdvisor' | 'talk' | 'focusHearth' | 'focusCore'
 >;
 
 /** HUD helpers modules use instead of writing the hud signal themselves. */

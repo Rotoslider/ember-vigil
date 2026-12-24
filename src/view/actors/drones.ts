@@ -141,7 +141,7 @@ void main(){
 
       if (gdt > 0) {
         // critically damped spring: smooth take-offs, overshoot-free stops
-        const w = docked ? 5 : 11;
+        const w = docked ? 5 : towing ? 22 : 11; // a towing drone must stay over its core
         const dt = Math.min(gdt, 0.1), ex = Math.exp(-w * dt);
         for (let k = 0; k < 3; k++) {
           const x0 = v.pos.getComponent(k) - target.getComponent(k), v0 = v.vel.getComponent(k);
