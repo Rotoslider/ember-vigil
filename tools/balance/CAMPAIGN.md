@@ -1,54 +1,75 @@
 # The campaign ladder
 
-> **Stale for Nightmare.** After this table was measured, Nightmare enemy hull went from 1.65 to 1.75 and the
-> chapter designers began a second tuning pass. The final ladder replaces this file when they finish.
-
-Measured 2026-12-23 with the harness that plays what the game plays: the missions' own `directorMode` through the game's planner,
-LLM off, no tech perks, 8 seeds a cell (520 runs). Repeat it with
+Measured 2026-12-24, after the second tuning pass of all five chapters, with Nightmare hull at 1.75 and the simulation as fixed by
+the code review (Beacon mark independent of build order, Mortar leads its target, Shades re-cloak). The harness plays what the game
+plays: each mission's own `directorMode` through the game's planner, LLM off, no tech perks. 16 seeds a cell on **seeds 65 to 80, which
+no designer tuned on** (1,040 runs, 19 minutes on five threads). Repeat it with
 
 ```
-npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 8 --bosses --json out.json
+npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 16 --seed0 65 --bosses --json out.json
 npx tsx tools/balance/report.ts out.json
 ```
 
 **met** / **high** / **low** compare the player's result with the target: *high* means the mission is too easy at that row, *low* too hard.
-Each cell shows wins, then cores kept. "About 60% kept" on Veteran is read as 50 to 70%. One win is 12 points at 8 seeds, so a single
-win off target means little; the cores are the steadier number.
+Each cell shows wins, then cores kept. One win is 6 points at 16 seeds, so a cell one or two games off its band says little; the bottom
+row and the cores are the steadier numbers.
 
 | mission | Recruit, novice | Warden, competent | Veteran, competent | Nightmare, competent | Nightmare, expert |
 |---|---|---|---|---|---|
 | *target* | *wins ≥ 95%, kept ≥ 70%* | *wins ≥ 95%, kept 80 to 95%* | *wins 75 to 90%, kept 50 to 70%* | *wins < 50%* | *wins 60 to 80%, kept < 50%* |
-| c1m1 (script) | 8/8 met, 100% met | 8/8 met, 100% **high** | 8/8 **high**, 100% **high** | 8/8 **high**, 97% | 8/8 **high**, 100% **high** |
-| c1m2 (script) | 8/8 met, 100% met | 8/8 met, 100% **high** | 7/8 met, 88% **high** | 1/8 met, 13% | 7/8 **high**, 47% met |
-| c1m3 (script) | 8/8 met, 99% met | 8/8 met, 84% met | 7/8 met, 49% **low** | 0/8 met, 0% | 7/8 **high**, 54% **high** |
-| c2m1 (adaptive) | 8/8 met, 100% met | 8/8 met, 100% **high** | 8/8 **high**, 85% **high** | 2/8 met, 6% | 8/8 **high**, 75% **high** |
-| c2m2 (adaptive) | 8/8 met, 89% met | 8/8 met, 100% **high** | 8/8 **high**, 97% **high** | 5/8 **high**, 53% | 7/8 **high**, 66% **high** |
-| c2m3 (adaptive) | 8/8 met, 97% met | 8/8 met, 100% **high** | 7/8 met, 69% met | 4/8 **high**, 25% | 8/8 **high**, 69% **high** |
-| c3m1 (adaptive) | 8/8 met, 93% met | 8/8 met, 100% **high** | 8/8 **high**, 78% **high** | 0/8 met, 0% | 8/8 **high**, 73% **high** |
-| c3m2 (adaptive) | 7/8 **low**, 61% **low** | 8/8 met, 100% **high** | 8/8 **high**, 74% **high** | 5/8 **high**, 17% | 8/8 **high**, 84% **high** |
-| c3m3 (adaptive) | 7/8 **low**, 79% met | 8/8 met, 91% met | 6/8 met, 42% **low** | 3/8 met, 11% | 8/8 **high**, 45% met |
-| c4m1 (adaptive) | 8/8 met, 96% met | 8/8 met, 98% **high** | 7/8 met, 73% **high** | 2/8 met, 16% | 3/8 **low**, 14% met |
-| c4m2 (adaptive) | 8/8 met, 85% met | 8/8 met, 92% met | 7/8 met, 45% **low** | 2/8 met, 9% | 2/8 **low**, 11% met |
-| c4m3 (adaptive) | 8/8 met, 59% **low** | 8/8 met, 79% **low** | 8/8 **high**, 56% met | 2/8 met, 4% | 6/8 met, 39% met |
-| c5m1 (unbound) | 8/8 met, 78% met | 8/8 met, 94% met | 6/8 met, 26% **low** | 1/8 met, 2% | 6/8 met, 40% met |
-| all | 98% wins, 87% kept | 100% wins, 95% kept | 91% wins, 68% kept | 34% wins, 19% kept | 83% wins, 55% kept |
+| c1m1 (script) | 16/16 met, 100% met | 16/16 met, 100% **high** | 12/16 met, 64% met | 0/16 met, 0% | 12/16 met, 63% **high** |
+| c1m2 (script) | 16/16 met, 100% met | 16/16 met, 100% **high** | 15/16 **high**, 78% **high** | 4/16 met, 10% | 8/16 **low**, 41% met |
+| c1m3 (script) | 16/16 met, 99% met | 16/16 met, 89% met | 10/16 **low**, 31% **low** | 0/16 met, 0% | 11/16 met, 26% met |
+| c2m1 (adaptive) | 16/16 met, 98% met | 16/16 met, 86% met | 13/16 met, 51% met | 1/16 met, 1% | 13/16 **high**, 45% met |
+| c2m2 (adaptive) | 16/16 met, 94% met | 16/16 met, 94% met | 13/16 met, 61% met | 4/16 met, 13% | 10/16 met, 25% met |
+| c2m3 (adaptive) | 16/16 met, 80% met | 16/16 met, 98% **high** | 16/16 **high**, 72% **high** | 5/16 met, 11% | 9/16 **low**, 27% met |
+| c3m1 (adaptive) | 16/16 met, 95% met | 16/16 met, 88% met | 13/16 met, 54% met | 0/16 met, 0% | 15/16 **high**, 60% **high** |
+| c3m2 (adaptive) | 15/16 **low**, 67% **low** | 16/16 met, 99% **high** | 15/16 **high**, 70% **high** | 4/16 met, 6% | 11/16 met, 42% met |
+| c3m3 (adaptive) | 16/16 met, 92% met | 16/16 met, 98% **high** | 16/16 **high**, 54% met | 2/16 met, 2% | 8/16 **low**, 15% met |
+| c4m1 (adaptive) | 16/16 met, 97% met | 16/16 met, 95% **high** | 15/16 **high**, 59% met | 2/16 met, 4% | 5/16 **low**, 13% met |
+| c4m2 (adaptive) | 16/16 met, 81% met | 16/16 met, 95% met | 16/16 **high**, 59% met | 2/16 met, 2% | 7/16 **low**, 19% met |
+| c4m3 (adaptive) | 16/16 met, 70% **low** | 16/16 met, 87% met | 16/16 **high**, 54% met | 1/16 met, 2% | 11/16 met, 33% met |
+| c5m1 (unbound) | 16/16 met, 91% met | 16/16 met, 98% **high** | 15/16 **high**, 48% **low** | 4/16 met, 3% | 10/16 met, 16% met |
+| all | 100% wins, 89% kept | 100% wins, 94% kept | 89% wins, 58% kept | 14% wins, 4% kept | 63% wins, 33% kept |
 
-65 marks met, 41 high (too easy), 11 low (too hard).
+84 marks met, 22 high (too easy), 11 low (too hard).
 
-### What a designer should look at first
+All five difficulty rows meet their targets over the campaign as a whole:
 
-- **Too hard on Nightmare for the expert: c4m1 (3/8) and c4m2 (2/8).** Most of c4m1's losses come before its last waves (12.4 of 14 waves on average).
-- **Too easy on Nightmare for the expert: chapters 2 and 3**, all six missions (7/8 or 8/8). c3m3 already leaves few cores, so there
-  it is the wins only. `minDifficulty: 'nightmare'` groups can now add bite there without touching the other rows.
-- **Warden is flawless for the competent bot in c1m1, c1m2, c2m1, c2m2, c2m3, c3m1 and c3m2** (target: a core or two lost in a third of the games).
-- **Veteran**: c2m2 (97% kept), c2m1, c3m1 and c3m2 are too easy; c3m3, c4m2 and c5m1 keep too few cores (c5m1 26%: the Seraph takes two,
-  the Cantor three, every time).
-- **Recruit**: c3m2 (61%) and c4m3 (59%) cost a novice too many cores. `maxDifficulty: 'recruit'` twins of the heaviest groups, or
-  `minDifficulty: 'warden'` on them, would change that row alone (not tried).
-- c1m1 is flawless on every row, by design of its two enemy kinds.
-- c4m3 on Warden is marked low at 79%; with 24 seeds it is 83%, which is on target.
+| diff      |       bot | runs | wins | cores kept | flawless | waves | towers | upgrades |
+|-----------|-----------|------|------|------------|----------|-------|--------|----------|
+| recruit   |    novice |  208 | 100% |        89% |      66% |  100% |     47 |        7 |
+| warden    | competent |  208 | 100% |        94% |      77% |  100% |     28 |        8 |
+| veteran   | competent |  208 |  89% |        58% |      16% |   99% |     28 |        8 |
+| nightmare | competent |  208 |  14% |         4% |       0% |   79% |     21 |        5 |
+| nightmare |    expert |  208 |  63% |        33% |       8% |   95% |     27 |        7 |
+
+Before the second pass the same rows read 98% / 87%, 100% / 95%, 91% / 68%, 34% / 19% and 83% / 55% (65 met, 41 high, 11 low).
+Nightmare is now what it says: the competent bot loses it and the expert wins about two games in three while keeping a third of the cores.
+
+### What is still off
+
+- **Veteran is won a little too often in the later chapters** (16/16 in c2m3, c3m3, c4m2 and c4m3), while the cores kept there are
+  in band: the mission is won, but it costs. More bite would push the cores below the floor, so this was left.
+- **c1m3 on Veteran swings widely**: 10/16 and 31% kept here, 15/16 and 54% on the designer's seeds 1 to 16. It turns on whether the
+  first single Husk is stopped, which is the lesson of the mission.
+- **Nightmare for the expert is uneven**: c4m1 (5/16) and c4m2 (7/16) are below the band, c3m1 (15/16) above it. The bots hardly ever
+  build a Quake (0 to 0.9 a game), although the c4m1 briefing tells the player to, and Burrowers take most of the cores there: a
+  player who follows the briefing may find chapter 4 easier than this table says.
+- **Warden is close to flawless** for the competent bot in c1m1, c1m2, c2m3, c3m2, c3m3 and c5m1 (98 to 100% kept; the target is a core or
+  two lost in a third of the games). Moving Warden alone needed groups larger than Veteran's in places. If it feels too gentle to a
+  person, the lever is the global step between Warden and Veteran in `src/data/difficulty.ts`, not the waves.
+- **Recruit**: c3m2 (67%) and c4m3 (70%) sit at the floor. In c4m3 the Cantor leaves with three cores in every game, so 73% is the ceiling there.
+- On Nightmare the adaptive director re-spends 57% of a wave and keeps buying a kind once it is introduced, which multiplies Burrowers
+  in chapter 4. A cap per kind on counter-picks would let authors write Burrower waves there without cutting their own groups (not done).
+
+Each mission file's header holds its designer's own table (16 to 32 seeds on seeds 1 to 64) and what each difficulty adds;
+`src/content/missions/authored/NOTES_ch1..5.md` list every change with its reason and what was tried and dropped.
 
 ## With the live LLM director
+
+Measured before the second tuning pass (2026-12-23). During the pass each designer played two or three Veteran games per mission with
+the live director: every one was won, and the waves kept each mission's shape. See the NOTES files for the per-mission numbers.
 
 qwen/qwen4-35b-a3b through the real server, competent bot, two runs at a time. The offline column uses the same seeds (1 to 3).
 
@@ -107,3 +128,41 @@ cores; the bosses still leave with theirs there, so this is probably chance (the
 
 Still open: on Veteran the Cantor of c4m3 and both bosses of c5m1 arrive with 57 to 92% of their hull. No exit length makes up for that; it is a matter of
 the missions (the exit's cover, the escort, what the player can afford by then), not of the rule. With the slow, c2m3 on Warden is flawless in every run.
+
+### After the second tuning pass (seeds 65 to 80, 16 a cell)
+
+`sent` is below 16 where the battle was lost before the boss wave.
+
+| run                      |       boss | sent | died on the way in | reached | died on the way out | left with cores | hull at Hearth | hull at exit | exit s |
+|--------------------------|------------|------|--------------------|---------|---------------------|-----------------|----------------|--------------|--------|
+| c2m3 recruit novice      | Cantor w16 |   16 |                  0 |      16 |                   4 |              12 |            59% |          12% |    174 |
+| c2m3 warden competent    | Cantor w16 |   16 |                  0 |      16 |                  15 |               1 |            51% |          24% |    122 |
+| c2m3 veteran competent   | Cantor w16 |   16 |                  0 |      16 |                   6 |              10 |            60% |          20% |    144 |
+| c2m3 nightmare competent | Cantor w16 |    7 |                  0 |       7 |                   0 |               7 |            76% |          52% |    124 |
+| c2m3 nightmare expert    | Cantor w16 |   12 |                  0 |      12 |                   0 |              12 |            62% |          29% |    134 |
+| c3m3 recruit novice      | Seraph w16 |   16 |                  0 |      16 |                  11 |               5 |            37% |          10% |     52 |
+| c3m3 warden competent    | Seraph w16 |   16 |                  0 |      16 |                  16 |               0 |            28% |            - |      0 |
+| c3m3 veteran competent   | Seraph w16 |   16 |                  0 |      16 |                   0 |              16 |            66% |          15% |     47 |
+| c3m3 nightmare competent | Seraph w16 |    6 |                  0 |       4 |                   0 |               4 |            90% |          61% |     38 |
+| c3m3 nightmare expert    | Seraph w16 |   15 |                  0 |      14 |                   0 |              13 |            83% |          61% |     41 |
+| c4m3 recruit novice      | Cantor w17 |   16 |                  0 |      16 |                   0 |              16 |            63% |          29% |     69 |
+| c4m3 warden competent    | Cantor w17 |   16 |                  0 |      16 |                  10 |               6 |            48% |          13% |     60 |
+| c4m3 veteran competent   | Cantor w17 |   16 |                  0 |      16 |                   0 |              16 |            69% |          28% |     62 |
+| c4m3 nightmare competent | Cantor w17 |    4 |                  0 |       4 |                   0 |               4 |            75% |          56% |     45 |
+| c4m3 nightmare expert    | Cantor w17 |   16 |                  0 |      16 |                   0 |              16 |            75% |          47% |     52 |
+| c5m1 recruit novice      | Seraph w13 |   16 |                  0 |      16 |                  15 |               1 |            76% |          10% |    132 |
+| c5m1 recruit novice      | Cantor w20 |   16 |                  0 |      16 |                  14 |               2 |            31% |          10% |     50 |
+| c5m1 warden competent    | Seraph w13 |   16 |                  0 |      16 |                  16 |               0 |            67% |            - |      0 |
+| c5m1 warden competent    | Cantor w20 |   16 |                  3 |      13 |                  12 |               1 |            18% |           5% |     50 |
+| c5m1 veteran competent   | Seraph w13 |   16 |                  0 |      16 |                   8 |               8 |            92% |          12% |    117 |
+| c5m1 veteran competent   | Seraph w20 |   16 |                  0 |      16 |                  13 |               3 |            94% |          28% |     92 |
+| c5m1 veteran competent   | Cantor w20 |   16 |                  0 |      16 |                   0 |              14 |            56% |          40% |     47 |
+| c5m1 nightmare competent | Seraph w13 |   16 |                  0 |      16 |                   0 |              16 |            98% |          35% |    114 |
+| c5m1 nightmare competent | Seraph w20 |    7 |                  0 |       6 |                   0 |               5 |           100% |          51% |     94 |
+| c5m1 nightmare competent | Cantor w20 |    7 |                  0 |       6 |                   0 |               6 |            80% |          75% |     39 |
+| c5m1 nightmare expert    | Seraph w13 |   16 |                  0 |      16 |                   0 |              16 |            99% |          37% |    114 |
+| c5m1 nightmare expert    | Seraph w20 |   15 |                  0 |      15 |                   6 |               7 |            86% |          25% |     85 |
+| c5m1 nightmare expert    | Cantor w20 |   15 |                  0 |      15 |                   0 |              11 |            82% |          69% |     41 |
+
+On Warden the bosses are now nearly always killed on the way out (c2m3 15 of 16, c3m3 16 of 16, c4m3 10 of 16, c5m1 both). On Veteran the
+Cantor of c4m3 and c5m1 still always leaves; the first Seraph of c5m1 is shot down in half the games since its exit lane was lengthened.
