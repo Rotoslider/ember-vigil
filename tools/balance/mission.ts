@@ -90,6 +90,9 @@ export async function loadMission(spec: string, opts: { waves?: number; standIn?
     director: script.directorMode === 'script' ? 'script' : script.directorMode === 'adaptive' ? 'adaptive' : 'heuristic',
   };
 }
+/** Broad reference set for balance work: the sample map and two generated maps of every archetype. */
+export const STUDY_MISSIONS: string[] = ['sample', ...ARCHETYPES.flatMap((a) => [`gen:${a}:medium:4`, `gen:${a}:medium:21`])];
+
 const MISSION_BIOME: BiomeId[] = ['verdant', 'glacier', 'dunes', 'caldera', 'orbital'];
 
 /** Tech a player plausibly owns when reaching campaign mission `index`: the cheapest perks its Insight buys. */

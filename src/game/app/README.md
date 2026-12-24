@@ -1,0 +1,54 @@
+# src/game/app: the application shell
+
+`startApp()` (called by `src/main.ts`) boots every service, owns the `UiBridge` and moves between menus, loading, missions
+and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in through `src/game/comms` when that module exists.
+
+## Files
+| File | Role |
+|---|---|
+| `app.ts` | boot order, the stage, navigation, launching, every `UiCommand`, `window.__app` |
+| `campaign.ts` | core campaign from scripts: authored map + waves, else generated; unlock rules; briefing data |
+| `skirmish.ts` | `SkirmishConfig` → `MissionLaunch` |
+| `expansions.ts` | ATLAS outline → maps → waves → `CampaignDef`; store `expansions/<id>` |
+| `progress.ts` | what a result does to the profile, tech purchases (pure) |
+| `persist.ts` | profile and settings: defaults, sanitizing, migrations, debounced saving, in-memory store |
+| `backdrop.ts`, `quiet.ts` | the menu vista: next mission's station with a real, silent, bot-played battle |
+| `warmup.ts` | shader compilation behind the curtain, constant light count, geometry clean-up |
+| `loading.ts`, `narrator.ts`, `curtain.ts` | loading screen feed, menu voices, curtain and last-resort notice |
+| `params.ts`, `rehearsal.ts` | URL parameters; a debrief without playing |
+
+## Flow
+- UI first: the boot screen is mounted before settings, renderer and audio exist. `ready` resolves when everything does.
+- **The stage** (`onStage`): all building and tearing down of worlds is serialised, with the canvas covered and the render loop
+  stopped. `flow` is a counter; slow work compares it before every step and throws its result away if the player went elsewhere.
+- Launch: loading screen → resolve the launch (ATLAS may take 15 s) → `createMissionSession` → warm up → 8 frames → mission.
+  An error, or 150 s without a result, shows "Deployment aborted" for 3 s and returns to the screen it came from.
+- After victory or defeat the battlefield stays behind the debrief until the player leaves it.
+- `settings`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
+- While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
+
+## Rules
+- **Authored missions**: `src/content/missions/authored/<id>.ts` exporting `map` and `waves` is picked up by file name. An invalid
+  map is logged and replaced by a generated one, together with its waves.
+- **Difficulty** is applied by the sim. Every script here is generated for `warden`.
+- **Skirmish arsenal**: Sentry, Scorch, Lance, Stasis, Mortar, Javelin and Recall Pulse, plus whatever the campaign unlocked. Shades
+  and Burrowers stay away until Beacon and Quake are owned. Expansions bring their own lists and unlock nothing elsewhere.
+- Campaign replays keep the mission's own tower list.
+- Leaving a mission records kills and time but no defeat. An endless run counts as a skirmish however it ends.
+- Unlocks of won missions are applied again on every load, so campaign changes reach old profiles.
+
+## URL parameters
+`mission=c1m1` · `diff=recruit|warden|veteran|nightmare` · `speed=1|2|4|8` · `seed=n` · `autoplay=1` (bot) ·
+`skirmish=1` with `biome size waves source=procedural|atlas director=adaptive|unbound mutators=a,b prompt` ·
+`screen=title|campaign|skirmish|expansions|tech|codex|settings|credits|briefing|debrief` (`result=defeat`) · `nointro=1` ·
+`save=0` (**use this in automation**: nothing is written to the real profile) · `unlock=all` (also unsaved) ·
+`vista=battle|quiet|none` · `background=1` (no pause when hidden) · `shaderlog=1` (shader errors are silent without it).
+
+`window.__ready` is set when the first screen, vista or mission is up. `window.__app` has `services`, `bridge`, `state`, `commands`,
+`session`, `backdrop` and `rehearse(missionId, won)`.
+
+## Check
+`npx vitest run src/game/app`, and
+`node tools/shot.mjs "/?save=0&mission=c1m1&speed=4&autoplay=1" out.png --timeout 90000`.
+
+Not measured: frame rate on an idle machine. Not here: gamepad, daily seed.

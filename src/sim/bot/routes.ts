@@ -3,7 +3,7 @@
  * path previews; the small path-finder here only answers "what if I blocked these cells?" (mazing),
  * the way a player pictures it before placing a tower.
  */
-import { CELL, cellAt, levelAt } from '../../core/types';
+import { CELL, cellAt, isWalkableChar, levelAt } from '../../core/types';
 import type { MapDef } from '../../core/types';
 import { ENEMIES } from '../../data';
 import type { Sim } from '../sim';
@@ -127,6 +127,16 @@ export class PathSketch {
     return sum;
   }
 
+  /** Cells the entrances' routes use with `blocked` in place. */
+  walkCells(blocked: Uint8Array): number[] {
+    this.flood(this.hearth, blocked);
+    const out: number[] = [];
+    for (const e of this.map.entrances) {
+      for (let c = e.z * this.w + e.x, guard = 0; c >= 0 && guard <= this.w * this.h; c = this.next[c], guard++) out.push(c);
+    }
+    return out;
+  }
+
   /** Routes with `blocked` in place (call after a finite length()). */
   routes(blocked: Uint8Array): Routes {
     const { map, w } = this;
@@ -184,61 +194,65 @@ export class PathSketch {
 /** A set of floor cells that, once all built on, force a long detour. */
 export interface MazePlan { cells: number[]; before: number; after: number }
 
+const WALL_LENGTHS = [1, 2, 4, 6];
+
 /**
- * Look for a wall pattern on the open floor: combs of parallel walls with alternating gaps, both
- * orientations, several spacings and offsets, per connected patch of floor. Returns the pattern with
- * the most added walk per tower, or null when the floor cannot lengthen the route worthwhile.
+ * Look for walls on the open floor that lengthen the walk. Greedy, like a player thinks: put a straight wall
+ * across the current route, see where they would go now, put the next wall there. Every step keeps the wall
+ * with the most added walk per tower; the plan ends when walls stop paying or `maxCells` are used.
  */
 export function planMaze(map: MapDef, sketch: PathSketch, blockedNow: Uint8Array, maxCells: number): MazePlan | null {
   const w = map.width;
   const before = sketch.length(blockedNow);
   if (!(before < Infinity)) return null;
-  let best: MazePlan | null = null;
-  let bestScore = 0;
-  const blocked = new Uint8Array(blockedNow.length);
-  for (const patch of floorPatches(map)) {
-    let x0 = Infinity, x1 = -1, z0 = Infinity, z1 = -1;
-    for (const c of patch) {
-      const x = c % w;
-      const z = (c / w) | 0;
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
-    }
-    const inPatch = new Set(patch);
-    for (const vertical of [true, false]) {
-      const a0 = vertical ? x0 : z0;
-      const a1 = vertical ? x1 : z1;
-      for (const pitch of [2, 3]) {
-        for (let off = 0; off < pitch; off++) {
-          for (const flip of [0, 1]) {
-            const cells: number[] = [];
-            let row = 0;
-            for (let a = a0 + off; a <= a1; a += pitch, row++) {
-              const line = patch.filter((c) => (vertical ? c % w : (c / w) | 0) === a).sort((p, q) => p - q);
-              if (line.length < 2) continue;
-              const gapAtStart = (row + flip) % 2 === 0;
-              // the gap is a cell of the patch at one end; the rest of the line is wall
-              for (let i = 0; i < line.length; i++) {
-                if (gapAtStart ? i === 0 : i === line.length - 1) continue;
-                cells.push(line[i]);
-              }
-            }
-            const todo = cells.filter((c) => inPatch.has(c) && !blockedNow[c]);
-            if (!todo.length || todo.length > maxCells) continue;
-            blocked.set(blockedNow);
-            for (const c of todo) blocked[c] = 1;
+  const blocked = new Uint8Array(blockedNow);
+  const isFloor = (x: number, z: number): boolean => cellAt(map, x, z) === 'o' && !blocked[z * w + x] && !isRampFoot(map, x, z);
+  const cells: number[] = [];
+  let now = before;
+  while (cells.length < maxCells) {
+    let best: number[] | null = null;
+    let bestGain = 0;
+    let bestAfter = 0;
+    const tried = new Set<string>();
+    for (const c of new Set(sketch.walkCells(blocked))) {
+      const cx = c % w;
+      const cz = (c / w) | 0;
+      if (!isFloor(cx, cz)) continue;
+      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+        for (const len of WALL_LENGTHS) {
+          if (cells.length + len > maxCells) continue;
+          for (let back = 0; back < len; back += len > 2 ? 2 : 1) {
+            const x0 = cx - dx * back;
+            const z0 = cz - dz * back;
+            const key = `${x0},${z0},${dx},${len}`;
+            if (tried.has(key)) continue;
+            tried.add(key);
+            const wall: number[] = [];
+            for (let i = 0; i < len && isFloor(x0 + dx * i, z0 + dz * i); i++) wall.push((z0 + dz * i) * w + x0 + dx * i);
+            if (wall.length < len) continue;
+            for (const v of wall) blocked[v] = 1;
             const after = sketch.length(blocked);
-            if (!(after < Infinity)) continue;
-            const score = (after - before) / (todo.length + 3);
-            if (after - before >= 4 && score > bestScore) {
-              bestScore = score;
-              best = { cells: todo, before, after };
-            }
+            for (const v of wall) blocked[v] = 0;
+            const gain = after < Infinity ? (after - now) / (len + 0.5) : 0;
+            if (gain > bestGain) { bestGain = gain; best = wall; bestAfter = after; }
           }
         }
       }
     }
+    if (!best || bestGain < 0.45) break;
+    for (const v of best) blocked[v] = 1;
+    cells.push(...best);
+    now = bestAfter;
   }
-  return best && prune(best, sketch, blockedNow);
+  if (now - before < 3) return null;
+  return prune({ cells, before, after: now }, sketch, blockedNow);
+}
+
+/** The sim refuses towers on the low cell of a ramp. */
+function isRampFoot(map: MapDef, x: number, z: number): boolean {
+  const l = levelAt(map, x, z);
+  for (let k = 0; k < 4; k++) if (isWalkableChar(cellAt(map, x + DX[k], z + DZ[k])) && levelAt(map, x + DX[k], z + DZ[k]) === l + 1) return true;
+  return false;
 }
 
 /** Drop walls that do not contribute to the detour. */
@@ -254,31 +268,4 @@ function prune(plan: MazePlan, sketch: PathSketch, blockedNow: Uint8Array): Maze
     }
   }
   return { ...plan, cells: keep, after: sketch.length(blocked) };
-}
-
-function floorPatches(map: MapDef): number[][] {
-  const w = map.width;
-  const seen = new Set<number>();
-  const out: number[][] = [];
-  for (let z = 0; z < map.height; z++) {
-    for (let x = 0; x < w; x++) {
-      if (cellAt(map, x, z) !== 'o' || seen.has(z * w + x)) continue;
-      const patch = [z * w + x];
-      seen.add(patch[0]);
-      for (let i = 0; i < patch.length; i++) {
-        const cx = patch[i] % w;
-        const cz = (patch[i] / w) | 0;
-        for (let k = 0; k < 4; k++) {
-          const nx = cx + DX[k];
-          const nz = cz + DZ[k];
-          const j = nz * w + nx;
-          if (cellAt(map, nx, nz) !== 'o' || seen.has(j)) continue;
-          seen.add(j);
-          patch.push(j);
-        }
-      }
-      if (patch.length >= 6) out.push(patch);
-    }
-  }
-  return out;
 }

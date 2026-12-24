@@ -39,17 +39,17 @@ export interface SkillProfile {
 export const SKILLS: Record<BotSkill, SkillProfile> = {
   novice: {
     actInterval: 3, replanInterval: 14, abilityDelay: 3.5, abilityMiss: 0.5, noise: 0.55, matchups: 0.35, readsPreview: false,
-    foresight: 0, synergy: 0.45, plugsGaps: 0.55, upgradeTaste: 0.65, patience: 10, reserve: 60, carelessUpgrades: true,
+    foresight: 0, synergy: 0.45, plugsGaps: 0.55, upgradeTaste: 0.65, patience: 16, reserve: 60, carelessUpgrades: true,
     mazes: false, callsEarly: false, setsTargeting: false, sells: false,
   },
   competent: {
-    actInterval: 1.2, replanInterval: 8, abilityDelay: 1.4, abilityMiss: 0.12, noise: 0.18, matchups: 0.85, readsPreview: true,
-    foresight: 0.25, synergy: 0.85, plugsGaps: 0.55, upgradeTaste: 1, patience: 32, reserve: 0, carelessUpgrades: false,
+    actInterval: 1.2, replanInterval: 8, abilityDelay: 1.4, abilityMiss: 0.12, noise: 0.18, matchups: 0.92, readsPreview: true,
+    foresight: 0.25, synergy: 0.85, plugsGaps: 0.55, upgradeTaste: 1, patience: 60, reserve: 0, carelessUpgrades: false,
     mazes: false, callsEarly: false, setsTargeting: false, sells: false,
   },
   expert: {
     actInterval: 0.5, replanInterval: 5, abilityDelay: 0.4, abilityMiss: 0, noise: 0.03, matchups: 1, readsPreview: true,
-    foresight: 0.35, synergy: 1, plugsGaps: 0.1, upgradeTaste: 1, patience: 60, reserve: 0, carelessUpgrades: false,
+    foresight: 0.35, synergy: 1, plugsGaps: 0.55, upgradeTaste: 1, patience: 60, reserve: 0, carelessUpgrades: false,
     mazes: true, callsEarly: true, setsTargeting: true, sells: true,
   },
 };

@@ -58,4 +58,20 @@ The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards 
 
 `npx vitest run src/game/comms` (real sim, fake AI, fake timers).
 
-@@MEASURED@@
+## Measured
+
+2026-12-23, qwen/qwen4-35b-a3b, `dev/live.html` in Chrome on the RTX 6000, load average 35-45 from other jobs at the time.
+Three runs (four waves and most of the fifth at 1x with the bot building, two waves at 4x, and a short question-and-order run).
+
+| Call | Trials | Result |
+|---|---|---|
+| Wave plan | 8 | all by the LLM; 2.3 / 5.3 / 10.5 s (min / median / max), inside the 16 s limit |
+| Advisor (comms, intel, answers) | 19 | median 1.5 s, max 3.6 s; 2 more returned nothing after 0.8 and 0.9 s (probably overtaken by something more urgent) |
+| Typed message to answer on screen | 6 | 1.4 to 3.8 s; reflex orders ("send the next wave") 0.2 s |
+| Spoken order, key released to tower placed | 1 | 2.4 s, of which speech recognition 0.8 s (synthetic voice through a real MediaRecorder) |
+| Speech, not cached | 49 | 1.1 s at best, median 5.1 s, p90 15.4 s: calls queue on the single-stream TTS, and the test asked six questions in a row |
+| Speech, cached by the server | about 30 | under 0.1 s |
+| Nemesis memory | 1 | 1.4 s |
+
+Known limits: a wave is planned when the previous one starts, so the Chorus does not see towers built after that. A taunt written
+for an empty platform is replaced if there are towers by then; other taunts can still be slightly out of date. A real microphone was not tested.

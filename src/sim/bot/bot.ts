@@ -136,7 +136,7 @@ class BotImpl implements Bot {
     this.nextPlan = 0;
     if (this.p.setsTargeting) {
       for (const t of s.towers) {
-        const mode = t.kind === 'lance' || t.kind === 'rail' ? 'strong' : 'carrier';
+        const mode = t.kind === 'lance' ? 'strong' : 'carrier';
         if (TOWERS[t.kind].damageType && t.targeting !== mode) this.sim.setTargeting(t.id, mode);
       }
     }
@@ -220,7 +220,7 @@ class BotImpl implements Bot {
     if (id !== null) {
       this.stats.builds++;
       if (g.kind === this.favour?.kind) this.favourSpent += g.cost;
-      if (this.p.setsTargeting && TOWERS[g.kind].damageType) this.sim.setTargeting(id, g.kind === 'lance' || g.kind === 'rail' ? 'strong' : 'carrier');
+      if (this.p.setsTargeting && TOWERS[g.kind].damageType) this.sim.setTargeting(id, g.kind === 'lance' ? 'strong' : 'carrier');
     } else {
       const why = this.sim.canBuild(g.kind, cx, cz).reason;
       if (why === 'enemy in cell' || why === 'would trap enemies' || why === 'insufficient flux') return; // try again shortly
@@ -269,7 +269,7 @@ class BotImpl implements Bot {
     for (const o of offers) {
       let gain = o.gain;
       if (o.action === 'upgrade') gain *= this.p.upgradeTaste;
-      else if (mazeCells.has(o.at)) gain += mazeBonus;
+      else if (mazeCells.has(o.at)) gain = Math.max(0, gain + mazeBonus);
       if (o.action === 'build') gain *= this.siteBias(o.at);
       const wait = Math.max(0, o.cost + this.p.reserve - s.flux) / this.income;
       const score = ((gain / o.cost) * (1 + this.p.noise * this.gauss())) / (1 + wait / patience);
@@ -318,16 +318,22 @@ class BotImpl implements Bot {
     if (this.mazeLooked && (s.wave.inProgress || s.wave.index % 3 !== 0)) return;
     this.mazeLooked = true;
     if (s.towerLimit > 0) return;
-    this.maze = planMaze(this.sim.options.map, this.sketch, this.blockedNow(), 14);
+    this.maze = planMaze(this.sim.options.map, this.sketch, this.blockedNow(), 18);
   }
 
-  /** Leak removed by the finished maze, spread over the walls still missing. */
+  /** Leak removed per wall: the standing guns judged on today's route against the route once every wall is up. */
   private mazeValue(): number {
     const m = this.maze!;
-    const lanes = Math.max(1, this.sim.options.map.entrances.length);
-    const longer = (m.after - m.before) / Math.max(12, m.before);
-    // longer walks help every gun along them; worth more once guns stand there
-    return (longer * 0.5 * Math.min(1, 0.35 + this.sim.state.towers.length / 12)) / (m.cells.length + 1) / Math.sqrt(lanes);
+    const blocked = this.blockedNow();
+    for (const c of m.cells) blocked[c] = 1;
+    const today = this.model.readiness();
+    const now = currentRoutes(this.sim);
+    this.model.setRoutes(this.sketch.routes(blocked));
+    this.model.look();
+    const then = this.model.readiness();
+    this.model.setRoutes(now);
+    this.model.look();
+    return (then - today) / m.cells.length;
   }
 
   // ─────────────────────────────────────────────────────────── waves, selling

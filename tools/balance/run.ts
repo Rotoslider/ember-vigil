@@ -8,13 +8,13 @@ import type { DifficultyId, EnemyKind, TowerKind } from '../../src/core/types';
 import { ENEMIES, MUTATORS_BY_ID, TOWERS } from '../../src/data';
 import { BOT_SKILLS } from '../../src/sim/bot';
 import type { BotSkill } from '../../src/sim/bot';
-import { allMissionIds } from './mission';
+import { STUDY_MISSIONS, allMissionIds } from './mission';
 import type { DirectorChoice } from './mission';
 import type { Job, RunRecord } from './play';
 import { runJobs } from './pool';
 
 const HELP = `usage: npx tsx tools/balance/run.ts [options]
-  --mission a,b    sample | gen:<archetype>[:size[:seed]] | c1m1..c5m1 | campaign        (sample)
+  --mission a,b    sample | gen:<archetype>[:size[:seed]] | study (17 maps) | c1m1..c5m1 | campaign   (sample)
   --diff a,b       ${DIFFICULTIES.join('|')} | all                                 (all)
   --skill a,b      ${BOT_SKILLS.join('|')} | all                                        (all)
   --pairs          only the pairings that have a target: recruit×novice, warden×competent,
@@ -92,6 +92,19 @@ export function summaryTable(records: RunRecord[]): string {
   return table(['mission', 'diff', 'bot', 'wins', 'cores', 'per seed', 'waves', 'spent', 'bank', 'towers', 'upgr', 'early', 'abil', 'time'], rows);
 }
 
+/** One row per difficulty × bot over all missions. */
+export function ladderTable(records: RunRecord[]): string {
+  const rows = [...groupBy(records, (r) => `${r.difficulty}|${r.skill}`).values()].map((g) => {
+    const kept = g.map((x) => x.coresKept / x.coresTotal);
+    const pct = (v: number): string => `${Math.round(100 * v)}%`;
+    return [
+      g[0].difficulty, g[0].skill, g.length, pct(g.filter((x) => x.victory).length / g.length), pct(mean(kept)), pct(kept.filter((k) => k === 1).length / g.length),
+      pct(mean(g.map((x) => x.wavesCleared / x.waveCount))), mean(g.map((x) => x.towers)).toFixed(0), mean(g.map((x) => x.upgrades)).toFixed(0),
+    ];
+  });
+  return table(['diff', 'bot', 'runs', 'wins', 'cores kept', 'flawless', 'waves', 'towers', 'upgrades'], rows);
+}
+
 export function towerTable(records: RunRecord[]): string {
   const rows: (string | number)[][] = [];
   const total = { spent: 0, damage: 0, fw: 0 };
@@ -157,7 +170,7 @@ async function main(): Promise<void> {
   if (a.has('help')) { console.log(HELP); return; }
   const known = new Set(['mission', 'diff', 'skill', 'pairs', 'seeds', 'seed0', 'waves', 'director', 'stand-in', 'tech', 'mutators', 'only', 'ban', 'set', 'tune', 'random-kinds', 'detail', 'leaks', 'trace', 'json', 'threads', 'quiet']);
   for (const k of a.keys()) if (!known.has(k)) throw new Error(`unknown option --${k}\n${HELP}`);
-  const missions = (a.get('mission') ?? 'sample').split(',').flatMap((m) => (m === 'campaign' ? allMissionIds() : [m]));
+  const missions = (a.get('mission') ?? 'sample').split(',').flatMap((m) => (m === 'campaign' ? allMissionIds() : m === 'study' ? STUDY_MISSIONS : [m]));
   const combos: [DifficultyId, BotSkill][] = a.has('pairs')
     ? PAIRS
     : list(a.get('diff'), DIFFICULTIES, 'difficulty').flatMap((d) => list(a.get('skill'), BOT_SKILLS, 'skill').map((s): [DifficultyId, BotSkill] => [d, s]));
@@ -196,6 +209,7 @@ async function main(): Promise<void> {
   if (a.has('json') && !a.get('json')) { console.log(JSON.stringify(records)); return; }
   if (a.get('json')) writeFileSync(a.get('json')!, JSON.stringify(records));
   console.log(summaryTable(records));
+  if (missions.length > 1) console.log(`\nall missions\n${ladderTable(records)}`);
   if (a.has('leaks')) console.log(`\n${leakTable(records)}`);
   if (a.has('detail')) for (const [k, g] of groupBy(records, (r) => `${r.difficulty} ${r.skill}`)) console.log(`\n${k}\n${towerTable(g)}\n\n${enemyTable(g)}`);
   const stuck = records.filter((r) => !r.finished);

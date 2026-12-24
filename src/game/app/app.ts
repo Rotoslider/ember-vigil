@@ -34,6 +34,8 @@ import { calmEngine, silentAudio } from './quiet';
 import { rehearse } from './rehearsal';
 import { resolveSkirmish } from './skirmish';
 import { IDLE_EXPANSION, createUiState } from './state';
+import { collectGeometry, createWarmup } from './warmup';
+import type { Warmup } from './warmup';
 
 declare global {
   interface Window {
@@ -104,6 +106,7 @@ export async function startApp(): Promise<void> {
   let audio!: AudioApi;
   let services!: Services;
   let narrator!: Narrator;
+  let warmup!: Warmup;
 
   let session: MissionSession | null = null;
   let sessionOver = false;
@@ -123,14 +126,19 @@ export async function startApp(): Promise<void> {
   let stage: Promise<void> = Promise.resolve();
   /** Scene work runs strictly one after the other, so two worlds never exist at once. */
   function onStage(work: () => Promise<void>): Promise<void> {
-    stage = stage.then(work).catch((e) => console.error('[app] scene change failed', e));
+    stage = stage.then(work).catch((e) => console.error('[app] scene change failed', e)).then(() => engine.start());
     return stage;
   }
 
+  /** Take the current world down. Rendering stops until the stage work is over: half-built worlds are not worth drawing. */
   function clearStage(): void {
+    engine.stop();
+    // Some view systems leave geometry behind. Freeing it here is always safe: shared geometry is uploaded again when used.
+    const free = [session?.runtime.view.ctx.root, backdrop?.viewRoot].map(collectGeometry);
     for (const thing of [session, backdrop]) {
       try { thing?.dispose(); } catch (e) { console.error('[app] dispose failed', e); }
     }
+    for (const release of free) release();
     session = null;
     backdrop = null;
   }
@@ -157,9 +165,13 @@ export async function startApp(): Promise<void> {
       const q = state.settings.peek().quality;
       const made = await createBackdrop(services, map, { battle: params.vista === 'battle' && (q === 'high' || q === 'ultra') });
       if (my !== flow) { made.dispose(); return; }
+      made.update(0, 0); // puts the camera in place, so the right things are compiled
+      await warmup.prepare();
+      if (my !== flow) { made.dispose(); return; }
       backdrop = made;
       made.setOffset(state.screen.peek() === 'title' ? 1 : 0);
       audio.music.setBiome(map.biome);
+      engine.start();
       await frames(5, 5000);
       if (my === flow) curtain.open();
     });
@@ -271,6 +283,9 @@ export async function startApp(): Promise<void> {
               feed.progress(req.share + (0.98 - req.share) * f);
             },
           });
+          if (my !== flow) { made.dispose(); return; }
+          feed.set({ subtitle: 'Lighting the lamps' });
+          await warmup.prepare();
           if (my !== flow) { made.dispose(); return; }
           session = made;
           sessionOver = false;
@@ -401,10 +416,14 @@ export async function startApp(): Promise<void> {
     if (prev && (prev.quality !== s.quality || prev.resolutionScale !== s.resolutionScale)) {
       // sliders report every step, and each change rebuilds the render targets
       clearTimeout(qualityTimer);
-      qualityTimer = setTimeout(() => {
+      qualityTimer = setTimeout(() => void onStage(async () => {
         const now = state.settings.peek();
+        const tier = engine.quality !== now.quality;
         engine.setQuality(now.quality, now.resolutionScale);
-      }, 200);
+        if (!tier) return;
+        engine.stop(); // another tier means other shaders: hold the picture while they compile, the menu stays responsive
+        await warmup.prepare();
+      }), 200);
     }
   }
 
@@ -496,6 +515,9 @@ export async function startApp(): Promise<void> {
     window.__ready = true;
     return;
   }
+  // Reading the link log of every program stalls the page; `?shaderlog=1` brings the messages back.
+  engine.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).get('shaderlog') === '1';
+  warmup = createWarmup(engine);
   const inMenus = (): boolean => session === null;
   const materials = createMaterialLibrary();
   const assets = createAssetStore(materials);

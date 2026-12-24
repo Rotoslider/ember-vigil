@@ -23,8 +23,10 @@ export function rehearse(launch: MissionLaunch, won: boolean, profile: Profile, 
       if (e.type === 'waveStart') chorusLog.push({ wave: e.wave + 1, intent: e.intent ?? 'As written', reasoning: 'Rehearsal: no director was attached.', source: e.source });
     }
   }
-  return buildOutcome({
+  const outcome = buildOutcome({
     reason: won ? 'victory' : 'defeat', launch, sim, profile, campaigns, chorusLog,
     nemesisNote: 'Rehearsal. The Warden built along the road, and we learned nothing new.',
   });
+  if (!won) outcome.result.coresKept = 0; // the bot may well have held the station
+  return outcome;
 }

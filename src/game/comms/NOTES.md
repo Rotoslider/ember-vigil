@@ -1,2 +1,3 @@
 # game-comms: running log
-Done: all modules, 23 tests, dev/live.html. Next: live run, latencies, README.
+Done: everything in the brief, see README.md. Live runs done (numbers there).
+Not tested: a real microphone.

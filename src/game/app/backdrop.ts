@@ -3,6 +3,7 @@
  * holding against a raid that never quite ends. The raid is a real sim and mission view, played by the bot,
  * with sound, shake and full-screen effects turned off.
  */
+import type { Object3D } from 'three';
 import type { AudioApi, EngineApi, SfxLoopHandle } from '../../core/engine';
 import type { BiomeId, MapDef, Settings } from '../../core/types';
 import { ABILITY_KINDS, SIM_DT, TOWER_KINDS } from '../../core/types';
@@ -20,6 +21,8 @@ import { calmEngine, silentAudio, wordless } from './quiet';
 
 export interface Backdrop {
   readonly map: MapDef;
+  /** Scene node of the battle, if there is one. */
+  readonly viewRoot: Object3D | null;
   /** 0–1: how far to the right of the centre the Hearth sits (the title menu covers the left). */
   setOffset(v: number): void;
   update(dt: number, elapsed: number): void;
@@ -143,6 +146,7 @@ export async function createBackdrop(services: Services, map: MapDef, opts: Back
 
   return {
     map,
+    viewRoot: raid?.view.ctx.root ?? null,
     setOffset(v) { wantOffset = v; },
     update(dt, elapsed) {
       moveCamera(dt);

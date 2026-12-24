@@ -228,6 +228,12 @@ export class DefenceModel {
     }
   }
 
+  /** Re-evaluate the standing towers for the current outlook (after setRoutes with the same lanes). */
+  look(): void {
+    this.setOutlook(this.outlook);
+    this.refresh();
+  }
+
   private range(kind: TowerKind, level: number): number {
     return TOWERS[kind].levels[level].range * this.rangeMult;
   }
