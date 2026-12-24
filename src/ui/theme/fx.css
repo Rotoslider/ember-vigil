@@ -1,0 +1,42 @@
+/*
+ * VIGIL OS — screen-space dressing: scanlines, film noise, vignette. All pointer-transparent.
+ * `.ev-scanlines` / `.ev-noise` work on any positioned box; <ScreenFx/> applies them to the whole UI.
+ */
+.ev-scanlines, .ev-noise, .ev-vignette { position: relative; }
+.ev-scanlines::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 var(--hair), transparent var(--hair) calc(var(--u) * 3));
+  mix-blend-mode: multiply; opacity: var(--scanline-opacity, 0.55);
+}
+/** Tiled noise comes from a tiny canvas generated once in theme/index.ts (`--noise-url`). */
+.ev-noise::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background-image: var(--noise-url, none); background-size: 8rem 8rem;
+  opacity: var(--noise-opacity, 0.05); mix-blend-mode: overlay;
+}
+
+.ev-screenfx { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-fx); overflow: hidden; }
+.ev-screenfx__scan {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0 var(--hair), transparent var(--hair) calc(var(--u) * 3));
+  opacity: 0.07;
+}
+.ev-screenfx__noise {
+  position: absolute; inset: -8rem; background-image: var(--noise-url, none); background-size: 8rem 8rem;
+  opacity: 0.045; mix-blend-mode: overlay; animation: ev-noise-shift 0.9s steps(6) infinite;
+}
+.ev-screenfx__vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 120% 105% at 50% 48%, transparent 58%, rgba(1, 4, 8, 0.34) 100%);
+}
+/** Slow luminous band drifting down the screen: the display refreshing. */
+.ev-screenfx__roll {
+  position: absolute; left: 0; right: 0; top: 0; height: 9%;
+  background: linear-gradient(180deg, transparent, rgba(150, 230, 255, 0.022) 45%, rgba(150, 230, 255, 0.04) 50%, transparent);
+  animation: ev-sweep-y 11s linear infinite;
+}
+@keyframes ev-noise-shift {
+  0% { transform: translate(0, 0); } 17% { transform: translate(-3rem, 2rem); } 33% { transform: translate(2rem, -4rem); }
+  50% { transform: translate(-5rem, -1rem); } 67% { transform: translate(4rem, 3rem); } 83% { transform: translate(-1rem, 5rem); }
+  100% { transform: translate(0, 0); }
+}

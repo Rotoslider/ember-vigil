@@ -1,0 +1,3 @@
+.ev-icon { display: block; flex: none; overflow: visible; }
+/* medal gradients are defined per-instance; this keeps strokes crisp on scaled icons */
+.ev-icon--crisp { shape-rendering: geometricPrecision; }

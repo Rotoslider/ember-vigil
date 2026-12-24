@@ -1,0 +1,190 @@
+/**
+ * Mixer: buses, send reverbs, voice ducking, pause low-pass, master glue compressor + limiter + soft clip.
+ * Written against BaseAudioContext so the same graph renders in an OfflineAudioContext for tests.
+ *
+ *   world sfx ─┬─────────────► sfxSum ─► duck ─► pause LP ─► sfxVol ─┐
+ *              └─► env/room/outdoor/cathedral convolvers ─┘          │
+ *   ui sfx ───────────────────────────────────────────────► uiVol ───┤
+ *   music ─► (+ hall convolver) ─► duck ─► pause LP ─► musicVol ─────┼─► glue comp ─► limiter ─► soft clip ─► out
+ *   voice ─► (+ room / cathedral convolvers) ─────────► voiceVol ────┘
+ */
+import type { ReverbKind } from './sfx/defs';
+import { type IrKind, makeImpulse } from './impulses';
+
+export interface Volumes { master: number; sfx: number; music: number; voice: number }
+
+export interface Mixer {
+  readonly ctx: BaseAudioContext;
+  /** Dry input for world (positional / battlefield) sfx. */
+  readonly worldIn: GainNode;
+  /** Dry input for interface sfx (never ducked or pause-filtered). */
+  readonly uiIn: GainNode;
+  readonly musicIn: GainNode;
+  /** Music reverb send (big hall). */
+  readonly musicVerb: GainNode;
+  readonly voiceIn: GainNode;
+  readonly voiceRoom: GainNode;
+  readonly voiceCathedral: GainNode;
+  /** SFX reverb sends by kind. */
+  readonly sends: Record<Exclude<ReverbKind, 'none'>, GainNode>;
+  /** Post-limiter analyser (meters). */
+  readonly analyser: AnalyserNode;
+  setVolumes(v: Volumes): void;
+  /** 0 = no ducking … 1 = full duck of music + sfx under a voice line. */
+  setDuck(amount: number): void;
+  setPaused(paused: boolean): void;
+  /** Which impulse the 'env' send uses (outdoor biomes vs. the orbital station interior). */
+  setEnvReverb(kind: IrKind): void;
+  dispose(): void;
+}
+
+/** Soft-clip curve over an input range of ±2 (pre-scaled by 0.5): linear to 0.8, then tanh knee to 1.0. */
+function softClipCurve(): Float32Array<ArrayBuffer> {
+  const n = 4097;
+  const c = new Float32Array(new ArrayBuffer(n * 4));
+  const knee = 0.8;
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * 2;
+    const a = Math.abs(x);
+    const y = a <= knee ? a : knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee));
+    c[i] = Math.sign(x) * Math.min(0.999, y);
+  }
+  return c;
+}
+
+/** Chrome's DynamicsCompressorNode adds automatic make-up gain; this undoes it (hard-knee estimate, dB). */
+const makeupDb = (threshold: number, ratio: number): number => -0.6 * threshold * (1 - 1 / ratio);
+
+export function createMixer(ctx: BaseAudioContext): Mixer {
+  const sr = ctx.sampleRate;
+  const irBuf = (kind: IrKind): AudioBuffer => {
+    const [l, r] = makeImpulse(kind, sr);
+    const b = ctx.createBuffer(2, l.length, sr);
+    b.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
+    b.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
+    return b;
+  };
+  const irs: Record<IrKind, AudioBuffer> = { room: irBuf('room'), outdoor: irBuf('outdoor'), cathedral: irBuf('cathedral') };
+  const gain = (v = 1): GainNode => {
+    const g = ctx.createGain();
+    g.gain.value = v;
+    return g;
+  };
+  const conv = (kind: IrKind): ConvolverNode => {
+    const c = ctx.createConvolver();
+    c.buffer = irs[kind];
+    return c;
+  };
+  const lowpass = (): BiquadFilterNode => {
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 20000;
+    f.Q.value = 0.5;
+    return f;
+  };
+
+  // ── master chain
+  const master = gain(0.8);
+  const glue = ctx.createDynamicsCompressor();
+  glue.threshold.value = -16;
+  glue.knee.value = 10;
+  glue.ratio.value = 2.5;
+  glue.attack.value = 0.012;
+  glue.release.value = 0.22;
+  const glueTrim = gain(Math.pow(10, -makeupDb(-16, 2.5) / 20));
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.09;
+  const limTrim = gain(Math.pow(10, -makeupDb(-3, 20) / 20) * 0.5); // ×0.5: pre-scale for the ±2 soft-clip curve
+  const clip = ctx.createWaveShaper();
+  clip.curve = softClipCurve();
+  clip.oversample = '2x';
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  master.connect(glue).connect(glueTrim).connect(limiter).connect(limTrim).connect(clip);
+  clip.connect(ctx.destination);
+  clip.connect(analyser);
+
+  // ── sfx
+  const worldIn = gain();
+  const uiIn = gain();
+  const sfxSum = gain();
+  const sfxDuck = gain();
+  const sfxLp = lowpass();
+  const sfxVol = gain(0.8);
+  const uiVol = gain(0.8);
+  worldIn.connect(sfxSum);
+  sfxSum.connect(sfxDuck).connect(sfxLp).connect(sfxVol).connect(master);
+  uiIn.connect(uiVol).connect(master);
+  const envConv = conv('outdoor');
+  const mkSend = (c: ConvolverNode, ret: number): GainNode => {
+    const send = gain();
+    send.connect(c).connect(gain(ret)).connect(sfxSum);
+    return send;
+  };
+  const sends = { env: mkSend(envConv, 0.9), room: mkSend(conv('room'), 0.9), outdoor: mkSend(conv('outdoor'), 0.9), cathedral: mkSend(conv('cathedral'), 1) };
+
+  // ── music
+  const musicIn = gain();
+  const musicDuck = gain();
+  const musicLp = lowpass();
+  const musicVol = gain(0.55);
+  musicIn.connect(musicDuck).connect(musicLp).connect(musicVol).connect(master);
+  const musicVerb = gain();
+  musicVerb.connect(conv('outdoor')).connect(gain(0.9)).connect(musicIn);
+
+  // ── voice
+  const voiceIn = gain();
+  const voiceVol = gain(1);
+  voiceIn.connect(voiceVol).connect(master);
+  const voiceRoom = gain();
+  voiceRoom.connect(conv('room')).connect(gain(0.9)).connect(voiceVol);
+  const voiceCathedral = gain();
+  voiceCathedral.connect(conv('cathedral')).connect(gain(1)).connect(voiceVol);
+
+  let paused = false;
+  let duck = 0;
+  const applyDuck = (): void => {
+    const t = ctx.currentTime;
+    const tc = duck > 0 ? 0.07 : 0.3;
+    musicDuck.gain.setTargetAtTime((1 - 0.62 * duck) * (paused ? 0.8 : 1), t, tc);
+    sfxDuck.gain.setTargetAtTime((1 - 0.4 * duck) * (paused ? 0.6 : 1), t, tc);
+  };
+
+  return {
+    ctx, worldIn, uiIn, musicIn, musicVerb, voiceIn, voiceRoom, voiceCathedral, sends, analyser,
+    setVolumes(v) {
+      const t = ctx.currentTime;
+      const c = (x: number): number => Math.max(0, Math.min(1.5, x));
+      // perceptual taper: slider² so the low end of the slider is usable
+      master.gain.setTargetAtTime(c(v.master) ** 2 * 1.25, t, 0.03);
+      sfxVol.gain.setTargetAtTime(c(v.sfx) ** 2 * 1.25, t, 0.03);
+      uiVol.gain.setTargetAtTime(c(v.sfx) ** 2 * 1.25, t, 0.03);
+      musicVol.gain.setTargetAtTime(c(v.music) ** 2 * 1.8, t, 0.03);
+      voiceVol.gain.setTargetAtTime(c(v.voice) ** 2 * 1.25, t, 0.03);
+    },
+    setDuck(amount) {
+      duck = Math.max(0, Math.min(1, amount));
+      applyDuck();
+    },
+    setPaused(p) {
+      if (p === paused) return;
+      paused = p;
+      const t = ctx.currentTime;
+      sfxLp.frequency.cancelScheduledValues(t);
+      musicLp.frequency.cancelScheduledValues(t);
+      sfxLp.frequency.setTargetAtTime(p ? 520 : 20000, t, p ? 0.12 : 0.08);
+      musicLp.frequency.setTargetAtTime(p ? 900 : 20000, t, p ? 0.15 : 0.1);
+      applyDuck();
+    },
+    setEnvReverb(kind) {
+      if (envConv.buffer !== irs[kind]) envConv.buffer = irs[kind];
+    },
+    dispose() {
+      for (const n of [master, worldIn, uiIn, musicIn, voiceIn, clip, sfxSum]) n.disconnect();
+    },
+  };
+}

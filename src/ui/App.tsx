@@ -1,0 +1,82 @@
+/**
+ * App shell: provides the bridge + overlay host, routes `bridge.state.screen` to a screen component
+ * with a cross-fade, and mounts the global layers (toasts, display FX).
+ *
+ * Layering inside `.ev-root` (all pointer-transparent unless a component opts in):
+ *   .ev-screen (router)  →  .ev-overlay-root (portals: modals, popovers, tooltips)  →  .ev-screenfx
+ */
+import type { ComponentType, VNode } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Screen, UiBridge } from '../core/ui';
+import { BridgeContext } from './lib/bridge';
+import { OverlayContext } from './lib/overlay';
+import { ScreenFx, Toaster } from './components/Overlays';
+import { Hud } from './hud/Hud';
+import { SCREENS } from './screens';
+import './app.css';
+
+/** Keep in sync with `--t-screen` in theme/tokens.css. */
+const T_SCREEN = 420;
+/** Extra time the entering screen keeps its `enter` phase so glass can frost over. */
+const T_FROST = 480;
+
+const ROUTES: Record<Screen, ComponentType> = { ...SCREENS, mission: Hud };
+
+interface Layer { id: number; screen: Screen; phase: 'enter' | 'idle' | 'leave' }
+
+function ScreenRouter({ screen }: { screen: Screen }): VNode {
+  const seq = useRef(1);
+  const [layers, setLayers] = useState<Layer[]>(() => [{ id: 0, screen, phase: 'enter' }]);
+  useEffect(() => {
+    setLayers((prev) => {
+      const cur = prev[prev.length - 1];
+      if (cur && cur.screen === screen && cur.phase !== 'leave') return prev;
+      const id = seq.current++;
+      // keep only the most recent screen as the leaving layer
+      return [...(cur ? [{ ...cur, phase: 'leave' as const }] : []), { id, screen, phase: 'enter' as const }];
+    });
+    const t1 = setTimeout(() => setLayers((prev) => prev.filter((l) => l.phase !== 'leave')), T_SCREEN);
+    const t2 = setTimeout(() => setLayers((prev) => prev.map((l) => (l.phase === 'enter' ? { ...l, phase: 'idle' as const } : l))), T_SCREEN + T_FROST);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [screen]);
+  return (
+    <>
+      {layers.map((l) => {
+        const C = ROUTES[l.screen];
+        return (
+          <div key={l.id} class="ev-screen" data-screen={l.screen} data-phase={l.phase} aria-hidden={l.phase === 'leave' || undefined}>
+            <C />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+export interface AppProps {
+  bridge: UiBridge;
+  /** Display dressing (scanlines, grain, vignette). Default true. */
+  fx?: boolean;
+}
+
+export function App({ bridge, fx = true }: AppProps): VNode {
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const screen = bridge.state.screen.value;
+  return (
+    <BridgeContext.Provider value={bridge}>
+      <div class="ev-root ev-tone-cyan" data-screen={screen}>
+        {overlay && (
+          <OverlayContext.Provider value={overlay}>
+            <ScreenRouter screen={screen} />
+            <Toaster />
+          </OverlayContext.Provider>
+        )}
+        <div class="ev-overlay-root" ref={setOverlay} />
+        {fx && <ScreenFx />}
+      </div>
+    </BridgeContext.Provider>
+  );
+}

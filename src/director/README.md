@@ -1,0 +1,75 @@
+# src/director — wave planning
+
+Pure and deterministic: no DOM, no three.js, no clock; the only randomness is `Rng(ctx.seed)`.
+Imports `src/core` and `src/data` only. Tests: `npx vitest run src/director`.
+
+## Public API (`index.ts`)
+
+| Export | Purpose |
+|---|---|
+| `planCost(plan) → { threat, stratagem }`, `groupCost(g)` | Price in `WaveContext.budget` / `stratagemBudget` units |
+| `validateWavePlan(raw, ctx) → { plan, issues, ok }` | Any JSON (or text containing JSON) → legal plan. Never throws |
+| `HeuristicDirector` | Adaptive opponent without an LLM |
+| `ScriptedDirector` | `ctx.scripted` verbatim, else heuristic |
+| `AdaptiveDirector` | Authored wave with a cunning-scaled share re-spent on counter-picks |
+| `scaleScriptedPlan(plan, difficulty, extra?)` | Applies `DifficultyDef.enemyCount` to an authored plan |
+| `generateScriptedWaves(opts) → WavePlan[]` | Baseline script |
+| `describePlan(plan)`, `previewOf(plan, accuracy, rng)`, `totalEnemies(plan)` | Logs/LLM text, Warden intel, unit count |
+| `analyzeDefense(ctx) → DefenseProfile` | Named insights, per-kind weakness, lane appeal (useful in an LLM prompt or for advisor intel) |
+| `usableStratagems(ctx)` | Allowed and unlocked this wave — offer only these to the LLM |
+| `PLAN_LIMITS`, `maxWaveDuration(waveIndex)`, `minInterval(kind)`, `TAUNTS`, `pickTaunt` | Limits and Cantor lines |
+
+All `plan()` methods here are synchronous.
+
+```ts
+const reply = await ai.chat({ json: true, tag: 'director', ... });
+const { plan, issues, ok } = reply?.json
+  ? validateWavePlan(reply.json, ctx)
+  : { plan: new HeuristicDirector().plan(ctx), issues: ['timeout'], ok: false };
+```
+
+## Rules that are easy to miss
+
+- **Difficulty scaling happens once.** `ctx.scripted` must already be scaled:
+  `scaleScriptedPlan(mission.waves[w], difficulty)`. The runner must not scale what a director
+  returns, whatever its `source`. `generateScriptedWaves` budgets already include the difficulty;
+  pass `'warden'` if the result will go through `scaleScriptedPlan`.
+- **`ok: false`** means the reply was unusable and `plan` is the heuristic one (`source: 'heuristic'`).
+  Ordinary repairs keep `ok: true` and are listed in `issues`.
+- **Underspending is not corrected.** A legal LLM plan that uses 20% of its budget stays that small;
+  compare `planCost(plan).threat` with `ctx.budget` if you want to reject or retry it.
+- **Enemy tiers are not enforced on LLM plans**, only `allowedEnemies` and the budget. Pass
+  `availableEnemies(w, waveCount, mission.allowedEnemies)` as `allowedEnemies` to enforce them.
+  Stratagem `minWave` and the elite first wave are enforced.
+- **The budget can be exceeded in one case**: it cannot buy even one of the cheapest allowed unit.
+  The plan is then a single unit, because a wave must not be empty.
+- **Cell bounds.** `WaveContext` has no map size. Pass `{ ...ctx, mapSize: { width, height } }`
+  (`SizedWaveContext`) for an exact check; otherwise the box around the entrances, Hearth, towers and
+  kill zones is used, which can reject cells near the far edges.
+- `ctx.entrances[].pathLength` is read as **cells**. It only affects stratagem timing and a small
+  preference for short lanes.
+- Boss waves in generated scripts use an elite champion when no allowed boss is unlocked and
+  affordable, which is normal for missions shorter than about 14 waves.
+- Generated scripts contain no stratagems: `generateScriptedWaves` is not told which are allowed.
+
+## How the heuristic thinks
+
+1. `analysis.ts` simulates every tower against every enemy kind with `timeToKill()` and compares
+   the result with a balanced reference defence (`weakness`). It then adds named insights: damage
+   types, open or over-guarded sky, guarded lane, kill zone, loose cores, slow fields, no Beacon,
+   tower clusters, one dominant tower, last wave's best performer. With no towers yet, tower names
+   found in `ctx.memory` stand in.
+2. `composeGroups` picks a lead and one to three supporting kinds by weight, adds escorts, and
+   schedules them as vanguard → main push → sting. Cunning scales how sharply insight bends weights.
+3. `composeStratagems` picks up to 1/2/3/4 uses (Recruit → Nightmare) and times them to the main
+   group's walk; tower-targeting ones only pick towers on the lane that group uses.
+4. `reasoning` and `taunt` are built only from insights the final plan acts on.
+
+`AdaptiveDirector` re-spends 12 / 30 / 45 / 57% of the scripted threat at most. It keeps at least one unit
+of every authored group and all bosses, supports and stratagems. With nothing learned it returns
+the script unchanged.
+
+## Not done
+
+Balance is unplayed: weights in `analysis.ts` and `heuristic.ts` were tuned by reading plans, not
+against the sim. Lanes are approximated as straight lines from entrance to Hearth.

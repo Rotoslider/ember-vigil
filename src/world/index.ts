@@ -1,0 +1,96 @@
+/**
+ * World composer: natural terrain (src/world/terrain) + colony platform (src/world/platform)
+ * behind the single WorldApi the game uses.
+ */
+import * as THREE from 'three';
+import type { WorldApi, WorldBuildContext } from '../core/engine';
+import type { EnvSettings, MapDef, Vec3 } from '../core/types';
+import { buildPlatform } from './platform';
+import type { PlatformHandle } from './platform';
+import { BIOME_PRESETS, buildTerrain } from './terrain';
+import type { TerrainHandle } from './terrain';
+
+export interface World extends WorldApi {
+  readonly platform: PlatformHandle;
+  readonly terrain: TerrainHandle;
+  /** Environment this map wants (biome preset overlaid by map.env). */
+  readonly env: EnvSettings;
+}
+
+export interface BuildWorldOptions {
+  /** Apply the map's environment to the engine immediately (default true). */
+  applyEnv?: boolean;
+  onProgress?: (stage: string, fraction: number) => void;
+}
+
+/** Environment for a map: the biome's default look overlaid by the map's own settings. */
+export function envForMap(map: MapDef): EnvSettings {
+  return { ...BIOME_PRESETS[map.biome].env, ...(map.env ?? {}) };
+}
+
+export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: BuildWorldOptions = {}): Promise<World> {
+  const root = new THREE.Group();
+  root.name = `world:${map.id}`;
+  const env = envForMap(map);
+  if (opts.applyEnv !== false) ctx.engine.setEnvironment(env);
+
+  opts.onProgress?.('terrain', 0.05);
+  const terrain = await buildTerrain(map, ctx);
+  opts.onProgress?.('platform', 0.55);
+  const platform = await buildPlatform(map, ctx, { groundHeightAt: (x, z) => terrain.heightAt(x, z) });
+  root.add(terrain.root, platform.root);
+  ctx.engine.scene.add(root);
+  ctx.vfx?.setWeather(env.weather, env.weatherIntensity, env.windDir);
+  opts.onProgress?.('done', 1);
+
+  let power = 1;
+  const tmp = new THREE.Vector3();
+
+  const world: World = {
+    map,
+    root,
+    platform,
+    terrain,
+    env,
+    anchors: platform.anchors,
+    cellToWorld: (cx, cz) => platform.cellToWorld(cx, cz),
+    heightAt: (x, z) => platform.heightAt(x, z),
+    pickCell: (ray) => platform.pickCell(ray),
+    setPower(level: number): void {
+      power = level;
+      platform.setPower(level);
+      terrain.setPower(level);
+      ctx.materials.uniforms.powerLevel.value = level;
+    },
+    showBuildGrid: (on, o) => platform.showBuildGrid(on, o),
+    scorch(pos: Vec3, radius: number, strength = 1): void {
+      terrain.scorch(pos, radius, strength);
+      // The reactive field lives on the natural ground; burns on the deck are decals.
+      if (ctx.vfx && platform.isOnPlatform(pos.x, pos.z)) {
+        tmp.set(pos.x, platform.heightAt(pos.x, pos.z) + 0.03, pos.z);
+        ctx.vfx.decal('scorch', tmp, radius * 2, { rotation: (pos.x * 12.9898 + pos.z * 78.233) % 6.283, life: 90 });
+      }
+    },
+    trail: (pos, radius) => terrain.trail(pos, radius),
+    impulse: (pos, radius, strength) => terrain.impulse(pos, radius, strength),
+    setCreep(entranceId: string, amount: number): void {
+      terrain.setCreep(entranceId, amount);
+      const p = platform.anchors.entrances[entranceId];
+      if (ctx.vfx && p && amount > 0.05) ctx.vfx.decal('creep', p, 6 + amount * 14, { life: 0 });
+    },
+    setCellOccupied: (cx, cz, occupied) => platform.setCellOccupied(cx, cz, occupied),
+    update(dt: number, elapsed: number): void {
+      terrain.update(dt, elapsed);
+      platform.update(dt, elapsed);
+    },
+    dispose(): void {
+      ctx.engine.scene.remove(root);
+      platform.dispose();
+      terrain.dispose();
+    },
+  };
+  void power;
+  return world;
+}
+
+export { BIOME_PRESETS } from './terrain';

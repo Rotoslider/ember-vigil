@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Ember Vigil — render engine showcase</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #hud { position: fixed; right: 10px; top: 10px; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #bfe9ff;
+        background: rgba(6, 10, 16, 0.72); border: 1px solid rgba(120, 200, 255, 0.25); border-radius: 4px; padding: 6px 8px; white-space: pre; display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <script type="module" src="/src/dev/render.ts"></script>
+  </body>
+</html>

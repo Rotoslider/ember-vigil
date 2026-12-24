@@ -1,114 +1,314 @@
 /**
- * BASELINE material library — flat PBR stand-ins keyed by the palette in docs/ASSET_SPEC.md.
- * The materials module owner replaces the internals (procedural triplanar PBR, vertex-colour
- * AO/edge-wear, animated emissives) while keeping `createMaterialLibrary()` and the
- * MaterialLibraryApi contract intact.
+ * Material library — procedural triplanar PBR for every palette name in docs/ASSET_SPEC.md.
+ *
+ * GLBs arrive with no UVs/textures, only palette material names and COLOR_0 = (AO, edge wear,
+ * cavity dirt). `apply(root)` swaps every material for a library material that:
+ *   • samples GPU-generated tileable PBR sets by triplanar projection (object space on anything
+ *     that moves or is instanced per creature, world space on static kit/terrain so 200 repeated
+ *     tiles show one continuous, never-repeating surface),
+ *   • layers baked AO, edge chips to bare metal, scratches, rust, cavity grime, run-off, dust,
+ *   • adds the special looks (glass, chitin thin-film, crystal, lava, ember, light strips, …),
+ *   • stays a stock MeshPhysicalMaterial underneath: three's lights, shadows, fog, env maps and
+ *     tone mapping are untouched.
+ *
+ * See README.md in this folder for the full API and conventions.
  */
 import * as THREE from 'three';
 import type { MaterialLibraryApi } from '../core/engine';
+import { TextureForge } from './gen/textureForge';
+import { FALLBACK_NAME, PALETTE, PALETTE_NAMES, type MatSpec, type ProjectionSpace } from './palette';
+import { patchMaterial, type ShaderFlags, type UniformMap } from './shader/patch';
 
-interface Spec { color: number; metalness: number; roughness: number; emissive?: number; emissiveIntensity?: number; transparent?: boolean; opacity?: number }
+export type SpaceOption = ProjectionSpace | 'auto';
 
-const PALETTE: Record<string, Spec> = {
-  hull_primary: { color: 0xd9d4c7, metalness: 0.3, roughness: 0.45 },
-  hull_secondary: { color: 0x3a4452, metalness: 0.4, roughness: 0.5 },
-  hull_accent: { color: 0x2aa9c9, metalness: 0.3, roughness: 0.4 },
-  metal_dark: { color: 0x2a2d33, metalness: 0.9, roughness: 0.45 },
-  metal_bare: { color: 0xa9adb3, metalness: 1, roughness: 0.3 },
-  metal_heat: { color: 0x5a4a66, metalness: 1, roughness: 0.35 },
-  copper: { color: 0xb87333, metalness: 1, roughness: 0.3 },
-  rubber: { color: 0x151515, metalness: 0, roughness: 0.9 },
-  ceramic: { color: 0xe8e4da, metalness: 0, roughness: 0.25 },
-  carbon: { color: 0x1c1e22, metalness: 0.2, roughness: 0.6 },
-  glass: { color: 0x9fd8ff, metalness: 0, roughness: 0.05, transparent: true, opacity: 0.45 },
-  glass_dark: { color: 0x10202c, metalness: 0.2, roughness: 0.08 },
-  emissive_primary: { color: 0x111111, metalness: 0, roughness: 0.4, emissive: 0x33d6ff, emissiveIntensity: 4 },
-  emissive_secondary: { color: 0x111111, metalness: 0, roughness: 0.4, emissive: 0xffa630, emissiveIntensity: 3 },
-  screen: { color: 0x061018, metalness: 0, roughness: 0.2, emissive: 0x2288aa, emissiveIntensity: 1.5 },
-  hazard: { color: 0xe0b000, metalness: 0.2, roughness: 0.6 },
-  chitin_dark: { color: 0x1a1024, metalness: 0.6, roughness: 0.35 },
-  chitin_light: { color: 0xd8cfc0, metalness: 0.1, roughness: 0.5 },
-  chitin_mid: { color: 0x4a2b45, metalness: 0.3, roughness: 0.55 },
-  flesh: { color: 0x6b2f4a, metalness: 0, roughness: 0.6 },
-  membrane: { color: 0x9a4fb0, metalness: 0, roughness: 0.3, transparent: true, opacity: 0.6 },
-  crystal: { color: 0x2a0a30, metalness: 0.1, roughness: 0.15, emissive: 0xe040fb, emissiveIntensity: 3 },
-  crystal_core: { color: 0x200020, metalness: 0, roughness: 0.1, emissive: 0xff9cf7, emissiveIntensity: 6 },
-  eye: { color: 0x000000, metalness: 0, roughness: 0.2, emissive: 0xff3060, emissiveIntensity: 5 },
-  concrete: { color: 0x7d7f80, metalness: 0, roughness: 0.9 },
-  plate_floor: { color: 0x4a4f57, metalness: 0.7, roughness: 0.55 },
-  plate_trim: { color: 0x2f3338, metalness: 0.8, roughness: 0.45 },
-  grating: { color: 0x26292d, metalness: 0.8, roughness: 0.6 },
-  pipe: { color: 0x6c6f73, metalness: 0.9, roughness: 0.4 },
-  rock: { color: 0x6b655c, metalness: 0, roughness: 0.95 },
-  rock_dark: { color: 0x34302c, metalness: 0, roughness: 0.95 },
-  ice: { color: 0xbfe6ff, metalness: 0, roughness: 0.12 },
-  sand_stone: { color: 0xb98d5e, metalness: 0, roughness: 0.9 },
-  basalt: { color: 0x24211f, metalness: 0.1, roughness: 0.8 },
-  lava_glow: { color: 0x100000, metalness: 0, roughness: 0.6, emissive: 0xff5a10, emissiveIntensity: 5 },
-  foliage_a: { color: 0x1f6b4a, metalness: 0, roughness: 0.7 },
-  foliage_b: { color: 0x2c8f7a, metalness: 0, roughness: 0.7 },
-  bark: { color: 0x3b2a22, metalness: 0, roughness: 0.9 },
-  bio_glow: { color: 0x04121a, metalness: 0, roughness: 0.4, emissive: 0x30ffd0, emissiveIntensity: 3 },
-  snow: { color: 0xf2f6fa, metalness: 0, roughness: 0.8 },
-  solar_cell: { color: 0x0b1a3a, metalness: 0.6, roughness: 0.2 },
-  light_strip: { color: 0x101010, metalness: 0, roughness: 0.4, emissive: 0x7fe9ff, emissiveIntensity: 3 },
-  ember: { color: 0x2a1000, metalness: 0, roughness: 0.3, emissive: 0xffb030, emissiveIntensity: 8 },
-};
+export interface ResolveOptions {
+  /** Projection space. 'auto' (default) = the palette default for that material. */
+  space?: SpaceOption;
+  /** Compile the per-instance / per-object FX path (needs the aEvFx / aEvGlow attributes; see instancing.ts). */
+  fx?: boolean;
+  color?: string | number;
+  emissive?: string | number;
+  emissiveIntensity?: number;
+  /** Extra cache discriminator for callers that want a private instance. */
+  key?: string;
+}
 
-class BasicMaterialLibrary implements MaterialLibraryApi {
-  readonly uniforms = { time: { value: 0 }, powerLevel: { value: 1 } };
-  private cache = new Map<string, THREE.Material>();
+export interface ApplyOptions {
+  /** Tints `hull_accent` (paint) and `emissive_primary` (glow) — a tower's signature colour. */
+  signatureColor?: string;
+  /** Force a projection space for the whole subtree ('object' for anything that moves). */
+  space?: SpaceOption;
+  /** Use FX-capable materials (for meshes that will get aEvFx/aEvGlow attributes). */
+  fx?: boolean;
+}
 
-  get(name: string): THREE.Material {
-    const key = name.replace(/\.\d+$/, '');
-    let m = this.cache.get(key);
-    if (!m) {
-      const s = PALETTE[key] ?? { color: 0xff00ff, metalness: 0, roughness: 0.6 };
-      const mat = new THREE.MeshStandardMaterial({
-        color: s.color, metalness: s.metalness, roughness: s.roughness,
-        emissive: s.emissive ?? 0x000000, emissiveIntensity: s.emissiveIntensity ?? 0,
-        transparent: !!s.transparent, opacity: s.opacity ?? 1,
-      });
-      mat.name = key;
-      m = mat;
-      this.cache.set(key, m);
-    }
-    return m;
+/** Metadata stored on every library material at `material.userData.ev`. */
+export interface EvMaterialInfo {
+  name: string;
+  space: ProjectionSpace;
+  fx: boolean;
+  opts: ResolveOptions;
+  castShadow: boolean;
+  /** Returns the FX-capable twin of this material (cached). */
+  toFx(): THREE.Material;
+}
+
+export interface MaterialLibraryUniforms {
+  time: { value: number };
+  powerLevel: { value: number };
+  /** xy = wind direction (world xz, unit), z = strength 0..1, w = turbulence 0..1. */
+  wind: { value: THREE.Vector4 };
+  /** Blast impulses bending foliage: x, z = world position, y = radius, w = signed amplitude. */
+  impulses: { value: THREE.Vector4[] };
+  /** Status tint colours addressed by the FX attribute (see instancing.ts TINT). */
+  tintPalette: { value: THREE.Color[] };
+  dissolveColor: { value: THREE.Color };
+  flashColor: { value: THREE.Color };
+}
+
+/** Node names (docs/ASSET_SPEC.md rig contract) whose subtrees are animated by code. */
+const ANIMATED_NODE = /^(yaw|pitch|barrel|spin|anim_|glow|body|head|jaw|abdomen|tail|leg_|wing_)/;
+
+const v4 = (a = 0, b = 0, c = 0, d = 0): THREE.Vector4 => new THREE.Vector4(a, b, c, d);
+function colorV4(hex: number, w: number, gain = 1): THREE.Vector4 {
+  const c = new THREE.Color(hex);
+  return new THREE.Vector4(c.r * gain, c.g * gain, c.b * gain, w);
+}
+
+interface ImpulseState { amp: number; age: number; }
+
+export class MaterialLibrary implements MaterialLibraryApi {
+  readonly uniforms: MaterialLibraryUniforms = {
+    time: { value: 0 },
+    powerLevel: { value: 1 },
+    wind: { value: new THREE.Vector4(1, 0, 0.3, 0.3) },
+    impulses: { value: [v4(0, 1, 0, 0), v4(0, 1, 0, 0), v4(0, 1, 0, 0), v4(0, 1, 0, 0)] },
+    tintPalette: {
+      value: [
+        new THREE.Color(0xffb020), // 0 elite (gold)
+        new THREE.Color(0x66c8ff), // 1 slowed (frost)
+        new THREE.Color(0xff5a10), // 2 burning
+        new THREE.Color(0xbfe8ff), // 3 shocked
+        new THREE.Color(0xffe14a), // 4 marked
+        new THREE.Color(0xff2a3a), // 5 enraged
+        new THREE.Color(0x40ff9a), // 6 healed / buffed
+        new THREE.Color(0xffffff), // 7 free
+      ],
+    },
+    dissolveColor: { value: new THREE.Color(0xe040fb).multiplyScalar(1.0) },
+    flashColor: { value: new THREE.Color(0xffffff) },
+  };
+  readonly forge: TextureForge;
+  private cache = new Map<string, THREE.MeshPhysicalMaterial>();
+  private warned = new Set<string>();
+  private impulseState: ImpulseState[] = [{ amp: 0, age: 0 }, { amp: 0, age: 0 }, { amp: 0, age: 0 }, { amp: 0, age: 0 }];
+  private impulseNext = 0;
+
+  constructor(opts?: { textureSize?: number }) {
+    this.forge = new TextureForge(opts?.textureSize ?? 1024);
   }
+
+  /** Every palette name the library knows. */
+  names(): readonly string[] {
+    return PALETTE_NAMES;
+  }
+
+  /** The data behind a palette name (read-only; edit palette.ts to change looks). */
+  spec(name: string): MatSpec | undefined {
+    return PALETTE[MaterialLibrary.cleanName(name)];
+  }
+
+  /** Strip Blender's ".001" duplicate suffixes. */
+  static cleanName(name: string): string {
+    return name.replace(/\.\d+$/, '');
+  }
+
+  get(name: string, opts?: ResolveOptions): THREE.Material {
+    return this.resolve(name, opts ?? {});
+  }
+
   variant(name: string, opts: { color?: string; emissive?: string; emissiveIntensity?: number; key?: string }): THREE.Material {
-    const key = `${name}|${opts.key ?? `${opts.color ?? ''}|${opts.emissive ?? ''}|${opts.emissiveIntensity ?? ''}`}`;
-    let m = this.cache.get(key);
-    if (!m) {
-      const mat = (this.get(name) as THREE.MeshStandardMaterial).clone();
-      if (opts.color) mat.color.set(opts.color);
-      if (opts.emissive) mat.emissive.set(opts.emissive);
-      if (opts.emissiveIntensity !== undefined) mat.emissiveIntensity = opts.emissiveIntensity;
-      m = mat;
-      this.cache.set(key, m);
-    }
-    return m;
+    return this.resolve(name, opts);
   }
-  apply(root: THREE.Object3D, opts?: { signatureColor?: string }): void {
+
+  /** Core lookup: palette name + options → cached shared material. */
+  resolve(rawName: string, opts: ResolveOptions): THREE.MeshPhysicalMaterial {
+    let name = MaterialLibrary.cleanName(rawName);
+    let spec = PALETTE[name];
+    if (!spec) {
+      if (!this.warned.has(name)) {
+        this.warned.add(name);
+        console.warn(`[materials] unknown palette material "${name}" — using ${FALLBACK_NAME}`);
+      }
+      name = FALLBACK_NAME;
+      spec = PALETTE[name];
+    }
+    const space: ProjectionSpace = !opts.space || opts.space === 'auto' ? spec.space : opts.space;
+    const fx = !!opts.fx;
+    const key = `${name}|${space}|${fx ? 'x' : ''}|${opts.color ?? ''}|${opts.emissive ?? ''}|${opts.emissiveIntensity ?? ''}|${opts.key ?? ''}`;
+    let mat = this.cache.get(key);
+    if (!mat) {
+      mat = this.build(name, spec, space, fx, opts);
+      this.cache.set(key, mat);
+    }
+    return mat;
+  }
+
+  private build(name: string, s: MatSpec, space: ProjectionSpace, fx: boolean, opts: ResolveOptions): THREE.MeshPhysicalMaterial {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: opts.color ?? s.color,
+      metalness: s.metalness,
+      roughness: s.roughness,
+      emissive: opts.emissive ?? s.emissive ?? 0x000000,
+      emissiveIntensity: opts.emissiveIntensity ?? s.emissiveIntensity ?? 1,
+      transparent: !!s.transparent,
+      side: s.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      clearcoat: s.clearcoat ?? 0,
+      clearcoatRoughness: s.clearcoatRoughness ?? 0,
+      iridescence: s.iridescence ?? 0,
+      iridescenceIOR: s.iridescenceIOR ?? 1.3,
+      ior: s.ior ?? 1.5,
+    });
+    if (s.iridescenceThickness) {
+      mat.iridescenceThicknessMinimum = s.iridescenceThickness[0];
+      mat.iridescenceThicknessMaximum = s.iridescenceThickness[1];
+    }
+    if (s.sheen) {
+      mat.sheen = 1;
+      mat.sheenColor.setRGB(s.sheen[0], s.sheen[1], s.sheen[2]);
+      mat.sheenRoughness = 0.5;
+    }
+    if (s.transparent) mat.depthWrite = false;
+    mat.name = name;
+
+    const set = this.forge.get(s.set);
+    const micro = this.forge.get('micro');
+    const e = s.edge;
+    const d = s.dirt;
+    const sss = s.sss ? colorV4(s.sss[0], s.sss[1]) : v4();
+    const u: UniformMap = {
+      evmTexA: { value: set.a },
+      evmTexB: { value: set.b },
+      evmGrunge: { value: this.forge.grunge() },
+      evmMicro: { value: micro.b },
+      evmTime: this.uniforms.time,
+      evmPower: this.uniforms.powerLevel,
+      evmTint2: { value: new THREE.Color(s.color2 ?? 0x000000) },
+      evmPbr: { value: v4(s.cavityMetal ?? 0, 0, s.roughAdd ?? 0, s.normalScale ?? 1) },
+      evmScales: { value: v4(s.scale, s.microScale ?? 7.3, s.grungeScale ?? (space === 'world' ? 0.19 : 0.95), s.macroScale ?? (space === 'world' ? 0.035 : 0.3)) },
+      evmEdge: { value: e ? v4(e.gain, e.noise, e.threshold, e.softness) : v4(0, 0, 9, 1) },
+      evmEdgeColor: { value: e ? colorV4(e.color, e.metalness, e.colorGain ?? 1) : v4() },
+      evmEdgeB: { value: e ? v4(e.roughness, e.multiply ? 1 : 0, e.scratch, e.primer) : v4() },
+      evmDirt: { value: d ? v4(d.cavity, d.noise, d.dust, d.streak) : v4() },
+      evmDirtColor: { value: d ? colorV4(d.color, d.roughness) : v4(0, 0, 0, 0.9) },
+      evmVar: { value: v4(s.macroVar?.[0] ?? 0.2, s.macroVar?.[1] ?? 0.15, s.cavityAO ?? 0.7, s.microStrength ?? 0.18) },
+      evmAnim: { value: v4(...(s.anim ?? [0, 0, 0, 0])) },
+      evmMisc: { value: v4(...(s.misc ?? [0, 0, 0, 0])) },
+      evmSss: { value: sss },
+      evmWind: this.uniforms.wind,
+      evmWindParams: { value: v4(s.wind?.flex ?? 0, s.wind?.flutter ?? 0, 0, 0) },
+      evmImpulse: this.uniforms.impulses,
+      evmTintPalette: this.uniforms.tintPalette,
+      evmDissolveColor: this.uniforms.dissolveColor,
+      evmFlashColor: this.uniforms.flashColor,
+    };
+    const flags: ShaderFlags = {
+      feature: s.feature ?? 'none',
+      world: space === 'world',
+      antitile: !!s.antitile,
+      cellvar: !!s.cellvar,
+      wind: !!s.wind,
+      backlight: !!s.sss,
+      fx,
+    };
+    patchMaterial(mat, flags, u);
+    const info: EvMaterialInfo = {
+      name, space, fx, opts: { ...opts, space, fx },
+      castShadow: s.castShadow ?? !s.transparent,
+      toFx: () => (fx ? mat : this.resolve(name, { ...opts, space, fx: true })),
+    };
+    mat.userData.ev = info;
+    mat.userData.evUniforms = u;
+    return mat;
+  }
+
+  /** The FX-capable twin (per-instance flash / dissolve / tint / cloak / glow) of a library material. */
+  fx(material: THREE.Material): THREE.Material {
+    const info = material.userData.ev as EvMaterialInfo | undefined;
+    return info ? info.toFx() : material;
+  }
+
+  apply(root: THREE.Object3D, opts?: ApplyOptions): void {
+    const forced = opts?.space;
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
+      // Decide the projection space: explicit option > userData.evSpace on the node or an ancestor >
+      // rig contract (animated subtrees must be object space) > palette default.
+      let space: SpaceOption = forced ?? 'auto';
+      if (space === 'auto') {
+        for (let n: THREE.Object3D | null = mesh; n; n = n.parent) {
+          const tag = n.userData?.evSpace as SpaceOption | undefined;
+          if (tag === 'object' || tag === 'world') { space = tag; break; }
+          if (ANIMATED_NODE.test(n.name)) { space = 'object'; break; }
+          if (n === root) break;
+        }
+      }
       const swap = (src: THREE.Material): THREE.Material => {
-        const n = src.name.replace(/\.\d+$/, '');
-        if (opts?.signatureColor && n === 'emissive_primary') return this.variant(n, { emissive: opts.signatureColor });
-        if (opts?.signatureColor && n === 'hull_accent') return this.variant(n, { color: opts.signatureColor });
-        return this.get(n);
+        const prev = src.userData?.ev as EvMaterialInfo | undefined;
+        const n = prev ? prev.name : MaterialLibrary.cleanName(src.name);
+        const o2: ResolveOptions = { space, fx: opts?.fx };
+        if (opts?.signatureColor && n === 'emissive_primary') o2.emissive = opts.signatureColor;
+        if (opts?.signatureColor && n === 'hull_accent') o2.color = opts.signatureColor;
+        return this.resolve(n, o2);
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
-      mesh.castShadow = true;
+      const first = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
+      const info = first?.userData.ev as EvMaterialInfo | undefined;
+      mesh.castShadow = info ? info.castShadow : true;
       mesh.receiveShadow = true;
     });
   }
+
+  /** Global wind for foliage. `dirX/dirZ` need not be normalised; strength and turbulence are 0..1. */
+  setWind(dirX: number, dirZ: number, strength: number, turbulence = 0.3): void {
+    const l = Math.hypot(dirX, dirZ) || 1;
+    this.uniforms.wind.value.set(dirX / l, dirZ / l, strength, turbulence);
+  }
+
+  /** A blast: foliage within `radius` whips away from `(x, z)` and springs back (4 concurrent slots). */
+  addImpulse(x: number, z: number, radius: number, strength = 1): void {
+    const i = this.impulseNext;
+    this.impulseNext = (i + 1) % this.impulseState.length;
+    this.impulseState[i] = { amp: strength, age: 0 };
+    this.uniforms.impulses.value[i].set(x, Math.max(radius, 0.1), z, strength);
+  }
+
+  /** Compile every cached material's program up front (call after loading, behind the loading screen). */
+  async prewarm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+    await renderer.compileAsync(scene, camera);
+  }
+
   update(dt: number): void {
     this.uniforms.time.value += dt;
+    for (let i = 0; i < this.impulseState.length; i++) {
+      const st = this.impulseState[i];
+      if (st.amp === 0) continue;
+      st.age += dt;
+      // damped spring: whip out, overshoot back, settle
+      const v = st.amp * Math.exp(-st.age * 2.6) * Math.cos(st.age * 7.5);
+      if (st.age > 3) { st.amp = 0; this.uniforms.impulses.value[i].w = 0; } else this.uniforms.impulses.value[i].w = v;
+    }
+  }
+
+  dispose(): void {
+    for (const m of this.cache.values()) m.dispose();
+    this.cache.clear();
+    this.forge.dispose();
   }
 }
 
 /** Create the shared material library. Keep this signature. */
-export function createMaterialLibrary(): MaterialLibraryApi {
-  return new BasicMaterialLibrary();
+export function createMaterialLibrary(opts?: { textureSize?: number }): MaterialLibrary {
+  return new MaterialLibrary(opts);
 }

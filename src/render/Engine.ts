@@ -1,12 +1,26 @@
 /**
- * BASELINE engine — a minimal but working EngineApi so every dev page runs from day one.
- * The render module owner replaces the internals (HDR post chain, CSM shadows, sky, volumetrics,
- * proper camera rig) while keeping `createEngine()` and the EngineApi contract intact.
+ * EMBER VIGIL render engine — implements EngineApi (src/core/engine.ts).
+ *
+ * WebGL2 forward renderer with an HDR post chain (see PostPipeline.ts), cascaded PCSS shadows
+ * (Csm.ts), a procedural sky with image-based lighting (Sky.ts / atmosphere.ts), analytic
+ * height fog + volumetric light shafts, and an RTS camera rig (CameraRig.ts).
+ * Materials need no engine-specific setup: see globals.ts for how shadows/fog reach them.
  */
 import * as THREE from 'three';
-import type { CameraRigApi, EngineApi, PostFxApi, QualityLevel } from '../core/engine';
-import type { EnvSettings, Vec3 } from '../core/types';
-import { clamp, damp } from '../core/util';
+import { LAYERS, type CameraRigApi, type EngineApi, type PostFxApi, type QualityLevel } from '../core/engine';
+import type { EnvSettings } from '../core/types';
+import { clamp, clamp01, lerp } from '../core/util';
+import {
+  SKY_LOOKS, cloneLook, lerpLook, makeAtmoFrame, resolveAtmosphere,
+  type AtmoFrame, type RGB, type SkyLook,
+} from './atmosphere';
+import { RtsCameraRig } from './CameraRig';
+import { CascadedShadows } from './Csm';
+import { G, installShaderGlobals, setG } from './globals';
+import { PostPipeline, type DebugView, type TonemapMode } from './PostPipeline';
+import { QUALITY_TIERS, type QualityTier } from './quality';
+import { Sky } from './Sky';
+import { StatsOverlay, type FrameStats } from './Stats';
 
 export const DEFAULT_ENV: EnvSettings = {
   sky: 'clear',
@@ -21,191 +35,214 @@ export const DEFAULT_ENV: EnvSettings = {
   windStrength: 0.3,
 };
 
-class BasicCameraRig implements CameraRigApi {
-  readonly target = new THREE.Vector3();
-  private goal = new THREE.Vector3();
-  private yaw = Math.PI * 0.25;
-  private pitch = THREE.MathUtils.degToRad(55);
-  private dist = 70;
-  private goalDist = 70;
-  private bounds = { minX: -1e4, minZ: -1e4, maxX: 1e4, maxZ: 1e4 };
-  private enabled = true;
-  private trauma = 0;
-  private keys = new Set<string>();
-  private drag: { button: number; x: number; y: number } | null = null;
-  private orbiting: { center: THREE.Vector3; speed: number } | null = null;
-
-  constructor(private camera: THREE.PerspectiveCamera, private dom: HTMLElement) {
-    dom.addEventListener('wheel', (e) => {
-      if (!this.enabled) return;
-      e.preventDefault();
-      this.goalDist = clamp(this.goalDist * (1 + Math.sign(e.deltaY) * 0.12), 12, 260);
-    }, { passive: false });
-    dom.addEventListener('pointerdown', (e) => {
-      if (!this.enabled || (e.button !== 1 && e.button !== 2)) return;
-      this.drag = { button: e.button, x: e.clientX, y: e.clientY };
-    });
-    window.addEventListener('pointerup', () => (this.drag = null));
-    window.addEventListener('pointermove', (e) => {
-      if (!this.drag || !this.enabled) return;
-      const dx = e.clientX - this.drag.x;
-      const dy = e.clientY - this.drag.y;
-      this.drag.x = e.clientX;
-      this.drag.y = e.clientY;
-      if (this.drag.button === 2) {
-        this.yaw -= dx * 0.005;
-        this.pitch = clamp(this.pitch + dy * 0.004, THREE.MathUtils.degToRad(18), THREE.MathUtils.degToRad(86));
-      } else {
-        const s = this.dist * 0.0016;
-        const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-        this.goal.x -= (dx * fz + dy * fx) * s;
-        this.goal.z -= (-dx * fx + dy * fz) * s;
-      }
-    });
-    dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keydown', (e) => this.keys.add(e.code));
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-  }
-
-  setBounds(minX: number, minZ: number, maxX: number, maxZ: number): void {
-    this.bounds = { minX, minZ, maxX, maxZ };
-  }
-  focus(pos: Vec3, opts?: { distance?: number; yawDeg?: number; pitchDeg?: number; immediate?: boolean }): void {
-    this.goal.set(pos.x, pos.y, pos.z);
-    if (opts?.distance) this.goalDist = opts.distance;
-    if (opts?.yawDeg !== undefined) this.yaw = THREE.MathUtils.degToRad(opts.yawDeg);
-    if (opts?.pitchDeg !== undefined) this.pitch = THREE.MathUtils.degToRad(opts.pitchDeg);
-    if (opts?.immediate) {
-      this.target.copy(this.goal);
-      this.dist = this.goalDist;
-    }
-  }
-  shake(amount: number): void {
-    this.trauma = clamp(this.trauma + amount, 0, 1);
-  }
-  setEnabled(on: boolean): void {
-    this.enabled = on;
-  }
-  orbit(center: Vec3, opts?: { distance?: number; pitchDeg?: number; speedDegPerSec?: number }): () => void {
-    this.goal.set(center.x, center.y, center.z);
-    if (opts?.distance) this.goalDist = opts.distance;
-    if (opts?.pitchDeg !== undefined) this.pitch = THREE.MathUtils.degToRad(opts.pitchDeg);
-    this.orbiting = { center: new THREE.Vector3(center.x, center.y, center.z), speed: THREE.MathUtils.degToRad(opts?.speedDegPerSec ?? 6) };
-    return () => (this.orbiting = null);
-  }
-  update(dt: number): void {
-    if (this.orbiting) this.yaw += this.orbiting.speed * dt;
-    if (this.enabled && !this.orbiting) {
-      const sp = this.dist * 0.9 * dt;
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      let mx = 0, mz = 0;
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) mz -= 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) mz += 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
-      this.goal.x += (mx * fz + mz * fx) * sp;
-      this.goal.z += (-mx * fx + mz * fz) * sp;
-      if (this.keys.has('KeyQ')) this.yaw += dt * 1.4;
-      if (this.keys.has('KeyE')) this.yaw -= dt * 1.4;
-    }
-    this.goal.x = clamp(this.goal.x, this.bounds.minX, this.bounds.maxX);
-    this.goal.z = clamp(this.goal.z, this.bounds.minZ, this.bounds.maxZ);
-    this.target.x = damp(this.target.x, this.goal.x, 10, dt);
-    this.target.y = damp(this.target.y, this.goal.y, 10, dt);
-    this.target.z = damp(this.target.z, this.goal.z, 10, dt);
-    this.dist = damp(this.dist, this.goalDist, 8, dt);
-    const cp = Math.cos(this.pitch), sp2 = Math.sin(this.pitch);
-    this.camera.position.set(
-      this.target.x + Math.sin(this.yaw) * cp * this.dist,
-      this.target.y + sp2 * this.dist,
-      this.target.z + Math.cos(this.yaw) * cp * this.dist,
-    );
-    this.camera.lookAt(this.target);
-    if (this.trauma > 0) {
-      const t = this.trauma * this.trauma;
-      this.camera.position.x += (Math.random() - 0.5) * t * 1.2;
-      this.camera.position.y += (Math.random() - 0.5) * t * 1.2;
-      this.trauma = Math.max(0, this.trauma - dt * 1.6);
-    }
-  }
+export interface EngineOptions {
+  quality?: QualityLevel;
+  resolutionScale?: number;
+  /** Show the stats overlay (also enabled by `?stats=1`). */
+  stats?: boolean;
 }
 
-class NullPostFx implements PostFxApi {
-  flash(): void {}
-  setDanger(): void {}
-  setPowerLoss(): void {}
-  pulse(): void {}
-  setBloom(): void {}
-  setDof(): void {}
+/** EngineApi plus the renderer's own extras (not part of the core contract). */
+export interface RenderEngine extends EngineApi {
+  /** The concrete rig (edge pan, shake scale, terrain follow, state). */
+  readonly rig: RtsCameraRig;
+  readonly stats: FrameStats;
+  readonly quality: QualityLevel;
+  /** Resolved lighting/sky state of the current frame (key light direction/colour, fog colours…). */
+  readonly atmosphere: Readonly<AtmoFrame>;
+  /** 0–1 progress of the running environment transition (1 = settled). */
+  readonly envTransition: number;
+  setTonemap(mode: TonemapMode): void;
+  setDebugView(view: DebugView): void;
+  showStats(on: boolean): void;
+  /** Sheet-lightning flash in the clouds + a brief cool light on the world. */
+  lightning(strength?: number): void;
+  /** World-height slab that holds shadow receivers (tightens the cascades). */
+  setShadowBounds(minY: number, maxY: number): void;
+  /** Art-direction constants of the post chain (dev tuning). */
+  readonly tune: PostPipeline['tune'];
 }
 
-class BasicEngine implements EngineApi {
+interface EnvScalars {
+  time: number;
+  az: number;
+  fogDensity: number;
+  fogColor: RGB;
+  exposure: number;
+  windX: number;
+  windZ: number;
+}
+
+const _col = new THREE.Color();
+function scalarsOf(env: EnvSettings): EnvScalars {
+  _col.set(env.fogColor);
+  const len = Math.hypot(env.windDir.x, env.windDir.z) || 1;
+  return {
+    time: ((env.timeOfDay % 24) + 24) % 24,
+    az: env.sunAzimuthDeg,
+    fogDensity: env.fogDensity,
+    fogColor: [_col.r, _col.g, _col.b],
+    exposure: env.exposure,
+    windX: (env.windDir.x / len) * env.windStrength,
+    windZ: (env.windDir.z / len) * env.windStrength,
+  };
+}
+const wrapDelta = (from: number, to: number, period: number): number => ((((to - from) % period) + period * 1.5) % period) - period / 2;
+
+class Engine implements RenderEngine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
-  readonly cameraRig: CameraRigApi;
-  readonly postfx: PostFxApi = new NullPostFx();
-  readonly sun: THREE.DirectionalLight;
+  readonly rig: RtsCameraRig;
   readonly depthParams = { value: new THREE.Vector4(0.5, 2000, 1, 1) };
   elapsed = 0;
-  private env: EnvSettings = { ...DEFAULT_ENV };
+  quality: QualityLevel;
+
+  private post: PostPipeline;
+  private csm: CascadedShadows;
+  private sky: Sky;
+  private statsOverlay: StatsOverlay;
+  private tier: QualityTier;
+  private resolutionScale = 1;
+  private cssW = 1;
+  private cssH = 1;
+
+  // environment blending
+  private env: EnvSettings = { ...DEFAULT_ENV, windDir: { ...DEFAULT_ENV.windDir } };
+  private fromLook: SkyLook = cloneLook(SKY_LOOKS.clear);
+  private curLook: SkyLook = cloneLook(SKY_LOOKS.clear);
+  private fromS: EnvScalars = scalarsOf(DEFAULT_ENV);
+  private toS: EnvScalars = scalarsOf(DEFAULT_ENV);
+  private curS: EnvScalars = scalarsOf(DEFAULT_ENV);
+  private blendT = 1;
+  private blendDur = 0;
+  private atmo: AtmoFrame = makeAtmoFrame();
+  private envTimer = 1e9;
+  private envForce = true;
+  private fog = new THREE.FogExp2(0x8fa3b8, 0.004);
+
+  // lightning
+  private flash = 0;
+  private flashQueue = 0;
+  private nextStrike = 4;
+
   private updaters = new Set<(dt: number, elapsed: number) => void>();
   private raf = 0;
   private last = 0;
   private raycaster = new THREE.Raycaster();
-  private hemi: THREE.HemisphereLight;
+  private ndc = new THREE.Vector2();
+  private keyDir = new THREE.Vector3(0.4, 0.8, 0.4);
+  private onResize: () => void;
+  private disposed = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, opts: EngineOptions = {}) {
+    installShaderGlobals();
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 2000);
-    this.cameraRig = new BasicCameraRig(this.camera, canvas);
-    this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30281e, 0.9);
-    this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff1dc, 3);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
-    const c = this.sun.shadow.camera;
-    c.left = -120; c.right = 120; c.top = 120; c.bottom = -120; c.near = 1; c.far = 600;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.05;
-    this.scene.add(this.sun, this.sun.target);
+    this.quality = opts.quality && QUALITY_TIERS[opts.quality] ? opts.quality : 'ultra';
+    this.tier = QUALITY_TIERS[this.quality];
+    this.resolutionScale = opts.resolutionScale ?? 1;
+
+    const r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    this.renderer = r;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.tier.maxPixelRatio));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.NoToneMapping; // tone mapping happens in the composite pass
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.BasicShadowMap; // raw depth: the engine's own PCSS filter samples it
+    r.info.autoReset = false;
+
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 2400);
+    this.rig = new RtsCameraRig(this.camera, canvas);
+
+    this.csm = new CascadedShadows(this.scene);
+    this.sky = new Sky(r, this.tier.envSize);
+    this.scene.add(this.sky.mesh);
+    this.scene.fog = this.fog;
+    this.post = new PostPipeline(r, this.tier);
+    this.statsOverlay = new StatsOverlay(r);
+    this.applyTier();
+
+    let wantStats = opts.stats === true;
+    try {
+      wantStats ||= new URLSearchParams(window.location.search).get('stats') === '1';
+    } catch {
+      /* no location */
+    }
+    if (wantStats) this.statsOverlay.setVisible(true);
+
     this.setEnvironment({});
     this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
-    window.addEventListener('resize', () => this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight));
+    this.onResize = () => this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
+    window.addEventListener('resize', this.onResize);
   }
 
-  setEnvironment(env: Partial<EnvSettings>): void {
-    this.env = { ...this.env, ...env };
-    const e = this.env;
-    const col = new THREE.Color(e.fogColor);
-    this.scene.background = col;
-    this.scene.fog = new THREE.FogExp2(col, e.fogDensity);
-    this.renderer.toneMappingExposure = e.exposure;
-    const elev = THREE.MathUtils.degToRad(clamp(Math.sin(((e.timeOfDay - 6) / 12) * Math.PI) * 70, 8, 80));
-    const az = THREE.MathUtils.degToRad(e.sunAzimuthDeg);
-    this.sun.position.set(Math.cos(az) * Math.cos(elev) * 200, Math.sin(elev) * 200, Math.sin(az) * Math.cos(elev) * 200);
+  // ─────────────────────────────────────────────── contract surface
+  get cameraRig(): CameraRigApi {
+    return this.rig;
+  }
+  get postfx(): PostFxApi {
+    return this.post;
+  }
+  get sun(): THREE.DirectionalLight {
+    return this.csm.lights[0];
+  }
+  get stats(): FrameStats {
+    return this.statsOverlay.stats;
+  }
+  get atmosphere(): Readonly<AtmoFrame> {
+    return this.atmo;
+  }
+  get envTransition(): number {
+    return this.blendT;
+  }
+  get tune(): PostPipeline['tune'] {
+    return this.post.tune;
+  }
+
+  setEnvironment(env: Partial<EnvSettings>, transitionSec = 0): void {
+    const next: EnvSettings = { ...this.env, ...env, windDir: { ...(env.windDir ?? this.env.windDir) } };
+    if (!SKY_LOOKS[next.sky]) next.sky = this.env.sky;
+    this.env = next;
+    // restart the blend from whatever is on screen right now
+    this.fromLook = cloneLook(this.curLook);
+    this.fromS = { ...this.curS, fogColor: [...this.curS.fogColor] as RGB };
+    this.toS = scalarsOf(next);
+    this.blendDur = Math.max(0, transitionSec);
+    this.blendT = this.blendDur > 0 ? 0 : 1;
+    if (this.blendT >= 1) {
+      // resolve the light/fog state now (callers read engine.sun right away); the IBL capture waits for the next frame
+      this.envForce = true;
+      this.updateEnvironment(0, false);
+    }
   }
   getEnvironment(): EnvSettings {
-    return { ...this.env };
+    return { ...this.env, windDir: { ...this.env.windDir } };
   }
-  setQuality(_q: QualityLevel, resolutionScale = 1): void {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * resolutionScale);
+
+  setQuality(q: QualityLevel, resolutionScale = 1): void {
+    if (!QUALITY_TIERS[q]) return;
+    this.quality = q;
+    this.tier = QUALITY_TIERS[q];
+    this.resolutionScale = clamp(resolutionScale, 0.25, 2);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.tier.maxPixelRatio));
+    this.post.setTier(this.tier);
+    this.applyTier();
+    this.resize(this.cssW, this.cssH);
+    this.envForce = true;
   }
+
   getDepthTexture(): THREE.Texture | null {
-    return null;
+    return this.post.depthTexture;
   }
+
   onUpdate(fn: (dt: number, elapsed: number) => void): () => void {
     this.updaters.add(fn);
     return () => this.updaters.delete(fn);
   }
+
   start(): void {
-    if (this.raf) return;
+    if (this.raf || this.disposed) return;
     this.last = performance.now();
     const tick = (now: number): void => {
       this.raf = requestAnimationFrame(tick);
@@ -219,30 +256,194 @@ class BasicEngine implements EngineApi {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
   }
+
   renderFrame(dt: number): void {
+    if (this.disposed) return;
+    const r = this.renderer;
+    this.statsOverlay.begin();
+    r.info.reset();
     this.elapsed += dt;
     for (const fn of this.updaters) fn(dt, this.elapsed);
-    this.cameraRig.update(dt);
-    this.sun.target.position.copy(this.cameraRig.target);
-    this.renderer.render(this.scene, this.camera);
+    this.rig.update(dt);
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+
+    this.updateEnvironment(dt);
+    this.csm.update(cam, this.keyDir);
+    this.writeCameraGlobals();
+    const hasDistortion = this.scanScene();
+
+    const prevAutoClear = r.autoClear;
+    r.autoClear = false;
+    this.post.render({
+      scene: this.scene,
+      camera: cam,
+      dt,
+      time: this.elapsed,
+      atmo: this.atmo,
+      look: this.curLook,
+      csm: this.csm,
+      focusDist: this.rig.distance,
+      hasDistortion,
+    });
+    r.autoClear = prevAutoClear;
+    this.statsOverlay.end(this.post.sceneCalls, this.post.width, this.post.height, this.quality);
   }
+
   rayFromNdc(x: number, y: number): THREE.Ray {
-    this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    this.raycaster.setFromCamera(this.ndc.set(x, y), this.camera);
     return this.raycaster.ray.clone();
   }
+
   resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / Math.max(1, height);
+    const w = Math.max(1, Math.floor(width));
+    const h = Math.max(1, Math.floor(height));
+    this.cssW = w;
+    this.cssH = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.depthParams.value.set(this.camera.near, this.camera.far, 1 / width, 1 / height);
+    const pr = this.renderer.getPixelRatio();
+    const scale = this.tier.renderScale * this.resolutionScale;
+    this.post.setSize(w * pr * scale, h * pr * scale);
+    this.depthParams.value.set(this.camera.near, this.camera.far, 1 / this.post.width, 1 / this.post.height);
   }
+
   dispose(): void {
+    if (this.disposed) return;
     this.stop();
+    this.disposed = true;
+    window.removeEventListener('resize', this.onResize);
+    this.rig.dispose();
+    this.statsOverlay.dispose();
+    this.post.dispose();
+    this.sky.dispose();
+    this.csm.dispose();
+    this.scene.environment = null;
     this.renderer.dispose();
+  }
+
+  // ─────────────────────────────────────────────── extras
+  setTonemap(mode: TonemapMode): void {
+    this.post.tonemap = mode;
+  }
+  setDebugView(view: DebugView): void {
+    this.post.debug = view;
+  }
+  showStats(on: boolean): void {
+    this.statsOverlay.setVisible(on);
+  }
+  lightning(strength = 1): void {
+    this.flash = Math.max(this.flash, clamp01(strength));
+    this.flashQueue = Math.random() < 0.6 ? 0.08 + Math.random() * 0.1 : 0;
+    this.sky.uniforms.uLightningPos.value.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+  }
+  setShadowBounds(minY: number, maxY: number): void {
+    this.csm.minY = minY;
+    this.csm.maxY = maxY;
+  }
+
+  // ─────────────────────────────────────────────── internals
+  private applyTier(): void {
+    const t = this.tier;
+    this.csm.configure(t.cascades, t.shadowMapSize, t.shadowBlockerTaps, t.shadowPcfTaps);
+    this.sky.setQuality(t.skyOctaves, t.auroraSteps, t.envSize);
+  }
+
+  private updateEnvironment(dt: number, capture = true): void {
+    // blend
+    const blending = this.blendT < 1;
+    if (blending) this.blendT = Math.min(1, this.blendT + dt / Math.max(this.blendDur, 1e-3));
+    const e = this.blendT * this.blendT * (3 - 2 * this.blendT);
+    const a = this.fromS, b = this.toS, c = this.curS;
+    lerpLook(this.curLook, this.fromLook, SKY_LOOKS[this.env.sky], e);
+    c.time = (((a.time + wrapDelta(a.time, b.time, 24) * e) % 24) + 24) % 24;
+    c.az = a.az + wrapDelta(a.az, b.az, 360) * e;
+    c.fogDensity = lerp(a.fogDensity, b.fogDensity, e);
+    c.exposure = lerp(a.exposure, b.exposure, e);
+    c.windX = lerp(a.windX, b.windX, e);
+    c.windZ = lerp(a.windZ, b.windZ, e);
+    for (let i = 0; i < 3; i++) c.fogColor[i] = lerp(a.fogColor[i], b.fogColor[i], e);
+
+    const look = this.curLook;
+    const f = resolveAtmosphere({ look, timeOfDay: c.time, sunAzimuthDeg: c.az, fogDensity: c.fogDensity, fogColor: c.fogColor, exposure: c.exposure }, this.atmo);
+
+    // lightning (storms strike on their own; anyone may call lightning())
+    if (look.n.lightning > 0.05) {
+      this.nextStrike -= dt * look.n.lightning;
+      if (this.nextStrike <= 0) {
+        this.lightning(0.55 + Math.random() * 0.45);
+        this.nextStrike = 2.5 + Math.random() * 7;
+      }
+    }
+    if (this.flashQueue > 0) {
+      this.flashQueue -= dt;
+      if (this.flashQueue <= 0) this.flash = Math.max(this.flash, 0.5 + Math.random() * 0.5);
+    }
+    this.flash *= Math.exp(-dt * 8.5);
+    if (this.flash < 0.003) this.flash = 0;
+    const fl = this.flash;
+
+    // key light
+    this.keyDir.set(f.keyDir[0], f.keyDir[1], f.keyDir[2]).normalize();
+    const sun = this.csm.lights[0];
+    sun.color.setRGB(lerp(f.keyColor[0], 0.75, fl * 0.5), lerp(f.keyColor[1], 0.85, fl * 0.5), lerp(f.keyColor[2], 1, fl * 0.5));
+    sun.intensity = f.keyIntensity + fl * 2.4;
+    this.csm.lightSize = look.n.shadowSoft;
+    this.csm.maxPenumbra = clamp(look.n.shadowSoft * 55, 0.6, 5);
+
+    // fog + shared globals
+    const dens = f.fogDensity;
+    setG(G.FOG_COLOR, f.fogColor[0], f.fogColor[1], f.fogColor[2], dens);
+    setG(G.FOG_SUN, f.fogSun[0], f.fogSun[1], f.fogSun[2], look.n.fogFalloff);
+    setG(G.SUN_DIR, this.keyDir.x, this.keyDir.y, this.keyDir.z, 0);
+    setG(G.FOG_ZENITH, f.fogZenith[0], f.fogZenith[1], f.fogZenith[2], 1);
+    const cs = look.n.cloudShadow * (f.keyIsMoon ? 0.6 : 1);
+    setG(G.CLOUD, 0.012, look.n.cloudShadowCover, 0.14, cs);
+    setG(G.CLOUD2, this.sky.cloudOffset.x * 3.0, this.sky.cloudOffset.y * 3.0, 140, 7);
+    setG(G.MISC, fl, 0, 0, 0);
+    this.fog.color.setRGB(f.fogColor[0], f.fogColor[1], f.fogColor[2]);
+    this.fog.density = dens;
+    if (this.scene.fog !== this.fog && this.scene.fog === null) this.scene.fog = this.fog;
+    this.renderer.toneMappingExposure = f.exposure;
+
+    // sky + image-based lighting
+    this.sky.update(f, look, dt, this.elapsed, c.windX, c.windZ, fl);
+    this.envTimer += dt;
+    const interval = blending ? 0.1 : look.n.aurora > 0.1 || look.n.cloudCover > 0.05 ? 2.0 : 6.0;
+    if (capture && (this.envForce || this.envTimer >= interval)) {
+      this.envForce = false;
+      this.envTimer = 0;
+      this.scene.environment = this.sky.updateEnvironment();
+    }
+    this.scene.environmentIntensity = look.n.ambient * (1 + fl * 2.2);
+  }
+
+  private writeCameraGlobals(): void {
+    const cam = this.camera;
+    const e = cam.matrixWorld.elements;
+    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5));
+    const tx = ty * cam.aspect;
+    setG(G.CAM_POS, e[12], e[13], e[14], 1);
+    setG(G.RAY_X, e[0] * tx, e[1] * tx, e[2] * tx, 1 / this.post.width);
+    setG(G.RAY_Y, e[4] * ty, e[5] * ty, e[6] * ty, 1 / this.post.height);
+    setG(G.RAY_Z, -e[8], -e[9], -e[10], this.elapsed);
+  }
+
+  /** Make every light reach the FX stage and report whether anything wants the distortion pass. */
+  private scanScene(): boolean {
+    const fxBits = (1 << LAYERS.FX) | (1 << LAYERS.DEBUG);
+    const distBit = 1 << LAYERS.DISTORTION;
+    let distortion = false;
+    this.scene.traverseVisible((o) => {
+      if ((o as THREE.Light).isLight) o.layers.mask |= fxBits;
+      else if (!distortion && (o.layers.mask & distBit) !== 0 && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine)) distortion = true;
+    });
+    return distortion;
   }
 }
 
-/** Create the engine on a canvas. Keep this signature. */
-export function createEngine(canvas: HTMLCanvasElement, _opts?: { quality?: QualityLevel }): EngineApi {
-  return new BasicEngine(canvas);
+/** Create the engine on a canvas. */
+export function createEngine(canvas: HTMLCanvasElement, opts?: EngineOptions): RenderEngine {
+  return new Engine(canvas, opts);
 }

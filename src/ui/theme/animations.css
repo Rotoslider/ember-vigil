@@ -1,0 +1,78 @@
+/*
+ * VIGIL OS — motion. Restrained and purposeful: things arrive quickly and settle softly.
+ *
+ * NOTE on glass: an ancestor with opacity < 1 (or filter / clip-path / mask) becomes a "backdrop
+ * root", which switches OFF backdrop-filter blur in its descendants. So never fade a wrapper that
+ * contains glass Panels — use <Panel reveal> / `.ev-reveal` (which animate transform on the box and
+ * opacity on each paint layer) and let the screen router do the cross-fade.
+ */
+
+@keyframes ev-fade-in { from { opacity: 0; } }
+@keyframes ev-fade-out { to { opacity: 0; } }
+@keyframes ev-rise { from { transform: translate3d(0, 0.75rem, 0); } }
+@keyframes ev-drop { from { transform: translate3d(0, -0.75rem, 0); } }
+@keyframes ev-slide-l { from { transform: translate3d(-1.25rem, 0, 0); } }
+@keyframes ev-slide-r { from { transform: translate3d(1.25rem, 0, 0); } }
+@keyframes ev-rise-in { from { opacity: 0; transform: translate3d(0, 0.75rem, 0); } }
+@keyframes ev-drop-in { from { opacity: 0; transform: translate3d(0, -0.75rem, 0); } }
+@keyframes ev-slide-l-in { from { opacity: 0; transform: translate3d(-1.25rem, 0, 0); } }
+@keyframes ev-slide-r-in { from { opacity: 0; transform: translate3d(1.25rem, 0, 0); } }
+@keyframes ev-scale-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes ev-pop-in { 0% { opacity: 0; transform: scale(0.8); } 60% { opacity: 1; transform: scale(1.06); } 100% { transform: scale(1); } }
+/** Boot flicker: a tube catching. */
+@keyframes ev-flicker-in {
+  0% { opacity: 0; } 8% { opacity: 0.7; } 12% { opacity: 0.1; } 20% { opacity: 0.85; } 26% { opacity: 0.35; }
+  38% { opacity: 1; } 44% { opacity: 0.75; } 60%, 100% { opacity: 1; }
+}
+@keyframes ev-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes ev-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes ev-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes ev-spin { to { transform: rotate(360deg); } }
+@keyframes ev-spin-rev { to { transform: rotate(-360deg); } }
+/** Moves a background by one stripe period (set background-size to the period). */
+@keyframes ev-march { to { background-position: 1.75rem 0; } }
+@keyframes ev-shake {
+  0%, 100% { transform: translateX(0); } 15% { transform: translateX(-0.3rem); } 35% { transform: translateX(0.28rem); }
+  55% { transform: translateX(-0.2rem); } 75% { transform: translateX(0.12rem); }
+}
+/** A bright band travelling left → right across the element (use on an absolutely positioned layer). */
+@keyframes ev-sweep-x { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes ev-sweep-y { from { transform: translateY(-120%); } to { transform: translateY(1200%); } }
+/** Value changed: flash to white then settle. */
+@keyframes ev-flash { 0% { filter: brightness(2.4) saturate(0.4); } 100% { filter: none; } }
+@keyframes ev-ring-out { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.9); opacity: 0; } }
+/** Glass frosting over after a screen fade (see note above). */
+@keyframes ev-frost-in { from { backdrop-filter: blur(0) saturate(1) brightness(1); } }
+@keyframes ev-wipe-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes ev-draw { from { stroke-dashoffset: var(--len, 100); } to { stroke-dashoffset: 0; } }
+@keyframes ev-caret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* ── staggered reveal ──────────────────────────────────────────────────────────────────────────
+   Give siblings `class="ev-reveal" style="--i:N"`. Safe on elements WITHOUT glass inside; for glass
+   use <Panel reveal={N}>. */
+.ev-reveal { animation: ev-rise-in var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--stagger) + var(--reveal-delay, 0ms)); }
+.ev-reveal--left { animation-name: ev-slide-l-in; }
+.ev-reveal--right { animation-name: ev-slide-r-in; }
+.ev-reveal--down { animation-name: ev-drop-in; }
+.ev-reveal--fade { animation-name: ev-fade-in; }
+.ev-reveal--flicker { animation-name: ev-flicker-in; animation-timing-function: linear; }
+
+.ev-anim-pulse { animation: ev-pulse 1.4s var(--ease-in-out) infinite; }
+.ev-anim-breathe { animation: ev-breathe 3.2s var(--ease-in-out) infinite; }
+.ev-anim-blink { animation: ev-blink 1s steps(1) infinite; }
+.ev-anim-spin { animation: ev-spin 1.2s linear infinite; }
+.ev-anim-shake { animation: ev-shake 320ms var(--ease-out); }
+.ev-anim-flash { animation: ev-flash 520ms var(--ease-out); }
+
+/** One-shot scan sweep: add as a child `<i class="ev-scan-sweep"/>` of a positioned, clipped box. */
+.ev-scan-sweep { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ev-scan-sweep::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone-hi) 16%, transparent) 60%, color-mix(in srgb, var(--tone-hi) 42%, transparent) 98%, transparent);
+  animation: ev-sweep-x 900ms var(--ease-out) both; animation-delay: var(--sweep-delay, 120ms);
+}
+.ev-scan-sweep--loop::before { animation: ev-sweep-x 3.6s var(--ease-in-out) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-root *, .ev-root *::before, .ev-root *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+}

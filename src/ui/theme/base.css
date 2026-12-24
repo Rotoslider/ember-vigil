@@ -1,0 +1,227 @@
+/*
+ * VIGIL OS — global rules (scoped to .ev-root), typography utilities and the chamfered-box,
+ * edge and glow recipes that every component is built from.
+ */
+
+/* ── registered, NON-inheriting shape properties ───────────────────────────────────────────────
+   A component sets them on itself; its own paint layers opt in with `inherit`. Because they do
+   not inherit, a panel's corner cuts never leak into the buttons inside it. */
+@property --cut-tl { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cut-tr { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cut-br { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cut-bl { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --edge-w { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cb-bg { syntax: '*'; inherits: false; }
+@property --cb-edge { syntax: '*'; inherits: false; }
+@property --cb-filter { syntax: '*'; inherits: false; }
+
+/* ── root ──────────────────────────────────────────────────────────────────────────────────── */
+.ev-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* The 3D canvas underneath receives input wherever there is no UI: the root and all layout
+     wrappers are transparent to the pointer; interactive components re-enable it themselves
+     (or add `.ev-hit`). */
+  pointer-events: none;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+.ev-root *, .ev-root *::before, .ev-root *::after { box-sizing: border-box; }
+.ev-root :where(h1, h2, h3, h4, p, ul, ol, figure) { margin: 0; padding: 0; }
+.ev-root :where(ul, ol) { list-style: none; }
+.ev-root :where(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 0;
+}
+.ev-root :where(button) { cursor: pointer; }
+.ev-root :where(svg) { display: block; flex: none; }
+.ev-root :where(canvas) { display: block; }
+.ev-root ::selection { background: color-mix(in srgb, var(--tone) 45%, transparent); color: #fff; }
+.ev-root :focus-visible { outline: var(--hair) solid var(--tone-hi); outline-offset: 0.1875rem; }
+
+/** Re-enable pointer input (interactive components already do). */
+.ev-hit { pointer-events: auto; }
+/** Explicitly click-through. */
+.ev-nohit { pointer-events: none; }
+.ev-selectable { user-select: text; -webkit-user-select: text; cursor: text; }
+
+/* ── typography ────────────────────────────────────────────────────────────────────────────── */
+.ev-t-hero {
+  font-family: var(--font-display); font-weight: 700; font-size: var(--fs-hero); line-height: 0.92;
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+.ev-t-display {
+  font-family: var(--font-display); font-weight: 600; font-size: var(--fs-2xl); line-height: 1.02;
+  letter-spacing: var(--track-display); text-transform: uppercase;
+}
+.ev-t-title {
+  font-family: var(--font-display); font-weight: 600; font-size: var(--fs-lg); line-height: 1.1;
+  letter-spacing: var(--track-display); text-transform: uppercase;
+}
+.ev-t-heading {
+  font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); line-height: 1.15;
+  letter-spacing: 0.1em; text-transform: uppercase;
+}
+/** Small tracked caps: field names, section kickers, units. */
+.ev-t-label {
+  font-family: var(--font-label); font-weight: 600; font-size: var(--fs-xs); line-height: 1.2;
+  letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-dim);
+}
+/** Decorative micro-copy: serials, coordinates, build ids. */
+.ev-t-micro {
+  font-family: var(--font-mono); font-weight: 500; font-size: 0.625rem; line-height: 1.2;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-mute);
+}
+.ev-t-body { font-family: var(--font-ui); font-weight: 400; font-size: var(--fs-md); line-height: 1.5; color: var(--text-dim); }
+.ev-t-body-sm { font-family: var(--font-ui); font-weight: 400; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-dim); }
+.ev-t-mono { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+/** Big readouts (flux, score, timers). */
+.ev-t-num {
+  font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.02em; line-height: 1;
+}
+.ev-t-tone { color: var(--tone); }
+.ev-t-hi { color: var(--tone-hi); }
+.ev-t-bright { color: var(--text); }
+.ev-t-dim { color: var(--text-dim); }
+.ev-t-mute { color: var(--text-mute); }
+.ev-t-glow { text-shadow: 0 0 0.6em color-mix(in srgb, var(--tone) 70%, transparent), 0 0 1.6em color-mix(in srgb, var(--tone) 35%, transparent); }
+.ev-t-shadow { text-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.9), 0 0 0.75rem rgba(0, 0, 0, 0.6); }
+.ev-t-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-t-right { text-align: right; }
+.ev-t-center { text-align: center; }
+
+/* ── layout helpers ────────────────────────────────────────────────────────────────────────── */
+.ev-row { display: flex; flex-direction: row; align-items: center; gap: var(--sp-2); }
+.ev-col { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ev-wrap { flex-wrap: wrap; }
+.ev-grow { flex: 1 1 0; min-width: 0; min-height: 0; }
+.ev-between { justify-content: space-between; }
+.ev-center { justify-content: center; align-items: center; }
+.ev-start { align-items: flex-start; }
+.ev-end { align-items: flex-end; }
+.ev-gap-0 { gap: 0; } .ev-gap-1 { gap: var(--sp-1); } .ev-gap-2 { gap: var(--sp-2); }
+.ev-gap-3 { gap: var(--sp-3); } .ev-gap-4 { gap: var(--sp-4); } .ev-gap-5 { gap: var(--sp-5); } .ev-gap-6 { gap: var(--sp-6); }
+.ev-fill { position: absolute; inset: 0; }
+.ev-safe { padding: var(--safe); }
+
+/* ── the chamfered box ─────────────────────────────────────────────────────────────────────────
+   `.ev-cb` paints a cut-corner fill (::before) and a hairline frame (::after) behind its content.
+     --cut-tl/-tr/-br/-bl : corner cut sizes            --edge-w : frame thickness (default hairline)
+     --cb-bg : fill background                           --cb-edge : frame background (gradients welcome)
+     --cb-filter : backdrop-filter of the fill (glass)
+   `.ev-cut-fill` / `.ev-cut-frame` are the same shapes as stand-alone classes for extra layers
+   (they read the --cut-* of their PARENT element). */
+.ev-cb { position: relative; isolation: isolate; }
+.ev-cb::before, .ev-cb::after, .ev-cut-fill, .ev-cut-frame {
+  --cut-tl: inherit; --cut-tr: inherit; --cut-br: inherit; --cut-bl: inherit; --edge-w: inherit;
+  --cb-bg: inherit; --cb-edge: inherit; --cb-filter: inherit;
+  --_e: max(var(--hair), var(--edge-w));
+  --_k: calc(var(--_e) * 0.4142);
+}
+.ev-cb::before, .ev-cb::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.ev-cb::before { z-index: -2; background: var(--cb-bg, transparent); backdrop-filter: var(--cb-filter, none); }
+.ev-cb::after { z-index: -1; background: var(--cb-edge, color-mix(in srgb, var(--tone) 45%, transparent)); }
+.ev-cb::before, .ev-cut-fill {
+  clip-path: polygon(
+    var(--cut-tl) 0, calc(100% - var(--cut-tr)) 0, 100% var(--cut-tr),
+    100% calc(100% - var(--cut-br)), calc(100% - var(--cut-br)) 100%,
+    var(--cut-bl) 100%, 0 calc(100% - var(--cut-bl)), 0 var(--cut-tl));
+}
+.ev-cb::after, .ev-cut-frame {
+  clip-path: polygon(evenodd,
+    var(--cut-tl) 0, calc(100% - var(--cut-tr)) 0, 100% var(--cut-tr),
+    100% calc(100% - var(--cut-br)), calc(100% - var(--cut-br)) 100%,
+    var(--cut-bl) 100%, 0 calc(100% - var(--cut-bl)), 0 var(--cut-tl), var(--cut-tl) 0,
+    calc(var(--cut-tl) + var(--_k)) var(--_e),
+    calc(100% - var(--cut-tr) - var(--_k)) var(--_e),
+    calc(100% - var(--_e)) calc(var(--cut-tr) + var(--_k)),
+    calc(100% - var(--_e)) calc(100% - var(--cut-br) - var(--_k)),
+    calc(100% - var(--cut-br) - var(--_k)) calc(100% - var(--_e)),
+    calc(var(--cut-bl) + var(--_k)) calc(100% - var(--_e)),
+    var(--_e) calc(100% - var(--cut-bl) - var(--_k)),
+    var(--_e) calc(var(--cut-tl) + var(--_k)),
+    calc(var(--cut-tl) + var(--_k)) var(--_e));
+}
+
+/* corner presets — which corners are cut */
+.ev-cut-xs { --cut-tl: var(--cut-xs); --cut-br: var(--cut-xs); }
+.ev-cut-sm { --cut-tl: var(--cut-sm); --cut-br: var(--cut-sm); }
+.ev-cut-md { --cut-tl: var(--cut-md); --cut-br: var(--cut-md); }
+.ev-cut-lg { --cut-tl: var(--cut-lg); --cut-br: var(--cut-lg); }
+.ev-cut-xl { --cut-tl: var(--cut-xl); --cut-br: var(--cut-xl); }
+
+/* ── edge recipes (use as --cb-edge) ───────────────────────────────────────────────────────── */
+html.ev-ui {
+  /** Luminous hairline: bright at the two cut corners, dim along the runs. */
+  --edge-lum: linear-gradient(135deg,
+    color-mix(in srgb, var(--tone-hi) 95%, transparent) 0%,
+    color-mix(in srgb, var(--tone) 38%, transparent) 16%,
+    color-mix(in srgb, var(--tone) 16%, transparent) 50%,
+    color-mix(in srgb, var(--tone) 34%, transparent) 84%,
+    color-mix(in srgb, var(--tone-hi) 80%, transparent) 100%);
+  --edge-dim: color-mix(in srgb, var(--steel-400) 18%, transparent);
+  --edge-solid: color-mix(in srgb, var(--tone) 70%, transparent);
+  --glow-sm: 0 0 0.5rem color-mix(in srgb, var(--tone) 45%, transparent);
+  --glow-md: 0 0 0.875rem color-mix(in srgb, var(--tone) 50%, transparent), 0 0 2rem color-mix(in srgb, var(--tone) 22%, transparent);
+  --glow-lg: 0 0 1.25rem color-mix(in srgb, var(--tone) 60%, transparent), 0 0 3.5rem color-mix(in srgb, var(--tone) 30%, transparent);
+}
+/* the recipes reference --tone, so re-evaluate them wherever the tone changes */
+[class*='ev-tone-'] {
+  --edge-lum: linear-gradient(135deg,
+    color-mix(in srgb, var(--tone-hi) 95%, transparent) 0%,
+    color-mix(in srgb, var(--tone) 38%, transparent) 16%,
+    color-mix(in srgb, var(--tone) 16%, transparent) 50%,
+    color-mix(in srgb, var(--tone) 34%, transparent) 84%,
+    color-mix(in srgb, var(--tone-hi) 80%, transparent) 100%);
+  --edge-solid: color-mix(in srgb, var(--tone) 70%, transparent);
+  --glow-sm: 0 0 0.5rem color-mix(in srgb, var(--tone) 45%, transparent);
+  --glow-md: 0 0 0.875rem color-mix(in srgb, var(--tone) 50%, transparent), 0 0 2rem color-mix(in srgb, var(--tone) 22%, transparent);
+  --glow-lg: 0 0 1.25rem color-mix(in srgb, var(--tone) 60%, transparent), 0 0 3.5rem color-mix(in srgb, var(--tone) 30%, transparent);
+}
+
+.ev-glow { filter: drop-shadow(0 0 0.375rem color-mix(in srgb, var(--tone) 60%, transparent)); }
+.ev-glow-strong { filter: drop-shadow(0 0 0.25rem color-mix(in srgb, var(--tone) 85%, transparent)) drop-shadow(0 0 1rem color-mix(in srgb, var(--tone) 45%, transparent)); }
+
+/* ── small decorative primitives ───────────────────────────────────────────────────────────── */
+/** Hairline rule that fades out at both ends; `--tone` coloured. */
+.ev-rule { height: var(--hair); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent) 12%, color-mix(in srgb, var(--tone) 18%, transparent) 60%, transparent); border: 0; flex: none; }
+.ev-rule--solid { background: color-mix(in srgb, var(--steel-400) 16%, transparent); }
+.ev-vrule { width: var(--hair); align-self: stretch; background: color-mix(in srgb, var(--steel-400) 18%, transparent); flex: none; }
+/** A row of tick marks (rulers under meters, header trims). */
+.ev-ticks {
+  height: 0.25rem;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--tone) 50%, transparent) 0 var(--hair), transparent var(--hair) 0.375rem);
+  opacity: 0.6;
+}
+/** Diagonal hazard hatch fill. */
+.ev-hatch { background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--tone) 28%, transparent) 0 0.125rem, transparent 0.125rem 0.4375rem); }
+/** Faint dot-grid fill used inside panels. */
+.ev-dotgrid {
+  background-image: radial-gradient(circle at center, color-mix(in srgb, var(--tone) 22%, transparent) 0 0.03125rem, transparent 0.0625rem);
+  background-size: 0.75rem 0.75rem;
+}
+/** Small square status lamp. */
+.ev-lamp { width: 0.4375rem; height: 0.4375rem; background: var(--tone); box-shadow: var(--glow-sm); flex: none; transform: rotate(45deg); }
+.ev-lamp--off { background: var(--ink-400); box-shadow: none; }
+.ev-lamp--pulse { animation: ev-pulse 1.4s var(--ease-in-out) infinite; }

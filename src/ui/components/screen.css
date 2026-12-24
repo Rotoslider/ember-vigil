@@ -1,0 +1,22 @@
+/* ScreenShell — menu screen frame. */
+.ev-shell { position: absolute; inset: 0; display: flex; flex-direction: column; padding: var(--safe) calc(var(--safe) * 1.75) var(--safe); gap: var(--sp-5); pointer-events: none; }
+.ev-shell__veil { position: absolute; inset: 0; pointer-events: none; }
+.ev-shell--veil-soft > .ev-shell__veil { background: linear-gradient(180deg, rgba(2, 5, 9, 0.72), rgba(2, 5, 9, 0.3) 22%, rgba(2, 5, 9, 0.3) 72%, rgba(2, 5, 9, 0.82)), radial-gradient(ellipse at center, transparent 40%, rgba(2, 5, 9, 0.5)); }
+.ev-shell--veil-heavy > .ev-shell__veil { background: linear-gradient(180deg, rgba(2, 5, 9, 0.86), rgba(2, 5, 9, 0.68) 30%, rgba(2, 5, 9, 0.7) 70%, rgba(2, 5, 9, 0.92)); backdrop-filter: blur(0.375rem) saturate(0.8); pointer-events: auto; }
+.ev-shell > :not(.ev-shell__veil) { position: relative; }
+.ev-shell__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-6); flex: none; min-height: 5rem; padding-top: var(--sp-2); }
+.ev-shell__titles { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
+.ev-shell__kicker { font-family: var(--font-label); font-weight: 600; font-size: var(--fs-xs); letter-spacing: var(--track-wide); text-transform: uppercase; color: var(--tone); padding-left: 1.375rem; }
+.ev-shell__title {
+  display: flex; align-items: center; gap: 0.875rem;
+  font-family: var(--font-display); font-weight: 700; font-size: var(--fs-3xl); letter-spacing: 0.1em; line-height: 0.95; text-transform: uppercase; color: var(--text);
+  text-shadow: 0 0 2rem color-mix(in srgb, var(--tone) 35%, transparent), 0 0.125rem 0.25rem rgba(0, 0, 0, 0.8);
+}
+.ev-shell__mark { width: 0.5rem; height: 0.82em; background: linear-gradient(180deg, var(--tone-hi), var(--tone)); box-shadow: var(--glow-md); clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); flex: none; }
+.ev-shell__subtitle { font-family: var(--font-ui); font-size: var(--fs-md); color: var(--text-dim); padding-left: 1.375rem; max-width: 46rem; text-shadow: 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.9); }
+.ev-shell__aside { display: flex; align-items: center; gap: var(--sp-4); flex: none; pointer-events: auto; }
+.ev-shell__main { flex: 1 1 auto; min-height: 0; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+.ev-shell__foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); min-height: 3rem; padding-top: var(--sp-3); position: relative; }
+.ev-shell__foot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: var(--hair); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 55%, transparent), color-mix(in srgb, var(--steel-400) 18%, transparent) 30%, color-mix(in srgb, var(--steel-400) 18%, transparent) 70%, color-mix(in srgb, var(--tone) 55%, transparent)); }
+.ev-shell__hints { display: flex; align-items: center; gap: var(--sp-5); pointer-events: auto; }
+.ev-shell__actions { display: flex; align-items: center; gap: var(--sp-3); pointer-events: auto; }

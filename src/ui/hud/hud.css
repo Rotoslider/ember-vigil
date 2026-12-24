@@ -1,0 +1,67 @@
+/* HUD stub layout — replace freely (owned by the HUD engineer). */
+.ev-hud { position: absolute; inset: 0; pointer-events: none; }
+.ev-hud__top { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: var(--sp-4); padding: 0 var(--safe); }
+.ev-hud__top > :first-child { justify-self: start; margin-top: var(--sp-3); }
+.ev-hud__top > :last-child { justify-self: end; margin-top: var(--sp-3); }
+.ev-hud__res > .ev-panel__body { padding: 0.75rem 1.75rem 0.875rem; }
+.ev-hud__big { font-size: 1.875rem; }
+.ev-hud__mid { font-size: 1.25rem; color: var(--text); }
+.ev-hud__of { font-size: 1.125rem; margin-left: 0.125rem; }
+.ev-hud__res-icon { font-size: 2rem; filter: drop-shadow(0 0 0.5rem color-mix(in srgb, var(--tone) 60%, transparent)); }
+.ev-hud__risk { color: var(--red-300); }
+.ev-hud__preview { min-height: 1.75rem; }
+.ev-hud__unit { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--violet-300); font-size: 1.375rem; }
+.ev-hud__unit > b { font-family: var(--font-mono); font-weight: 500; font-size: var(--fs-xs); color: var(--text-dim); }
+.ev-hud__unit.is-elite { color: var(--amber-300); filter: drop-shadow(0 0 0.375rem var(--amber-500)); }
+.ev-hud__alerts { position: absolute; top: 6rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); width: 36rem; }
+.ev-hud__boss { width: 100%; }
+
+.ev-hud__comms { position: absolute; left: var(--safe); bottom: var(--safe); width: 26rem; height: 19rem; }
+.ev-hud__comms > .ev-panel__body { display: flex; flex-direction: column; min-height: 0; }
+.ev-hud__comms .ev-panel__icon { filter: none; }
+.ev-hud__log { flex: 1 1 auto; min-height: 0; }
+.ev-hud__log > .ev-scroll__view { padding: 0.625rem 1rem 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.ev-hud__line { display: flex; flex-direction: column; gap: 0.0625rem; font-size: var(--fs-sm); line-height: 1.38; color: var(--text-dim); padding-left: 0.625rem; border-left: var(--hair-2) solid color-mix(in srgb, var(--tone) 55%, transparent); animation: ev-slide-l-in 260ms var(--ease-out) both; }
+.ev-hud__who { font-family: var(--font-label); font-weight: 600; font-size: 0.625rem; letter-spacing: var(--track-label); color: var(--tone); }
+.ev-hud__line--taunt .ev-hud__said { font-style: italic; color: var(--violet-200); }
+.ev-hud__line--system { border-left-color: transparent; padding-left: 0; }
+.ev-hud__line--system .ev-hud__said { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-mute); }
+.ev-hud__line--system .ev-hud__who { display: none; }
+.ev-hud__line--intel .ev-hud__said { color: var(--cyan-200); }
+.ev-hud__line--player { border-left-color: var(--steel-500); }
+.ev-hud__line--player .ev-hud__said { color: var(--text); }
+.ev-hud__ask { display: flex; gap: var(--sp-2); padding: 0.5rem 0.75rem 0.75rem; flex: none; }
+
+.ev-hud__build { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+.ev-hud__build.ev-panel--reveal { animation-name: ev-hud-build-in; }
+@keyframes ev-hud-build-in { from { transform: translate(-50%, 0.75rem); } to { transform: translate(-50%, 0); } }
+.ev-hud__build > .ev-panel__body { padding: 0.75rem 1.5rem 1rem; }
+.ev-hud__slot {
+  --cut-tl: var(--cut-sm); --cut-br: var(--cut-sm);
+  position: relative; width: 3.75rem; height: 4.5rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.25rem; padding-bottom: 0.375rem;
+  color: var(--slot); cursor: pointer; transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast);
+  --cb-bg: linear-gradient(180deg, color-mix(in srgb, var(--slot) 10%, rgba(10, 16, 23, 0.8)), rgba(5, 9, 14, 0.86));
+  --cb-edge: linear-gradient(160deg, color-mix(in srgb, var(--slot) 75%, transparent), color-mix(in srgb, var(--slot) 20%, transparent) 55%, color-mix(in srgb, var(--slot) 45%, transparent));
+}
+.ev-root .ev-hud__slot { cursor: pointer; }
+.ev-hud__slot:hover:not(:disabled) { transform: translateY(-0.1875rem); filter: drop-shadow(0 0 0.5rem color-mix(in srgb, var(--slot) 55%, transparent)); --cb-bg: linear-gradient(180deg, color-mix(in srgb, var(--slot) 26%, rgba(10, 16, 23, 0.8)), rgba(5, 9, 14, 0.86)); }
+.ev-hud__slot.is-active { transform: translateY(-0.3125rem); --cb-bg: linear-gradient(180deg, color-mix(in srgb, var(--slot) 55%, rgba(10, 16, 23, 0.8)), color-mix(in srgb, var(--slot) 18%, rgba(5, 9, 14, 0.86))); --cb-edge: #fff; filter: drop-shadow(0 0 0.75rem var(--slot)); color: #fff; }
+.ev-hud__slot-icon { font-size: 2.125rem; }
+.ev-hud__slot-key { position: absolute; top: 0.25rem; right: 0.375rem; font-family: var(--font-mono); font-weight: 700; font-size: 0.625rem; color: var(--text-mute); }
+.ev-hud__slot-cost { font-family: var(--font-mono); font-weight: 500; font-size: var(--fs-xs); color: var(--amber-300); }
+.ev-hud__slot.is-poor .ev-hud__slot-cost { color: var(--red-300); }
+.ev-hud__slot.is-poor .ev-hud__slot-icon { opacity: 0.45; }
+.ev-hud__slot.is-locked { color: var(--text-faint); cursor: not-allowed; --slot: var(--ink-400); }
+.ev-hud__slot.is-locked .ev-hud__slot-cost { color: var(--text-faint); }
+.ev-hud__slot.is-locked .ev-hud__slot-icon { font-size: 1.375rem; margin-bottom: 0.375rem; }
+
+.ev-hud__ability { position: relative; color: var(--amber-300); cursor: pointer; transition: transform var(--t-fast), filter var(--t-fast); }
+.ev-root .ev-hud__ability { cursor: pointer; }
+.ev-hud__ability:hover:not(:disabled) { transform: scale(1.06); filter: drop-shadow(0 0 0.5rem var(--amber-500)); }
+.ev-hud__ability.is-cooling { color: var(--text-mute); }
+.ev-hud__ability.is-active { color: #fff; filter: drop-shadow(0 0 0.75rem var(--amber-400)); }
+.ev-hud__ability.is-locked { color: var(--text-faint); cursor: not-allowed; }
+.ev-hud__ability-key { position: absolute; right: -0.25rem; bottom: -0.25rem; min-width: 1.125rem; height: 1.125rem; padding: 0 0.1875rem; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 700; font-size: 0.625rem; color: var(--text); background: var(--ink-800); border: var(--hair) solid color-mix(in srgb, var(--amber-400) 50%, transparent); }
+
+.ev-hud__sel { position: absolute; right: var(--safe); bottom: var(--safe); width: 21rem; }
+.ev-hud__fps { position: absolute; right: var(--safe); top: 5.25rem; text-shadow: 0 0 0.25rem #000; }

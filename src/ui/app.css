@@ -1,0 +1,16 @@
+/* App shell: screen router layers and the overlay host. */
+.ev-screen { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-screen); }
+.ev-screen[data-phase='enter'] { animation: ev-screen-in var(--t-screen) var(--ease-out) both; }
+.ev-screen[data-phase='leave'] { animation: ev-screen-out calc(var(--t-screen) * 0.62) var(--ease-in) calc(var(--t-screen) * 0.2) both; z-index: calc(var(--z-screen) + 1); }
+.ev-screen[data-phase='leave'], .ev-screen[data-phase='leave'] * { pointer-events: none !important; }
+@keyframes ev-screen-in { from { opacity: 0; transform: scale(1.012); } }
+@keyframes ev-screen-out { to { opacity: 0; transform: scale(0.992); } }
+/* glass cannot blur while an ancestor is fading (see theme/animations.css): frost it over right
+   after the fade-in, and clear it just before the fade-out, so there is never a pop */
+.ev-screen[data-phase='enter'] .ev-panel__bg,
+.ev-screen[data-phase='enter'] .ev-shell__veil { animation: ev-frost-in 460ms var(--ease-out) var(--t-screen) both; }
+.ev-screen[data-phase='leave'] .ev-panel__bg,
+.ev-screen[data-phase='leave'] .ev-shell__veil { animation: ev-frost-out calc(var(--t-screen) * 0.2) linear both; }
+@keyframes ev-frost-out { to { backdrop-filter: blur(0) saturate(1) brightness(1); } }
+
+.ev-overlay-root { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-overlay); }

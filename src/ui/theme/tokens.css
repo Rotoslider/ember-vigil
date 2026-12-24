@@ -1,0 +1,192 @@
+/*
+ * VIGIL OS — design tokens.
+ * Everything is declared on `html.ev-ui` (the class is added by mountUi) so portals and overlays
+ * share the same variables.
+ *
+ * SCALE: `--u` is one design pixel (1px at 1920x1080) derived from the viewport; the root font-size
+ * is 16u, so **1rem = 16px at 1080p, 32px at 4K**. Author every size in rem (or tokens) and the UI
+ * scales by itself. `--ui-scale` is a user multiplier (accessibility).
+ */
+html.ev-ui {
+  --ui-scale: 1;
+  --u: clamp(0.7px, calc(min(100vh / 1080, 100vw / 1720) * var(--ui-scale)), 3.2px);
+  font-size: calc(var(--u) * 16);
+
+  /* hairlines never drop below a device pixel and thicken at 4K */
+  --hair: max(1px, calc(var(--u) * 1));
+  --hair-2: max(2px, calc(var(--u) * 2));
+
+  /* ── raw palette ─────────────────────────────────────────────── */
+  --void: #03060a;
+  --ink-950: #060a0f;
+  --ink-900: #0a1017;
+  --ink-800: #0f1721;
+  --ink-700: #15202c;
+  --ink-600: #1d2b39;
+  --ink-500: #2a3b4c;
+  --ink-400: #3d5266;
+
+  --text: #e9f3f8;
+  --text-dim: #a9bccb;
+  --text-mute: #6f8598;
+  --text-faint: #46596b;
+
+  /* cyan — Warden systems */
+  --cyan-200: #cdf7ff;
+  --cyan-300: #9aecff;
+  --cyan-400: #52dcff;
+  --cyan-500: #18bfea;
+  --cyan-700: #0a6c8c;
+  --cyan-900: #06293a;
+  /* amber — Ember / flux / warnings */
+  --amber-200: #ffeccb;
+  --amber-300: #ffd58a;
+  --amber-400: #ffb43c;
+  --amber-500: #ff941c;
+  --amber-700: #a2530c;
+  --amber-900: #3a1d05;
+  /* violet — the Chorus */
+  --violet-200: #f8d6ff;
+  --violet-300: #eda6ff;
+  --violet-400: #d861ff;
+  --violet-500: #b13af0;
+  --violet-700: #691f9c;
+  --violet-900: #290b3f;
+  /* red — danger */
+  --red-200: #ffd0d4;
+  --red-300: #ff969f;
+  --red-400: #ff5061;
+  --red-500: #ee263c;
+  --red-700: #8d1323;
+  --red-900: #35070d;
+  /* green — success */
+  --green-200: #d3ffe8;
+  --green-300: #a0ffce;
+  --green-400: #4cee9d;
+  --green-500: #1dcc7a;
+  --green-700: #0e7847;
+  --green-900: #052e1b;
+  /* steel — neutral chrome */
+  --steel-200: #f0f6fa;
+  --steel-300: #d6e2eb;
+  --steel-400: #a8b9c7;
+  --steel-500: #7f93a5;
+  --steel-700: #41536a;
+  --steel-900: #18232e;
+
+  /* ember core gradient stops (hotter than amber) */
+  --ember-core: #fff3c9;
+  --ember-hot: #ffc24a;
+  --ember-warm: #ff7a24;
+  --ember-deep: #b6330a;
+
+  /* ── semantic defaults (tone = cyan) ─────────────────────────── */
+  --tone-hi: var(--cyan-300);
+  --tone: var(--cyan-400);
+  --tone-mid: var(--cyan-500);
+  --tone-lo: var(--cyan-700);
+  --tone-deep: var(--cyan-900);
+  --tone-ink: #021219; /* text on a solid tone fill */
+
+  /* ── typography ──────────────────────────────────────────────── */
+  --font-display: 'Chakra Petch', 'Barlow Semi Condensed', system-ui, sans-serif;
+  --font-ui: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-label: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --fs-micro: 0.6875rem; /* 11 */
+  --fs-xs: 0.75rem; /* 12 */
+  --fs-sm: 0.8125rem; /* 13 */
+  --fs-md: 0.9375rem; /* 15 */
+  --fs-lg: 1.125rem; /* 18 */
+  --fs-xl: 1.5rem; /* 24 */
+  --fs-2xl: 2.125rem; /* 34 */
+  --fs-3xl: 3.25rem; /* 52 */
+  --fs-hero: 5.5rem; /* 88 */
+
+  --track-label: 0.16em;
+  --track-display: 0.08em;
+  --track-wide: 0.32em;
+
+  /* ── spacing ─────────────────────────────────────────────────── */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+  /** Safe margin between the screen edge and HUD/menu chrome. */
+  --safe: 1.5rem;
+
+  /* ── shape ───────────────────────────────────────────────────── */
+  --cut-xs: 0.25rem;
+  --cut-sm: 0.4375rem;
+  --cut-md: 0.75rem;
+  --cut-lg: 1.25rem;
+  --cut-xl: 2rem;
+
+  /* control heights */
+  --h-sm: 1.75rem;
+  --h-md: 2.375rem;
+  --h-lg: 3.125rem;
+
+  /* ── glass ───────────────────────────────────────────────────── */
+  --glass-blur: 1.25rem;
+  --glass-filter: blur(var(--glass-blur)) saturate(1.35) brightness(0.82);
+  --glass-thin: linear-gradient(180deg, rgba(14, 22, 31, 0.52), rgba(6, 10, 15, 0.62));
+  --glass: linear-gradient(180deg, rgba(13, 20, 29, 0.76), rgba(5, 9, 14, 0.86));
+  --glass-thick: linear-gradient(180deg, rgba(12, 18, 26, 0.9), rgba(4, 7, 11, 0.95));
+  --shadow-panel: 0 1.25rem 3rem -0.75rem rgba(0, 0, 0, 0.7), 0 0.25rem 0.75rem -0.25rem rgba(0, 0, 0, 0.5);
+
+  /* ── motion ──────────────────────────────────────────────────── */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.2, 1.3, 0.35, 1);
+  --t-fast: 110ms;
+  --t-med: 220ms;
+  --t-slow: 440ms;
+  /** Stagger step for `.ev-reveal` children (index in `--i`). */
+  --stagger: 55ms;
+  /** Screen cross-fade duration (also used by the router in App.tsx). */
+  --t-screen: 420ms;
+
+  /* ── z layers (inside .ev-root) ──────────────────────────────── */
+  --z-screen: 1;
+  --z-hud: 2;
+  --z-overlay: 10;
+  --z-modal: 20;
+  --z-popover: 30;
+  --z-toast: 40;
+  --z-tooltip: 50;
+  --z-fx: 60;
+}
+
+/* ── tones: put one of these classes (or `tone` prop on any component) on an element; everything
+      inside picks up --tone* ───────────────────────────────────────────────────────────────── */
+.ev-tone-cyan {
+  --tone-hi: var(--cyan-300); --tone: var(--cyan-400); --tone-mid: var(--cyan-500);
+  --tone-lo: var(--cyan-700); --tone-deep: var(--cyan-900); --tone-ink: #021219;
+}
+.ev-tone-amber {
+  --tone-hi: var(--amber-300); --tone: var(--amber-400); --tone-mid: var(--amber-500);
+  --tone-lo: var(--amber-700); --tone-deep: var(--amber-900); --tone-ink: #1c0e00;
+}
+.ev-tone-violet {
+  --tone-hi: var(--violet-300); --tone: var(--violet-400); --tone-mid: var(--violet-500);
+  --tone-lo: var(--violet-700); --tone-deep: var(--violet-900); --tone-ink: #14041f;
+}
+.ev-tone-red {
+  --tone-hi: var(--red-300); --tone: var(--red-400); --tone-mid: var(--red-500);
+  --tone-lo: var(--red-700); --tone-deep: var(--red-900); --tone-ink: #1c0206;
+}
+.ev-tone-green {
+  --tone-hi: var(--green-300); --tone: var(--green-400); --tone-mid: var(--green-500);
+  --tone-lo: var(--green-700); --tone-deep: var(--green-900); --tone-ink: #01170c;
+}
+.ev-tone-steel {
+  --tone-hi: var(--steel-200); --tone: var(--steel-300); --tone-mid: var(--steel-400);
+  --tone-lo: var(--steel-700); --tone-deep: var(--steel-900); --tone-ink: #0a1017;
+}
