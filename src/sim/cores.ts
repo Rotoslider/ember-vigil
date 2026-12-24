@@ -195,6 +195,7 @@ export function updateCores(ctx: Ctx): void {
   const baseSpeed = CORE_RULES.returnSpeed * ctx.fx.coreReturnSpeedMult;
   for (let i = 0; i < cores.length; i++) {
     const c = cores[i];
+    c.px = c.x; c.py = c.y; c.pz = c.z;
     const st = c.state;
     if (st === 'home' || st === 'lost') continue;
     if (st === 'carried') {

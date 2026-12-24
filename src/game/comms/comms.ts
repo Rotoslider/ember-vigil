@@ -7,7 +7,7 @@ import type { SimEvent } from '../../sim';
 import type { MissionModule, MissionRuntime } from '../types';
 import { BeatRunner, linesInOrder } from './beats';
 import { DigestBuilder, canSee } from './digest';
-import { acquireHub, knownKinds, releaseHub } from './hub';
+import { acquireHub, knownKinds, nextTask, releaseHub } from './hub';
 import { executeCommands } from './orders';
 import { PushToTalk } from './talk';
 
@@ -239,8 +239,9 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       notify('rewind');
     },
     async onEnd() {
-      over = true;
       stop.abort();
+      await nextTask(); // the session calls this before it hands us gameOver, which queues the last words
+      over = true;
       await hub.settle(FAREWELL_MS);
       hub.silence(); // the debrief has its own voice
     },

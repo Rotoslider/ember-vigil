@@ -235,6 +235,12 @@ export async function createMissionSession(services: Services, launch: MissionLa
     },
     talk(start) { if (start) refuse('Voice channel is offline'); },
     focusHearth() { cancelIntro(); rig.focus(builtWorld.anchors.hearth, { distance: 44 }); },
+    focusCore(index) {
+      const c = s.cores[index];
+      if (!c || c.state === 'home' || c.state === 'lost') return;
+      cancelIntro();
+      rig.focus({ x: c.x, y: c.y, z: c.z }, { distance: 38 });
+    },
   };
 
   // ─────────────────────────────────────────────── checkpoints

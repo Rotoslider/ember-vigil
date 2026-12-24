@@ -323,7 +323,8 @@ export class DefenceModel {
    */
   private sat(cap: number, lane: number): number {
     const x = cap / this.load[lane];
-    return 1 - 0.55 * Math.exp(-x / 0.8) - 0.45 * Math.exp(-x / 3);
+    const g = this.skill.plugsGaps;
+    return 1 - g * Math.exp(-x / 0.8) - (1 - g) * Math.exp(-x / 2.6);
   }
 
   /** 0–1: how ready the standing defence is for the outlook. */

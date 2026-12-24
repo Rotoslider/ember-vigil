@@ -388,6 +388,19 @@ describe('modules', () => {
     expect(ai.asked).toHaveLength(0);
   });
 
+  it('says its last words although onEnd comes before the gameOver event', async () => {
+    const m = await boot(fakeAi({ llm: false }), mkMission({ dialogue: [{ trigger: { on: 'defeat' }, lines: say('It is dark, Warden.'), once: true }] }));
+    let done = false;
+    const ends = Promise.all(m.mods.map((x) => x.onEnd?.({ victory: false, summary: m.sim.summary() }))).then(() => { done = true; });
+    m.mods.forEach((x) => x.onEvents([ev({ type: 'gameOver', outcome: 'defeat', coresKept: 0, coresTotal: 8 })]));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(m.log.map((l) => l.text)).toContain('It is dark, Warden.');
+    expect(done).toBe(false); // still speaking
+    await vi.advanceTimersByTimeAsync(9000);
+    await ends;
+    expect(done).toBe(true);
+  });
+
   it('does not claim what did not happen', async () => {
     const ai = fakeAi({ reply: (r) => (r.json && r.tag === 'advisor' ? { speaker: 'vesta', text: 'Firing the recall pulse now.', commands: [{ cmd: 'ability', ability: 'recall_pulse' }] } : undefined) });
     const m = await boot(ai, mkMission());

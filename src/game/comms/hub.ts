@@ -160,6 +160,9 @@ export function knownKinds(codex: readonly string[]): EnemyKind[] {
   return ENEMY_KINDS.filter((k) => codex.includes(`enemy.${k}`));
 }
 
+/** Resolves after the current frame's synchronous work. */
+export const nextTask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 const hubs = new WeakMap<MissionRuntime, CommsHub>();
 
 export function acquireHub(rt: MissionRuntime): CommsHub {

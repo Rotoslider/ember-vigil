@@ -17,6 +17,8 @@ export const LAYERS = {
   FX: 11,
   /** Editor/debug gizmos. */
   DEBUG: 12,
+  /** Seen by shadow cameras only (shadow proxies for instanced/animated units). */
+  SHADOW_ONLY: 13,
 } as const;
 
 export interface CameraRigApi {

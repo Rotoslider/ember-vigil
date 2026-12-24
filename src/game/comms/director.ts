@@ -7,7 +7,7 @@ import { ENEMIES } from '../../data';
 import { pickTaunt, previewOf, type PreviewEntry } from '../../director';
 import type { Sim, SimEvent, SimSummary } from '../../sim';
 import type { MissionModule, MissionRuntime } from '../types';
-import { acquireHub, releaseHub } from './hub';
+import { acquireHub, nextTask, releaseHub } from './hub';
 import { WavePlanner } from './planner';
 
 const ACCURACY: Record<DifficultyId, number> = { recruit: 1, warden: 0.85, veteran: 0.7, nightmare: 0.55 };
@@ -115,7 +115,7 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
           if (e.taunt && !hub.cantorMuted && !scriptedCantor(e.wave)) {
             // Written while the platform was still empty: by now it would be wrong.
             const stale = plannedEmpty.has(e.wave) && sim.state.towers.length > 0 && !mission.waves.some((w) => w.taunt === e.taunt);
-            taunt = { text: stale ? pickTaunt('opening', mission.id, e.wave) : e.taunt, wait: TAUNT_DELAY };
+            taunt = { text: stale ? pickTaunt('generic', mission.id, e.wave) : e.taunt, wait: TAUNT_DELAY };
           }
           planner.next();
         }
@@ -140,6 +140,7 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
     async onEnd({ victory, summary }) {
       over = true;
       planner.cancel();
+      await nextTask(); // the session calls this before it hands us the final events
       const entry = await nemesis.record(track.summary(rt, victory, summary));
       rt.nemesisNote = entry.text;
     },

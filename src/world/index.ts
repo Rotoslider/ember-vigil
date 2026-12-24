@@ -44,6 +44,7 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
   opts.onProgress?.('done', 1);
 
   let power = 1;
+  const creepStep = new Map<string, number>();
   const tmp = new THREE.Vector3();
 
   const world: World = {
@@ -76,7 +77,12 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
     setCreep(entranceId: string, amount: number): void {
       terrain.setCreep(entranceId, amount);
       const p = platform.anchors.entrances[entranceId];
-      if (ctx.vfx && p && amount > 0.05) ctx.vfx.decal('creep', p, 6 + amount * 14, { life: 0 });
+      // deck creep grows in four steps (each a larger permanent decal) instead of stacking one per call
+      const step = Math.min(4, Math.floor(amount * 4 + 0.001));
+      if (ctx.vfx && p && step > (creepStep.get(entranceId) ?? 0)) {
+        creepStep.set(entranceId, step);
+        ctx.vfx.decal('creep', p, 5 + step * 3.5, { life: 0, rotation: step * 1.7 });
+      }
     },
     setCellOccupied: (cx, cz, occupied) => platform.setCellOccupied(cx, cz, occupied),
     update(dt: number, elapsed: number): void {

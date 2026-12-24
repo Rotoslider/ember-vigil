@@ -10,7 +10,7 @@
  */
 import type * as THREE from 'three';
 import type { AssetStoreApi, AudioApi, EngineApi, MaterialLibraryApi, VfxApi, WorldApi } from '../core/engine';
-import type { AbilityKind, Settings, TowerKind } from '../core/types';
+import type { AbilityKind, EnemyKind, Settings, TowerKind } from '../core/types';
 import type { Sim, SimEvent } from '../sim';
 
 export interface FrameInfo {
@@ -36,6 +36,9 @@ export interface EnemyQuery {
   anchor(id: number, name: 'hit_center' | 'core_anchor' | 'fx_main', out: THREE.Vector3, index?: number): boolean;
   /** Enemy under a ray (for hover tooltips / debugging), or 0. */
   pick(ray: THREE.Ray): number;
+  /** Heavy units' footfalls (large, huge, boss): strength 0–1 (1 = the Cantor). The event object is reused:
+   *  copy what you keep. Returns an unsubscribe function. */
+  onFootfall?(cb: (step: Readonly<{ id: number; kind: EnemyKind; x: number; y: number; z: number; strength: number }>) => void): () => void;
 }
 
 /** Lookups provided by the tower system. */
