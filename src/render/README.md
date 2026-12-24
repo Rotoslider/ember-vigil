@@ -30,7 +30,7 @@ sharpen, grain, dither.
 ## Extras beyond the contract (`RenderEngine`)
 `rig` (edge pan, state), `stats`, `atmosphere`, `envTransition`, `setTonemap('agx'|'aces')`,
 `setDebugView('none'|'ao'|'shafts'|'bloom'|'distortion')`, `showStats(on)`, `lightning(strength)`,
-`setShadowBounds(minY, maxY)`, `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants).
+`setShadowBounds(minY, maxY)`, `setFrameRateHold(on)`, `freezeFrameRateHold(frozen)`, `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants).
 
 ## Level of detail (`lod/`)
 ```ts
@@ -48,12 +48,24 @@ Give each mesh its own geometry wrapper (`shareGeometry`) before swapping its in
 of point lights, so compile with the final light count.
 
 ## Point lights
-All lights that are on travel in one uniform array (`evPoint`, at most 48) and shaders loop over them (`globals.ts`); lights that
-are off cost nothing, and range is checked before any shading. Point lights cannot cast shadows.
+All lights that are on (at most 48) sit in one uniform buffer, and once a frame `binPointLights` sorts them into 40x22 screen tiles
+(a small integer texture). A lit fragment reads the list of its tile, about five lights, and skips those out of range or behind the
+surface before any shading (`globals.ts`). Lights that are off cost nothing. Point lights cannot cast shadows. Uniform-buffer
+binding point 0 belongs to this buffer: do not use three's `uniformsGroups`.
+
+## Holding the frame rate (`governor.ts`)
+`setFrameRateHold(true)` lets the engine draw the opaque scene at 70-100% of the chosen resolution, in steps of 4%, when the GPU
+cannot keep up; `freezeFrameRateHold(paused)` keeps the current value; `renderScaleNow()` (import it from `render/governor`, which
+pulls in nothing) is the factor in use. The app turns it on with `Settings.holdFrameRate` (default on); it is never active in frames stepped by hand. Targets keep
+their size and a corner of the scene target is used, because new targets cost a third of a second. The depth copy and the AO
+combine enlarge the scene again; effects, bloom, the interface and level of detail stay at the full resolution.
+
+## Draw order (`drawOrder.ts`)
+Opaque: units and view, platform, plants and props, ground, sky; inside a group three's order (material, then front to back).
 
 ## Where to tune
 - `atmosphere.ts` `SKY_LOOKS`: all per-preset art direction (light, fog, clouds, shafts, grade). Plain numbers, lerped.
-- `quality.ts`: everything a tier changes. `PostPipeline.tune`: AO, bloom, grain, shaft constants.
+- `quality.ts`: everything a tier changes, plus `finePixels`: fewer shadow filter taps above 1800 lines. `PostPipeline.tune`: AO, bloom, grain, shaft constants.
 - `shaders/sky.glsl.ts`: clouds, aurora, nebula, planet. `CameraRig.ts`: input and shake. `Csm.ts`: cascades.
 
 ## Dev page
@@ -81,6 +93,8 @@ real battle by hand (about 135 enemies, 31 towers) from a private Vite server. T
 | high, 3840x2160 | 3.8 M / 782 | 3.1 M / 713 | 3 M |
 | medium, 2560x1440 | 2.0 M / 649 | 1.8 M / 593 | 1.5 M |
 | low, 1920x1080 (renders 1536x864) | 1.7 M / 578 | 1.4 M / 543 | |
+
+GPU times from an idle machine, 4K included, are in NOTES.md ("4K pass"). Older ones follow.
 
 Times come from a machine shared with many other jobs, so only the few runs that hit a quieter moment mean anything (load average 12-19 on
 12 cores, before the last art landed): caldera ultra 60 fps, GPU 9.1 ms, JS 10.9 ms (views 2.1, world 0.3, vfx 0.1, sim 0.1, the rest is

@@ -23,6 +23,7 @@ const MAIN = /* glsl */ `
 #ifdef EVM_FX
   if (vEvmFx.y > 0.002) {
     vec3 evmW = pow(abs(normalize(vEvmNrm)), vec3(5.0));
+    evmW = max(evmW / (evmW.x + evmW.y + evmW.z) - 0.012, 0.0);
     evmW /= (evmW.x + evmW.y + evmW.z);
     vec4 evmG = evmTri(evmGrunge, vEvmPos * evmScales.z, evmW);
     if (evmG.r * 0.55 + evmG.b * 0.45 < vEvmFx.y * 1.2 - 0.1) discard;

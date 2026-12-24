@@ -13,8 +13,9 @@
  *   --frames 90           measured frames
  *   --draws 15            also list the N most expensive draws (by triangles)
  *   --cpu                 CPU profile: JS self time per source directory
- *   --passes              GPU time per render pass
- *   --shot dir            save a screenshot per biome
+ *   --passes              GPU time per render pass; GPU ms is then their sum
+ *   --shot dir            save a screenshot per biome: the last measured frame, held still. Chance is seeded and the clocks start at
+ *                         fixed values, so two source trees draw the same frame (only particles born while loading differ)
  *   --soak 600            instead: run this many game seconds at 4x and report growth of heap / geometries / textures
  *   --leaks               instead: build and dispose the world + mission view four times, reporting what stays behind
  *   --url "a=b&c=d"       extra query parameters for the page
@@ -24,9 +25,12 @@
  * The page is served by a private Vite instance without file watching, so parallel edits cannot reload it.
  * The render loop is stopped and frames are stepped by hand at 1/60 s: the same options draw the same battle.
  * Triangles, calls and memory are exact; GPU ms come from EXT_disjoint_timer_query; JS ms and fps depend on machine load.
+ * The clock of the graphics card is printed next to the GPU time when nvidia-smi is there: it moves by a third with heat and
+ * power, and the milliseconds with it. Compare two trees in turns (A B B A), not one after the other.
  */
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,6 +57,28 @@ const browser = await chromium.launch({
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { fs.rmSync(cacheDir, { recursive: true, force: true }); void browser.close().finally(() => process.exit(1)); });
+
+/** Clock of the graphics card right now, MHz; null without nvidia-smi. */
+const gpuClock = () => new Promise((done) => execFile('nvidia-smi', ['--query-gpu=clocks.gr', '--format=csv,noheader,nounits', '-i', '0'], (e, out) => done(e ? null : Number.parseInt(out, 10) || null)));
+
+/** Runs before the page's own code: the same chance on every load, and a stop with the clocks at fixed values once the page is ready. */
+function repeatable() {
+  let s = 123456789, ready = false;
+  Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  Object.defineProperty(window, '__ready', {
+    get: () => ready,
+    set: (v) => {
+      ready = v;
+      const { engine, materials } = window.__dev ?? {};
+      if (!v || !engine) return;
+      engine.stop();
+      engine.elapsed = 100;
+      if (materials) materials.uniforms.time.value = 50;
+      engine.sky?.cloudOffset.set(0.3, 0.2);
+      s = 42;
+    },
+  });
+}
 
 /** Runs in the page: top up the battle, stop the loop. */
 async function setup({ enemies, towers }) {
@@ -110,7 +136,8 @@ async function measure({ frames, draws, passes }) {
     cascades: engine.csm ? `${engine.csm.active} splits ${engine.csm.splits.map((v) => v.toFixed(0)).join('/')} texel ${engine.csm.texelWorld.map((v) => v.toFixed(3)).join('/')}` : '',
     size: `${engine.stats.width}x${engine.stats.height}`,
   };
-  if (passes && engine.gpuPasses) out.passes = { ...engine.gpuPasses };
+  // while the passes are timed there is no whole-frame query: what `gpu` caught are left-overs from before
+  if (passes && engine.gpuPasses) { out.passes = { ...engine.gpuPasses }; out.gpuMs = Object.values(out.passes).reduce((a, b) => a + b, 0); }
   engine.profileGpu?.(false);
   if (draws) {
     const table = new Map(), owners = new Map();
@@ -234,6 +261,7 @@ try {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => console.log(`[pageerror] ${String(e.stack || e).slice(0, 600)}`));
     page.on('console', (m) => { if (m.type() === 'error' || /^\[(?!vite)/.test(m.text())) console.log(`[console.error] ${m.text().slice(0, 300)}`); });
+    if (opt.shot) await page.addInitScript(repeatable);
     const t0 = Date.now();
     await page.goto(`${base}/dev/mission.html?biome=${biome}&t=${opt.soak ? 0 : opt.t}&speed=${opt.soak ? 4 : 1}&cam=${opt.cam}&quality=${opt.quality}&wquality=${opt.quality}${opt.url ? `&${opt.url}` : ''}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 180000 });
@@ -254,6 +282,12 @@ try {
     }
     await page.evaluate(setup, { enemies: opt.enemies, towers: opt.towers });
     const res = await page.evaluate(measure, { frames: opt.frames, draws: opt.draws, passes: flags.passes });
+    res.clock = await gpuClock();
+    if (opt.shot) {
+      fs.mkdirSync(opt.shot, { recursive: true });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { window.__dev.engine.renderFrame(0); done(); })));
+      await page.screenshot({ path: path.join(opt.shot, `${biome}-${opt.quality}-${opt.cam}.png`) });
+    }
     if (flags.cpu) {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
@@ -265,7 +299,7 @@ try {
     results[biome] = res;
     if (opt.json) fs.writeFileSync(opt.json, JSON.stringify(results, null, 1));
     console.log(`\n== ${biome}  ${opt.quality}  ${res.size}  cam=${opt.cam}  enemies ${res.enemies}  towers ${res.towers}  (load ${(loadMs / 1000).toFixed(1)} s)`);
-    console.log(`  triangles ${(res.tris / 1e6).toFixed(2)} M (max ${(res.maxTris / 1e6).toFixed(2)})   calls ${Math.round(res.calls)}   GPU ${f1(res.gpuMs)} ms   fps ${res.fps.toFixed(0)} (worst frame ${res.worst.toFixed(0)} ms)`);
+    console.log(`  triangles ${(res.tris / 1e6).toFixed(2)} M (max ${(res.maxTris / 1e6).toFixed(2)})   calls ${Math.round(res.calls)}   GPU ${f1(res.gpuMs)} ms${res.clock ? ` at ${res.clock} MHz` : ''}   fps ${res.fps.toFixed(0)} (worst frame ${res.worst.toFixed(0)} ms)`);
     console.log(`  JS/frame ${Object.entries(res.js).map(([k, v]) => `${k} ${f1(v)}`).join('  ')}`);
     console.log(`  programs ${res.programs}  geometries ${res.geometries}  textures ${res.textures}  cascades ${res.cascades}`);
     if (res.passes) console.log(`  GPU passes ${Object.entries(res.passes).map(([k, v]) => `${k} ${f1(v)}`).join('  ')}`);
@@ -277,7 +311,6 @@ try {
       console.log(`    by calls: ${res.drawsByCalls.map((d) => `${d.key} ${d.calls}`).join(', ')}`);
     }
     if (res.cpu) for (const c of res.cpu.files) console.log(`    ${(c.ms / 100).toFixed(3)} ms/f  ${c.file}  [${c.top.join(', ')}]`);
-    if (opt.shot) { fs.mkdirSync(opt.shot, { recursive: true }); await page.evaluate(() => window.__dev.engine.renderFrame(1 / 60)); await page.evaluate(() => window.__dev.engine.start()); await page.waitForTimeout(400); await page.screenshot({ path: path.join(opt.shot, `${biome}-${opt.quality}-${opt.cam}.png`) }); }
     await page.close();
   }
 } finally {

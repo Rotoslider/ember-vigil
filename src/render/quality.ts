@@ -65,3 +65,15 @@ export const QUALITY_TIERS: Record<QualityLevel, QualityTier> = {
     skyOctaves: 7, auroraSteps: 48, envSize: 256, maxPixelRatio: 2, renderScale: 1, sharpen: 0.2,
   },
 };
+
+/** Pictures with more lines than this have pixels small enough for the savings of `finePixels`. */
+export const FINE_LINES = 1800;
+
+/**
+ * A tier on a 4K target. Soft shadow edges are dithered per pixel; with twice the lines the dither is half the size, and fewer
+ * filter taps give the same picture. Not so the search for blockers (10 taps instead of 14: thin shadows get white dots) and
+ * ambient occlusion (3x5 instead of 4x6 samples: contacts and grass come out 5-10% lighter), so those stay as the tier says.
+ */
+export function finePixels(t: QualityTier): QualityTier {
+  return { ...t, shadowPcfTaps: Math.min(t.shadowPcfTaps, 20) };
+}

@@ -79,32 +79,124 @@ export function setGXYZ(slot: number, x: number, y: number, z: number): void {
 }
 
 /**
- * All point lights in one uniform array, two vec4 each: view-space position + range, colour × intensity + decay.
- * three would set four uniforms per light on every program switch (thousands of GL calls a frame with 40 lights);
- * this is one call. The engine fills it before each frame, for the frame's camera.
+ * All point lights that are on, eight numbers each: view-space position + range, colour × intensity + decay. The engine fills
+ * them before each frame, for the frame's camera. They live in a uniform buffer (`PointLightBuffer`) that every program reads:
+ * three would set four uniforms per light, and one uniform array of forty lights, on every material switch, which kept the
+ * CPU busy. A texture works too and costs the GPU half a millisecond more at 4K.
  */
 export const MAX_POINT_LIGHTS = 48;
 export const pointLightData = new Float32Array(MAX_POINT_LIGHTS * 8);
 const POINT_STRUCT_UNIFORM = 'uniform PointLight pointLights[ NUM_POINT_LIGHTS ];';
 /**
+ * Which lights can reach which part of the screen: a grid of tiles, three RGBA32UI texels each = 48 bytes, every byte the
+ * number of a light + 1, zero ends the list. Written by `binPointLights` once a frame. One lamp covers a few tiles, so a
+ * fragment looks at about five lights instead of forty; the light range is windowed to zero, so nothing is lost at the edges.
+ */
+export const LIGHT_TILES_X = 40;
+export const LIGHT_TILES_Y = 22;
+const TILE_TEXELS = MAX_POINT_LIGHTS / 16;
+const tileData = new Uint32Array(LIGHT_TILES_X * LIGHT_TILES_Y * TILE_TEXELS * 4);
+const tileBytes = new Uint8Array(tileData.buffer); // little endian, like every machine with WebGL2
+const tileFill = new Uint8Array(LIGHT_TILES_X * LIGHT_TILES_Y);
+export const pointLightTiles = new THREE.DataTexture(tileData, LIGHT_TILES_X * TILE_TEXELS, LIGHT_TILES_Y, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
+pointLightTiles.name = 'ev.lightTiles';
+pointLightTiles.internalFormat = 'RGBA32UI';
+pointLightTiles.minFilter = pointLightTiles.magFilter = THREE.NearestFilter;
+pointLightTiles.generateMipmaps = false;
+pointLightTiles.needsUpdate = true;
+// three clones the uniforms of its shaders per material; every one of them must keep this very texture
+pointLightTiles.clone = () => pointLightTiles;
+
+const _span: [number, number] = [0, 0];
+/** Range of x/depth that a sphere covers, for its centre x at view depth d (d > r). */
+function sphereSpan(x: number, d: number, r: number, out: [number, number]): void {
+  const mid = Math.atan2(x, d), half = Math.asin(Math.min(1, r / Math.hypot(x, d)));
+  out[0] = Math.tan(mid - half);
+  out[1] = Math.tan(mid + half);
+}
+
+/** Sort the first `count` lights of `pointLightData` into the tiles. `p00`, `p11`: scale terms of the camera's projection. */
+export function binPointLights(count: number, p00: number, p11: number, near: number): void {
+  tileData.fill(0);
+  tileFill.fill(0);
+  const stride = TILE_TEXELS * 16;
+  for (let i = 0; i < count; i++) {
+    const o = i * 8, x = pointLightData[o], y = pointLightData[o + 1], d = -pointLightData[o + 2], r = pointLightData[o + 3];
+    let x0 = 0, x1 = LIGHT_TILES_X - 1, y0 = 0, y1 = LIGHT_TILES_Y - 1;
+    if (r > 0) {
+      if (d + r < near) continue;
+      if (d - r > near) {
+        sphereSpan(x, d, r, _span);
+        x0 = Math.max(0, Math.floor((_span[0] * p00 * 0.5 + 0.5) * LIGHT_TILES_X));
+        x1 = Math.min(LIGHT_TILES_X - 1, Math.floor((_span[1] * p00 * 0.5 + 0.5) * LIGHT_TILES_X));
+        sphereSpan(y, d, r, _span);
+        y0 = Math.max(0, Math.floor((_span[0] * p11 * 0.5 + 0.5) * LIGHT_TILES_Y));
+        y1 = Math.min(LIGHT_TILES_Y - 1, Math.floor((_span[1] * p11 * 0.5 + 0.5) * LIGHT_TILES_Y));
+      }
+    }
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const t = ty * LIGHT_TILES_X + tx;
+      tileBytes[t * stride + tileFill[t]++] = i + 1;
+    }
+  }
+  pointLightTiles.needsUpdate = true;
+}
+/**
+ * The uniform buffer behind `evPoint`. A block that nobody assigns reads binding point 0, and three claims binding points only for
+ * `uniformsGroups`, which this project does not use: binding the buffer there once a frame reaches every program.
+ */
+export class PointLightBuffer {
+  private readonly buffer: WebGLBuffer | null;
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.buffer = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.buffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, pointLightData.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.buffer);
+  }
+  upload(count: number): void {
+    const { gl } = this;
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.buffer);
+    if (count > 0) gl.bufferSubData(gl.UNIFORM_BUFFER, 0, pointLightData, 0, count * 8);
+  }
+  dispose(): void { this.gl.deleteBuffer(this.buffer); }
+}
+/** Light numbers of one tile (tests, debugging). */
+export function lightsOfTile(tx: number, ty: number): number[] {
+  const at = (ty * LIGHT_TILES_X + tx) * TILE_TEXELS * 16;
+  return [...tileBytes.subarray(at, at + tileFill[ty * LIGHT_TILES_X + tx])].map((v) => v - 1);
+}
+
+/**
  * A real loop instead of three's unrolled copies: with 40 lights the unrolled BRDF made every lit shader so long that
- * linking them took most of the loading time. Runs over the lights that are on (MISC.w) and skips those out of range.
- * Point lights with shadow maps are not supported.
+ * linking them took most of the loading time. Runs over the lights of the fragment's screen tile and skips those out of
+ * range or behind the surface before any shading. Point lights with shadow maps are not supported.
  */
 const POINT_LIGHT_LOOP = /* glsl */ `
-	for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+	if ( evG[ 16 ].w > 0.5 ) {
 
-		if ( float( i ) >= evG[ 16 ].w ) break;
-		vec4 evPl = evPoint[ 2 * i ];
-		vec3 evTo = evPl.xyz - geometryPosition;
-		if ( evPl.w > 0.0 && dot( evTo, evTo ) >= evPl.w * evPl.w ) continue;
-		pointLight.position = evPl.xyz;
-		pointLight.distance = evPl.w;
-		pointLight.color = evPoint[ 2 * i + 1 ].rgb;
-		pointLight.decay = evPoint[ 2 * i + 1 ].w;
+		ivec2 evTile = clamp( ivec2( gl_FragCoord.xy * vec2( evG[ 4 ].w, evG[ 5 ].w ) * vec2( ${LIGHT_TILES_X}.0, ${LIGHT_TILES_Y}.0 ) ), ivec2( 0 ), ivec2( ${LIGHT_TILES_X - 1}, ${LIGHT_TILES_Y - 1} ) );
+		uvec4 evIds = uvec4( 0u );
+		for ( int evK = 0; evK < ${MAX_POINT_LIGHTS}; evK ++ ) {
 
-		getPointLightInfo( pointLight, geometryPosition, directLight );
-		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+			if ( ( evK & 15 ) == 0 ) evIds = texelFetch( evTiles, ivec2( evTile.x * ${TILE_TEXELS} + ( evK >> 4 ), evTile.y ), 0 );
+			int evI = int( evIds.x & 255u ) - 1;
+			evIds.x >>= 8;
+			if ( ( evK & 3 ) == 3 ) evIds.xyz = evIds.yzw; // shifting: picking a component by number is slow on some drivers
+			if ( evI < 0 || evI >= NUM_POINT_LIGHTS ) break;
+			vec4 evPl = evPoint[ 2 * evI ];
+			vec3 evTo = evPl.xyz - geometryPosition;
+			if ( evPl.w > 0.0 && dot( evTo, evTo ) >= evPl.w * evPl.w ) continue;
+			if ( dot( evTo, geometryNormal ) <= 0.0 && dot( evTo, geometryClearcoatNormal ) <= 0.0 ) continue;
+			vec4 evPc = evPoint[ 2 * evI + 1 ];
+			pointLight.position = evPl.xyz;
+			pointLight.distance = evPl.w;
+			pointLight.color = evPc.rgb;
+			pointLight.decay = evPc.w;
+
+			getPointLightInfo( pointLight, geometryPosition, directLight );
+			RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+
+		}
 
 	}
 `;
@@ -246,48 +338,57 @@ float evCascadeWeight( int i, float z ) {
 	if ( i > 0 ) w *= smoothstep( c.x * ( 1.0 - f ), c.x, z );
 	return w;
 }
-/** PCSS-style soft shadow from a raw-depth orthographic cascade. Returns 1 = lit. */
-float evCascadeShadow( sampler2D shadowMap, vec2 mapSize, float bias, vec4 sc, vec4 casc ) {
-	vec3 c = sc.xyz / sc.w;
+/**
+ * PCSS-style soft shadow from a raw-depth orthographic cascade. Returns 1 = lit. dx, dy: screen derivatives of sc.
+ * None of the search taps blocked = lit, without filtering. All of them blocked is not the same as dark: a gap narrower than
+ * the search disc hides between the taps, and calling it dark peppers the light in it with black dots.
+ */
+float evCascadeShadow( sampler2D shadowMap, vec2 mapSize, float bias, vec3 c, vec3 dx, vec3 dy, vec4 casc ) {
 	if ( c.x <= 0.001 || c.x >= 0.999 || c.y <= 0.001 || c.y >= 0.999 || c.z >= 1.0 ) return 1.0;
 	float texelWorld = casc.z;
 	float depthRange = casc.w;
 	float uvPerWorld = 1.0 / ( texelWorld * mapSize.x );
 	// receiver-plane depth gradient (keeps wide kernels acne-free on slopes)
-	vec3 dx = dFdx( c );
-	vec3 dy = dFdy( c );
 	float det = dx.x * dy.y - dx.y * dy.x;
 	vec2 grad = abs( det ) > 1e-12 ? vec2( dx.z * dy.y - dx.y * dy.z, dx.x * dy.z - dx.z * dy.x ) / det : vec2( 0.0 );
 	float gMax = 3.0 * texelWorld * mapSize.x / depthRange;
 	grad = clamp( grad, vec2( - gMax ), vec2( gMax ) );
 	float zr = c.z + bias;
 	float phi = evIGN( gl_FragCoord.xy ) * 6.2831853;
+	const mat2 golden = mat2( -0.7373688780783197, 0.6754902942615238, -0.6754902942615238, -0.7373688780783197 );
 	float lightSize = evG[ 7 ].z;
 	float maxPen = evG[ 7 ].w;
 	int nb = int( evG[ 12 ].x );
+	int np = int( evG[ 12 ].y );
 	float minR = texelWorld * evG[ 12 ].z;
 	float rWorld = minR;
 	if ( nb > 0 ) {
 		float searchUv = max( maxPen * 0.5, texelWorld * 2.0 ) * uvPerWorld;
 		float blockers = 0.0;
 		float zsum = 0.0;
+		vec2 dir = vec2( cos( phi ), sin( phi ) ) * searchUv;
+		float rn = 1.0 / float( nb );
 		for ( int k = 0; k < nb; k ++ ) {
-			vec2 o = evVogel( k, nb, phi ) * searchUv;
+			vec2 o = dir * sqrt( ( float( k ) + 0.5 ) * rn );
+			dir = golden * dir;
 			float d = textureLod( shadowMap, c.xy + o, 0.0 ).r;
 			if ( d < zr + dot( grad, o ) ) { blockers += 1.0; zsum += d; }
 		}
 		if ( blockers < 0.5 ) return 1.0;
+		if ( blockers > float( nb ) - 0.5 ) np = max( np / 2, 8 ); // nearly always solid shadow: half the taps will do
 		float pen = min( ( zr - zsum / blockers ) * depthRange * lightSize, maxPen );
 		rWorld = max( pen * 0.5, minR );
 	}
 	float rUv = rWorld * uvPerWorld;
-	int np = int( evG[ 12 ].y );
 	float lit = 0.0;
+	vec2 dir = vec2( cos( phi + 1.9 ), sin( phi + 1.9 ) ) * rUv;
+	float rn = 1.0 / float( np );
 	for ( int k = 0; k < np; k ++ ) {
-		vec2 o = evVogel( k, np, phi + 1.9 ) * rUv;
+		vec2 o = dir * sqrt( ( float( k ) + 0.5 ) * rn );
+		dir = golden * dir;
 		lit += step( zr + dot( grad, o ), textureLod( shadowMap, c.xy + o, 0.0 ).r );
 	}
-	return lit / float( np );
+	return lit * rn;
 }
 #endif
 `;
@@ -305,6 +406,8 @@ const DIR_LIGHT_LOOP = /* glsl */ `
 
 	float evCsmCount = evG[ 7 ].x;
 	float evSunOcc = 0.0;
+	// a surface turned away from the sun gets none of it, shadow or not (three: every term is scaled by N.L)
+	bool evSunlit = evCsmCount > 0.5 && ( dot( geometryNormal, directionalLights[ 0 ].direction ) > 0.0 || dot( geometryClearcoatNormal, directionalLights[ 0 ].direction ) > 0.0 );
 
 	#pragma unroll_loop_start
 	for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
@@ -312,11 +415,14 @@ const DIR_LIGHT_LOOP = /* glsl */ `
 		if ( float( UNROLLED_LOOP_INDEX ) < evCsmCount ) {
 
 			#if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_BASIC ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS ) && ( UNROLLED_LOOP_INDEX < 4 )
-			if ( receiveShadow ) {
+			if ( receiveShadow && evG[ 8 + UNROLLED_LOOP_INDEX ].x < 1e8 ) {
+				// derivatives belong outside the per-fragment branches
+				vec3 evC = vDirectionalShadowCoord[ i ].xyz / vDirectionalShadowCoord[ i ].w;
+				vec3 evCx = dFdx( evC ), evCy = dFdy( evC );
 				float evW = evCascadeWeight( UNROLLED_LOOP_INDEX, vViewPosition.z );
-				if ( evW > 0.0 ) {
+				if ( evSunlit && evW > 0.0 ) {
 					directionalLightShadow = directionalLightShadows[ i ];
-					evSunOcc += evW * ( 1.0 - evCascadeShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, vDirectionalShadowCoord[ i ], evG[ 8 + UNROLLED_LOOP_INDEX ] ) );
+					evSunOcc += evW * ( 1.0 - evCascadeShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, evC, evCx, evCy, evG[ 8 + UNROLLED_LOOP_INDEX ] ) );
 				}
 			}
 			#endif
@@ -339,7 +445,7 @@ const DIR_LIGHT_LOOP = /* glsl */ `
 	}
 	#pragma unroll_loop_end
 
-	if ( evCsmCount > 0.5 ) {
+	if ( evSunlit ) {
 
 		directionalLight = directionalLights[ 0 ];
 		getDirectionalLightInfo( directionalLight, directLight );
@@ -404,10 +510,17 @@ export function installShaderGlobals(): void {
     const from = pf.indexOf('#pragma unroll_loop_start\n\tfor ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {');
     const to = pf.indexOf('#pragma unroll_loop_end', from);
     if (from >= 0 && to > from && chunks.lights_pars_begin.includes(POINT_STRUCT_UNIFORM)) {
-      chunks.lights_pars_begin = chunks.lights_pars_begin.replace(POINT_STRUCT_UNIFORM, 'uniform vec4 evPoint[ 2 * NUM_POINT_LIGHTS ];');
+      chunks.lights_pars_begin = chunks.lights_pars_begin.replace(POINT_STRUCT_UNIFORM, `layout( std140 ) uniform EvPointLights { highp vec4 evPoint[ ${2 * MAX_POINT_LIGHTS} ]; };\n\tuniform highp usampler2D evTiles;`);
       chunks.lights_fragment_begin = pf.slice(0, from) + POINT_LIGHT_LOOP + pf.slice(to + '#pragma unroll_loop_end'.length);
     } else warn('point light loop');
   } else warn('lights_fragment_begin');
+
+  // the table-driven materials have a clear coat on some parts only: no second highlight and reflection where there is none
+  const lp = chunks.lights_physical_pars_fragment, lm = chunks.lights_fragment_maps;
+  const guard = (src: string, line: string): string => src.replace(line, `if ( material.clearcoat > 0.0 ) ${line}`);
+  chunks.lights_physical_pars_fragment = guard(guard(lp, 'clearcoatSpecularDirect += ccIrradiance'), 'clearcoatSpecularIndirect += clearcoatRadiance');
+  chunks.lights_fragment_maps = guard(lm, 'clearcoatRadiance += getIBLRadiance');
+  if (chunks.lights_physical_pars_fragment === lp || chunks.lights_fragment_maps === lm) warn('clear coat');
 
   // soft basic shadows
   stock.shadowmap_pars_fragment = chunks.shadowmap_pars_fragment;
@@ -419,12 +532,12 @@ export function installShaderGlobals(): void {
   const lib = THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, { value: unknown }> }>;
   for (const key of Object.keys(lib)) {
     const u = lib[key]?.uniforms;
-    if (u) { u.evG = { value: evGlobals }; u.evPoint = { value: pointLightData }; }
+    if (u) { u.evG = { value: evGlobals }; u.evTiles = { value: pointLightTiles }; }
   }
   const ulib = THREE.UniformsLib as unknown as Record<string, Record<string, { value: unknown }>>;
   ulib.fog.evG = { value: evGlobals };
   ulib.lights.evG = { value: evGlobals };
-  ulib.lights.evPoint = { value: pointLightData };
+  ulib.lights.evTiles = { value: pointLightTiles };
 }
 
 installShaderGlobals();

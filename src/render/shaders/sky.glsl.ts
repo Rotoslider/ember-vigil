@@ -95,13 +95,13 @@ float fbm3( vec3 p, int oct ) {
 }
 
 // ── stars ───────────────────────────────────────────────────────────────
-vec3 starLayer( vec3 d, float sc, float seed, float gain, float twinkle ) {
+vec3 starLayer( vec3 d, float dirPx, float sc, float seed, float gain, float twinkle ) {
 	vec3 p = d * sc;
 	vec3 ip = floor( p );
 	vec3 fp = p - ip - 0.5;
 	vec3 h = hash33( ip + seed );
 	float dd = length( fp - ( h - 0.5 ) * 0.62 );
-	float px = length( fwidth( p ) ) * 0.6;
+	float px = dirPx * sc * 0.6;
 	float r0 = 0.02 + 0.045 * h.z * h.z;
 	float r = max( r0, px );
 	float mag = pow( hash13( ip + seed + 3.7 ), 14.0 ) + 0.008;
@@ -111,11 +111,11 @@ vec3 starLayer( vec3 d, float sc, float seed, float gain, float twinkle ) {
 	float tw = 1.0 - twinkle * 0.55 * ( 0.5 + 0.5 * sin( uTime * ( 2.0 + h.z * 6.0 ) + h.x * 60.0 ) );
 	return tint * ( core * mag * gain * tw );
 }
-vec3 stars( vec3 d, float band ) {
+vec3 stars( vec3 d, float dirPx, float band ) {
 	float tw = uCloud2.w;
-	vec3 c = starLayer( d, 46.0, 1.0, 26.0, tw );
-	c += starLayer( d, 97.0, 7.0, 13.0, tw );
-	c += starLayer( d, 190.0, 13.0, 7.0 * ( 1.0 + band * 2.5 ), tw * 0.5 );
+	vec3 c = starLayer( d, dirPx, 46.0, 1.0, 26.0, tw );
+	c += starLayer( d, dirPx, 97.0, 7.0, 13.0, tw );
+	c += starLayer( d, dirPx, 190.0, 13.0, 7.0 * ( 1.0 + band * 2.5 ), tw * 0.5 );
 	return c;
 }
 vec3 milkyWay( vec3 d, out float band ) {
@@ -133,11 +133,13 @@ vec3 milkyWay( vec3 d, out float band ) {
 // ── nebula (orbit) ──────────────────────────────────────────────────────
 vec3 nebula( vec3 d ) {
 	vec3 q = d * 1.6 + vec3( 3.1, -1.7, 0.6 );
+	float mask = smoothstep( 0.4, 0.72, fbm3( d * 0.85 + 11.0, 3 ) );
+	if ( mask <= 0.0 ) return vec3( 0.0 );
 	float w1 = fbm3( q * 1.3, 5 );
 	vec3 q2 = q + 1.7 * vec3( w1, fbm3( q * 1.3 + 5.2, 4 ), fbm3( q * 1.3 - 3.7, 4 ) );
 	float n = fbm3( q2 * 1.35, 6 );
-	float mask = smoothstep( 0.4, 0.72, fbm3( d * 0.85 + 11.0, 3 ) );
 	float dens = smoothstep( 0.36, 0.8, n ) * mask;
+	if ( dens <= 0.0 ) return vec3( 0.0 );
 	float fil = pow( 1.0 - abs( 2.0 * fbm3( q2 * 2.9 + 1.3, 5 ) - 1.0 ), 5.0 );
 	vec3 cA = vec3( 0.2, 0.09, 0.42 );
 	vec3 cB = vec3( 0.03, 0.2, 0.42 );
@@ -177,16 +179,19 @@ vec4 planet( vec3 d ) {
 		float lat = abs( dot( sp, vec3( 0.9, -0.43, 0.05 ) ) ); // axis roughly across the line of sight: poles sit near the limb
 		vec3 ocean = mix( vec3( 0.006, 0.024, 0.075 ), vec3( 0.014, 0.085, 0.15 ), smoothstep( 0.36, 0.52, h ) );
 		vec3 landC = mix( vec3( 0.045, 0.06, 0.035 ), vec3( 0.17, 0.125, 0.08 ), smoothstep( 0.55, 0.7, h ) );
-		landC = mix( landC, vec3( 0.21, 0.175, 0.13 ), fbm3( sp * 14.0, 3 ) * 0.55 );
+		if ( land > 0.0 ) landC = mix( landC, vec3( 0.21, 0.175, 0.13 ), fbm3( sp * 14.0, 3 ) * 0.55 );
 		vec3 surf = mix( ocean, landC, land );
 		float ice = smoothstep( 0.74, 0.86, lat + ( h - 0.5 ) * 0.5 );
 		surf = mix( surf, vec3( 0.82, 0.88, 0.94 ), ice );
 		// cloud deck: warped fbm, drifting faster than the surface
 		vec3 cq = sp * 3.4 + vec3( uTime * 0.004, 0.0, uTime * 0.002 );
-		float cw = fbm3( cq + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 7 );
+		float cwA = fbm3( cq * 1.6 + 2.0, 3 ), cwB = fbm3( cq * 1.6 - 5.0, 3 );
+		float cw = fbm3( cq + 1.6 * vec3( cwA, cwB, 0.0 ), 7 );
 		cw += ( fbm3( sp * 17.0 + cw * 5.0, 5 ) - 0.5 ) * 0.34;
 		float cl = smoothstep( 0.55, 0.86, cw );
-		float clShadow = smoothstep( 0.55, 0.8, fbm3( cq + sun * 0.035 + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 5 ) );
+		vec3 cWarp = 1.6 * vec3( cwA, cwB, 0.0 );
+		// the shadow of the clouds only shows where the sun shines
+		float clShadow = ndl > 0.0 ? smoothstep( 0.55, 0.8, fbm3( cq + sun * 0.035 + cWarp, 5 ) ) : 0.0;
 		vec3 V = - uPlanetDir;
 		vec3 H = normalize( sun + V );
 		float diff = max( ndl, 0.0 );
@@ -198,9 +203,11 @@ vec4 planet( vec3 d ) {
 		col += vec3( 1.0, 0.32, 0.08 ) * smoothstep( 0.2, 0.0, abs( ndl - 0.02 ) ) * 0.05 * ( 0.4 + cl );
 		// night side: the Chorus spreading across the continents
 		float nightSide = 1.0 - smoothstep( -0.22, 0.04, ndl );
-		float veins = pow( 1.0 - abs( 2.0 * fbm3( sp * 8.0 + 9.0, 5 ) - 1.0 ), 9.0 );
-		float nodes = smoothstep( 0.72, 0.9, fbm3( sp * 22.0, 3 ) );
-		col += vec3( 1.0, 0.1, 0.8 ) * ( veins * 0.5 + nodes * 0.35 ) * land * nightSide * ( 1.0 - cl * 0.8 ) * 0.9;
+		if ( nightSide * land > 0.0 ) {
+			float veins = pow( 1.0 - abs( 2.0 * fbm3( sp * 8.0 + 9.0, 5 ) - 1.0 ), 9.0 );
+			float nodes = smoothstep( 0.72, 0.9, fbm3( sp * 22.0, 3 ) );
+			col += vec3( 1.0, 0.1, 0.8 ) * ( veins * 0.5 + nodes * 0.35 ) * land * nightSide * ( 1.0 - cl * 0.8 ) * 0.9;
+		}
 		// atmosphere over the disc
 		float fres = pow( 1.0 - nz, 2.6 );
 		float lit = smoothstep( -0.3, 0.25, ndl );
@@ -316,17 +323,19 @@ void main() {
 	bool env = uForEnv > 0.5;
 	vec3 col = vec3( 0.0 );
 
-	// deep sky
+	// deep sky, unless the planet stands in front of it
 	float band = 0.0;
-	if ( uStars > 0.001 ) {
-		if ( uMilky > 0.001 ) col += milkyWay( d, band ) * uMilky * uStars;
-		if ( ! env ) col += stars( d, band * uMilky ) * uStars;
+	vec4 pl = uPlanet > 0.001 ? planet( d ) : vec4( 0.0 );
+	float open = 1.0 - pl.a * uPlanet;
+	float dirPx = length( fwidth( d ) ); // size of a pixel; derivatives belong outside the branches
+	if ( open > 0.0 ) {
+		if ( uStars > 0.001 ) {
+			if ( uMilky > 0.001 ) col += milkyWay( d, band ) * uMilky * uStars;
+			if ( ! env ) col += stars( d, dirPx, band * uMilky ) * uStars;
+		}
+		if ( uNebula > 0.001 ) col += nebula( d ) * uNebula;
 	}
-	if ( uNebula > 0.001 ) col += nebula( d ) * uNebula;
-	if ( uPlanet > 0.001 ) {
-		vec4 pl = planet( d );
-		col = col * ( 1.0 - pl.a * uPlanet ) + pl.rgb * uPlanet;
-	}
+	col = col * open + pl.rgb * uPlanet;
 
 	// atmosphere
 	vec3 dflat = normalize( vec3( d.x, 0.0, d.z ) + vec3( 1e-5, 0.0, 0.0 ) );

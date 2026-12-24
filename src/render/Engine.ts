@@ -16,10 +16,12 @@ import {
 } from './atmosphere';
 import { RtsCameraRig } from './CameraRig';
 import { CascadedShadows } from './Csm';
-import { G, installShaderGlobals, MAX_POINT_LIGHTS, pointLightData, setG, setGW } from './globals';
+import { opaqueOrder } from './drawOrder';
+import { binPointLights, G, installShaderGlobals, MAX_POINT_LIGHTS, PointLightBuffer, pointLightData, setG, setGW } from './globals';
+import { FrameGovernor, publishRenderScale } from './governor';
 import { lodView } from './lod';
 import { PostPipeline, type DebugView, type TonemapMode } from './PostPipeline';
-import { QUALITY_TIERS, type QualityTier } from './quality';
+import { FINE_LINES, finePixels, QUALITY_TIERS, type QualityTier } from './quality';
 import { Sky } from './Sky';
 import { StatsOverlay, type FrameStats } from './Stats';
 
@@ -38,6 +40,8 @@ export const DEFAULT_ENV: EnvSettings = {
 
 /** The distance fog starts at this fraction of the camera's focus distance. */
 const FOG_CLEAR = 0.92;
+/** Creatures are drawn with the detail of a picture this high at most (see lod/index.ts). */
+const MOVING_LOD_LINES = 1440;
 
 export interface EngineOptions {
   quality?: QualityLevel;
@@ -63,6 +67,14 @@ export interface RenderEngine extends EngineApi {
   lightning(strength?: number): void;
   /** World-height slab that holds shadow receivers (tightens the cascades). */
   setShadowBounds(minY: number, maxY: number): void;
+  /**
+   * "Hold frame rate" (governor.ts): while on, the internal resolution gives way in small steps when the graphics card cannot
+   * keep up, down to 0.7 of the chosen one, and comes back. Off until the app turns it on; frames stepped by hand never
+   * change it. `renderScaleNow()` tells the current factor.
+   */
+  setFrameRateHold(on: boolean): void;
+  /** Keep the current resolution whatever happens (the game is paused). */
+  freezeFrameRateHold(frozen: boolean): void;
   /** Time every render pass on the GPU (dev; replaces the whole-frame timer while on). */
   profileGpu(on: boolean): void;
   /** Smoothed GPU ms per pass while profiling. */
@@ -114,6 +126,12 @@ class Engine implements RenderEngine {
   private statsOverlay: StatsOverlay;
   private tier: QualityTier;
   private resolutionScale = 1;
+  /** Lines of the picture at the chosen resolution. Detail follows this and not the governor: it must not flicker. */
+  private lines = 1080;
+  private fine = false;
+  private readonly governor = new FrameGovernor();
+  private holdRate = false;
+  private holdFrozen = false;
   private cssW = 1;
   private cssH = 1;
 
@@ -160,6 +178,8 @@ class Engine implements RenderEngine {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.BasicShadowMap; // raw depth: the engine's own PCSS filter samples it
     r.info.autoReset = false;
+    this.lightBuffer = new PointLightBuffer(r.getContext() as WebGL2RenderingContext);
+    r.setOpaqueSort(opaqueOrder as unknown as Parameters<typeof r.setOpaqueSort>[0]);
 
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 2400);
     this.rig = new RtsCameraRig(this.camera, canvas);
@@ -247,7 +267,9 @@ class Engine implements RenderEngine {
     if (!QUALITY_TIERS[q]) return;
     this.quality = q;
     this.tier = QUALITY_TIERS[q];
+    this.fine = false;
     this.resolutionScale = clamp(resolutionScale, 0.25, 2);
+    this.governor.reset();
     this.renderer.setPixelRatio(this.wantedPixelRatio());
     this.post.setTier(this.tier);
     this.applyTier();
@@ -267,8 +289,13 @@ class Engine implements RenderEngine {
   start(): void {
     if (this.raf || this.disposed) return;
     this.last = performance.now();
+    this.governor.settle();
     const tick = (now: number): void => {
       this.raf = requestAnimationFrame(tick);
+      if (this.holdRate) {
+        this.governor.frame(now - this.last, this.statsOverlay.stats.gpuMs, this.holdFrozen);
+        this.applyScale();
+      }
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.renderFrame(dt);
@@ -297,7 +324,9 @@ class Engine implements RenderEngine {
     lodView.x = cam.position.x;
     lodView.y = cam.position.y;
     lodView.z = cam.position.z;
-    lodView.metresPerPixel = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5)) / this.post.height) * this.tier.lodPixels;
+    const slope = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5)) * this.tier.lodPixels;
+    lodView.metresPerPixel = slope / this.lines;
+    lodView.metresPerPixelMoving = slope / Math.min(this.lines, MOVING_LOD_LINES);
     lodView.shadowMapSize = this.tier.shadowMapSize;
     const hasDistortion = this.scanScene();
     this.packLights();
@@ -332,9 +361,30 @@ class Engine implements RenderEngine {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const pr = this.renderer.getPixelRatio();
-    const scale = this.tier.renderScale * this.resolutionScale;
-    this.post.setSize(w * pr * scale, h * pr * scale);
+    this.fitTargets();
+  }
+
+  /** What the governor leaves of the scene's resolution. */
+  private applyScale(): void {
+    const now = this.governor.scale;
+    this.post.sceneScale = now;
+    this.statsOverlay.scale = now;
+    publishRenderScale(now);
+  }
+
+  /** Size the render targets: window × pixel ratio × tier × the player's setting. */
+  private fitTargets(): void {
+    const full = this.renderer.getPixelRatio() * this.tier.renderScale * this.resolutionScale;
+    this.lines = this.cssH * full;
+    const fine = this.lines > FINE_LINES;
+    if (fine !== this.fine) {
+      this.fine = fine;
+      this.tier = fine ? finePixels(QUALITY_TIERS[this.quality]) : QUALITY_TIERS[this.quality];
+      this.post.setTier(this.tier);
+      this.applyTier();
+    }
+    this.post.setSize(this.cssW * full, this.cssH * full);
+    this.applyScale();
     this.depthParams.value.set(this.camera.near, this.camera.far, 1 / this.post.width, 1 / this.post.height);
   }
 
@@ -348,6 +398,7 @@ class Engine implements RenderEngine {
     this.post.dispose();
     this.sky.dispose();
     this.csm.dispose();
+    this.lightBuffer.dispose();
     this.scene.environment = null;
     this.renderer.dispose();
   }
@@ -366,6 +417,15 @@ class Engine implements RenderEngine {
     this.flash = Math.max(this.flash, clamp01(strength));
     this.flashQueue = Math.random() < 0.6 ? 0.08 + Math.random() * 0.1 : 0;
     this.sky.uniforms.uLightningPos.value.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+  }
+  setFrameRateHold(on: boolean): void {
+    if (on === this.holdRate) return;
+    this.holdRate = on;
+    this.governor.reset();
+    this.applyScale();
+  }
+  freezeFrameRateHold(frozen: boolean): void {
+    this.holdFrozen = frozen;
   }
   profileGpu(on: boolean): void {
     this.statsOverlay.setProfiling(on);
@@ -470,6 +530,7 @@ class Engine implements RenderEngine {
   }
 
   private pointLights: THREE.PointLight[] = [];
+  private readonly lightBuffer: PointLightBuffer;
   /** Upload the lights that are on; every lit shader loops over exactly those. */
   private packLights(): void {
     const view = this.camera.matrixWorldInverse, d = pointLightData, list = this.pointLights;
@@ -482,7 +543,10 @@ class Engine implements RenderEngine {
       d[o] = _v.x; d[o + 1] = _v.y; d[o + 2] = _v.z; d[o + 3] = l.distance;
       d[o + 4] = l.color.r * l.intensity; d[o + 5] = l.color.g * l.intensity; d[o + 6] = l.color.b * l.intensity; d[o + 7] = l.decay;
     }
-    setGW(G.MISC, Math.min(n, list.length));
+    setGW(G.MISC, n);
+    const p = this.camera.projectionMatrix.elements;
+    binPointLights(n, p[0], p[5], this.camera.near);
+    this.lightBuffer.upload(n);
   }
 
   /** Make every light reach the FX stage, collect the point lights, report whether anything wants the distortion pass. */

@@ -47,6 +47,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     showDamageNumbers: bool('showDamageNumbers'),
     colorblind: bool('colorblind'),
     showFps: bool('showFps'),
+    holdFrameRate: bool('holdFrameRate'),
   };
 }
 

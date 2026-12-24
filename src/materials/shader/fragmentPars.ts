@@ -44,7 +44,11 @@ float evmHash12(vec2 p) {
 float evmIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 vec4 evmTri(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z;
+  vec4 c = vec4(0.0);
+  if (w.x > 0.0) c += texture2D(t, p.zy) * w.x;
+  if (w.y > 0.0) c += texture2D(t, p.xz) * w.y;
+  if (w.z > 0.0) c += texture2D(t, p.xy) * w.z;
+  return c;
 }
 vec3 evmEnv(vec3 dirView, float rough) {
   #ifdef ENVMAP_TYPE_PMREM

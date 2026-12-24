@@ -15,6 +15,9 @@ vec3 evmN = normalize(vEvmNrm);
   evmN *= faceDirection;
 #endif
 vec3 evmW = pow(abs(evmN), vec3(5.0));
+// projections that add next to nothing get weight 0 and are not sampled at all: on flat decks that is two out of three,
+// and exactly the two seen edge-on, which cost the most (anisotropic filtering)
+evmW = max(evmW / (evmW.x + evmW.y + evmW.z) - 0.012, 0.0);
 evmW /= (evmW.x + evmW.y + evmW.z);
 vec3 evmVm = vEvmMask;
 vec3 evmViewDir = normalize(vViewPosition);
@@ -37,20 +40,25 @@ vec3 evmPm = evmP * evmScales.x;
 #if EVM_FEATURE == 6
   evmPm += vec3(evmTime * 0.004, 0.0, evmTime * 0.003);    // lava crust creeps
 #endif
-vec4 evmAx = texture2D(evmTexA, evmPm.zy), evmAy = texture2D(evmTexA, evmPm.xz), evmAz = texture2D(evmTexA, evmPm.xy);
-vec4 evmBx = texture2D(evmTexB, evmPm.zy), evmBy = texture2D(evmTexB, evmPm.xz), evmBz = texture2D(evmTexB, evmPm.xy);
+vec3 evmPd = evmP * evmScales.y;
+vec4 evmAx = vec4(0.0), evmAy = vec4(0.0), evmAz = vec4(0.0), evmBx = vec4(0.0), evmBy = vec4(0.0), evmBz = vec4(0.0);
+vec4 evmDx = vec4(0.0), evmDy = vec4(0.0), evmDz = vec4(0.0);
+if (evmW.x > 0.0) { evmAx = texture2D(evmTexA, evmPm.zy); evmBx = texture2D(evmTexB, evmPm.zy); evmDx = texture2D(evmMicro, evmPd.zy); }
+if (evmW.y > 0.0) { evmAy = texture2D(evmTexA, evmPm.xz); evmBy = texture2D(evmTexB, evmPm.xz); evmDy = texture2D(evmMicro, evmPd.xz); }
+if (evmW.z > 0.0) { evmAz = texture2D(evmTexA, evmPm.xy); evmBz = texture2D(evmTexB, evmPm.xy); evmDz = texture2D(evmMicro, evmPd.xy); }
 #ifdef EVM_ANTITILE
 {
   vec3 evmPm2 = evmP * evmScales.x * 0.37 + vec3(0.37, 0.11, 0.73);
   float evmK = smoothstep(0.38, 0.62, evmMacro2) * 0.6;
-  evmAx = mix(evmAx, texture2D(evmTexA, evmPm2.zy), evmK); evmAy = mix(evmAy, texture2D(evmTexA, evmPm2.xz), evmK); evmAz = mix(evmAz, texture2D(evmTexA, evmPm2.xy), evmK);
-  evmBx = mix(evmBx, texture2D(evmTexB, evmPm2.zy), evmK); evmBy = mix(evmBy, texture2D(evmTexB, evmPm2.xz), evmK); evmBz = mix(evmBz, texture2D(evmTexB, evmPm2.xy), evmK);
+  if (evmK > 0.0) {
+    if (evmW.x > 0.0) { evmAx = mix(evmAx, texture2D(evmTexA, evmPm2.zy), evmK); evmBx = mix(evmBx, texture2D(evmTexB, evmPm2.zy), evmK); }
+    if (evmW.y > 0.0) { evmAy = mix(evmAy, texture2D(evmTexA, evmPm2.xz), evmK); evmBy = mix(evmBy, texture2D(evmTexB, evmPm2.xz), evmK); }
+    if (evmW.z > 0.0) { evmAz = mix(evmAz, texture2D(evmTexA, evmPm2.xy), evmK); evmBz = mix(evmBz, texture2D(evmTexB, evmPm2.xy), evmK); }
+  }
 }
 #endif
 vec4 evmA = evmAx * evmW.x + evmAy * evmW.y + evmAz * evmW.z;
 vec4 evmB = evmBx * evmW.x + evmBy * evmW.y + evmBz * evmW.z;
-vec3 evmPd = evmP * evmScales.y;
-vec4 evmDx = texture2D(evmMicro, evmPd.zy), evmDy = texture2D(evmMicro, evmPd.xz), evmDz = texture2D(evmMicro, evmPd.xy);
 vec4 evmD = evmDx * evmW.x + evmDy * evmW.y + evmDz * evmW.z;
 vec2 evmTx = (evmBx.xy * 2.0 - 1.0) * evmPbr.w + (evmDx.xy * 2.0 - 1.0) * evmVar.w;
 vec2 evmTy = (evmBy.xy * 2.0 - 1.0) * evmPbr.w + (evmDy.xy * 2.0 - 1.0) * evmVar.w;

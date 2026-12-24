@@ -440,6 +440,7 @@ export async function startApp(): Promise<void> {
     audio.setVolumes({ master: document.hidden ? 0 : s.volumeMaster, sfx: s.volumeSfx, music: s.volumeMusic, voice: s.volumeVoice });
     engine.rig.shakeScale = s.cameraShake;
     engine.cameraRig.setEdgePan(s.cameraEdgePan);
+    engine.setFrameRateHold(s.holdFrameRate !== false);
     narrator.setVoices(s.aiVoices);
     if (prev && (prev.quality !== s.quality || prev.resolutionScale !== s.resolutionScale)) {
       // sliders report every step, and each change rebuilds the render targets
@@ -576,6 +577,7 @@ export async function startApp(): Promise<void> {
   const hear = menuListener(engine, audio);
   engine.onUpdate((dt, elapsed) => {
     materials.update(dt);
+    engine.freezeFrameRateHold(session !== null && state.hud.peek()?.paused === true);
     if (session) return; // the session drives vfx, the listener and the voice level
     backdrop?.update(dt, elapsed); // without a world there is nothing to animate, and vfx must rest while one is being built
     hear();

@@ -16,8 +16,22 @@ vec3 evViewPos( vec2 uv, float depth ) {
 /** Copies depth into an R32F colour target that is never bound while the scene renders (soft particles). */
 export const DEPTH_COPY_FRAG = /* glsl */ `
 uniform sampler2D tDepth;
+uniform vec4 uPart; // xy: part of the scene target that was drawn, zw: size of the target
 void main() {
-	outColor = vec4( texture( tDepth, vUv ).r, 0.0, 0.0, 1.0 );
+	if ( uPart.x >= 1.0 && uPart.y >= 1.0 ) { outColor = vec4( textureLod( tDepth, vUv, 0.0 ).r, 0.0, 0.0, 1.0 ); return; }
+	// the scene is smaller than the picture (frame rate held): interpolate on surfaces, keep the edges of objects hard.
+	// Depth-buffer values are linear across a plane on the screen, so the result is exact there.
+	vec2 p = vUv * uPart.xy * uPart.zw - 0.5;
+	ivec2 lo = ivec2( 0 ), hi = ivec2( uPart.xy * uPart.zw + 0.5 ) - 1, i = ivec2( floor( p ) );
+	vec2 f = fract( p );
+	float a = texelFetch( tDepth, clamp( i, lo, hi ), 0 ).r;
+	float b = texelFetch( tDepth, clamp( i + ivec2( 1, 0 ), lo, hi ), 0 ).r;
+	float c = texelFetch( tDepth, clamp( i + ivec2( 0, 1 ), lo, hi ), 0 ).r;
+	float d = texelFetch( tDepth, clamp( i + ivec2( 1, 1 ), lo, hi ), 0 ).r;
+	float near = min( min( a, b ), min( c, d ) ), far = max( max( a, b ), max( c, d ) );
+	float hard = f.y < 0.5 ? ( f.x < 0.5 ? a : b ) : ( f.x < 0.5 ? c : d );
+	// 1 - depth goes with 1 / distance: a spread under 0.4% of the distance is one surface
+	outColor = vec4( far - near < 0.004 * ( 1.0 - near ) ? mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y ) : hard, 0.0, 0.0, 1.0 );
 }
 `;
 
@@ -154,8 +168,27 @@ uniform vec3 uAoColor;
 ${GLSL_EVG_DECL}
 ${GLSL_EV_COMMON}
 ${DEPTH_FNS}
+uniform vec4 uPart; // xy: part of the scene target that was drawn, zw: size of the target
+vec3 tap( vec2 uv, vec2 top ) {
+	vec3 c = textureLod( tScene, min( uv, top ), 0.0 ).rgb;
+	return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); // compressed, so that lamps do not ring
+}
+/** Catmull-Rom from five bilinear taps: a slightly smaller scene stays as crisp as the full one. */
+vec3 enlarged( vec2 uv ) {
+	vec2 size = uPart.zw, top = uPart.xy - 0.5 / size;
+	vec2 p = uv * uPart.xy * size, c = floor( p - 0.5 ) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+	vec2 w0 = -0.5 * f3 + f2 - 0.5 * f, w3 = 0.5 * f3 - 0.5 * f2, w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f, w1 = 1.0 - w0 - w2 - w3;
+	vec2 w12 = w1 + w2, t12 = ( c + w2 / w12 ) / size, t0 = ( c - 1.0 ) / size, t3 = ( c + 2.0 ) / size;
+	vec4 s = vec4( tap( t12, top ), 1.0 ) * ( w12.x * w12.y );
+	s += vec4( tap( vec2( t12.x, t0.y ), top ), 1.0 ) * ( w12.x * w0.y );
+	s += vec4( tap( vec2( t0.x, t12.y ), top ), 1.0 ) * ( w0.x * w12.y );
+	s += vec4( tap( vec2( t3.x, t12.y ), top ), 1.0 ) * ( w3.x * w12.y );
+	s += vec4( tap( vec2( t12.x, t3.y ), top ), 1.0 ) * ( w12.x * w3.y );
+	vec3 r = clamp( s.rgb / s.a, 0.0, 0.9995 );
+	return r / ( 1.0 - max( r.r, max( r.g, r.b ) ) );
+}
 void main() {
-	vec3 c = texture( tScene, vUv ).rgb;
+	vec3 c = uPart.x < 1.0 || uPart.y < 1.0 ? enlarged( vUv ) : textureLod( tScene, vUv, 0.0 ).rgb;
 	float depth = texture( tDepth, vUv ).r;
 	#ifdef USE_AO
 		float ao = texture( tAO, vUv ).r;
@@ -207,6 +240,7 @@ void main() {
 	float jit = fract( evIGN( fc ) + 0.5 * evHash12( floor( fc * 0.5 ) ) );
 	float acc = 0.0;
 	float T = 1.0;
+	float cloud = 1.0;
 	for ( int i = 0; i < uSteps; i ++ ) {
 		float z = ( float( i ) + jit ) * dz;
 		vec3 wp = cam + ray * z;
@@ -218,7 +252,9 @@ void main() {
 			else if ( z < evG[ 10 ].y || cascades == 3 ) sh = shadowTap( tShadow2, uShadowMat[ 2 ], wp );
 			else sh = shadowTap( tShadow3, uShadowMat[ 3 ], wp );
 		}
-		sh *= evCloudShadow( wp );
+		// cloud shadows are tens of metres wide: a look every third step is plenty (three noise octaves cost as much as the rest)
+		if ( i % 3 == 0 ) cloud = evCloudShadow( cam + ray * ( z + dz ) );
+		sh *= cloud;
 		float stepLen = dz * rayLen;
 		acc += T * dens * sh * stepLen;
 		T *= exp( - dens * stepLen * 0.6 );

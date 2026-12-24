@@ -72,7 +72,8 @@ class LayerStack {
 
 export class Composite {
   readonly material: THREE.MeshPhysicalMaterial;
-  private readonly data = new Float32Array(COMPOSITE_COLS * ROWS * 4);
+  /** Half floats: every fragment reads fifteen texels of its row, and full floats take the card twice as long to fetch. */
+  private readonly data = new Uint16Array(COMPOSITE_COLS * ROWS * 4);
   private readonly table: THREE.DataTexture;
   private readonly rows = new Map<string, number>();
   private readonly sets = new Map<TextureSetId, number>();
@@ -81,7 +82,7 @@ export class Composite {
   private readonly shared: UniformMap;
 
   constructor(readonly family: CompositeFamily, private readonly forge: TextureForge, shared: UniformMap) {
-    this.table = new THREE.DataTexture(this.data, COMPOSITE_COLS, ROWS, THREE.RGBAFormat, THREE.FloatType);
+    this.table = new THREE.DataTexture(this.data, COMPOSITE_COLS, ROWS, THREE.RGBAFormat, THREE.HalfFloatType);
     this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
     const flora = family === 'flora';
     this.material = new THREE.MeshPhysicalMaterial({ side: flora ? THREE.DoubleSide : THREE.FrontSide, clearcoat: flora ? 1 : 0, clearcoatRoughness: flora ? 0.3 : 0 });
@@ -120,7 +121,7 @@ export class Composite {
       this.a.add(set.a);
       this.b.add(set.b);
     }
-    const put = (col: number, v: readonly number[]): void => { this.data.set(v, (n * COMPOSITE_COLS + col) * 4); };
+    const put = (col: number, v: readonly number[]): void => { this.data.set(v.map((x) => THREE.DataUtils.toHalfFloat(x)), (n * COMPOSITE_COLS + col) * 4); };
     const vec = (name: string): number[] => (u[name].value as THREE.Vector4).toArray();
     const tint2 = u.evmTint2.value as THREE.Color, e = mat.emissive, k = mat.emissiveIntensity;
     put(0, [mat.color.r, mat.color.g, mat.color.b, mat.metalness]);

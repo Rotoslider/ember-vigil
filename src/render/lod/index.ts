@@ -14,6 +14,9 @@ export const lodView = {
   x: 0, y: 0, z: 0,
   /** Metres covered by one pixel per metre of distance, times the tier's bias. */
   metresPerPixel: 0.0006,
+  /** The same for creatures and other rigs that move about: never finer than a 1440-line picture asks for. Their triangles are
+   *  the smallest on the screen (less than a pixel each at 4K), and nobody can count them on something that walks. */
+  metresPerPixelMoving: 0.0006,
   /** Texels along one side of a shadow cascade: casters need no more detail than one of them. */
   shadowMapSize: 2048,
 };
@@ -29,7 +32,7 @@ export class LodSet {
   readonly ready: Promise<void>;
   private last = 0;
 
-  constructor(base: THREE.BufferAttribute, work: Promise<Uint32Array[]>, errors: readonly number[], vertices: number, vanish: boolean) {
+  constructor(base: THREE.BufferAttribute, work: Promise<Uint32Array[]>, errors: readonly number[], vertices: number, vanish: boolean, private readonly moving = false) {
     this.levels.push({ error: 0, index: base });
     this.ready = work.then((lists) => {
       let prev = base.count;
@@ -52,7 +55,7 @@ export class LodSet {
 
   /** Level for an object this far away, with some hysteresis so a drifting camera does not flicker between two. */
   pick(distance: number): THREE.BufferAttribute {
-    const m = distance * lodView.metresPerPixel;
+    const m = distance * (this.moving ? lodView.metresPerPixelMoving : lodView.metresPerPixel);
     let i = Math.min(this.last, this.levels.length - 1);
     while (i > 0 && this.levels[i].error > m * 1.08) i--;
     while (i < this.levels.length - 1 && this.levels[i + 1].error <= m) i++;
@@ -131,7 +134,7 @@ function interleave(a: Attr, b: Attr | null): Float32Array {
 }
 
 export interface LodOptions {
-  /** Attribute naming the rig bone of each vertex. */
+  /** Attribute naming the rig bone of each vertex. `aBone` marks a rig that moves about (see `metresPerPixelMoving`). */
   groupAttribute?: string;
   /** Ignore normals (shadow casters). */
   shadow?: boolean;
@@ -165,7 +168,7 @@ export function requestLods(geo: THREE.BufferGeometry, errors: readonly number[]
     position: floats(pos, 3), normal: nor ? floats(nor, 3) : null,
     detail: col ? interleave(col, extra) : null, detailSize: extra ? 6 : 3, detailWeight: opts.colorWeight ?? 0.05, group: grp ? floats(grp, 1) : null,
     index: Uint32Array.from(base.array), errors: [...errors],
-  }), errors, pos.count, opts.vanish === true);
+  }), errors, pos.count, opts.vanish === true, opts.groupAttribute === 'aBone' && !opts.shadow);
   if (full) named.set(full, set);
   else {
     let m = cache.get(geo);

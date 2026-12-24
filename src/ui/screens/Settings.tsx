@@ -11,7 +11,7 @@ import type { SpeakerId } from '../theme';
 import { useSpatialNav } from './parts';
 import './settings.css';
 
-type KeyOf<T> = { [K in keyof SettingsData]: SettingsData[K] extends T ? K : never }[keyof SettingsData];
+type KeyOf<T> = { [K in keyof SettingsData]-?: SettingsData[K] extends T ? K : never }[keyof SettingsData];
 const QUALITY = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] as const;
 const Q_NOTE = { low: 'Fastest. For older cards.', medium: 'Balanced.', high: 'Richer light, more detail.', ultra: 'Everything on. For a card with headroom.' } as const;
 const VOLUMES: [KeyOf<number>, string][] = [['volumeMaster', 'Master'], ['volumeSfx', 'Effects'], ['volumeMusic', 'Music'], ['volumeVoice', 'Voices']];
@@ -58,6 +58,11 @@ export function Settings(): VNode {
               <p class="ev-t-body-sm">{Q_NOTE[s.quality]}</p>
             </div>
             {slide('resolutionScale', 'Resolution scale', 0.5, 2, 0.05, 'Above 100% renders sharper than your screen')}
+            {s.holdFrameRate !== undefined && (
+              <Field label="Hold frame rate" hint="When the graphics card falls behind, the battlefield is drawn at a lower resolution, down to 70%, until it keeps up. If that does not help, full resolution returns. Interface and effects stay sharp">
+                <Toggle aria-label="Hold frame rate" checked={s.holdFrameRate} onChange={(holdFrameRate) => set({ holdFrameRate })} />
+              </Field>
+            )}
             {flag('colorblind', 'Colour-blind mode', 'Danger shows in orange, safe in blue and white, in battle and menus')}
             {head('move', 'Camera')}
             {slide('cameraShake', 'Shake', 0, 1, 0.05)}

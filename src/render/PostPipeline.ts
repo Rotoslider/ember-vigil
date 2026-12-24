@@ -16,7 +16,7 @@ import { clamp, clamp01, damp } from '../core/util';
 import type { AtmoFrame, SkyLook } from './atmosphere';
 import type { CascadedShadows } from './Csm';
 import { FullscreenPass, makeTarget } from './fullscreen';
-import { evGlobals } from './globals';
+import { evGlobals, G, setGW } from './globals';
 import type { QualityTier } from './quality';
 import {
   BILATERAL_FRAG, BLOOM_DOWN_FRAG, BLOOM_PREFILTER_FRAG, BLOOM_UP_FRAG, COMBINE_FRAG, COMPOSITE_FRAG, DEPTH_COPY_FRAG,
@@ -49,6 +49,12 @@ export class PostPipeline implements PostFxApi {
   /** Internal (scaled) resolution. */
   width = 1;
   height = 1;
+  /**
+   * Part of the width and height the opaque scene is drawn at (the frame-rate governor). The targets keep their size and a
+   * corner of them is used: making new ones takes a third of a second. The depth copy and the AO combine enlarge the
+   * scene again; effects, interface marks and everything after them stay at full resolution.
+   */
+  sceneScale = 1;
   /** Draw calls of the scene stages (shadows + A + B + distortion) in the last frame. */
   sceneCalls = 0;
   sceneTriangles = 0;
@@ -95,6 +101,8 @@ export class PostPipeline implements PostFxApi {
   private pFinal: FullscreenPass;
   private smaa: SMAAPass;
   private proj = new THREE.Vector4();
+  private part = new THREE.Vector4(1, 1, 1, 1);
+  private scaled = false;
   private distortCleared = false;
 
   // PostFx state
@@ -135,7 +143,8 @@ export class PostPipeline implements PostFxApi {
     const proj = { value: this.proj };
     const evG = { value: evGlobals };
 
-    this.pDepthCopy = new FullscreenPass(DEPTH_COPY_FRAG, { tDepth: T(depth) });
+    const part = { value: this.part };
+    this.pDepthCopy = new FullscreenPass(DEPTH_COPY_FRAG, { tDepth: T(depth), uPart: part });
     this.pDepthFill = new FullscreenPass(DEPTH_FILL_FRAG, { tDepth: T(depth) }, { depthWrite: true, colorWrite: false });
     this.pGtao = new FullscreenPass(GTAO_FRAG, {
       tDepth: T(depth), uProj: proj, uInvRes: { value: new THREE.Vector2() }, uAoRes: { value: new THREE.Vector2() },
@@ -144,7 +153,7 @@ export class PostPipeline implements PostFxApi {
     this.pBlur = new FullscreenPass(BILATERAL_FRAG, { tInput: T(), tDepth: T(depth), uProj: proj, uDir: { value: new THREE.Vector2() }, uSharp: { value: 1 } });
     this.pCombine = new FullscreenPass(
       COMBINE_FRAG,
-      { tScene: T(this.rtScene.texture), tDepth: T(depth), tAO: T(this.rtAO.texture), uAoStrength: { value: 1 }, uAoColor: { value: new THREE.Vector3(0.012, 0.016, 0.03) }, uProj: proj, evG },
+      { tScene: T(this.rtScene.texture), tDepth: T(depth), tAO: T(this.rtAO.texture), uAoStrength: { value: 1 }, uAoColor: { value: new THREE.Vector3(0.012, 0.016, 0.03) }, uProj: proj, uPart: part, evG },
       { depthWrite: true },
     );
     this.pVol = new FullscreenPass(VOLUMETRIC_FRAG, {
@@ -196,6 +205,14 @@ export class PostPipeline implements PostFxApi {
     this.pGtao.uniforms.uSlices.value = t.aoSlices;
     this.pGtao.uniforms.uSteps.value = t.aoSteps;
     this.pVol.uniforms.uSteps.value = t.volSteps;
+  }
+
+  /** Later passes read the scene's own depth, or the enlarged copy of it. */
+  private useScaled(on: boolean): void {
+    if (on === this.scaled) return;
+    this.scaled = on;
+    const depth = on ? this.rtDepthCopy.texture : this.rtScene.depthTexture;
+    for (const p of [this.pDepthFill, this.pGtao, this.pBlur, this.pCombine, this.pVol, this.pDof, this.pComposite]) p.uniforms.tDepth.value = depth;
   }
 
   setSize(width: number, height: number): void {
@@ -283,6 +300,12 @@ export class PostPipeline implements PostFxApi {
     this.dofShown = damp(this.dofShown, this.dofAmount, 4, f.dt);
 
     // ── shadows + stage A
+    const sw = Math.min(w, Math.round(w * this.sceneScale)), sh = Math.min(h, Math.round(h * this.sceneScale));
+    this.useScaled(sw < w || sh < h);
+    this.part.set(sw / w, sh / h, w, h);
+    this.rtScene.viewport.set(0, 0, sw, sh);
+    setGW(G.RAY_X, 1 / sw);
+    setGW(G.RAY_Y, 1 / sh);
     camera.layers.mask = MASK_A;
     r.shadowMap.autoUpdate = true;
     r.setRenderTarget(this.rtScene);
@@ -290,6 +313,8 @@ export class PostPipeline implements PostFxApi {
     r.clear(true, true, false);
     r.render(scene, camera);
     r.shadowMap.autoUpdate = false;
+    setGW(G.RAY_X, 1 / w);
+    setGW(G.RAY_Y, 1 / h);
 
     // ── depth copy for soft particles
     this.mark('depth');

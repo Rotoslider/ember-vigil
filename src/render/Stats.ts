@@ -30,6 +30,8 @@ export class StatsOverlay {
   readonly stats: FrameStats = {
     fps: 0, frameMs: 0, frameMsMax: 0, cpuMs: 0, gpuMs: -1, drawCalls: 0, sceneDrawCalls: 0, triangles: 0, programs: 0, geometries: 0, textures: 0, width: 0, height: 0, quality: '',
   };
+  /** Set by the engine: what the frame-rate governor left of the resolution. */
+  scale = 1;
   private el: HTMLDivElement | null = null;
   private gl: WebGL2RenderingContext;
   private ext: TimerExt | null;
@@ -172,7 +174,7 @@ export class StatsOverlay {
         `draws ${s.drawCalls}  (scene ${s.sceneDrawCalls})\n` +
         `tris  ${(s.triangles / 1e6).toFixed(2)} M\n` +
         `prog ${s.programs}  geo ${s.geometries}  tex ${s.textures}\n` +
-        `${s.width}x${s.height}  ${s.quality}`;
+        `${s.width}x${s.height}  ${s.quality}${this.scale < 0.995 ? `  scale ${Math.round(this.scale * 100)}%` : ''}`;
     }
   }
 

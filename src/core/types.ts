@@ -503,6 +503,8 @@ export interface Settings {
   showDamageNumbers: boolean;
   colorblind: boolean;
   showFps: boolean;
+  /** Lower the internal resolution a little while the graphics card cannot hold 60 frames a second (default on; src/render/governor.ts). */
+  holdFrameRate?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -521,6 +523,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showDamageNumbers: false,
   colorblind: false,
   showFps: false,
+  holdFrameRate: true,
 };
 
 // ───────────────────────────────────────────────────────────── helpers

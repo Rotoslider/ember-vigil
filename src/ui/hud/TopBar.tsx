@@ -2,9 +2,10 @@
 import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HudState } from '../../core/ui';
+import { renderScaleNow } from '../../render/governor';
 import { Badge, Button, IconButton, Keycap, NumberTicker, Panel, SegmentedControl, Tooltip, TooltipCard } from '../components';
 import { Icon, SpeedIcon } from '../icons';
-import { cx, fmtInt, fmtSigned, fmtTime, useBridge } from '../lib';
+import { cx, fmtInt, fmtPct, fmtSigned, fmtTime, useBridge } from '../lib';
 import { corePips, runAction, speedChoices } from './keys';
 import type { CoreState } from './keys';
 import { armed, useHud } from './local';
@@ -155,6 +156,6 @@ export function Controls(): VNode {
 }
 
 function Fps(): VNode {
-  const fps = useHud((h) => Math.round(h.fps));
-  return <Badge tone={fps >= 55 ? 'green' : fps >= 30 ? 'amber' : 'red'} class="ev-hud__fps">{fmtInt(fps)} fps</Badge>;
+  const fps = useHud((h) => Math.round(h.fps)), scale = useHud(() => renderScaleNow()); // looked up with every HUD update
+  return <Badge tone={fps >= 55 ? 'green' : fps >= 30 ? 'amber' : 'red'} class="ev-hud__fps">{fmtInt(fps)} fps{scale < 0.995 && ` · ${fmtPct(scale)} res`}</Badge>;
 }
