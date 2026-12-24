@@ -1,2 +1,4 @@
 - **enemy_dart** done (9.8k tris): arrowhead skull, digitigrade legs (hock is part of the `_b` mesh), folded snatching arms (`anim_arm_L/R`, hinge X 18), tail with bone fletching. Carried core reads best scaled to about 0.5.
 - **enemy_husk** done (25k tris): layered dome, forward-rimmed hood over the head, rear two tergites are the `abdomen` node. A full 0.8 m core fits between the pipe rows at `core_anchor`.
+- **enemy_crusher** done (44.8k tris): stacked bone ram, tusks, pauldrons on the body over pillar legs (`_b` is almost the whole leg), two clawed cradles = `core_anchor` / `core_anchor.001`, each sized for a full 0.8 m core.
+- `_enemies_a_common.py`: `grow` (second armour layer over a Shell) and `edge_spikes`, usable by other heavy kinds.

@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from lib import *  # noqa: E402,F401,F403
 from _towers_b_kit import off, ram, beacon  # noqa: E402
+from _towers_d_kit import lathe, spinner  # noqa: E402
 
 CFG = {
     1: dict(cols=3, rows=2, cell=0.385, wall=0.115, pz=1.90, front=0.74, rear=0.56, dish=0.33, mast=0.74, jx=1.20, jy=0.90,
@@ -283,7 +284,7 @@ def missile_nose(r, y, x, z, L=.30):
     """Seeker end of a loaded missile: tip at ``y``."""
     o = lathe([(r * .97, 0), (r, L * .22), (r, L * .42), (r * .93, L * .56), (r * .74, L * .73), (r * .47, L * .885), (r * .16, L * .985), (0, L)], 16, cap=False, smooth=60, mat='hull_primary')
     assign_faces(o, 'hull_accent', lambda p, q, f: L * .42 < p.z < L * .73)
-    assign_faces(o, 'metal_dark', lambda p, q, f: p.z > L * .885)
+    assign_faces(o, 'metal_dark', lambda p, q, f: p.z > L * .73)
     return xform(o, axis=(0, -1, 0), loc=(x, y + L, z))
 
 
@@ -352,9 +353,7 @@ def build_pod(mk, c):
                              holes=[[(x + (br + .008) * a, z + (br + .008) * b) for a, b in ring[::2]] for x, z in pts]))
     for i, (x, z) in enumerate(pts):
         bore = lathe([(br, 0), (br, .25), (0, .25)], 24, cap=False, mat='carbon')
-        flip = [f for f in bore.data.polygons if f.normal.dot(V((f.center.x, f.center.y, 0))) > 1e-4]
-        if flip:                                        # an open bore must face inwards
-            bore.data.flip_normals()
+        bore.data.flip_normals()                        # seen from the inside
         K.append(xform(bore, axis=(0, 1, 0), loc=(x, y0 + .06, z)))
         GC.append(lathe([(br - .001, .004), (br - .001, -.008), (br + .012, -.008), (br + .012, .004)], 24, cap=False, axis=(0, 1, 0), loc=(x, y0, z), mat='emissive_primary'))
         K.append(missile_nose(br * .68, y0 - .06, x, z))
@@ -422,7 +421,7 @@ def build_pod(mk, c):
                                  loc=(0, 0, pz), mat='hull_accent'))
     if mk == 3:                                         # brow + cheek shields: the frame becomes a hood
         S.append(extrude_polygon([(yf - .12, hh + .035), (yf + .02, hh + .015), (yf + .27, hh - .01), (yf + .17, hh + .075), (yf - .12, hh + .085)], 2 * hw - .24, plane='YZ', bevel=.008,
-                                 loc=(0, 0, pz), mat='hull_primary'))
+                                 loc=(0, 0, pz), mat='hull_accent'))
         for sx in (-1, 1):
             S.append(extrude_polygon([(yf - .11, -.34), (yf - .11, .30), (yf + .04, .42), (yf + .28, .42), (yf + .28, -.42), (yf + .04, -.46)], .035, plane='YZ', bevel=.008,
                                      loc=(sx * (hw + .040), 0, pz), mat='hull_primary'))
@@ -448,7 +447,7 @@ def build(mk):
     part('glow_yaw', YG, parent=yaw, origin=(0, 0, 1.0))
     empty('fx_vent', (0, 1.42, 1.2), parent=yaw)
     DS, DG = build_dish(mk, c, head)
-    dish = part('spin_dish', DS, parent=yaw, origin=head, props={'axis': 'Z', 'speed': 1.3 + .2 * mk})
+    dish = spinner('spin_dish', 'dish_body', DS, yaw, head, {'axis': 'Z', 'speed': 1.3 + .2 * mk})
     part('glow_feed', DG, parent=dish, origin=head)
 
     P = build_pod(mk, c)

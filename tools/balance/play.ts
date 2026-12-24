@@ -1,6 +1,6 @@
 /** One mission, one difficulty, one skill, one seed → one record. Pure and deterministic. */
-import type { DifficultyId, Director, EnemyKind, TowerKind, WavePlan } from '../../src/core/types';
-import { TOWERS } from '../../src/data';
+import type { DifficultyId, Director, EnemyKind, MapDef, TowerKind, WavePlan } from '../../src/core/types';
+import { ELITE, ENEMIES, TOWERS } from '../../src/data';
 import * as DATA from '../../src/data';
 import { AdaptiveDirector, HeuristicDirector } from '../../src/director';
 import { createSim } from '../../src/sim';
@@ -28,6 +28,9 @@ export interface Job {
   /** Overrides on the bot's skill profile. */
   tune?: Partial<SkillProfile>;
   randomKinds?: boolean;
+  favour?: { kind: TowerKind; share: number };
+  /** Re-spend this share of every wave's threat (from wave 6 on) on one enemy kind; waves then run as scripted. */
+  push?: { kind: EnemyKind; share: number };
 }
 
 export interface WaveRow { wave: number; units: number; reached: number; lost: number; seconds: number; flux: number; towers: number }
@@ -38,6 +41,8 @@ export interface RunRecord {
   difficulty: DifficultyId;
   skill: BotSkill;
   seed: number;
+  favour?: TowerKind;
+  push?: EnemyKind;
   victory: boolean;
   /** False when the run hit the time cap without an outcome. */
   finished: boolean;
@@ -86,6 +91,28 @@ export function applyOverrides(set: Record<string, number>): void {
   }
 }
 
+/** Same threat, different mix: shrink every non-boss group and spend what that frees on `kind`. */
+function pushKind(plan: WavePlan, push: { kind: EnemyKind; share: number }, map: MapDef): WavePlan {
+  if (plan.index < 5) return plan;
+  let freed = 0;
+  const groups = plan.groups.map((g) => {
+    if (ENEMIES[g.kind].size === 'boss') return { ...g };
+    const cut = Math.min(g.count - 1, Math.round(g.count * push.share));
+    freed += cut * ENEMIES[g.kind].threat * (g.elite ? ELITE.threatMult : 1);
+    return { ...g, count: g.count - cut };
+  });
+  const def = ENEMIES[push.kind];
+  const lanes = def.flying ? (map.airLanes ?? []) : map.entrances;
+  const count = Math.round(freed / def.threat);
+  if (!lanes.length || count < 1) return plan;
+  const interval = Math.min(1.5, Math.max(0.35, 1.9 - def.speed * 0.2), 40 / count);
+  for (let i = 0; i < Math.min(lanes.length, count); i++) {
+    const n = Math.floor(count / lanes.length) + (i < count % lanes.length ? 1 : 0);
+    if (n > 0) groups.push({ kind: push.kind, count: n, interval, delay: 4 + i * 2, entrance: lanes[i].id, elite: false });
+  }
+  return { ...plan, groups };
+}
+
 export async function play(job: Job): Promise<RunRecord> {
   const t0 = performance.now();
   if (job.set) applyOverrides(job.set);
@@ -96,10 +123,10 @@ export async function play(job: Job): Promise<RunRecord> {
     map: m.map, difficulty: job.difficulty, seed: job.seed, startFlux: m.startFlux, waveCount: m.waveCount, interWaveTime: m.interWaveTime,
     allowedTowers: towers, allowedAbilities: m.allowedAbilities, allowedEnemies: m.allowedEnemies, mutators: job.mutators ?? m.mutators,
     tech: job.tech === 'plausible' && m.source !== 'skirmish' ? plausibleTech(missionIndex(m.id)) : [],
-    scriptedWaves: m.waves.slice(0, m.waveCount), missionId: m.id,
+    scriptedWaves: m.waves.slice(0, m.waveCount).map((w) => (job.push ? pushKind(w, job.push, m.map) : w)), missionId: m.id,
   });
-  const bot = createBot(sim, { skill: job.skill, seed: job.seed * 7919 + 13, tune: job.tune, randomKinds: job.randomKinds });
-  const which = job.director ?? m.director;
+  const bot = createBot(sim, { skill: job.skill, seed: job.seed * 7919 + 13, tune: job.tune, randomKinds: job.randomKinds, favour: job.favour });
+  const which = job.push ? 'script' : job.director ?? m.director;
   const director: Director | null = which === 'adaptive' ? new AdaptiveDirector() : which === 'heuristic' ? new HeuristicDirector() : null;
   const s = sim.state;
   const trace: string[] = [];
@@ -177,7 +204,7 @@ export async function play(job: Job): Promise<RunRecord> {
   }
   const sum = sim.summary();
   return {
-    mission: m.id, source: m.source, difficulty: job.difficulty, skill: job.skill, seed: job.seed,
+    mission: m.id, source: m.source, difficulty: job.difficulty, skill: job.skill, seed: job.seed, favour: job.favour?.kind, push: job.push?.kind,
     victory: sum.victory, finished: s.outcome !== 'playing', coresKept: sum.coresKept, coresTotal: sum.coresTotal, wavesCleared: sum.wavesCleared, waveCount: m.waveCount,
     timeSec: Math.round(sum.timeSec), score: sum.score, banked: Math.round(s.flux), earned: Math.round(s.stats.fluxEarned), spent: Math.round(s.stats.fluxSpent),
     towers: s.towers.length, upgrades: bot.stats.upgrades, sells: bot.stats.sells, earlyCalls: bot.stats.earlyCalls,

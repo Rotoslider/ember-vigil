@@ -169,11 +169,11 @@ def build():
                  mat='chitin_light', rim='chitin_light', square=2.7, sweep=.08),
            Shell((0, -3.04, 2.12), (0, -3.10, 1.62), (.92, .44), (.92, .50), arc=88, t=.17, lift=.05, bulge=.03, keel=.10, keel_w=.18, point=.16, rim_w=.13, up=fup, nu=14, nv=4, steps=1,
                  mat='chitin_light', rim='chitin_light', square=2.7, sweep=.08),
-           Shell((0, -3.02, 1.80), (0, -2.98, 1.42), (.82, .42), (.60, .38), arc=86, t=.15, lift=.04, bulge=.03, keel=.08, keel_w=.2, point=.10, rim_w=.10, up=fup, nu=12, nv=3, steps=1,
+           Shell((0, -2.99, 1.74), (0, -2.95, 1.40), (.76, .36), (.58, .34), arc=86, t=.15, lift=.04, bulge=.03, keel=.08, keel_w=.2, point=.10, rim_w=.10, up=fup, nu=12, nv=3, steps=1,
                  mat='chitin_light', rim='chitin_light', square=2.5, sweep=.08)]
     H += [s.build() for s in ram]
-    for sh, pt in ((ram[0], .20), (ram[1], .18)):                                               # dark anvil prow over the lamellae
-        H.append(grow(sh, .09, .04, .74, arc=20, t=.09, lift=.04, keel=.10, keel_w=.35, point=pt, rim_w=.07, up=fup, nu=6, nv=2, steps=1, sweep=.05).build())
+    for sh, pt, f0 in ((ram[0], .16, .04), (ram[1], .14, .34)):                                           # dark anvil prow over the lamellae
+        H.append(grow(sh, .23, f0, .80, arc=22, t=.12, lift=.0, keel=.09, keel_w=.45, point=pt, rim_w=.07, up=fup, nu=6, nv=2, steps=1, sweep=.05).build())
     # dark clamps that lock the ram to the skull, and impact studs on it
     for sh, u, v in ((ram[0], .72, .45), (ram[1], .74, .45)):
         p, n = sh.at(u, v)

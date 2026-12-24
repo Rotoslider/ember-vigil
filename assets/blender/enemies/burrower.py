@@ -10,8 +10,8 @@ Node tree
     enemy_burrower
     `- body                      first (thickest) segment             pivot at its centre
        |- head                   collar, hood, eyes, glowing throat   pivot at the neck
-       |  |- spin_cutter         ring of hooked cutter teeth          {axis Y, speed 5}
-       |  |- spin_drill          spiral auger                         {axis Y, speed -8}
+       |  |- spin_cutter > cutter   ring of hooked cutter teeth       {axis Y, speed 5}
+       |  |- spin_drill > drill     spiral auger                      {axis Y, speed -8}
        |  `- jaw_L, jaw_R        shovel mandibles                     {hinge, Z, +-22}
        |- tail1 -> tail2 -> ... -> tail5
        `- core_anchor, hit_center
@@ -39,20 +39,20 @@ def segment(k):
     (y0, z0, w0, h0), (y1, z1, w1, h1) = J[k], J[k + 1]
     a, b = V((0, y0, z0)), V((0, y1, z1))
     L, m = y1 - y0, min(w0, h0)
-    lite = k >= 4
+    lite = k >= 3
     S = []
     # leathery bellows core, reaching into both neighbours
     st = [(y0 - 0.10 * L, z0, w0 * 0.70, h0 * 0.70, h0 * 0.70), (y0 + 0.05 * L, z0, w0 * 0.86, h0 * 0.86, h0 * 0.90), (y0 + 0.5 * L, (z0 + z1) / 2, (w0 + w1) * 0.45, (h0 + h1) * 0.45, (h0 + h1) * 0.465),
           (y1 - 0.02 * L, z1, w1 * 0.86, h1 * 0.86, h1 * 0.88), (y1 + 0.12 * L, z1, w1 * 0.66, h1 * 0.66, h1 * 0.66)]
-    S.append(hull(st, 14 if not lite else 10, 3, folds=4, fold=0.05 * m, mat='flesh'))
+    S.append(hull(st, 12 if not lite else 10, 3, folds=4, fold=0.05 * m, mat='flesh'))
     # main tergite: terraces, two-tone band, toothed rear rim
     main = Shell(a.lerp(b, -0.10), a.lerp(b, 0.80), (w0 * 0.93, h0 * 0.93), (w1 * 1.06, h1 * 1.07), arc=112, t=0.085 * m, lift=0.13 * m, bulge=0.05 * m, keel=0.10 * m, keel_w=0.12,
                  teeth=7 if not lite else 5, tooth=0.17 * m, lobes=0.10 * m, point=0.12 * m, sweep=0.22, rim_w=0.10 * m, steps=2 if not lite else 1, band='chitin_mid',
-                 ribs=0.035 * m, nu=18 if not lite else 12, nv=3, square=2.1)
+                 ribs=0.035 * m, nu=14 if not lite else 10, nv=3, square=2.1)
     S.append(main.build())
     # narrow under-lap ring showing in the gap behind the main plate
     S.append(Shell(a.lerp(b, 0.62), a.lerp(b, 1.00), (_mix(w0, w1, .62) * 0.93, _mix(h0, h1, .62) * 0.93), (w1 * 0.96, h1 * 0.96), arc=108, t=0.06 * m, lift=0.03 * m, rim_w=0.06 * m,
-                   nu=14 if not lite else 10, nv=2, sweep=0.0).build())
+                   nu=12 if not lite else 8, nv=2, sweep=0.0).build())
     # belly scute
     S.append(Shell(a.lerp(b, 0.0), a.lerp(b, 0.92), (w0 * 0.84, h0 * 0.88), (w1 * 0.86, h1 * 0.90), arc=58, t=0.05 * m, lift=0.03 * m, up=(0, 0, -1), rim=None, mat='chitin_mid', nu=8, nv=2).build())
     # digging paddles: two barbed shovels per side, sweeping outwards and back just above the ground
@@ -62,7 +62,7 @@ def segment(k):
         root = V((w * 0.86, _mix(y0, y1, f), z - h * 0.42))
         R = 0.62 * m * q
         S += both(vane([root, root + V((R * 0.55, R * 0.25, -R * 0.02)), root + V((R * 0.92, R * 0.80, -h * 0.20)), root + V((R * 0.98, R * 1.45, -h * 0.34))], 0.25 * m * q, 0.052 * m,
-                       (0.6, -0.55, 0.25), n=8, barbs=1 if not lite else 0, barb=0.30, belly=0.42, root_w=0.6))
+                       (0.6, -0.55, 0.25), n=6, barbs=1 if not lite else 0, barb=0.30, belly=0.42, root_w=0.6))
         S += both(sphere(0.17 * m * q, 8, 5, loc=tuple(root), mat='chitin_mid', smooth=180))
     S += pores([main], us=(0.52, 0.72) if not lite else (0.6,), v=0.40, r=0.045 * m, long=1.9)
     S += main.studs((-0.34, 0.34), 0.36, 0.16 * m, 0.045 * m, back=1.0)
@@ -81,13 +81,13 @@ def pipes(main, k):
         p, n = main.at(u, v)
         return p - n * 0.05 * m
     lean = [(0.30, 1.25, 0.85), (0.42, 1.45, 0.75)]
-    return both(pipe_row([seat(0.20, 0.42), seat(0.36, 0.66)], [0.74 * m, 0.60 * m], lean, r=[0.095 * m, 0.080 * m], seed=40 + k, bevel=0.0035, cores=True, collar=None))
+    return both(pipe_row([seat(0.20, 0.42), seat(0.36, 0.66)], [0.74 * m, 0.60 * m], lean, r=[0.095 * m, 0.080 * m], seed=40 + k, cores=False, collar=None))
 
 
 def cutter():
     """The cutter ring: a grooved drum carrying hooked bone picks outside and gouges inside, crystal studs between them."""
-    ring = lathe([(0.335, -0.075), (0.445, -0.075, 0.012), (0.468, -0.040, 0.012), (0.468, 0.015, 0.012), (0.430, 0.055, 0.012), (0.375, 0.062, 0.010), (0.335, 0.030, 0.01)],
-                 40, closed=True, mat='chitin_dark')
+    ring = lathe([(0.335, -0.075), (0.445, -0.075), (0.468, -0.040), (0.468, 0.015), (0.430, 0.055), (0.375, 0.062), (0.335, 0.030)],
+                 36, closed=True, mat='chitin_dark')
     C = [xform(ring, axis=(0, -1, 0), loc=tuple(HUB))]
     n = 11
     for i in range(n):
@@ -96,7 +96,7 @@ def cutter():
         p, f = HUB + rad * 0.425, Vector((0, -1, 0))
         # outer pick: rises off the drum, hooks forward and into the cut
         C.append(blade([p - f * 0.02, p + rad * 0.075 + f * 0.05, p + rad * 0.095 + f * 0.15 + tan * 0.05, p + rad * 0.045 + f * 0.255 + tan * 0.13], 0.062, 0.036, up=tuple(rad), root_mat='chitin_mid',
-                       root=0.30, samples=3))
+                       root=0.30, samples=2))
         b = a + math.pi / n
         rb, tb = Vector((math.cos(b), 0, math.sin(b))), Vector((-math.sin(b), 0, math.cos(b)))
         q = HUB + rb * 0.375
@@ -116,13 +116,13 @@ def build():
     # ---- head: armoured cutter housing
     H = [hull([(-1.42, 0.60, 0.46, 0.46, 0.46), (-1.30, 0.595, 0.485, 0.475, 0.475), (-1.10, 0.585, 0.46, 0.44, 0.44), (-0.92, 0.58, 0.40, 0.38, 0.40), (-0.80, 0.58, 0.28, 0.27, 0.27)], 20, 2,
               square=2.0, mat='chitin_mid')]
-    lip = lathe([(0.30, -0.05), (0.462, -0.05), (0.515, -0.02, 0.012), (0.528, 0.030, 0.012), (0.500, 0.070, 0.012), (0.476, 0.060, 0.008), (0.470, 0.012, 0.006), (0.30, 0.012)], 44, closed=True,
+    lip = lathe([(0.30, -0.05), (0.462, -0.05), (0.515, -0.02), (0.528, 0.030), (0.500, 0.070), (0.476, 0.060), (0.470, 0.012), (0.30, 0.012)], 40, closed=True,
                 mat='chitin_light')
     H.append(xform(lip, axis=(0, -1, 0), loc=(0, -1.405, 0.60)))
     H.append(cylinder(0.455, 0.02, 36, loc=(0, -1.424, 0.60), axis=(0, -1, 0), mat='crystal'))          # furnace-bright throat behind the ring
     hood = Shell((0, -1.45, 0.60), (0, -0.86, 0.59), (0.500, 0.490), (0.585, 0.560), arc=118, t=0.050, lift=0.10, bulge=0.03, keel=0.07, keel_w=0.12, teeth=9, tooth=0.13, sweep=0.05, rim_w=0.07,
                  nu=20, nv=4, steps=2, ribs=0.030, band='chitin_mid', square=2.0)
-    brow = Shell((0, -1.475, 0.60), (0, -1.16, 0.60), (0.522, 0.512), (0.548, 0.535), arc=52, t=0.050, lift=0.055, keel=0.06, keel_w=0.18, teeth=5, tooth=0.07, sweep=0.0, rim_w=0.045, nu=12, nv=2,
+    brow = Shell((0, -1.475, 0.60), (0, -1.16, 0.60), (0.545, 0.535), (0.610, 0.598), arc=54, t=0.050, lift=0.045, keel=0.06, keel_w=0.18, teeth=5, tooth=0.07, sweep=0.0, rim_w=0.045, nu=12, nv=2,
                  square=2.0)
     chin = Shell((0, -1.44, 0.60), (0, -0.92, 0.585), (0.485, 0.485), (0.45, 0.45), arc=58, t=0.035, up=(0, 0, -1), rim=None, mat='chitin_dark', nu=10, nv=2, square=2.0)
     H += [hood.build(), brow.build(), chin.build()]
@@ -134,15 +134,18 @@ def build():
     for s in (0.80, -0.80):                                               # jaw brackets
         H.append(sphere(0.125, 10, 7, loc=(math.copysign(0.555, s), -1.27, 0.53), mat='chitin_mid', smooth=180))
     head = part('head', H, parent=body, origin=NECK)
-    part('spin_cutter', cutter(), parent=head, origin=tuple(HUB), props={'axis': 'Y', 'speed': 5.0})
+    # spin* are empties: three.js names per-material child meshes after their part, and the dev viewer would spin 'spin_cutter_1' a second time
+    sc = empty('spin_cutter', tuple(HUB), parent=head, props={'axis': 'Y', 'speed': 5.0})
+    part('cutter', cutter(), parent=sc, origin=tuple(HUB))
     D = [auger(HUB + V((0, 0.03, 0)), HUB + V((0, -0.94, 0)), 0.305, lobes=3, turns=0.95, n=24, depth=0.46),
          xform(lathe([(0, -0.02), (0.322, -0.02), (0.330, 0.02, 0.01), (0.300, 0.06, 0.01), (0, 0.06)], 30, mat='chitin_dark'), axis=(0, -1, 0), loc=tuple(HUB))]
-    part('spin_drill', D, parent=head, origin=tuple(HUB), props={'axis': 'Y', 'speed': -8.0})
+    sd = empty('spin_drill', tuple(HUB), parent=head, props={'axis': 'Y', 'speed': -8.0})
+    part('drill', D, parent=sd, origin=tuple(HUB))
     # shovel mandibles: a broad scoop with a serrated inner edge, reinforced by a dark dorsal strake
     x, y, z = 0.60, -1.27, 0.53
     pts = [(0.80, -1.52, 0.52), (0.80, -1.92, 0.50), (0.46, -2.36, 0.48)]
     strake = blade([(x + 0.03, y - 0.05, z + 0.055), (0.845, -1.54, z + 0.05), (0.835, -1.84, z + 0.02), (0.70, -2.10, z)], 0.075, 0.075, up=(1, -0.15, 0), mat='chitin_dark', samples=3)
-    mandible_pair(head, (x, y, z), pts, 0.135, 0.070, teeth=1, angle=22, samples=6, root=0.34, extra=[strake])
+    mandible_pair(head, (x, y, z), pts, 0.135, 0.070, teeth=1, angle=22, samples=6, root=0.48, extra=[strake])
 
     # ---- tail chain
     par = body
@@ -159,7 +162,8 @@ def build():
 
     empty('core_anchor', (0, -0.60, 1.42), parent=body)
     empty('hit_center', (0, -0.35, 0.58), parent=body)
-    return r
+    body.location.z -= bounds(meshes_of(r))[0].z - 0.002          # rest the belly and paddles on the ground
+    return rescale(r, 0.97)
 
 
 if __name__ == '__main__':

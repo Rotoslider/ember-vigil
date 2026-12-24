@@ -1,0 +1,455 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
+import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
+import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
+import { TOWERS } from '../../data';
+import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
+import type { Sim, SimEvent } from '../../sim';
+import { group, mkSandbox, mkSim, plan, run, runUntil } from '../../sim/testkit';
+import { emptyHud } from '../mission/hud';
+import type { MissionCommands, MissionRuntime } from '../types';
+import { BeatRunner, createCommsModule, createDirectorModule, executeCommands, WavePlanner } from './index';
+import { linesInOrder } from './beats';
+import { DigestBuilder } from './digest';
+import { intelAccuracy } from './director';
+import type { ExecutorDeps } from './orders';
+import { chooseSite } from './sites';
+import { PushToTalk, type TalkDeps } from './talk';
+
+// ───────────────────────────────────────────────────────────── fakes
+const LLM_PLAN = {
+  reasoning: 'We saw one gate unguarded.', intent: 'Runners on the open gate', taunt: 'Your west gate sings to us, Warden.',
+  groups: [{ kind: 'skitter', share: 100, interval: 0.5, delay: 0, entrance: 'A' }], stratagems: [],
+};
+
+interface Fake extends AiClient { asked: ChatRequest[]; spoken: string[]; stored: Map<string, unknown> }
+function fakeAi(o: { llm?: boolean; tts?: boolean; stt?: boolean; delay?: number; reply?: (r: ChatRequest) => unknown } = {}): Fake {
+  const stored = new Map<string, unknown>();
+  const f: Fake = {
+    asked: [], spoken: [], stored,
+    status: async () => ({ server: true, llm: o.llm ?? true, tts: o.tts ?? false, stt: o.stt ?? false }),
+    chat(req) {
+      f.asked.push(req);
+      return new Promise<ChatResult | null>((resolve) => {
+        const t = setTimeout(() => {
+          const r = o.reply?.(req) ?? (req.tag === 'director' ? LLM_PLAN : '[dry] A plain line for the test.');
+          resolve(typeof r === 'string' ? { text: r, ms: 1 } : { text: JSON.stringify(r), json: r, ms: 1 });
+        }, o.delay ?? 10);
+        req.signal?.addEventListener('abort', () => { clearTimeout(t); resolve(null); });
+      });
+    },
+    tts: async (r) => { f.spoken.push(r.text); return null; },
+    stt: async () => 'pause',
+    store: {
+      get: async <T>(k: string) => (stored.get(k) ?? null) as T | null,
+      set: async (k, v) => { stored.set(k, v); return true; },
+      list: async () => [...stored.keys()], remove: async (k) => stored.delete(k),
+    },
+  };
+  return f;
+}
+
+function mkMission(over: Partial<MissionDef> = {}): MissionDef {
+  return {
+    id: 'test', chapter: 1, index: 9, name: 'Test', map: SAMPLE_MAP_A, waves: [], directorMode: 'unbound', startFlux: 450,
+    allowedTowers: [...TOWER_KINDS], allowedAbilities: [...ABILITY_KINDS], allowedEnemies: [...ENEMY_KINDS], briefing: [], debriefWin: [],
+    debriefLoss: [], dialogue: [], interWaveTime: 12, insightReward: 1, ...over,
+  };
+}
+
+function mkRuntime(sim: Sim, ai: AiClient, mission = mkMission(), mode: 'campaign' | 'skirmish' = 'campaign') {
+  const log: { speaker: string; text: string; kind: string }[] = [];
+  const alerts: string[] = [];
+  const hudState = { ...emptyHud(), speed: 1 };
+  const calls = { intent: '', preview: [] as unknown[] };
+  const commands = {
+    setSpeed: (v: number) => { hudState.paused = v === 0; if (v) hudState.speed = v; }, callNextWave: () => { sim.callNextWave(); }, focusHearth() {},
+  } as unknown as MissionCommands;
+  const rt = {
+    services: {
+      ai, audio: { voice: {} }, settings: () => DEFAULT_SETTINGS, profile: () => ({ codex: [], tech: [] }),
+      ui: { hud: { peek: () => hudState }, screen: { peek: () => 'mission' }, pauseMenu: { peek: () => false } },
+    },
+    launch: { mission, difficulty: 'warden', mode, campaignId: null, seed: 7, mutators: [], waveCount: 8 },
+    sim, commands, chorusLog: [], nemesisNote: null,
+    hud: {
+      pushAlert: (t: string) => alerts.push(t), pushComms: (e: (typeof log)[number]) => log.push(e), setIntent: (t: string) => { calls.intent = t; },
+      setPreview: (p: unknown[]) => { calls.preview = p; }, setSpeaking() {}, setAdvisorBusy() {}, setListening() {},
+    },
+    registerCommands: (p: Partial<MissionCommands>) => { Object.assign(commands, p); },
+    selectedTowerId: () => 0, selectTower() {}, focusCamera() {}, time: () => sim.state.time,
+  } as unknown as MissionRuntime;
+  return { rt, log, alerts, calls };
+}
+
+const ev = (e: Partial<SimEvent> & { type: SimEvent['type'] }): SimEvent => e as SimEvent;
+const say = (text: string) => [{ speaker: 'vesta' as const, text }];
+
+// ───────────────────────────────────────────────────────────── beats
+describe('BeatRunner', () => {
+  const beats: DialogueBeat[] = [
+    { trigger: { on: 'missionStart' }, lines: say('start'), once: true },
+    { trigger: { on: 'waveStart', wave: 2 }, lines: say('w2') },
+    { trigger: { on: 'coreLost', remaining: 1 }, lines: say('one left'), once: true },
+    { trigger: { on: 'coreLost' }, lines: say('lost') },
+    { trigger: { on: 'firstSeen', kind: 'husk' }, lines: say('husk'), once: true },
+    { trigger: { on: 'firstKill', kind: 'husk' }, lines: say('dead husk') },
+    { trigger: { on: 'towerBuilt', kind: 'rail' }, lines: say('rail'), once: true },
+    { trigger: { on: 'firstCoreTaken' }, lines: say('taken') },
+    { trigger: { on: 'bossSpawn' }, lines: say('boss'), once: true },
+    { trigger: { on: 'victory' }, lines: say('won') },
+  ];
+  const texts = (b: DialogueBeat[]): string[] => b.flatMap((x) => x.lines.map((l) => l.text));
+
+  it('matches every trigger, 0-based waves, once', () => {
+    const r = new BeatRunner(beats);
+    expect(texts(r.start())).toEqual(['start']);
+    expect(r.start()).toEqual([]);
+    expect(r.match(ev({ type: 'waveStart', wave: 1 }))).toEqual([]);
+    expect(texts(r.match(ev({ type: 'waveStart', wave: 2 })))).toEqual(['w2']);
+    expect(r.match(ev({ type: 'waveStart', wave: 2 }))).toEqual([]); // again after a rewind
+    expect(texts(r.seen('husk'))).toEqual(['husk']);
+    expect(r.seen('husk')).toEqual([]);
+    expect(texts(r.match(ev({ type: 'enemyDeath', kind: 'husk' })))).toEqual(['dead husk']);
+    expect(r.match(ev({ type: 'enemyDeath', kind: 'husk' }))).toEqual([]);
+    expect(texts(r.match(ev({ type: 'towerBuilt', kind: 'rail' })))).toEqual(['rail']);
+    expect(r.match(ev({ type: 'towerBuilt', kind: 'rail' }))).toEqual([]);
+    expect(texts(r.match(ev({ type: 'coreGrabbed' })))).toEqual(['taken']);
+    expect(r.match(ev({ type: 'coreGrabbed' }))).toEqual([]);
+    expect(texts(r.match(ev({ type: 'enemySpawn', kind: 'cantor' })))).toEqual(['boss']);
+    expect(r.match(ev({ type: 'gameOver', outcome: 'defeat' }))).toEqual([]);
+    expect(texts(r.match(ev({ type: 'gameOver', outcome: 'victory' })))).toEqual(['won']);
+  });
+
+  it('prefers the exact core count and repeats the general beat', () => {
+    const r = new BeatRunner(beats);
+    expect(texts(r.match(ev({ type: 'coreLost', remaining: 3 })))).toEqual(['lost']);
+    expect(texts(r.match(ev({ type: 'coreLost', remaining: 2 })))).toEqual(['lost']);
+    expect(texts(r.match(ev({ type: 'coreLost', remaining: 1 })))).toEqual(['one left']);
+  });
+
+  it('orders lines by when they are needed', () => {
+    expect(linesInOrder(beats)[0].text).toBe('start');
+    expect(linesInOrder(beats)).toHaveLength(beats.length);
+  });
+});
+
+// ───────────────────────────────────────────────────────────── orders
+describe('orders on a real sim', () => {
+  function deps(sim: Sim, request = '', selected = 0): ExecutorDeps & { looked: { x: number; z: number }[] } {
+    const { rt } = mkRuntime(sim, fakeAi());
+    const looked: { x: number; z: number }[] = [];
+    return {
+      sim, digest: new DigestBuilder(rt).build([]), request, commands: rt.commands, looked,
+      selectedTowerId: () => selected, selectTower() {}, focusCamera: (p) => looked.push(p),
+    };
+  }
+
+  it('builds near what was named, on a cell that covers the road', () => {
+    for (const near of ['gate a', 'gate b', 'hearth']) {
+      const sim = mkSandbox();
+      const r = executeCommands([{ cmd: 'build', tower: 'sentry', near }], deps(sim));
+      expect(r.failed).toEqual([]);
+      const t = sim.state.towers[0];
+      const at = near === 'hearth' ? SAMPLE_MAP_A.hearth : SAMPLE_MAP_A.entrances[near === 'gate a' ? 0 : 1];
+      expect(Math.hypot(t.cx - at.x, t.cz - at.z)).toBeLessThan(7);
+      const range = TOWERS.sentry.levels[0].range;
+      const covered = SAMPLE_MAP_A.entrances.flatMap((e) => sim.pathPreview(e.id)).filter((p) => Math.hypot(p.x - t.x, p.z - t.z) <= range);
+      expect(covered.length).toBeGreaterThan(3);
+      expect(r.done[0]).toMatch(/^Sentry placed .* flux$/);
+    }
+  });
+
+  it('finds a legal site for every tower, honours an exact cell, and says why not', () => {
+    const sim = mkSandbox();
+    for (const k of TOWER_KINDS) expect(chooseSite(sim, k).ok, k).toBe(true);
+    expect(chooseSite(sim, 'sentry', { exact: { x: 2, z: 2 } })).toMatchObject({ ok: true, cx: 2, cz: 2 });
+    expect(chooseSite(sim, 'sentry', { exact: { x: 5, z: 3 } }).ok).toBe(true); // a road cell: next best
+    const poor = mkSandbox({ startFlux: 5 });
+    const r = executeCommands([{ cmd: 'build', tower: 'rail' }], deps(poor));
+    expect(r.done).toEqual([]);
+    expect(r.failed[0]).toContain('not enough flux');
+  });
+
+  it('spreads auras instead of stacking them', () => {
+    const sim = mkSandbox();
+    executeCommands([{ cmd: 'build', tower: 'stasis' }, { cmd: 'build', tower: 'stasis' }], deps(sim));
+    const [a, b] = sim.state.towers;
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(TOWERS.stasis.levels[0].range);
+  });
+
+  it('upgrades the selected tower, a kind, or whatever flux allows', () => {
+    const sim = mkSandbox();
+    const ids = [sim.build('sentry', 2, 2)!, sim.build('sentry', 3, 2)!, sim.build('lance', 4, 2)!];
+    run(sim, 20);
+    expect(executeCommands([{ cmd: 'upgrade', which: 'selected' }], deps(sim, '', ids[2])).done[0]).toBe('Lance to Mk II upgrading');
+    expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim)).done[0]).toBe('2 Sentries upgrading');
+    expect(executeCommands([{ cmd: 'upgrade', which: 'all' }], deps(sim)).failed).toHaveLength(1); // all busy
+    expect(executeCommands([{ cmd: 'upgrade', which: 'selected' }], deps(sim)).failed).toHaveLength(1); // nothing selected
+  });
+
+  it('sells one unless the Warden said several', () => {
+    const sim = mkSandbox();
+    sim.build('sentry', 2, 2);
+    sim.build('sentry', 3, 2);
+    sim.build('sentry', 4, 2);
+    executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'sell the sentry'));
+    expect(sim.state.towers).toHaveLength(2);
+    executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'sell the sentries'));
+    expect(sim.state.towers).toHaveLength(0);
+  });
+
+  it('aims abilities at something sensible or keeps them', () => {
+    const sim = mkSandbox();
+    const lance = { cmd: 'ability', ability: 'orbital_lance' } as const;
+    expect(executeCommands([lance, { cmd: 'ability', ability: 'overclock' }, { cmd: 'ability', ability: 'recall_pulse' }], deps(sim)).done).toEqual([]);
+    expect(sim.state.abilities.every((a) => a.ready)).toBe(true);
+    sim.setWavePlan(plan(0, [group('thrall', 8, 'A', 0.4)]));
+    sim.callNextWave();
+    run(sim, 6);
+    const r = executeCommands([lance], deps(sim));
+    expect(r.done[0]).toMatch(/^Orbital Lance on \d+ targets$/);
+    const kills = sim.state.stats.kills;
+    run(sim, 2);
+    expect(sim.state.stats.kills).toBeGreaterThan(kills + 1);
+    expect(executeCommands([lance], deps(sim)).failed[0]).toContain('seconds');
+  });
+
+  it('runs the clock and the camera', () => {
+    const sim = mkSandbox();
+    const d = deps(sim);
+    const r = executeCommands([{ cmd: 'speed', value: 2 }, { cmd: 'nextWave' }, { cmd: 'nextWave' }, { cmd: 'focus', what: 'entrance', id: 'B' }], d);
+    expect(r.done).toEqual(['Speed 2×', 'Wave 1 called in', 'Camera on gate B']);
+    expect(r.failed).toEqual(['this wave is still running']);
+    expect(d.looked[0].x).toBeCloseTo((SAMPLE_MAP_A.entrances[1].x + 0.5) * CELL);
+  });
+});
+
+// ───────────────────────────────────────────────────────────── planning
+describe('WavePlanner', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function mk(ai: AiClient, over: { mode?: MissionDef['directorMode']; llm?: boolean; mute?: boolean } = {}) {
+    const sim = mkSim({ interWaveTime: 12 });
+    const plans: WavePlan[] = [];
+    const thinking: number[] = [];
+    const p = new WavePlanner({
+      sim, ai, mission: { directorMode: over.mode ?? 'unbound', map: SAMPLE_MAP_A }, useLlm: () => over.llm ?? true, mute: over.mute,
+      recall: () => ['It loves Rails.'], onPlan: (x) => plans.push(x), onThinking: (w) => thinking.push(w),
+    });
+    return { sim, p, plans, thinking };
+  }
+
+  it('uses the LLM one wave ahead, with memory in the prompt', async () => {
+    const ai = fakeAi({ delay: 7000 });
+    const { sim, p, plans, thinking } = mk(ai);
+    p.next();
+    expect(thinking).toEqual([0]);
+    expect(sim.getWavePlan(0)?.source).toBe('heuristic'); // a plan stands from the first moment
+    await vi.advanceTimersByTimeAsync(7100);
+    expect(plans.map((x) => [x.index, x.source])).toEqual([[0, 'llm']]);
+    expect(JSON.stringify(ai.asked[0].messages)).toContain('It loves Rails.');
+    sim.callNextWave();
+    expect(sim.getWavePlan(0)?.intent).toBe(LLM_PLAN.intent);
+    p.next();
+    await vi.advanceTimersByTimeAsync(7100);
+    expect(plans.map((x) => x.index)).toEqual([0, 1]);
+  });
+
+  it('never lets a late plan touch a running wave', async () => {
+    const { sim, p, plans } = mk(fakeAi({ delay: 9000 }));
+    p.next();
+    sim.callNextWave(); // called early while the Chorus is still thinking
+    const running = JSON.stringify(sim.getWavePlan(0));
+    p.next();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(plans.map((x) => x.index)).toEqual([1]);
+    expect(JSON.stringify(sim.getWavePlan(0))).toBe(running);
+  });
+
+  it('settles for the baseline at the deadline and at the end of the countdown', async () => {
+    const slow = mk(fakeAi({ delay: 1e6 }));
+    slow.p.next();
+    await vi.advanceTimersByTimeAsync(16_100);
+    expect(slow.plans.map((x) => x.source)).toEqual(['heuristic']);
+    const close = mk(fakeAi({ delay: 1e6 }));
+    close.p.next();
+    runUntil(close.sim, () => close.sim.state.wave.countdown < 5);
+    close.p.update(1);
+    expect(close.plans).toHaveLength(0);
+    close.p.update(4); // at 4x, five seconds are gone in a moment
+    expect(close.plans).toHaveLength(1);
+  });
+
+  it('works without AI and leaves scripts alone', async () => {
+    const off = mk(fakeAi({ llm: false }));
+    off.p.next();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(off.plans[0].source).toBe('heuristic');
+    const ai = fakeAi();
+    const script = mk(ai, { mode: 'script' });
+    script.p.next();
+    expect(script.plans).toHaveLength(1);
+    const setting = mk(ai, { llm: false });
+    setting.p.next();
+    expect(setting.plans).toHaveLength(1);
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it('gives the same plan again after a rewind, and drops taunts when muted', async () => {
+    const ai = fakeAi();
+    const { sim, p, plans } = mk(ai, { mute: true });
+    p.next();
+    await vi.advanceTimersByTimeAsync(20);
+    sim.callNextWave();
+    const cp = sim.snapshot();
+    p.next();
+    await vi.advanceTimersByTimeAsync(20);
+    run(sim, 5);
+    sim.restore(cp);
+    p.next();
+    expect(plans.map((x) => x.index)).toEqual([0, 1, 1]);
+    expect(plans[2]).toEqual(plans[1]);
+    expect(sim.getWavePlan(1)?.source).toBe('llm');
+    expect(ai.asked).toHaveLength(2);
+    expect(plans.every((x) => !x.taunt)).toBe(true);
+  });
+
+  it('reads the enemy better with Beacons', () => {
+    expect(intelAccuracy('recruit', [], [])).toBe(1);
+    expect(intelAccuracy('nightmare', [{ level: 2 }], [])).toBeGreaterThan(intelAccuracy('nightmare', [], []));
+  });
+});
+
+// ───────────────────────────────────────────────────────────── modules together
+describe('modules', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function boot(ai: Fake, mission: MissionDef, sim = mkSim({ missionId: mission.id })) {
+    const r = mkRuntime(sim, ai, mission);
+    const pending = Promise.all([createDirectorModule(r.rt), createCommsModule(r.rt)]);
+    await vi.advanceTimersByTimeAsync(20);
+    const mods = await pending;
+    /** Drive sim and modules together, 0.1 s a frame. */
+    const play = async (sec: number): Promise<void> => {
+      for (let t = 0; t < sec; t += 0.1) {
+        for (let i = 0; i < 3; i++) sim.step();
+        const events = sim.drainEvents();
+        for (const m of mods) { m.onEvents(events); m.update(0.1); }
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    return { ...r, sim, mods, play };
+  }
+
+  it('plans, taunts, logs and remembers', async () => {
+    const ai = fakeAi();
+    const m = await boot(ai, mkMission());
+    expect(m.calls.preview).not.toHaveLength(0);
+    expect(m.calls.intent).toBe('A plain line for the test.');
+    m.sim.callNextWave();
+    await m.play(12);
+    expect(m.rt.chorusLog).toEqual([{ wave: 1, intent: LLM_PLAN.intent, reasoning: LLM_PLAN.reasoning, source: 'llm' }]);
+    expect(m.log.filter((l) => l.kind === 'taunt').map((l) => l.speaker)).toEqual(['cantor']);
+    const ends = Promise.all(m.mods.map((x) => x.onEnd?.({ victory: false, summary: m.sim.summary() })));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await ends;
+    expect(m.rt.nemesisNote).toBeTruthy();
+    expect(ai.stored.has('nemesis')).toBe(true);
+    m.mods.forEach((x) => x.dispose());
+  });
+
+  it('keeps the Cantor silent early in the campaign', async () => {
+    const m = await boot(fakeAi(), mkMission({ index: 1 }));
+    m.sim.callNextWave();
+    await m.play(12);
+    expect(m.log.some((l) => l.speaker === 'cantor')).toBe(false);
+  });
+
+  it('plays the script, raises alerts and works with every service down', async () => {
+    const ai = fakeAi({ llm: false });
+    const dialogue: DialogueBeat[] = [
+      { trigger: { on: 'missionStart' }, lines: say('We are live.'), once: true }, { trigger: { on: 'waveStart', wave: 0 }, lines: say('Here they come.'), once: true },
+    ];
+    const m = await boot(ai, mkMission({ dialogue }));
+    await m.play(3);
+    m.rt.commands.askAdvisor('build a sentry near the hearth');
+    await m.play(4);
+    expect(m.sim.state.towers).toHaveLength(1);
+    m.sim.callNextWave();
+    await m.play(20);
+    const lines = m.log.map((l) => l.text);
+    expect(lines.indexOf('We are live.')).toBe(0);
+    expect(lines).toContain('Here they come.');
+    expect(m.alerts.some((a) => a.startsWith('New contact'))).toBe(true);
+    expect(m.log.some((l) => l.kind === 'system' && l.text.includes('Sentry placed'))).toBe(true);
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it('does not claim what did not happen', async () => {
+    const ai = fakeAi({ reply: (r) => (r.json && r.tag === 'advisor' ? { speaker: 'vesta', text: 'Firing the recall pulse now.', commands: [{ cmd: 'ability', ability: 'recall_pulse' }] } : undefined) });
+    const m = await boot(ai, mkMission());
+    m.rt.commands.askAdvisor('fire the recall pulse');
+    await m.play(6);
+    expect(m.log.some((l) => l.text.includes('Firing'))).toBe(false);
+    expect(m.log.some((l) => l.text.includes('no loose cores'))).toBe(true);
+  });
+});
+
+// ───────────────────────────────────────────────────────────── push-to-talk
+describe('PushToTalk', () => {
+  function mk(over: Partial<TalkDeps> = {}) {
+    const out = { text: [] as string[], errors: [] as string[], listening: [] as boolean[], closed: 0 };
+    const stream = { getTracks: () => [{ stop: () => { out.closed++; } }] } as unknown as MediaStream;
+    const rec = (): MediaRecorder => {
+      const r = {
+        state: 'inactive', mimeType: 'audio/webm', ondataavailable: null as ((e: { data: Blob }) => void) | null, onstop: null as (() => void) | null,
+        start() { r.state = 'recording'; }, stop() { r.state = 'inactive'; r.ondataavailable?.({ data: new Blob(['xx']) }); r.onstop?.(); },
+      };
+      return r as unknown as MediaRecorder;
+    };
+    const t = new PushToTalk({
+      stt: async () => ' build a sentry ', sttReady: async () => true, onListening: (x) => out.listening.push(x), onText: (x) => out.text.push(x),
+      onError: (x) => out.errors.push(x), getStream: async () => stream, createRecorder: rec, ...over,
+    });
+    return { t, out };
+  }
+  const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  it('records, transcribes and frees the microphone', async () => {
+    const { t, out } = mk();
+    await t.start();
+    await pause(350);
+    t.stop();
+    await pause(5);
+    expect(out).toMatchObject({ text: ['build a sentry'], errors: [], listening: [true, false], closed: 1 });
+  });
+
+  it('explains every failure', async () => {
+    const offline = mk({ sttReady: async () => false });
+    await offline.t.start();
+    expect(offline.out.errors[0]).toContain('offline');
+    const blocked = mk({ getStream: () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })) });
+    await blocked.t.start();
+    expect(blocked.out.errors[0]).toContain('blocked');
+    const deaf = mk({ stt: async () => null });
+    await deaf.t.start();
+    await pause(350);
+    deaf.t.stop();
+    await pause(5);
+    expect(deaf.out.errors[0]).toContain('did not answer');
+  });
+
+  it('closes a microphone that opens after the key was released', async () => {
+    let open: (s: MediaStream) => void = () => undefined;
+    const { t, out } = mk({ getStream: () => new Promise((r) => { open = r; }) });
+    const p = t.start();
+    await pause(1);
+    t.stop();
+    open({ getTracks: () => [{ stop: () => { out.closed++; } }] } as unknown as MediaStream);
+    await p;
+    expect(out).toMatchObject({ closed: 1, listening: [], errors: [] });
+  });
+});

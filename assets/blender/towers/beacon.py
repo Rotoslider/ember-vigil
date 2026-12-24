@@ -326,7 +326,7 @@ def build_dish(R):
     assign_faces(sh, 'hull_secondary', lambda p, nn, f: nn.z < 0.1 or 0.40 * R < math.hypot(p.x, p.y) < 0.58 * R)
     S = [sh]
     S.append(lathe([(R - 0.020, dp - 0.020), (R + 0.014, dp - 0.026, 0.006), (R + 0.018, dp + 0.012, 0.007), (R - 0.012, dp + 0.012, 0.005)], 32, closed=True, fillet_segs=1, mat='hull_accent'))
-    seam = loft([[(R * q, sy * 0.0045, dp * q * q + dz) for sy, dz in ((-1, -0.004), (1, -0.004), (1, 0.0045), (-1, 0.0045))] for q in (0.16, 0.45, 0.72, 0.96)], mat='metal_dark')
+    seam = loft([[(R * q, sy * 0.0045, dp * q * q + dz) for sy, dz in ((-1, -0.004), (1, -0.004), (1, 0.0045), (-1, 0.0045))] for q in (0.16, 0.38, 0.60, 0.80, 0.96)], mat='metal_dark')
     radial_array(seam, 8)                                  # petal seams give the bowl its depth
     S.append(seam)
     S.append(tube(R * 0.575, R * 0.555, 0.010, segs=32, loc=(0, 0, dp * 0.32 + 0.002), mat='metal_bare'))
@@ -446,6 +446,7 @@ def build(mk):
 
 
 if __name__ == '__main__':
+    tame_bake([('head_body', 'hull_primary', 0.75, 0.45, 0.15), ('head_body', 'hull_secondary', 0.6, 0.6, 0.3), ('head_body', 'hull_accent', 0.0, 0.4, 1.0)])
     for mk in (1, 2, 3):
         name = f'tower_beacon_mk{mk}'
         if not wants(name):

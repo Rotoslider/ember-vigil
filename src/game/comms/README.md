@@ -1,0 +1,61 @@
+# src/game/comms: the AI characters in a running mission
+
+Two mission modules (contracts in `src/game/types.ts`). Pass both to the session, director first:
+
+```ts
+import { createCommsModule, createDirectorModule } from '../comms';
+createMissionSession(services, launch, { modules: [createDirectorModule, createCommsModule] });
+```
+
+Either works alone. Everything works without the game server: plans, barks, orders and subtitles all have fallbacks.
+
+| File | Role |
+|---|---|
+| `director.ts` | Director module: publishes intel, taunts, `rt.chorusLog`, nemesis memory (`rt.nemesisNote`) |
+| `planner.ts` | `WavePlanner`: which director, when to ask, when to stop waiting |
+| `comms.ts` | Comms module: dialogue beats, alerts, live commentary, questions and orders |
+| `beats.ts` | `BeatRunner`: `MissionDef.dialogue` against sim events (pure) |
+| `orders.ts`, `sites.ts` | `executeCommands()`: advisor commands against the sim; `chooseSite()`: where a tower goes |
+| `talk.ts` | `PushToTalk`: microphone, recorder, transcription |
+| `digest.ts` | `GameDigest` from the sim: only what the player can see |
+| `hub.ts` | Shared by both modules: the only `VoiceDirector` of the mission, the `Advisor`, the current intel |
+| `dev/live.html` | The real session on the real services, with every AI call timed |
+
+## Behaviour
+
+**Planning.** At mission start and on every `waveStart` the next wave is planned. A deterministic plan goes into the sim at
+once; the LLM's plan replaces it when it arrives. The wait ends after 16 s, or 1.5 real seconds before the wave, or when the
+wave is called early. A plan for a wave that has started is discarded. After a rewind the same plan is used again.
+
+| `directorMode` | With LLM (`settings.aiDirector`) | Without |
+|---|---|---|
+| `script` | as written | as written |
+| `adaptive` | LLM, sees the authored wave | `AdaptiveDirector` |
+| `unbound` | LLM, sees only authored bosses | `HeuristicDirector` (`AdaptiveDirector` if the wave has a boss) |
+
+**Intel.** Accuracy is 1 / 0.85 / 0.7 / 0.55 by difficulty, plus 0.07 to 0.13 for each of up to three working Beacons, plus 0.05 for
+Signal Discipline. While the Chorus is thinking, the HUD says so and shows no preview. Fog of War shows nothing. VESTA reads the
+line out 7 s after a wave ends if nobody else is talking and there is time.
+
+**The Cantor** is silent in `mode: 'campaign'` while `mission.index < CANTOR_SPEAKS_FROM_INDEX`: taunts are removed from the
+plans, so no other system can show them either. A taunt is skipped when the script gives the Cantor a line for that wave.
+
+**Who talks first.** Answers to the Warden, story lines, alerts, taunts, chatter, intel. Alerts cut chatter but never drop a story
+line. An answer's text appears at once and its voice follows. After a scripted beat the Advisor does not comment on the same event for 15 s.
+
+**Beats.** Each plays once per attempt, also across rewinds, unless `once: false`; without `once`, `coreLost`, `towerBuilt` and
+`bossSpawn` repeat. `coreLost` with the exact `remaining` wins over the general one. `firstSeen` means visible to the player, so
+cloaked, burrowed and fogged units wait.
+
+**Orders** are checked again against the live sim. The log says what really happened ("Order carried out: ..."); if nothing could be
+done, the character's reply is replaced by the reason. "Sell the Sentry" sells the weakest one; "the Sentries" or "all" sells all.
+Orbital Lance is not fired at an empty field.
+
+**Ending.** `onEnd` waits up to 8.5 s for the last words and then stops the voice, so the debrief can use its own.
+The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards if a menu shows it.
+
+## Tests
+
+`npx vitest run src/game/comms` (real sim, fake AI, fake timers).
+
+@@MEASURED@@

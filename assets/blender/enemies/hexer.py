@@ -1,7 +1,7 @@
 """Hexer - the jammer of the Chorus  ->  public/models/enemy_hexer.glb
 
 Medium hoverer, all angles.  A narrow, keeled thorax hangs under a fan of crystal-tipped antenna spines strung with dipole
-cross-bars; a tilted ring of hexagonal crystals turns around its waist (the jamming coil) and four long jointed tendrils dangle below.
+cross-bars; a ring of hexagonal crystals turns around its waist (the jamming coil) and four long jointed tendrils dangle below.
 
     .tools/blender/blender -b --python assets/blender/enemies/hexer.py
 
@@ -25,7 +25,7 @@ from enemies._chorus_common import *  # noqa: E402,F401,F403
 from enemies._enemies_b_kit import *  # noqa: E402,F401,F403
 
 D, C, M = 'chitin_dark', 'chitin_light', 'chitin_mid'
-RING, RR = (0, 0.02, 1.36), 0.92
+RING, RR = (0, 0.18, 1.02), 0.84          # clears the jaws in front and the tendrils inside while it spins
 SPINE = [(-0.62, 1.52, 0.10, 0.10, 0.12), (-0.40, 1.50, 0.24, 0.20, 0.26), (-0.05, 1.46, 0.31, 0.26, 0.36), (0.32, 1.42, 0.24, 0.20, 0.28), (0.66, 1.36, 0.10, 0.10, 0.12)]
 
 
@@ -44,10 +44,11 @@ def antenna_spine(base, tip, r=0.04, bars=3, bar=0.20, plane=(1, 0, 0), crystal_
         p, d = path_at(path, t)
         s = V(plane)
         s = (s - d * s.dot(d)).normalized()
-        L = bar * (1 - 0.24 * i)
+        L = bar * (1 - 0.30 * i)
         for q in (s, -s):
-            G.append(limb_loft(p - q * r * 0.5, p + q * L + d * L * 0.22, [(0, .017, .017, 0, C), (.85, .010, .010, 0, C), (1, .008, .008, 0, C)], segs=5))
-            G.append(bipyramid(p + q * L + d * L * 0.22, q + d * 0.22, 0.024, 0.075, 0.035, mat='crystal', sides=5))
+            G.append(limb_loft(p - q * r * 0.5, p + q * L + d * L * 0.22, [(0, .021, .021, 0, C), (.8, .013, .013, 0, C), (1, .004, .004, 0, C)], segs=5))
+            if i == 0:                                                      # only the longest dipole carries crystals
+                G.append(bipyramid(p + q * L + d * L * 0.22, q + d * 0.22, 0.034, 0.12, 0.05, mat='crystal'))
     return G
 
 
@@ -64,8 +65,8 @@ def build():
     # ---- mast: one tall central spine and two rear ones; fan opens backwards and up
     B.append(lathe([(0, 1.60), (0.17, 1.62), (0.165, 1.74, .02), (0.12, 1.80, .02), (0, 1.80)], 6, mat=D, loc=(0, 0.02, 0)))
     B.append(torus(0.15, 0.022, 6, 5, loc=(0, 0.02, 1.76), mat=C))
-    B += antenna_spine((0, 0.02, 1.74), (0, 0.30, 2.84), 0.052, bars=4, bar=0.27, crystal_len=0.34, bow=(0, -0.05, 0))
-    B += both(antenna_spine((0.07, 0.16, 1.70), (0.30, 0.86, 2.40), 0.040, bars=3, bar=0.19, crystal_len=0.38, bow=(0.02, -0.04, 0.06)))
+    B += antenna_spine((0, 0.02, 1.74), (0, 0.30, 2.84), 0.058, bars=3, bar=0.36, crystal_len=0.34, bow=(0, -0.05, 0))
+    B += both(antenna_spine((0.07, 0.16, 1.70), (0.30, 0.86, 2.40), 0.044, bars=2, bar=0.20, crystal_len=0.38, bow=(0.02, -0.04, 0.06)))
     # crystals at the foot of the mast
     B += both(pipe_row([(0.13, -0.10, 1.70), (0.17, 0.06, 1.68)], [0.26, 0.34], [(0.55, -0.45, 1), (0.75, 0.0, 1)], r=0.040, seed=4, collar=M))
     # ---- chest cage: bone ribs around the open crystal heart
@@ -76,28 +77,30 @@ def build():
     for a in (90, 270, 180):
         q = polar(1, a, 0)
         c = V(RING)
-        B.append(limb_loft(c + q * 0.22, c + q * (RR - 0.13), [(0, .05, .06, 0, M), (.3, .034, .042, 0, D), (.86, .026, .032, 0, D), (.88, .040, .046, 0, C), (1, .036, .042, 0, C)], segs=6, smooth=40))
-        for z in (0.09, -0.09):
-            B.append(blade([c + q * (RR - 0.15), c + q * (RR - 0.09) + V((0, 0, z * 1.1)), c + q * (RR + 0.03) + V((0, 0, z * 1.25)), c + q * (RR + 0.10) + V((0, 0, z * 0.6))], 0.024, 0.016, up=(0, 0, 1 if z > 0 else -1), samples=2))
+        B.append(curve_loft([V((0, 0, 0.90)) + q * 0.08, c.lerp(V((0, 0, 0.94)), 0.5) + q * RR * 0.40, c + q * (RR - 0.20)],
+                            [(0, .055, .055, M), (.25, .036, .040, D), (.82, .030, .034, D), (.84, .052, .056, C), (.95, .056, .060, C), (1, .030, .034, D)], up=(0, 0, 1), segs=6, samples=3, smooth=40))
+        B.append(bipyramid(c + q * (RR - 0.19), q, 0.026, 0.075, 0.04, mat='crystal'))        # pick-up brush, never touches the coil
+        for z in (1, -1):
+            B.append(blade([c + q * (RR - 0.25) + V((0, 0, z * 0.03)), c + q * (RR - 0.22) + V((0, 0, z * 0.13)), c + q * (RR - 0.17) + V((0, 0, z * 0.23))], 0.030, 0.018, up=tuple(q * -1), samples=2))
     body = part('body', B, parent=r, origin=(0, 0, 1.44))
 
-    part('glow_core', [bipyramid((0, -0.08, 1.16), (0, 0.1, 1), 0.12, 0.17, 0.22, waist=0.2, mat='crystal_core')], parent=body, origin=(0, -0.08, 1.16))
+    part('glow_core', [bipyramid((0, -0.20, 1.10), (0, 0.1, 1), 0.12, 0.19, 0.24, waist=0.2, mat='crystal_core')], parent=body, origin=(0, -0.20, 1.10))
 
     # ---- the jamming coil
     g = empty('gimbal_ring', RING, parent=body)
     n = 12
-    R = [torus(RR, 0.026, n * 2, 6, mat=D, spin=7.5)]
+    R = [torus(RR, 0.036, n * 2, 6, mat=D, spin=7.5)]
     for k in range(n):
         a = 360 * k / n
         big = k % 3 == 0
         p, t = polar(RR, a, 0), polar(1, a + 90, 0)
         o = polar(1, a, 0)
-        L = 0.25 if big else 0.13
-        R.append(bipyramid(p + o * 0.01, V((0, 0, 1)) + o * 0.22, 0.066 if big else 0.046, L, L * 0.8, waist=0.35, mat='crystal', spin=30))
+        L = 0.27 if big else 0.16
+        R.append(bipyramid(p + o * 0.01, V((0, 0, 1)) + o * 0.08, 0.076 if big else 0.054, L, L * 0.8, waist=0.35, mat='crystal', spin=30))
         for s in (-1, 1):                                                       # bone clamps either side of the crystal
-            R.append(cylinder(0.042, 0.030, segs=6, axis=tuple(t), loc=tuple(p + t * s * (0.085 if big else 0.066)), mat=C))
+            R.append(cylinder(0.054, 0.034, segs=6, axis=tuple(t), loc=tuple(p + t * s * (0.095 if big else 0.074)), mat=C))
         if big:
-            R.append(blade([p + o * 0.04, p + o * 0.15 + t * 0.05, p + o * 0.24 + t * 0.17], 0.040, 0.022, up=tuple(t * -1), samples=2))
+            R.append(blade([p + o * 0.04, p + o * 0.12 + t * 0.06, p + o * 0.17 + t * 0.20], 0.042, 0.022, up=tuple(t * -1), samples=2))
     ring = join(R)
     xform(ring, loc=RING)
     part('spin_ring', ring, parent=g, origin=RING, props={'axis': 'Z', 'speed': 1.4})
@@ -106,8 +109,8 @@ def build():
     for sx, nm in ((1, 'L'), (-1, 'R')):
         h = V((0.22, 0.04, 1.62))
         A = [sphere(0.075, 8, 5, loc=tuple(h), mat=D, smooth=180)]
-        A += antenna_spine(h, (0.96, 0.10, 2.26), 0.040, bars=3, bar=0.21, plane=(0, 1, 0), crystal_len=0.36, bow=(-0.03, 0, 0.09))
-        A += antenna_spine(h + V((0.03, -0.04, 0)), (0.86, -0.52, 1.98), 0.032, bars=2, bar=0.15, plane=(0.6, 1, 0), crystal_len=0.42, bow=(-0.02, 0, 0.08))
+        A += antenna_spine(h, (0.96, 0.10, 2.26), 0.044, bars=2, bar=0.22, plane=(0, 1, 0), crystal_len=0.36, bow=(-0.03, 0, 0.09))
+        A += antenna_spine(h + V((0.03, -0.04, 0)), (0.86, -0.52, 1.98), 0.036, bars=1, bar=0.13, plane=(0.6, 1, 0), crystal_len=0.42, bow=(-0.02, 0, 0.08))
         A = join(A)
         if sx < 0:
             m = mirrored(A, 'X')
@@ -140,7 +143,7 @@ def build():
         d = (j[3] - j[2]).normalized()
         tip = [blade([j[3] - d * 0.02, j[3] + d * 0.08 + o * 0.02, j[3] + d * 0.17 + o * 0.07], 0.030, 0.018, up=tuple(o), samples=2)]
         side = {i: [spur(V(j[i]).lerp(V(j[i + 1]), 0.48) + o * 0.03, o + V((0, 0, -0.5)), 0.13, 0.017) for _ in (0,)] for i in (0, 1)}
-        chain(body, [f'tail{k}{i}' for i in (1, 2, 3)], j, [0.058, 0.047, 0.036, 0.020], segs=6, smooth=35.0, tip_geo=tip, extra=side)
+        chain(body, [f'tail{k}{i}' for i in (1, 2, 3)], j, [0.058, 0.047, 0.036, 0.020], segs=6, smooth=35.0, tip_geo=tip, extra=side, mats=(D, C, D))
 
     empty('fx_main', (0, 0.12, 2.05), parent=body)
     empty('core_anchor', (0, 0.0, 0.66), parent=body)

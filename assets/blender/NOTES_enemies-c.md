@@ -1,1 +1,5 @@
 - **enemy_shade** done (16.5k tris): low stalker, three pairs of swept vanes (`_enemies_c_kit.vane`) with bone edges and glowing slits, slit eyes, scythe tail.
+- **enemy_brood** done (28.8k tris): membrane sac with embryos (`_enemies_c_kit.embryo`) around a crystal yolk, armour hoops, hanging eggs. abdomen has 7 materials (warning only).
+- **enemy_burrower** done (27.1k tris): auger + counter-rotating cutter ring, shovel mandibles, body + tail1..5 with digging paddles. `spin_*` are empties with a mesh child (`cutter`, `drill`).
+- Dev viewer bug (src/dev/viewer.ts): `/^spin/` also matches the `spin_x_1` child meshes GLTFLoader makes for multi-material parts and spins them again about Z/up. Affects any multi-material spin mesh with axis X or Y; use an empty + non-spin mesh child.
+- `_enemies_c_kit.py`: `vane`, `auger`, `embryo`, `slit_eyes`, `crouch`, `skin` are reusable for other kinds.

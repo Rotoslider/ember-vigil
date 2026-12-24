@@ -42,7 +42,7 @@ export const SKILLS: Record<BotSkill, SkillProfile> = {
   },
   competent: {
     actInterval: 1.2, replanInterval: 8, abilityDelay: 1.4, abilityMiss: 0.12, noise: 0.18, matchups: 0.85, readsPreview: true,
-    foresight: 0.25, synergy: 0.85, upgradeTaste: 1, patience: 22, reserve: 0, carelessUpgrades: false,
+    foresight: 0.25, synergy: 0.85, upgradeTaste: 1, patience: 32, reserve: 0, carelessUpgrades: false,
     mazes: false, callsEarly: false, setsTargeting: false, sells: false,
   },
   expert: {

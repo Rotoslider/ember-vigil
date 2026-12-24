@@ -23,6 +23,8 @@ export interface BotOptions {
   tune?: Partial<SkillProfile>;
   /** Buys a random tower kind each time (at the best site for it, upgrading as often as building): unbiased tower statistics. */
   randomKinds?: boolean;
+  /** Keeps `share` (0–1) of its spending in one tower kind once it owns a basic defence: what is that tower worth in a mix? */
+  favour?: { kind: TowerKind; share: number };
 }
 
 export interface BotStats {
@@ -85,9 +87,12 @@ class BotImpl implements Bot {
   private readonly bias = new Map<number, number>();
 
   private readonly randomKinds: boolean;
+  private readonly favour: BotOptions['favour'];
+  private favourSpent = 0;
 
   constructor(private readonly sim: Sim, opts: BotOptions) {
     this.randomKinds = !!opts.randomKinds;
+    this.favour = opts.favour;
     this.skill = opts.skill;
     this.p = { ...SKILLS[opts.skill], ...opts.tune };
     this.rng = new Rng((Math.imul(opts.seed | 0, 0x9e3779b1) ^ 0x5b07) >>> 0);
@@ -200,7 +205,10 @@ class BotImpl implements Bot {
       if (s.flux < g.cost + this.p.reserve) return;
       // a tower under the knife does not shoot: wait for a lull
       if (!this.p.carelessUpgrades && t.targetId !== 0 && s.wave.inProgress) return;
-      if (this.sim.upgrade(t.id)) this.stats.upgrades++;
+      if (this.sim.upgrade(t.id)) {
+        this.stats.upgrades++;
+        if (g.kind === this.favour?.kind) this.favourSpent += g.cost;
+      }
       this.goal = null;
       this.nextPlan = 0;
       return;
@@ -211,6 +219,7 @@ class BotImpl implements Bot {
     const id = this.sim.build(g.kind, cx, cz);
     if (id !== null) {
       this.stats.builds++;
+      if (g.kind === this.favour?.kind) this.favourSpent += g.cost;
       if (this.p.setsTargeting && TOWERS[g.kind].damageType) this.sim.setTargeting(id, g.kind === 'lance' || g.kind === 'rail' ? 'strong' : 'carrier');
     } else {
       const why = this.sim.canBuild(g.kind, cx, cz).reason;
@@ -245,6 +254,12 @@ class BotImpl implements Bot {
         const kind = this.rng.pick(kinds);
         offers = offers.filter((o) => o.action === action && o.kind === kind);
       }
+    }
+    const fav = this.favour;
+    if (fav && s.towers.length >= 4) {
+      const wanted = this.favourSpent < fav.share * s.stats.fluxSpent;
+      const pool = offers.filter((o) => (o.kind === fav.kind) === wanted);
+      if (pool.length) offers = pool;
     }
     const danger = s.coreCounts.carried > 0 || (this.worst >= 1 && s.wave.inProgress);
     const patience = this.p.patience * (danger ? 0.25 : 1);

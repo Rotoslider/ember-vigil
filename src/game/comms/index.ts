@@ -1,0 +1,7 @@
+/** The AI characters wired into a running mission. See README.md. */
+export { createDirectorModule } from './director';
+export { createCommsModule } from './comms';
+export { WavePlanner, type PlannerOptions } from './planner';
+export { BeatRunner } from './beats';
+export { executeCommands, type ExecutorDeps, type OrderReport } from './orders';
+export { chooseSite } from './sites';

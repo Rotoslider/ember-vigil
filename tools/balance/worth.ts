@@ -1,64 +1,64 @@
 /**
- * What is each tower worth? Ridge regression of the outcome on where the flux went, over the records of
- *   npx tsx tools/balance/run.ts --random-kinds --mission … --seeds 80 --json rk.json
- *   npx tsx tools/balance/worth.ts rk.json [min waves cleared = 8]
- * Outcome = ½ waves cleared + ½ cores kept (0–1), centred per mission. A coefficient of +0.5 means that moving
- * 10% of the budget into this tower (away from the average mix) is worth +0.05 of outcome.
+ * Is everything worth its price?
+ *   npx tsx tools/balance/worth.ts [towers|enemies] [--share 0.3] [--diff nightmare] [--skill expert]
+ *                                  [--seeds 6] [--mission a,b] [--only kind,kind] [--set path=v,..]
+ * towers   The bot plays its normal game but must keep `share` of its flux in one kind. The outcome per kind, next to
+ *          the free mix, is that tower's worth. Unlike damage shares this is not fooled by towers that merely
+ *          shoot first. Towers above the free mix are too good; far below it, too weak (specialists: use --share 0.12).
+ * enemies  `share` of the threat of every wave from the sixth on is re-spent on one kind at its listed price.
+ *          Kinds whose waves hurt more than the base mix are too cheap; those that hurt less are overpriced.
+ * outcome = half waves cleared + half cores kept, 0–1.
  */
-import { readFileSync } from 'node:fs';
-import { TOWER_KINDS } from '../../src/core/types';
-import type { RunRecord } from './play';
+import { DIFFICULTIES, ENEMY_KINDS, TOWER_KINDS } from '../../src/core/types';
+import type { DifficultyId, EnemyKind, TowerKind } from '../../src/core/types';
+import { ENEMIES } from '../../src/data';
+import type { BotSkill } from '../../src/sim/bot';
+import type { Job, RunRecord } from './play';
+import { runJobs } from './pool';
 
-/** Solve (A) x = b by Gauss-Jordan; also returns the inverse's diagonal for error bars. */
-function solve(A: number[][], b: number[]): { x: number[]; diag: number[] } {
-  const n = b.length;
-  const m = A.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
-    [m[c], m[p]] = [m[p], m[c]];
-    const d = m[c][c];
-    for (let j = 0; j < 2 * n; j++) m[c][j] /= d;
-    for (let r = 0; r < n; r++) {
-      if (r === c) continue;
-      const f = m[r][c];
-      if (f) for (let j = 0; j < 2 * n; j++) m[r][j] -= f * m[c][j];
-    }
-  }
-  const inv = m.map((r) => r.slice(n));
-  return { x: inv.map((r) => r.reduce((s, v, j) => s + v * b[j], 0)), diag: inv.map((r, i) => r[i]) };
-}
+const STUDY_MISSIONS = 'sample,gen:serpentine:medium:3,gen:crossroads:medium:5,gen:open_field:medium:2,gen:ring:large:4';
+const [what = 'towers', ...rest] = process.argv.slice(2)[0]?.startsWith('--') ? ['towers', ...process.argv.slice(2)] : process.argv.slice(2);
+const get = (name: string, fallback: string): string => {
+  const i = rest.indexOf(`--${name}`);
+  return i >= 0 && rest[i + 1] !== undefined ? rest[i + 1] : fallback;
+};
+if (what !== 'towers' && what !== 'enemies') throw new Error('first argument: towers or enemies');
+const diff = get('diff', 'nightmare') as DifficultyId;
+if (!DIFFICULTIES.includes(diff)) throw new Error(`unknown difficulty "${diff}"`);
+const share = Number(get('share', '0.3'));
+const seeds = Number(get('seeds', '6'));
+if (!(share > 0 && share < 1) || !(seeds >= 1)) throw new Error('--share needs 0–1 and --seeds a count');
+const setText = get('set', '');
+const set = setText ? Object.fromEntries(setText.split(',').map((p) => [p.split('=')[0], Number(p.split('=')[1])])) : undefined;
+const all: readonly string[] = what === 'towers' ? TOWER_KINDS : ENEMY_KINDS.filter((k) => ENEMIES[k].size !== 'boss');
+const only = get('only', '').split(',').filter(Boolean);
+for (const k of only) if (!all.includes(k)) throw new Error(`unknown kind "${k}" (${all.join(', ')})`);
+const kinds: (string | undefined)[] = [undefined, ...(only.length ? only : all)];
 
-const file = process.argv[2];
-if (!file) throw new Error('usage: npx tsx tools/balance/worth.ts records.json');
-const records = JSON.parse(readFileSync(file, 'utf8')) as RunRecord[];
-/** Games lost early have a handful of purchases and extreme shares; leave them out unless asked. */
-const minWaves = Number(process.argv[3] ?? 8);
-const rows: { m: string; x: number[]; y: number }[] = [];
-for (const r of records) {
-  const total = Object.values(r.spentBy).reduce((a, b) => a + b, 0);
-  if (total <= 0 || r.wavesCleared < minWaves) continue;
-  rows.push({ m: `${r.mission} ${r.difficulty}`, x: TOWER_KINDS.map((k) => (r.spentBy[k] ?? 0) / total), y: (r.wavesCleared / r.waveCount + r.coresKept / r.coresTotal) / 2 });
+const jobs: Job[] = [];
+for (const kind of kinds) for (const mission of get('mission', STUDY_MISSIONS).split(',')) for (let seed = 1; seed <= seeds; seed++) {
+  const job: Job = { mission, difficulty: diff, skill: get('skill', 'expert') as BotSkill, seed, set };
+  if (what === 'enemies') job.director = 'script';
+  if (kind && what === 'towers') job.favour = { kind: kind as TowerKind, share };
+  if (kind && what === 'enemies') job.push = { kind: kind as EnemyKind, share };
+  jobs.push(job);
 }
-const means = new Map<string, { n: number; x: number[]; y: number }>();
-for (const r of rows) {
-  const a = means.get(r.m) ?? { n: 0, x: TOWER_KINDS.map(() => 0), y: 0 };
-  a.n++;
-  a.y += r.y;
-  r.x.forEach((v, i) => (a.x[i] += v));
-  means.set(r.m, a);
-}
-const X = rows.map((r) => { const a = means.get(r.m)!; return r.x.map((v, i) => v - a.x[i] / a.n); });
-const Y = rows.map((r) => { const a = means.get(r.m)!; return r.y - a.y / a.n; });
-const n = TOWER_KINDS.length;
-const lambda = 0.02 * rows.length * 0.01;
-const A = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => X.reduce((s, x) => s + x[i] * x[j], 0) + (i === j ? lambda : 0)));
-const b = Array.from({ length: n }, (_, i) => X.reduce((s, x, k) => s + x[i] * Y[k], 0));
-const { x: beta, diag } = solve(A, b);
-const resid = Y.reduce((s, y, k) => s + (y - X[k].reduce((t, v, i) => t + v * beta[i], 0)) ** 2, 0) / Math.max(1, rows.length - n);
-const centre = beta.reduce((a, v) => a + v, 0) / n;
-console.log(`${rows.length} runs, mean outcome ${(rows.reduce((s, r) => s + r.y, 0) / rows.length).toFixed(2)}\n\n| tower | share of flux | worth | ± |\n|---|---|---|---|`);
-TOWER_KINDS.map((k, i) => ({ k, i })).sort((p, q) => beta[q.i] - beta[p.i]).forEach(({ k, i }) => {
-  const share = rows.reduce((s, r) => s + r.x[i], 0) / rows.length;
-  console.log(`| ${k} | ${(share * 100).toFixed(0)}% | ${(beta[i] - centre >= 0 ? '+' : '') + (beta[i] - centre).toFixed(2)} | ${(Math.sqrt(resid * diag[i])).toFixed(2)} |`);
+const records = await runJobs(jobs);
+const score = (r: RunRecord): number => (0.5 * r.wavesCleared) / r.waveCount + (0.5 * r.coresKept) / r.coresTotal;
+const rows = kinds.map((k) => {
+  const g = records.filter((r) => (what === 'towers' ? r.favour : r.push) === k);
+  const mean = (f: (r: RunRecord) => number): number => g.reduce((s, r) => s + f(r), 0) / g.length;
+  const m = mean(score);
+  return {
+    k: k ?? (what === 'towers' ? '(free mix)' : '(as scripted)'), m, err: Math.sqrt(mean((r) => (score(r) - m) ** 2) / g.length),
+    wins: g.filter((r) => r.victory).length, n: g.length, cores: mean((r) => r.coresKept / r.coresTotal),
+    reached: what === 'enemies' && k ? mean((r) => (r.enemies[k as EnemyKind]?.reached ?? 0) / Math.max(1, r.enemies[k as EnemyKind]?.spawned ?? 1)) : NaN,
+  };
 });
+rows.sort((a, b) => b.m - a.m);
+console.log(`${diff}, ${share * 100}% ${what === 'towers' ? 'of flux in' : 'of threat re-spent on'} one kind\n`);
+console.log(`| ${what === 'towers' ? 'tower' : 'enemy'} | wins | cores kept | outcome | ± |${what === 'enemies' ? ' reached the Hearth |' : ''}\n|---|---|---|---|---|${what === 'enemies' ? '---|' : ''}`);
+for (const r of rows) {
+  const tail = what === 'enemies' ? ` ${Number.isNaN(r.reached) ? '' : `${(r.reached * 100).toFixed(1)}%`} |` : '';
+  console.log(`| ${r.k} | ${r.wins}/${r.n} | ${(r.cores * 100).toFixed(0)}% | ${r.m.toFixed(2)} | ${r.err.toFixed(2)} |${tail}`);
+}

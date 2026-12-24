@@ -317,9 +317,13 @@ export class DefenceModel {
     return rate[k] * (a / this.speed[k] + (BOSS[k] ? 0 : this.outlook.stream[lane] * Math.min(1, a / 24)));
   }
 
-  /** Saturating satisfaction of one lane/kind demand. Loads are padded: a good defence also covers the next waves. */
+  /**
+   * Saturating satisfaction of one lane/kind demand: the first guns that can hurt a kind at all count most, and
+   * there is a long tail because a good defence also covers the next waves.
+   */
   private sat(cap: number, lane: number): number {
-    return 1 - Math.exp(-cap / (2.2 * this.load[lane]));
+    const x = cap / this.load[lane];
+    return 1 - 0.55 * Math.exp(-x / 0.8) - 0.45 * Math.exp(-x / 3);
   }
 
   /** 0–1: how ready the standing defence is for the outlook. */

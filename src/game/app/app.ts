@@ -1,0 +1,604 @@
+/**
+ * The application shell: boots the services, owns the UiBridge and moves between menus, loading, missions and
+ * debriefs. See README.md for the flow and the rules that keep a failure from ever leaving a dead screen.
+ */
+import { batch } from '@preact/signals';
+import type { AiClient } from '../../core/ai';
+import type { AudioApi } from '../../core/engine';
+import type { CampaignDef, DifficultyId, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
+import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
+import type { Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
+import { NemesisMemory, createAiClient } from '../../ai';
+import { createAssetStore } from '../../assets';
+import { createAudio } from '../../audio';
+import { createMaterialLibrary } from '../../materials';
+import { createEngine } from '../../render';
+import type { RenderEngine } from '../../render';
+import { mountUi } from '../../ui';
+import { createVfx } from '../../vfx';
+import { createMissionSession } from '../mission';
+import type { MissionCommands, MissionLaunch, MissionModuleFactory, MissionOutcome, MissionSession, Services } from '../types';
+import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
+import type { Backdrop } from './backdrop';
+import { briefingFor, buildCoreCampaign, findMission, isUnlocked, loadAuthored, nextOpenMission } from './campaign';
+import { createCurtain, showNotice } from './curtain';
+import { createExpansion, loadExpansions, saveExpansion } from './expansions';
+import { createLoadingFeed } from './loading';
+import type { LoadingFeed } from './loading';
+import { createNarrator } from './narrator';
+import type { Narrator } from './narrator';
+import { randomSeed, readParams } from './params';
+import { PROFILE_KEY, SETTINGS_KEY, createSaver, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, withTimeout } from './persist';
+import { applyOutcome, buyTech, finalDebrief } from './progress';
+import { calmEngine, silentAudio } from './quiet';
+import { rehearse } from './rehearsal';
+import { resolveSkirmish } from './skirmish';
+import { IDLE_EXPANSION, createUiState } from './state';
+
+declare global {
+  interface Window {
+    __app?: Record<string, unknown>;
+  }
+}
+
+/** Screens a player can open from the pause menu without giving up the mission. */
+const OVER_MISSION: readonly Screen[] = ['settings', 'codex', 'credits'];
+const UI_SFX: Record<string, string> = { hover: 'ui_hover', click: 'ui_click', back: 'ui_back', error: 'ui_error', confirm: 'ui_confirm' };
+const POLL_ONLINE_MS = 20_000;
+const POLL_OFFLINE_MS = 10_000;
+/** A mission that is not up by then is given up on. */
+const LAUNCH_TIMEOUT_MS = 150_000;
+const MIN_LOADING_MS = 1600;
+const NEMESIS_LINES = 8;
+
+const COMMS = import.meta.glob<Record<string, unknown>>('../comms/index.ts');
+
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** What the loading screen says first, and how to get the launch. Resolving may take a while (ATLAS). */
+interface LaunchRequest {
+  title: string;
+  subtitle: string;
+  biome?: MapDef['biome'];
+  /** Share of the progress bar for resolve(). */
+  share: number;
+  /** Where to go if it fails. */
+  back: Screen;
+  resolve(feed: LoadingFeed): Promise<MissionLaunch> | MissionLaunch;
+}
+
+/** The director and comms modules, or whichever of them exists. */
+async function loadModules(): Promise<MissionModuleFactory[]> {
+  try {
+    const load = Object.values(COMMS)[0];
+    if (!load) return [];
+    const m = await withTimeout(load(), 15_000, {});
+    return [m.createDirectorModule, m.createCommsModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
+  } catch (e) {
+    console.error('[app] comms modules failed to load; playing without them', e);
+    return [];
+  }
+}
+
+export async function startApp(): Promise<void> {
+  const params = readParams(location.search);
+  const canvas = document.getElementById('game') as HTMLCanvasElement;
+  const uiRoot = document.getElementById('ui') as HTMLElement;
+  const curtain = createCurtain(uiRoot);
+
+  // ─────────────────────────────────────────────── AI, storage, UI: the boot screen is up before anything heavy
+  const realAi = createAiClient();
+  const ai: AiClient = params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() };
+  const state: UiState = createUiState(newProfile(), { ...DEFAULT_SETTINGS });
+  const profileSaver = createSaver<Profile>(ai.store, PROFILE_KEY);
+  const settingsSaver = createSaver<Settings>(ai.store, SETTINGS_KEY);
+  const nemesis = new NemesisMemory(ai);
+
+  let markReady: () => void = () => undefined;
+  /** Services, campaigns and profile are in place. */
+  const ready = new Promise<void>((r) => { markReady = r; });
+  let isReady = false;
+
+  let engine!: RenderEngine;
+  let audio!: AudioApi;
+  let services!: Services;
+  let narrator!: Narrator;
+
+  let session: MissionSession | null = null;
+  let sessionOver = false;
+  let backdrop: Backdrop | null = null;
+  let lastLaunch: MissionLaunch | null = null;
+  /** Bumped whenever the player leaves for somewhere else; slow work started before it is thrown away. */
+  let flow = 0;
+  let launching = false;
+  let vistaMap: MapDef | null = null;
+
+  const live = (): boolean => session !== null && !sessionOver;
+  const uiSound = (id: string): void => audio?.sfx(UI_SFX[id] ?? 'ui_click');
+  const core = (): CampaignDef | undefined => state.campaigns.peek().find((c) => c.origin === 'core');
+  const setProfile = (p: Profile): void => { state.profile.value = p; profileSaver.save(p); };
+
+  // ─────────────────────────────────────────────── the stage: one world at a time
+  let stage: Promise<void> = Promise.resolve();
+  /** Scene work runs strictly one after the other, so two worlds never exist at once. */
+  function onStage(work: () => Promise<void>): Promise<void> {
+    stage = stage.then(work).catch((e) => console.error('[app] scene change failed', e));
+    return stage;
+  }
+
+  function clearStage(): void {
+    for (const thing of [session, backdrop]) {
+      try { thing?.dispose(); } catch (e) { console.error('[app] dispose failed', e); }
+    }
+    session = null;
+    backdrop = null;
+  }
+
+  /** Let the renderer draw n frames (shaders compile behind the cover); gives up after `ms`, e.g. in a hidden tab. */
+  const frames = (n: number, ms: number): Promise<void> => withTimeout(new Promise<void>((resolve) => {
+    let left = n;
+    const off = engine.onUpdate(() => { if (--left <= 0) { off(); resolve(); } });
+    setTimeout(off, ms + 50);
+  }), ms, undefined);
+
+  /** Bring up the vista for the current chapter, unless it is already there. */
+  function showVista(): Promise<void> {
+    const map = nextOpenMission(core(), state.profile.peek())?.map ?? null;
+    if (!isReady || (!session && map === vistaMap)) return stage;
+    vistaMap = map;
+    const my = flow;
+    return onStage(async () => {
+      if (my !== flow || map !== vistaMap) return;
+      await curtain.close();
+      if (my !== flow) return;
+      clearStage();
+      if (!map || params.vista === 'none') return;
+      const q = state.settings.peek().quality;
+      const made = await createBackdrop(services, map, { battle: params.vista === 'battle' && (q === 'high' || q === 'ultra') });
+      if (my !== flow) { made.dispose(); return; }
+      backdrop = made;
+      made.setOffset(state.screen.peek() === 'title' ? 1 : 0);
+      audio.music.setBiome(map.biome);
+      await frames(5, 5000);
+      if (my === flow) curtain.open();
+    });
+  }
+
+  // ─────────────────────────────────────────────── navigation
+  function setScreen(screen: Screen): void {
+    if (screen !== state.screen.peek()) narrator?.stop();
+    state.screen.value = screen;
+    backdrop?.setOffset(screen === 'title' || screen === 'boot' ? 1 : 0);
+    if (engine) engine.cameraRig.setEnabled(screen === 'mission');
+  }
+
+  /** Go to a menu screen. Ends a mission or a launch in progress. */
+  function goMenu(screen: Screen): void {
+    if (live()) session?.quit();
+    if (session || launching) {
+      flow++;
+      launching = false;
+      sessionOver = true;
+      vistaMap = null;
+    }
+    state.pauseMenu.value = false;
+    setScreen(screen);
+    if (!isReady) return;
+    audio.music.setState(screen === 'briefing' ? 'briefing' : 'menu');
+    audio.music.setThreat(0);
+    if (screen !== 'briefing') narrator.stopPrewarm();
+    void showVista();
+  }
+
+  function goto(screen: Screen): void {
+    void audio?.resume().catch(() => undefined); // usually called from a click or key: the moment audio may start
+    if (screen === 'mission') {
+      if (live()) setScreen('mission');
+      else goMenu('title');
+      return;
+    }
+    if (live() && OVER_MISSION.includes(screen)) { setScreen(screen); return; }
+    if (screen === 'loading' || (screen === 'briefing' && !state.briefing.peek()) || (screen === 'debrief' && !state.debrief.peek())) {
+      goMenu('title');
+      return;
+    }
+    goMenu(screen);
+  }
+
+  function openBriefing(missionId: string, difficulty: DifficultyId): void {
+    const ref = findMission(state.campaigns.peek(), missionId);
+    if (!ref || !isUnlocked(ref, state.profile.peek())) { uiSound('error'); return; }
+    state.briefing.value = briefingFor(ref, difficulty, state.profile.peek());
+    goMenu('briefing');
+    narrator?.prewarm(ref.mission.briefing);
+  }
+
+  // ─────────────────────────────────────────────── launching
+  async function launch(req: LaunchRequest): Promise<void> {
+    const my = ++flow;
+    if (live()) session?.quit();
+    sessionOver = true;
+    launching = true;
+    vistaMap = null;
+    const feed = createLoadingFeed(state.loading, { title: req.title, subtitle: req.subtitle, biome: req.biome });
+    batch(() => {
+      state.pauseMenu.value = false;
+      setScreen('loading');
+    });
+    const started = performance.now();
+    let settled = false;
+    const fail = async (e: unknown): Promise<void> => {
+      if (settled) return;
+      settled = true;
+      console.error('[app] launch failed', e);
+      if (my !== flow) { feed.stop(); return; }
+      flow++; // whatever is still being built is no longer wanted
+      const now = flow;
+      uiSound('error');
+      feed.set({ title: 'Deployment aborted', subtitle: 'The station could not be reached. Returning to command.' });
+      await wait(3000);
+      feed.stop();
+      if (now === flow) goMenu(req.back);
+    };
+    const timer = setTimeout(() => void fail(new Error('timed out')), LAUNCH_TIMEOUT_MS);
+    try {
+      await ready;
+      void audio.resume().catch(() => undefined);
+      audio.music.setState('briefing');
+      narrator.stopPrewarm();
+      const resolving = Promise.resolve(req.resolve(feed));
+      resolving.catch(() => undefined); // reported when awaited below
+      const modules = await loadModules();
+      const def = await resolving;
+      if (my !== flow) return;
+      if (params.speed !== 1) def.startSpeed = params.speed;
+      feed.set({ title: def.mission.name, biome: def.mission.map.biome });
+      feed.progress(req.share);
+
+      let broken: unknown = null;
+      await onStage(async () => {
+        if (my !== flow) return;
+        await curtain.close();
+        clearStage();
+        engine.postfx.setDof(GAME_DOF);
+        try {
+          const made = await createMissionSession(services, def, {
+            modules,
+            onProgress: (text, f) => {
+              if (my !== flow) return;
+              feed.set({ subtitle: text });
+              feed.progress(req.share + (0.98 - req.share) * f);
+            },
+          });
+          if (my !== flow) { made.dispose(); return; }
+          session = made;
+          sessionOver = false;
+          void made.finished.then((o) => onFinished(made, def, o));
+        } catch (e) {
+          broken = e;
+        }
+      });
+      if (my !== flow) return;
+      if (broken || !session) throw broken ?? new Error('no session');
+      lastLaunch = def;
+      engine.cameraRig.setEnabled(false);
+      await Promise.all([
+        frames(8, 12_000),
+        withTimeout(audio.whenReady(), 4000, undefined),
+        feed.drained(6000),
+        wait(MIN_LOADING_MS - (performance.now() - started)),
+      ]);
+      if (my !== flow) return;
+      settled = true;
+      feed.progress(1);
+      launching = false;
+      batch(() => setScreen('mission'));
+      curtain.open(1100);
+    } catch (e) {
+      await fail(e);
+    } finally {
+      clearTimeout(timer);
+      if (settled || my !== flow) feed.stop();
+    }
+  }
+
+  function startMission(missionId: string, difficulty: DifficultyId): void {
+    const ref = findMission(state.campaigns.peek(), missionId);
+    if (!ref || !isUnlocked(ref, state.profile.peek())) { uiSound('error'); return; }
+    void launch(missionRequest(ref, difficulty));
+  }
+
+  function missionLaunch(ref: NonNullable<ReturnType<typeof findMission>>, difficulty: DifficultyId): MissionLaunch {
+    const { campaign, mission } = ref;
+    return {
+      mission, difficulty, mode: campaign.origin === 'core' ? 'campaign' : 'expansion', campaignId: campaign.id,
+      seed: params.seed ?? randomSeed(), mutators: [...(mission.mutators ?? [])], waveCount: mission.waves.length,
+    };
+  }
+
+  function missionRequest(ref: NonNullable<ReturnType<typeof findMission>>, difficulty: DifficultyId): LaunchRequest {
+    const { campaign, mission } = ref;
+    return {
+      title: mission.name, subtitle: mission.subtitle ?? campaign.name, biome: mission.map.biome, share: 0.03,
+      back: campaign.origin === 'core' ? 'campaign' : 'expansions',
+      resolve: () => missionLaunch(ref, difficulty),
+    };
+  }
+
+  function startSkirmish(cfg: SkirmishConfig): void {
+    const atlas = cfg.mapSource === 'atlas';
+    void launch({
+      title: atlas ? 'Uncharted' : 'Skirmish', subtitle: atlas ? 'ATLAS is charting a new world' : 'Reading the survey',
+      biome: cfg.biome === 'random' ? undefined : cfg.biome, share: atlas ? 0.35 : 0.03, back: 'skirmish',
+      async resolve(feed) {
+        const t0 = performance.now();
+        const creep = atlas ? setInterval(() => feed.progress(0.33 * (1 - Math.exp(-(performance.now() - t0) / 7000))), 400) : undefined;
+        try {
+          return await resolveSkirmish(cfg, state.profile.peek(), ai, atlas ? feed.say : undefined);
+        } finally {
+          clearInterval(creep);
+        }
+      },
+    });
+  }
+
+  function restartMission(): void {
+    const def = lastLaunch;
+    if (!def) { goMenu('title'); return; }
+    void launch({
+      title: def.mission.name, subtitle: 'Resetting the field', biome: def.mission.map.biome, share: 0.03, back: 'title',
+      resolve: () => ({ ...def, seed: params.seed ?? randomSeed() }), // same ground, new dice
+    });
+  }
+
+  function onFinished(s: MissionSession, def: MissionLaunch, outcome: MissionOutcome): void {
+    if (s !== session) return;
+    sessionOver = true;
+    const before = state.profile.peek();
+    try {
+      setProfile(applyOutcome(before, def, outcome));
+    } catch (e) {
+      console.error('[app] the result could not be recorded', e);
+    }
+    void refreshNemesis();
+    if (outcome.reason === 'quit') {
+      if (state.screen.peek() === 'mission') goMenu('title');
+      return;
+    }
+    showDebrief(outcome);
+  }
+
+  function showDebrief(outcome: MissionOutcome): void {
+    batch(() => {
+      state.debrief.value = finalDebrief(outcome.debrief, state.profile.peek());
+      state.pauseMenu.value = false;
+      setScreen('debrief');
+    });
+    narrator.prewarm(outcome.debrief.lines);
+  }
+
+  function nextMission(): void {
+    const d = state.debrief.peek();
+    if (d?.nextMissionId) openBriefing(d.nextMissionId, d.result.difficulty);
+    else goMenu(lastLaunch?.mode === 'expansion' ? 'expansions' : 'campaign');
+  }
+
+  // ─────────────────────────────────────────────── meta
+  async function refreshNemesis(): Promise<void> {
+    // a fresh reader: missions write through their own instance
+    const memory = new NemesisMemory(ai);
+    await memory.load();
+    state.nemesis.value = memory.all().slice(0, NEMESIS_LINES).map((m) => m.text);
+  }
+
+  let qualityTimer: ReturnType<typeof setTimeout> | undefined;
+  function applySettings(s: Settings, prev: Settings | null): void {
+    audio.setVolumes({ master: document.hidden ? 0 : s.volumeMaster, sfx: s.volumeSfx, music: s.volumeMusic, voice: s.volumeVoice });
+    engine.rig.shakeScale = s.cameraShake;
+    engine.cameraRig.setEdgePan(s.cameraEdgePan);
+    narrator.setVoices(s.aiVoices);
+    if (prev && (prev.quality !== s.quality || prev.resolutionScale !== s.resolutionScale)) {
+      // sliders report every step, and each change rebuilds the render targets
+      clearTimeout(qualityTimer);
+      qualityTimer = setTimeout(() => {
+        const now = state.settings.peek();
+        engine.setQuality(now.quality, now.resolutionScale);
+      }, 200);
+    }
+  }
+
+  function updateSettings(patch: Partial<Settings>): void {
+    const prev = state.settings.peek();
+    const next = sanitizeSettings({ ...prev, ...patch });
+    state.settings.value = next;
+    settingsSaver.save(next);
+    if (isReady) applySettings(next, prev);
+  }
+
+  function resetProfile(): void {
+    setProfile(newProfile());
+    state.nemesis.value = [];
+    void nemesis.clear().catch(() => undefined);
+    if (!live()) void showVista();
+  }
+
+  async function generateExpansion(prompt: string): Promise<void> {
+    const wish = prompt.trim();
+    if (!wish || state.expansion.peek().status === 'writing') return;
+    state.expansion.value = { status: 'writing', progress: 0, log: [], error: null };
+    // The Expansions screen may also follow `loading`; leave that alone while a mission is using it.
+    const mirror = (): void => {
+      if (launching || state.screen.peek() === 'loading') return;
+      const e = state.expansion.peek();
+      state.loading.value = { ...state.loading.peek(), title: 'New expansion', subtitle: 'ATLAS is writing', progress: e.status === 'writing' ? Math.min(e.progress, 0.99) : 1, log: e.log };
+    };
+    const patch = (p: Partial<ReturnType<typeof state.expansion.peek>>): void => {
+      state.expansion.value = { ...state.expansion.peek(), ...p };
+      mirror();
+    };
+    mirror();
+    try {
+      await ready;
+      const made = await createExpansion(ai, wish, {
+        onLog: (line) => patch({ log: [...state.expansion.peek().log, line] }),
+        onProgress: (f) => { if (f > state.expansion.peek().progress) patch({ progress: f }); },
+      });
+      state.campaigns.value = [...state.campaigns.peek().filter((c) => c.id !== made.id), made];
+      if (!(await saveExpansion(ai, made))) console.warn('[app] the expansion could not be saved; it is available until the page closes');
+      patch({ ...IDLE_EXPANSION, progress: 1 });
+    } catch (e) {
+      console.error('[app] expansion failed', e);
+      patch({ status: 'failed', error: 'ATLAS lost the thread. Try again, or ask for something else.' });
+    }
+  }
+
+  // ─────────────────────────────────────────────── the bridge
+  /** In-mission commands go to the running session; modules may replace its methods, so look them up on every call. */
+  function toSession<K extends keyof MissionCommands>(name: K): MissionCommands[K] {
+    return ((...args: unknown[]) => {
+      if (live()) (session?.commands[name] as ((...a: unknown[]) => void) | undefined)?.(...args);
+    }) as MissionCommands[K];
+  }
+  const commands: UiCommands = {
+    goto, openBriefing, startMission, startSkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
+    generateExpansion: (prompt) => void generateExpansion(prompt),
+    quitToMenu: () => goMenu('title'),
+    buyTech(id) {
+      const p = buyTech(state.profile.peek(), id);
+      if (p) setProfile(p);
+      else uiSound('error');
+    },
+    speakLine: (line, index) => narrator?.speak(line, index),
+    stopVoice: () => narrator?.stop(),
+    selectBuild: toSession('selectBuild'), upgradeSelected: toSession('upgradeSelected'), sellSelected: toSession('sellSelected'),
+    setTargeting: toSession('setTargeting'), deselect: toSession('deselect'), aimAbility: toSession('aimAbility'),
+    setSpeed: toSession('setSpeed'), togglePause: toSession('togglePause'), setPauseMenu: toSession('setPauseMenu'),
+    callNextWave: toSession('callNextWave'), rewindCheckpoint: toSession('rewindCheckpoint'), askAdvisor: toSession('askAdvisor'),
+    talk: toSession('talk'), focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'),
+  };
+  const bridge: UiBridge = { state, commands };
+  if (params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = params.mission || params.skirmish ? 'loading' : 'title';
+  mountUi(uiRoot, bridge);
+
+  // ─────────────────────────────────────────────── services
+  const loadingProfile = ai.store.get<unknown>(PROFILE_KEY).catch(() => null);
+  const loadingSettings = ai.store.get<unknown>(SETTINGS_KEY).catch(() => null);
+  const authored = loadAuthored();
+  state.settings.value = sanitizeSettings(await withTimeout(loadingSettings, 2500, null));
+
+  const s0 = state.settings.peek();
+  try {
+    engine = createEngine(canvas, { quality: s0.quality, resolutionScale: s0.resolutionScale });
+  } catch (e) {
+    console.error('[app] no renderer', e);
+    showNotice('No display link', 'Ember Vigil needs WebGL 2 with hardware acceleration. Turn it on in the browser settings, then reload.');
+    window.__ready = true;
+    return;
+  }
+  const inMenus = (): boolean => session === null;
+  const materials = createMaterialLibrary();
+  const assets = createAssetStore(materials);
+  const vfx = createVfx(calmEngine(engine, inMenus));
+  try {
+    audio = createAudio();
+  } catch (e) {
+    console.warn('[app] no audio', e);
+    audio = silentAudio();
+  }
+  narrator = createNarrator(ai, audio, state, s0.aiVoices);
+  services = {
+    engine, materials, assets, vfx, audio, ai, ui: state,
+    settings: () => state.settings.peek(), profile: () => state.profile.peek(), uiSound,
+  };
+  applySettings(s0, null);
+
+  const hear = menuListener(engine, audio);
+  engine.onUpdate((dt, elapsed) => {
+    materials.update(dt);
+    if (session) return; // the session drives vfx, the listener and the voice level
+    backdrop?.update(dt, elapsed); // without a world there is nothing to animate, and vfx must rest while one is being built
+    hear();
+    const level = audio.voice.level();
+    if (Math.abs(level - state.voiceLevel.peek()) > 0.002) state.voiceLevel.value = level;
+  });
+  engine.start();
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (live()) session?.commands.setPauseMenu(true);
+    engine.stop();
+    profileSaver.flush();
+    settingsSaver.flush();
+    showNotice('Display link lost', 'The graphics driver dropped the connection. Your profile is safe; a battle in progress is not. Reload to continue.');
+  });
+  document.addEventListener('visibilitychange', () => {
+    const hidden = document.hidden;
+    if (hidden && !params.background && live() && state.screen.peek() === 'mission') session?.commands.setPauseMenu(true);
+    if (hidden) { profileSaver.flush(); settingsSaver.flush(); }
+    applySettings(state.settings.peek(), state.settings.peek());
+  });
+  window.addEventListener('pagehide', () => { profileSaver.flush(); settingsSaver.flush(); });
+
+  // ─────────────────────────────────────────────── data
+  state.campaigns.value = [buildCoreCampaign(await authored)];
+  let profile = sanitizeProfile(await loadingProfile);
+  if (params.unlockAll) {
+    const ids = core()?.missions.map((m) => m.id) ?? [];
+    profile = sanitizeProfile({ ...profile, completedMissions: ids.slice(0, -1), unlockedTowers: [...TOWER_KINDS], unlockedAbilities: [...ABILITY_KINDS], insight: 60 });
+  }
+  state.profile.value = profile;
+  void refreshNemesis().catch(() => undefined);
+  void loadExpansions(ai).then((list) => {
+    if (list.length) state.campaigns.value = [...state.campaigns.peek(), ...list.filter((c) => !findCampaign(c.id))];
+  }, (e) => console.warn('[app] expansions could not be listed', e));
+  const findCampaign = (id: string): boolean => state.campaigns.peek().some((c) => c.id === id);
+
+  void (async () => {
+    for (let first = true; ; first = false) {
+      if (!document.hidden || first) {
+        try { state.ai.value = await ai.status(!first); } catch { /* never throws; keep polling regardless */ }
+      }
+      await wait(state.ai.peek().llm ? POLL_ONLINE_MS : POLL_OFFLINE_MS);
+    }
+  })();
+
+  isReady = true;
+  markReady();
+  window.__app = {
+    services, bridge, state, params, commands,
+    get session() { return session; },
+    get backdrop() { return backdrop; },
+    /** Show the debrief of a mission as if it had just been played; the profile is not touched. */
+    rehearse(missionId: string, won = true) {
+      const ref = findMission(state.campaigns.peek(), missionId);
+      if (!ref) return false;
+      lastLaunch = missionLaunch(ref, params.difficulty);
+      const outcome = rehearse(lastLaunch, won, state.profile.peek(), state.campaigns.peek());
+      goMenu('title');
+      showDebrief(outcome);
+      return true;
+    },
+  };
+
+  // ─────────────────────────────────────────────── first screen
+  const quick = params.mission ? findMission(state.campaigns.peek(), params.mission) : null;
+  if (quick) {
+    await launch(missionRequest(quick, params.difficulty)); // a direct link skips the unlock rules
+  } else if (params.skirmish) {
+    startSkirmish(params.skirmish);
+    await untilMission();
+  } else {
+    if (params.mission) console.warn(`[app] unknown mission ${params.mission}`);
+    const want = params.screen;
+    if (want === 'briefing') openBriefing(nextOpenMission(core(), profile)?.id ?? 'c1m1', params.difficulty);
+    else if (want === 'debrief') (window.__app.rehearse as (id: string, won: boolean) => void)(nextOpenMission(core(), profile)?.id ?? 'c1m1', params.won);
+    else if (state.screen.peek() !== 'boot') goMenu(want ?? 'title');
+    await showVista();
+  }
+  window.__ready = true;
+
+  async function untilMission(): Promise<void> {
+    while (launching) await wait(100);
+  }
+}

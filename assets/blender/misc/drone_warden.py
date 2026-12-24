@@ -118,17 +118,20 @@ def nacelle(x, y):
     xform(arm, rot=(0, 0, M_ang), loc=(ax - hx * 0.05, ay - hy * 0.05, FAN_Z - 0.012))
     S.append(arm)
     S.append(pipe([(ax, ay, FAN_Z - 0.055), (ax + hx * L * 0.6, ay + hy * L * 0.6, FAN_Z - 0.066), (x - hx * R_IN, y - hy * R_IN, FAN_Z - 0.050)], 0.009, segs=6, curve=True, samples=3, mat='rubber'))
-    # skid leg from the duct down to the pad: faired oleo strut, shock sleeve, rubber shoe
-    a = math.radians(out)
+    # skid leg: faired oleo strut raked outwards from the arm root, shock sleeve, rubber shoe (stance fits the bay's pad)
     G = -0.30 + DROP                                        # the pad, before the final shift
-    lx, ly = x + math.cos(a) * (R_OUT - 0.022), y + math.sin(a) * (R_OUT - 0.022)
-    leg = [tapered_box((0.034, 0.074, 0.115), top=(1.25, 1.35), bevel=0.007, segs=1, loc=(0, 0, FAN_Z - 0.095), mat='hull_secondary'),
-           armor_plate(cut_rect_points(0.056, 0.085, 0.012), 0.009, 0.004, segs=1, axis=(1, 0, 0.0), spin=0, loc=(0.017, 0, FAN_Z - 0.103), mat='hull_primary'),
-           cylinder(0.0145, between=((0, 0, FAN_Z - 0.13), (0, 0, G + 0.02)), segs=10, mat='metal_bare'),
-           lathe([(0.0145, 0.052), (0.021, 0.050), (0.021, 0.022), (0.0145, 0.018)], 10, cap=False, loc=(0, 0, G), mat='metal_dark'),
-           rounded_box((0.046, 0.135, 0.022), 0.020, segs=3, bevel=0.005, bevel_segs=1, loc=(0, 0, G + 0.011), mat='rubber'),
-           box((0.020, 0.10, 0.012), bevel=0.003, segs=1, loc=(0, 0, G + 0.026), mat='hull_accent')]
-    S.append(place(leg, rot=(0, 0, out), loc=(lx, ly, 0)))
+    r0, r1 = 0.275, 0.365                                   # hip / foot distance from the drone's axis
+    zt, zb = FAN_Z - 0.030, G + 0.030
+    rk = lambda z: r0 + (r1 - r0) * (zt - z) / (zt - zb)     # noqa: E731
+    ln = math.hypot(r1 - r0, zt - zb)
+    ax_ = (-(r1 - r0) / ln, 0, (zt - zb) / ln)
+    leg = [tapered_box((0.036, 0.074, 0.115), top=(1.25, 1.45), bevel=0.007, segs=1, axis=ax_, loc=(rk(zt - 0.055), 0, zt - 0.055), mat='hull_secondary'),
+           armor_plate(cut_rect_points(0.056, 0.080, 0.012), 0.009, 0.004, segs=1, axis=(ax_[2], 0, -ax_[0]), loc=(rk(zt - 0.062) + 0.019, 0, zt - 0.062), mat='hull_primary'),
+           cylinder(0.0145, between=((rk(zt - 0.09), 0, zt - 0.09), (r1, 0, zb - 0.010)), segs=10, mat='metal_bare'),
+           lathe([(0.0145, 0.030), (0.021, 0.028), (0.021, 0.0), (0.0145, -0.004)], 10, cap=False, axis=ax_, loc=(rk(zb), 0, zb), mat='metal_dark'),
+           rounded_box((0.046, 0.135, 0.022), 0.020, segs=3, bevel=0.005, bevel_segs=1, loc=(r1, 0, G + 0.011), mat='rubber'),
+           box((0.020, 0.10, 0.012), bevel=0.003, segs=1, loc=(r1, 0, G + 0.026), mat='hull_accent')]
+    S.append(place(leg, rot=(0, 0, out)))
     return S
 
 
