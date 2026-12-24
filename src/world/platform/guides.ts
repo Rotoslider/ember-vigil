@@ -15,7 +15,7 @@ const LIFT = 0.05;
 /** Half width of the ribbon in a one-cell lane; wide lanes get slightly larger chevrons. */
 const HALF_W = 0.85;
 /** Brightness of the chevrons when nobody is placing a tower. */
-const QUIET = 0.5;
+const QUIET = 0.72; // a first-time player must see the route at the default zoom without placing a tower
 
 const VERT = /* glsl */ `
 attribute vec2 aUv;

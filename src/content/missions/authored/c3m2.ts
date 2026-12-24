@@ -233,7 +233,6 @@ export const waves: WavePlan[] = [
     index: 11, source: 'script',
     intent: 'Gliders on both lanes, plate beneath them.',
     groups: [
-      { kind: 'wisp', count: 24, interval: 0.12, delay: 24, entrance: 'air1', elite: true },
       { kind: 'manta', count: 3, interval: 0.9, delay: 3, entrance: 'air1', maxDifficulty: 'recruit' },
       { kind: 'manta', count: 6, interval: 0.9, delay: 3, entrance: 'air1', minDifficulty: 'warden' },
       { kind: 'manta', count: 3, interval: 0.9, delay: 14, entrance: 'air2', maxDifficulty: 'recruit' },
