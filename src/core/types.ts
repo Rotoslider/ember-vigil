@@ -308,6 +308,10 @@ export interface WaveContext {
   /** Separate small budget for stratagems. */
   stratagemBudget: number;
   allowedEnemies: EnemyKind[];
+  /** Kinds the mission's authored waves have brought up to and including this wave. When set, a director picks
+   *  from these only, whatever their unlock tier (filled by missionContext() in src/director). */
+  roster?: EnemyKind[];
+  /** Already without MissionDef.bannedStratagems when it comes from missionContext(). */
   allowedStratagems: StratagemKind[];
   /** pathLength is in CELLS (ground route entrance → Hearth). */
   entrances: { id: string; pathLength: number; x: number; z: number }[];

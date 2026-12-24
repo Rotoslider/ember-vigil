@@ -8,13 +8,67 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 from lib import *
+import lib.pipeline as _pipeline
 
 TAU = 2 * math.pi
 mat_of = mat          # the lib's material getter (several builders take a `mat=` name)
+
+
+def paint(o, dirt=0.0, ao=1.0):
+    """Remember a look-dev bias for the baked masks: ``dirt`` = minimum cavity-dirt (B), ``ao`` = AO (R) multiplier.
+    Numbers or functions of the vertex position.  Applied right after the bake (see ``_bake``)."""
+    for q in aslist(o):
+        me = q.data
+        for key, val in (('pw_dirt', dirt), ('pw_ao', ao)):
+            at = me.attributes.get(key) or me.attributes.new(key, 'FLOAT', 'POINT')
+            for v in me.vertices:
+                x = val(v.co) if callable(val) else val
+                at.data[v.index].value = x if key == 'pw_dirt' else 1.0 - x      # joined meshes default to 0 = no change
+    return o
+
+
+_lib_bake = _pipeline.bake_vertex_colors
+
+
+def _bake(objs, **kw):
+    """lib bake + ``paint`` biases; soil contact below z = 0 stays dark instead of being 'repaired' to white."""
+    _lib_bake(objs, **kw)
+    for o in objs:
+        me = o.data
+        col = me.color_attributes['Col']
+        n = len(me.loops)
+        c = np.empty(n * 4, dtype=np.float32)
+        col.data.foreach_get('color', c)
+        c = c.reshape(-1, 4)
+        vi = np.empty(n, dtype=np.int32)
+        me.loops.foreach_get('vertex_index', vi)
+        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get('co', co)
+        z = co.reshape(-1, 3)[vi, 2]
+        for key in ('pw_dirt', 'pw_ao'):
+            at = me.attributes.get(key)
+            if at is None:
+                continue
+            a = np.empty(len(me.vertices), dtype=np.float32)
+            at.data.foreach_get('value', a)
+            if key == 'pw_dirt':
+                c[:, 2] = np.maximum(c[:, 2], a[vi])
+            else:
+                c[:, 0] *= 1.0 - a[vi]
+            me.attributes.remove(at)
+            col = me.color_attributes['Col']
+        under = z < -0.02
+        c[under, 0] = np.minimum(c[under, 0], 0.4)
+        col.data.foreach_set('color', c.reshape(-1))
+        me.update()
+
+
+_pipeline.bake_vertex_colors = _bake
 
 
 def sstep(a, b, x):
@@ -264,7 +318,7 @@ def trunk(points, radius, ribs=8, rib=0.14, twist=60, segs=32, rings=26, seed=0,
 
 
 def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, pleats=22, pleat=0.018, spots=34, gills=30,
-        top='foliage_b', under='bio_glow', spot='bio_glow', thick=0.1, spot_r=(0.045, 0.12), bell=1.0, tendrils=8, tendril_len=(0.6, 1.6),
+        top='foliage_b', crown='bark', margin=0.8, under='bio_glow', spot='bio_glow', thick=0.1, spot_r=(0.045, 0.12), bell=1.0, tendrils=8, tendril_len=(0.6, 1.6),
         stem_r=0.2, collar=True, kick=0.0, umbo=0.0, rim='bio_glow', lean=False):
     """Glow cap: pleated, lobed dome with a rolled lip; radial gill blades below; raised luminous spots;
     hanging glow strands.  Returns a list of parts in world space; ``center`` = point where the stem meets the cap."""
@@ -309,12 +363,23 @@ def cap(center, axis, R, H, seed=0, segs=44, lobes=5, lobe=0.07, droop=0.25, ple
     dome['_smooth'] = 75.0
     shade(dome, 75)
     assign(dome, top)
+    if crown:                       # dark leathery skin; a ragged translucent margin shows along the pleats
+        dome.data.materials.append(mat_of(crown))
+        for f in dome.data.polygons:
+            j = 0 if f.index < segs else 1 + (f.index - segs) // segs
+            k = f.index % segs
+            u = us[min(j, len(us) - 1)]
+            a = TAU * (k + 0.5) / segs
+            if u < margin - 0.16 * max(0, math.cos(pleats * a)) - 0.12 * math.sin(a * 3 + ph):
+                f.material_index = 1
+        paint(dome, dirt=1.0, ao=0.6)
     if rim:
+        slot = len(dome.data.materials)
         k0 = segs + (len(us) - 2) * segs
         dome.data.materials.append(mat_of(rim))
         for f in dome.data.polygons:
             if f.index >= k0:
-                f.material_index = 1
+                f.material_index = slot
     out = [dome]
 
     # underside: gill blades as one zig-zag skin (glowing), from lip to stem

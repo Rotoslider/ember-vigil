@@ -151,7 +151,7 @@ def basalt(v):
         vv.co.y = vv.co.y * k + (0.008 * z * z if v == 'c' else 0.004 * z * z)
     P = [o]
     if v == 'a':
-        P += [fallen(.36, 1.5, (2.9, -2.0, 0), 25, 5), fallen(.32, 0.9, (-2.6, -2.3, 0), -60, 6, -8)]
+        P += [fallen(.36, 1.5, (2.45, -1.95, 0), 25, 5), fallen(.32, 0.9, (-2.5, -2.0, 0), -60, 6, -8)]
         P += boulders(7, (2.9, 3.9), (0.25, 0.55), 3, 'basalt', 50)
     elif v == 'b':
         P += [fallen(.36, 2.1, (2.3, -2.4, 0), 40, 8, 6), fallen(.34, 1.1, (-2.9, -1.3, 0), 100, 9)]
@@ -189,17 +189,17 @@ def vent():
         d = d - 0.10 * out * (1 - np.abs(noise3(np.cos(a) * 3.4, np.sin(a) * 3.4, q * 0.35, seed + 4)) * 2.2) * sstep(3.9, 2.0, q)
         # glowing fissures: radial cracks and one open spill channel
         c1, c2, cid = voronoi(np.cos(a) * 2.6 + 0.2 * noise3(x * 1.4, y * 1.4, z, seed + 5), np.sin(a) * 2.6, q * 0.42, seed + 7, 0.95)
-        crack = 0.85 * (1 - sstep(0.012, 0.062, c2 - c1)) * sstep(1.0, 1.4, q) * sstep(3.5, 2.3, q + 0.8 * noise3(x * .9, y * .9, 0 * x, seed + 9))
+        crack = (1 - sstep(0.025, 0.10, c2 - c1)) * sstep(1.0, 1.4, q) * sstep(3.5, 2.3, q + 0.8 * noise3(x * .9, y * .9, 0 * x, seed + 9))
         da = np.abs(np.angle(np.exp(1j * (a - (-1.15 + 0.20 * np.sin(q * 2.7))))))
-        spill = (1 - sstep(0.12, 0.24, da * q / (0.75 + 0.30 * q))) * sstep(0.5, 0.8, q) * sstep(4.2, 3.5, q)
-        levee = np.exp(-((da * q / (0.75 + 0.30 * q) - 0.36) / 0.10) ** 2) * sstep(1.2, 1.6, q) * sstep(4.0, 3.0, q)
+        spill = (1 - sstep(0.17, 0.32, da * q / (0.75 + 0.30 * q))) * sstep(0.5, 0.8, q) * sstep(4.2, 3.5, q)
+        levee = np.exp(-((da * q / (0.75 + 0.30 * q) - 0.40) / 0.10) ** 2) * sstep(1.2, 1.6, q) * sstep(4.0, 3.0, q)
         d = d + 0.34 * np.maximum(crack, spill) - 0.10 * levee
         return d + 0.05 * fbm(x * 2.2, y * 2.2, z * 2.2, seed + 12, 2)
 
     def lava_d(x, y, z):
         q = np.sqrt(x * x + y * y)
-        pool = np.maximum(z - (1.62 + 0.03 * noise3(x * 2, y * 2, z, 4)), q - 1.15)
-        skin = cone_d(x, y, z) + 0.16 + 0.03 * noise3(x * 1.7, y * 1.7, z * 1.7, seed + 20) + 2.0 * (1 - sstep(3.9, 3.3, q))
+        pool = np.maximum(z - (1.74 + 0.03 * noise3(x * 2, y * 2, z, 4)), q - 1.3)
+        skin = cone_d(x, y, z) + 0.13 + 0.03 * noise3(x * 1.7, y * 1.7, z * 1.7, seed + 20) + 2.0 * (1 - sstep(3.9, 3.3, q))
         return np.minimum(pool, skin)
     lo, hi = (-4.3, -4.3, GROUND), (4.3, 4.3, 3.3)
     rockm = sculpt(lo, hi, 0.05, cone_d, rock_d, band=0.6, tris=5200, mat='basalt', angle=60, name='vent')
@@ -225,8 +225,8 @@ def slag():
     def crust(x, y, z, d):
         wx, wy = x + 0.16 * noise3(x * 1.8, y * 1.8, z * 1.8, seed), y + 0.16 * noise3(x * 1.8 + 7, y * 1.8, z * 1.8, seed + 1)
         f1, f2, rid = voronoi(wx * 1.35, wy * 1.35, z * 1.35, seed + 2, 0.95)
-        hot = sstep(-0.05, 0.40, noise3(x * 0.8, y * 0.8, z * 0.8, seed + 3))          # seams only glow open in places
-        seam = 1 - sstep(0.015, 0.095, f2 - f1)
+        hot = sstep(-0.28, 0.20, noise3(x * 0.8, y * 0.8, z * 0.8, seed + 3))          # seams only glow open in places
+        seam = 1 - sstep(0.03, 0.125, f2 - f1)
         d = d + seam * (0.10 + 0.26 * hot) - (rid - 0.5) * 0.15
         # clinker: frothy, ropy skin on every plate
         g1, _, _ = voronoi(x * 4.6, y * 4.6, z * 4.6, seed + 5)
@@ -234,7 +234,7 @@ def slag():
         return d - 0.35 * np.exp(-np.maximum(z - GROUND, 0) / 0.22) * (0.4 + noise3(x * 1.4, y * 1.4, 0 * x, seed + 8))
     lo, hi = (-2.9, -2.6, GROUND), (2.9, 2.6, 2.2)
     o = sculpt(lo, hi, 0.04, heap, crust, band=0.5, tris=3600, mat='basalt', angle=55, name='slag')
-    lava = sculpt(lo, hi, 0.075, lambda x, y, z: heap(x, y, z) + 0.215 + 0.02 * noise3(x * 2, y * 2, z * 2, 5), tris=500, crumbs=0.0, mat='lava_glow', angle=180, name='lava', relax=1)
+    lava = sculpt(lo, hi, 0.075, lambda x, y, z: heap(x, y, z) + 0.165 + 0.02 * noise3(x * 2, y * 2, z * 2, 5) + 0.6 * sstep(0.25, -0.1, z), tris=500, crumbs=0.0, mat='lava_glow', angle=180, name='lava', relax=1)
     part('slag', [o] + boulders(8, (2.1, 2.9), (0.18, 0.45), 31, 'basalt', 50), parent=r)
     part('glow_lava', lava, parent=r)
     return r
@@ -305,7 +305,7 @@ def shard(v):
     def mound(x, y, z):
         q = np.sqrt((x / (1.35 if v == 'a' else 1.75)) ** 2 + (y / 1.2) ** 2)
         return (z - 0.42 * (1 - q * q) - 0.12 * noise3(x * 1.8, y * 1.8, z, 5)) * .8
-    foot = sculpt((-2.1, -1.7, -.3), (2.1, 1.7, .9), .05, mound, lambda x, y, z, d: d - .16 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[2] - .5) + .10 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[0] - .4), tris=420, mat='basalt', angle=30, name='foot')
+    foot = sculpt((-2.1, -1.7, -.3), (2.1, 1.7, .9), .05, mound, lambda x, y, z, d: d - .16 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[2] - .5) + .10 * (voronoi(x * 2.2, y * 2.2, z * 2.2, 4)[0] - .4), tris=420, mat='rock_dark', angle=30, name='foot')
     part('shards', glass, parent=r)
     part('foot', foot, parent=r)
     return r
@@ -321,8 +321,8 @@ if __name__ == '__main__':
         if wants(name):
             reset_scene(seed=1)
             if 'basalt' in name:
-                ship(fn(), name, wear=(2.5, 12.0), cavity=(3, 14), relax=False)
+                ship(fn(), name, wear=(2.5, 12.0), cavity=(3, 14), relax=False, soot=0.22, worn=0.6)
             elif 'shard' in name:
-                ship(fn(), name, wear=(8, 40), cavity=(4, 20), relax=False)
+                ship(fn(), name, wear=(8, 40), cavity=(4, 20), relax=False, soot=0.45, worn=0.7)
             else:
-                ship(fn(), name, wear=(1.5, 9.0), cavity=(1.5, 9.0))
+                ship(fn(), name, wear=(4, 20), cavity=(1.5, 9.0), soot=0.6, worn=0.5)

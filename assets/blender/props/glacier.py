@@ -55,7 +55,7 @@ def shard(base, tip, r, seed, sides=6, flat=0.72, waist=0.0, bevel=0.022, should
     return o
 
 
-def drift(rx, ry, h, seed, tris=420, z0=-0.3, holes=()):
+def drift(rx, ry, h, seed, tris=420, z0=-0.16):
     """Wind-packed snow apron at the foot of something."""
     n = 26
     verts, faces = [], []
@@ -81,34 +81,6 @@ def drift(rx, ry, h, seed, tris=420, z0=-0.3, holes=()):
     return o
 
 
-def ledge_snow(shards, count, seed, r=(0.16, 0.4), zmin=0.4):
-    """Snow pillows caught where shards meet: squashed blobs sunk into the ice."""
-    rnd = random.Random(seed * 53 + 2)
-    tree = bvh(shards)
-    lo, hi = bounds(shards)
-    out, tries = [], 0
-    while len(out) < count and tries < 900:
-        tries += 1
-        x, y = rnd.uniform(lo.x, hi.x), rnd.uniform(lo.y, hi.y)
-        p, n = drop(tree, x, y)
-        if p is None or p.z < zmin or n.z < 0.2:
-            continue
-        s = rnd.uniform(*r)
-        o = ico(1.0, 2)
-        displace(o, 0.3, 0.9, seed + len(out), 2)
-        t = Vector((n.x, n.y, n.z * 2.2)).normalized()
-        xform(o, scale=(s, s * rnd.uniform(0.6, 0.9), s * 0.36))
-        xform(o, axis=tuple(t), loc=tuple(p))
-        o['_smooth'] = 180.0
-        shade(o, 180)
-        out.append(o)
-    if not out:
-        return None
-    s = join(out)
-    assign(s, 'snow')
-    return s
-
-
 def icicle(p, L, r, seed=0):
     p = Vector(p)
     return pipe([p + Vector((0, 0, 0.12)), p - Vector((0, 0, L * 0.3)), p - Vector((0.02, 0.01, L * 0.7)), p - Vector((0, 0, L))], [r, r * 0.72, r * 0.3, 0.004],
@@ -117,16 +89,16 @@ def icicle(p, L, r, seed=0):
 
 SPIRES = {
     # base, tip, radius ... first entry is the hero blade
-    'a': dict(seed=3, drift=(2.3, 2.0, 0.42), snow=7, sh=[
+    'a': dict(seed=3, drift=(2.0, 1.7, 0.3), stubs=((-1.15, -.75, 1.7, .6), (1.05, .75, 2.4, .62), (.6, -1.0, 1.2, .5)), sh=[
         ((0, 0, -.3), (.35, -.2, 8.2), 1.02, 7), ((.55, .3, -.3), (1.25, .55, 5.4), .72, 6), ((-.6, .2, -.3), (-.75, .35, 4.6), .7, 6),
         ((.05, -.7, -.3), (.05, -1.35, 3.6), .6, 6), ((-.55, -.5, -.3), (-1.3, -1.15, 2.7), .46, 5), ((1.0, -.35, -.3), (1.95, -.8, 2.3), .42, 5),
         ((-.2, .9, -.3), (-.25, 1.7, 2.6), .48, 6), ((.85, .9, -.3), (1.6, 1.65, 1.6), .32, 5), ((-1.2, .1, -.3), (-2.0, .15, 1.4), .3, 5),
         ((.7, -1.0, -.3), (1.05, -1.6, 1.25), .27, 5)]),
-    'b': dict(seed=8, drift=(2.5, 1.9, 0.4), snow=8, sh=[
+    'b': dict(seed=8, drift=(2.2, 1.6, 0.28), stubs=((-.95, .75, 1.7, .55), (.95, -.75, 2.1, .6), (-.85, -.8, 1.1, .5)), sh=[
         ((-.45, 0, -.3), (-1.25, .1, 5.9), .85, 6), ((.45, .1, -.3), (1.05, -.1, 5.1), .8, 7), ((0, .45, -.3), (.05, .85, 4.1), .72, 6),
         ((0, -.55, -.3), (-.15, -1.1, 3.1), .62, 6), ((1.15, .3, -.3), (2.2, .65, 2.7), .46, 5), ((-1.2, -.2, -.3), (-2.35, -.45, 2.4), .45, 5),
         ((.75, -.75, -.3), (1.35, -1.5, 1.7), .36, 5), ((-.8, .8, -.3), (-1.35, 1.5, 1.7), .36, 5), ((.6, 1.0, -.3), (.95, 1.75, 1.2), .28, 5)]),
-    'c': dict(seed=15, drift=(1.9, 1.7, 0.38), snow=6, sh=[
+    'c': dict(seed=15, drift=(1.6, 1.4, 0.25), stubs=((.75, .75, 1.3, .5), (-.8, -.45, .95, .45)), sh=[
         ((0, 0, -.3), (-.55, .3, 3.7), .7, 6), ((.5, -.2, -.3), (1.15, -.5, 2.7), .52, 6), ((-.35, -.5, -.3), (-.85, -1.2, 2.2), .46, 6),
         ((.2, .6, -.3), (.5, 1.35, 2.0), .42, 5), ((-.7, .35, -.3), (-1.55, .8, 1.5), .34, 5), ((.95, .4, -.3), (1.75, .75, 1.2), .28, 5),
         ((.3, -.9, -.3), (.5, -1.6, 1.0), .25, 5)]),
@@ -141,13 +113,37 @@ def spire(name, v):
     # flutes welded to the hero blades
     rnd = random.Random(sd)
     for i, (b, t, rr, n) in enumerate(c['sh'][:3]):
-        for k in range(3):
-            a = rnd.uniform(0, TAU)
-            off = Vector((math.cos(a), math.sin(a), 0)) * rr * 0.62
-            f = rnd.uniform(0.45, 0.8)
-            S.append(shard(Vector(b) + off, Vector(b).lerp(Vector(t), f) + off * 0.75, rr * rnd.uniform(0.3, 0.42), sd * 40 + i * 5 + k, sides=5, bevel=0.014))
+        for k in range((6, 4, 3)[i]):
+            a = TAU * (k + rnd.uniform(-0.3, 0.3)) / (6, 4, 3)[i]
+            off = Vector((math.cos(a), math.sin(a), 0)) * rr * 0.6
+            f = rnd.uniform(0.3, 0.86)
+            S.append(shard(Vector(b) + off, Vector(b).lerp(Vector(t), f) + off * 0.75, rr * rnd.uniform(0.36, 0.6), sd * 40 + i * 5 + k, sides=5, bevel=0.016))
+    snowcaps = []
+    for i, (x, y, h, rr) in enumerate(c['stubs']):       # snapped-off blades wearing a pillow of snow
+        b, t = Vector((x, y, -0.3)), Vector((x * 1.35, y * 1.35, h * 1.5))
+        q = shard(b, t, rr, sd * 60 + i, sides=6, flat=0.9)
+        nn = Vector((x * 0.25, y * 0.25, 1)).normalized()
+        at = b.lerp(t, 0.66)
+        bm = bmesh.new()
+        bm.from_mesh(q.data)
+        res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=at, plane_no=nn, clear_outer=True)
+        ed = [e for e in res['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+        rim = [e.verts[0].co.copy() for e in ed]
+        bmesh.ops.holes_fill(bm, edges=ed)
+        bm.to_mesh(q.data)
+        bm.free()
+        shade(q, 16)
+        S.append(q)
+        cc = sum(rim, Vector()) / max(1, len(rim))
+        w = max((p - cc).length for p in rim) * 0.95
+        o = ico(1.0, 2)
+        displace(o, 0.22, 0.9, sd + i, 2)
+        xform(o, scale=(w, w * 0.8, 0.2 + w * 0.25))
+        o['_smooth'] = 180.0
+        assign(shade(o, 180), 'snow')
+        snowcaps.append(xform(o, axis=tuple(nn), loc=tuple(cc)))
     ice = join(S)
-    P = [ledge_snow(ice, c['snow'], sd), ice, drift(*c['drift'], sd), pebbles(6, c['drift'][1] * 0.75, c['drift'][0] * 1.05, (0.14, 0.42), sd, 'ice', z=0.02)]
+    P = [snowcaps, ice, drift(*c['drift'], sd), pebbles(6, c['drift'][1] * 0.75, c['drift'][0] * 1.05, (0.14, 0.42), sd, 'ice', z=0.02)]
     part('spire', P, parent=r)
     return r
 
@@ -188,7 +184,7 @@ def snow_rock(name, v):
         L = rnd.uniform(0.18, 0.45)
         ice.append(icicle(up + d * 0.07 - Vector((0, 0, 0.0)), min(L, up.z * 0.7), rnd.uniform(0.028, 0.05)))
     reduce(o, c['tris'], 32, 'rock_dark')
-    P = [o, snow, ice, drift(2.0 if v != 'c' else 1.7, 1.55, 0.2, sd, tris=260), pebbles(4, 1.3, 1.75, (0.16, 0.36), sd, 'rock_dark', z=0.02)]
+    P = [o, snow, ice, xform(drift(1.25, 0.8, 0.3, sd, tris=200), loc=(0.6, -0.75, 0)), pebbles(4, 1.3, 1.75, (0.16, 0.36), sd, 'rock_dark', z=0.02)]
     part('boulder', P, parent=r)
     return r
 

@@ -161,6 +161,9 @@ describe('presentation helpers', () => {
     expect(cores.map((_, i) => coreAtPip(cores, i)?.state)).toEqual(['home', 'home', 'towed', 'dropped', 'carried', 'lost']);
     expect(coreAtPip(cores, 4)).toBe(cores[0]);
     expect(coreAtPip(cores, 6)).toBeUndefined();
+    cores[1].state = 'carried'; // of two carried cores, the one closest to the exit comes first
+    expect(coreAtPip(cores, 3, (c) => (c === cores[1] ? 5 : 60))).toBe(cores[1]);
+    expect(coreAtPip(cores, 4, (c) => (c === cores[1] ? 5 : 60))).toBe(cores[0]);
   });
   it('finds the direction of the closest path segment', () => {
     const out = { x: 0, z: 0 };

@@ -6,6 +6,7 @@ import type { MusicState, SfxLoopHandle } from '../core/engine';
 import type { Speaker } from '../core/types';
 import { SFX_DEFS, SFX_IDS, analyze, createAudio, renderSfx, spectrogram, type AudioMetrics } from '../audio/index';
 import { masterCalibration, renderMusicOffline, renderVoiceOffline, stressOffline } from '../audio/offline';
+import * as report from '../audio/report';
 
 const TTS_BRIDGE = 'http://192.168.1.20:8004/v1/audio/speech';
 const STATES: MusicState[] = ['silent', 'menu', 'briefing', 'build', 'combat', 'crisis', 'boss', 'victory', 'defeat'];
@@ -244,9 +245,15 @@ function measureAll(ids: readonly string[] = SFX_IDS): SfxRow[] {
   return ids.flatMap((id) => Array.from({ length: SFX_DEFS[id].vars }, (_, v) => ({ id, v, loop: SFX_DEFS[id].loop, m: analyze(renderSfx(id, v).channels, 48000) })));
 }
 window.__dev = {
-  audio: { api: audio, measureAll, renderMusicOffline, renderVoiceOffline, stressOffline, masterCalibration, babbleWav, fetchLine },
+  audio: { api: audio, measureAll, renderMusicOffline, renderVoiceOffline, stressOffline, masterCalibration, babbleWav, fetchLine, report },
 };
-void audio.whenReady().then(() => {
-  drawSpectrogram('rail_fire');
+if (new URLSearchParams(location.search).has('report')) {
+  // tools/audio-report.mjs: only the offline renders matter, free the live engine
+  audio.dispose();
   window.__ready = true;
-});
+} else {
+  void audio.whenReady().then(() => {
+    drawSpectrogram('rail_fire');
+    window.__ready = true;
+  });
+}

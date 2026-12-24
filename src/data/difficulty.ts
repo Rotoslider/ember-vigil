@@ -3,7 +3,7 @@
  *
  * Field semantics (the contract comment only says "multipliers"; this is how the data module means them):
  *   enemyHp / enemySpeed  multiply EnemyDef.hp (and shield) / speed.
- *   enemyCount            multiplies group counts of SCRIPTED waves (round up, min 1).
+ *   enemyCount            multiplies group counts of SCRIPTED waves (nearest unit, min 1; see authoredWave() in authored.ts).
  *   directorBudget        multiplies waveBudget() for adaptive / unbound directors. A wave uses one
  *                         or the other, never both.
  *   bounty                multiplies kill bounty and wave-clear bonus.

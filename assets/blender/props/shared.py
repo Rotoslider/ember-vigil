@@ -347,7 +347,7 @@ def wing(sx, span, tip):
                 if sx < 0:
                     p = p[::-1]
                 q.append((p, 'hull_accent' if i == 1 and j in (0, 1, 2, 4, 5) else ('hull_primary' if j != 2 else 'hull_secondary')))
-    P += panels(q, gap=0.025, t=0.06)
+    P += panels(q, gap=0.015, t=0.06)
     last = n if tip else n - 1
     P.append(loft(core[:last + 1], mat='hull_secondary'))
     if not tip:                                          # snapped spars
@@ -408,13 +408,15 @@ def dropship(r):
     def mf(j, i):
         if i in (0, 9, 1, 8):
             return 'hull_secondary' if i in (0, 9) else 'metal_dark'
+        if j >= 6 and i not in (2, 7) and rng.random() < 0.25 * (j - 4):      # soot and bare metal towards the fracture
+            return rng.choice(['hull_secondary', 'metal_dark', 'metal_heat'])
         if i in (2, 7) and j in (4, 5, 6):
             return 'hull_accent'
         if j == 3 and i in (4, 5):
             return 'hull_accent'
         return 'hull_primary'
     lost = {(7, 4), (7, 5), (8, 3), (8, 4), (8, 5), (8, 6), (9, 2), (9, 3), (9, 4), (9, 5), (9, 6), (9, 7), (6, 4), (8, 2)}
-    F += panels(skin_span(ys, lost | canopy, rng, mf), gap=0.03, t=0.07, c=0.018)
+    F += panels(skin_span(ys, lost | canopy, rng, mf), gap=0.016, t=0.07, c=0.018)
     F += panels(torn(ys, [(7, 4), (7, 5), (8, 3), (8, 6), (9, 2), (9, 7), (6, 4), (8, 2)], rng, 1), gap=0.0, t=0.03, c=0.004, inner='metal_dark')
     # pressure hull under the skin of the intact nose
     F.append(loft([[hull_pt(y, i, -0.10) for i in range(NF)] for y in ys[:7]], mat='hull_secondary'))
@@ -485,9 +487,11 @@ def dropship(r):
     def ma(j, i):
         if i in (0, 9, 1, 8):
             return 'hull_secondary' if i in (0, 9) else 'metal_dark'
+        if j <= 1 and rng.random() < 0.6 - 0.25 * j:
+            return rng.choice(['hull_secondary', 'metal_dark', 'metal_heat'])
         return 'hull_accent' if j == 3 and i in (2, 3, 4, 5, 6, 7) else 'hull_primary'
     lost = {(0, 4), (0, 5), (0, 3), (0, 6), (0, 7), (1, 5), (1, 6)}
-    A += panels(skin_span(ya, lost, rng, ma), gap=0.03, t=0.07, c=0.018)
+    A += panels(skin_span(ya, lost, rng, ma), gap=0.016, t=0.07, c=0.018)
     A += panels(torn(ya, [(0, 4), (0, 3), (0, 6), (0, 7), (1, 6)], rng, -1), gap=0.0, t=0.03, c=0.004)
     A.append(loft([[hull_pt(y, i, -0.10) for i in range(NF)] for y in ya[2:]], mat='hull_secondary'))
     for y in (3.7, 4.3, 5.0, 5.7):

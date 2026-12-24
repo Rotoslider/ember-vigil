@@ -61,7 +61,33 @@ are off cost nothing, and range is checked before any shading. Point lights cann
 `view=sky` looks up at the dome; `to=storm&dur=6` runs a transition; `__dev.bench(60)` times GPU-synced frames.
 Tests: `npx vitest run src/render`.
 
-@@PERF@@
+## What a frame costs
+`node tools/perf.mjs` (options at the top of the file: `--biomes --quality --size --cam --draws --passes --cpu --soak --leaks --root`) steps a
+real battle by hand (about 135 enemies, 31 towers) from a private Vite server. Triangles include every shadow cascade.
+
+| ultra, 2560x1440, gameplay camera | before: M tris / calls | after: M tris / calls |
+| --- | --- | --- |
+| verdant | 62.3 / 1791 | 6.1 / 794 |
+| glacier | 44.8 / 1784 | 4.1 / 716 |
+| dunes | 47.1 / 1782 | 4.6 / 696 |
+| caldera | 54.4 / 1779 | 4.5 / 716 |
+| orbital | 31.1 / 1749 | 3.5 / 586 |
+
+"Before" was measured without the biome props and kit GLBs, which landed while this was done; with the same art verdant was at
+5.4 M / 713. The low `hero` camera cost 11.4 M / 835 in verdant (was 62.1 M / 1768), measured before that art: near enemies and towers keep full detail there.
+
+| other tiers | verdant | caldera | target |
+| --- | --- | --- | --- |
+| high, 3840x2160 | 3.8 M / 782 | 3.1 M / 713 | 3 M |
+| medium, 2560x1440 | 2.0 M / 649 | 1.8 M / 593 | 1.5 M |
+| low, 1920x1080 (renders 1536x864) | 1.7 M / 578 | 1.4 M / 543 | |
+
+Times come from a machine shared with many other jobs, so only the few runs that hit a quieter moment mean anything (load average 12-19 on
+12 cores, before the last art landed): caldera ultra 60 fps, GPU 9.1 ms, JS 10.9 ms (views 2.1, world 0.3, vfx 0.1, sim 0.1, the rest is
+three submitting about 660 draws); high at 4K 48-51 fps, GPU 12-13 ms, JS 13-19 ms. GPU timers count the gaps while the CPU is late
+with commands, so on a loaded machine "GPU ms" is mostly CPU time: compare triangles and calls, not milliseconds. There is no "before"
+run from a quiet moment.
+
 
 Measured at 3840x2160, ultra, showcase scene (~1450 draws, RTX PRO 6000 Max-Q, GPU shared with other jobs):
 clear 12.2 ms, storm 11.1 ms, aurora 11.4 ms, space 13.7 ms.

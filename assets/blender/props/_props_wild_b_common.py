@@ -180,14 +180,13 @@ def boulders(n, ring, size, seed, mat, tris=90, z=-0.08, spread=(0, 360)):
 
 # ------------------------------------------------------------------ finish
 
-def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500, 12000), ao=None, **kw):
+def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500, 12000), ao=None, soot=0.0, worn=1.0, **kw):
     """lib.finish with wear / cavity thresholds for metre-sized rocks (the lib defaults are tuned for hard-surface
-    bevels) and masks averaged over each vertex so they do not break up into single triangles."""
+    bevels) and masks averaged over each vertex so they do not break up into single triangles.  `soot` = minimum cavity dirt
+    (patchy) on everything but the lava - volcanic rock is burnt black; `worn` scales the edge wear."""
     def bake(objs, ground=True, **_):
         _bake(objs, ground=ground, wear=wear, cavity=cavity, ao_distance=ao)
         for o in objs:
-            if not relax:
-                continue
             me = o.data
             col = np.empty(len(me.loops) * 4, dtype=np.float32)
             att = me.color_attributes[VCOL_NAME]
@@ -196,7 +195,14 @@ def ship(root, name, wear=(0.8, 6.0), cavity=(0.8, 6.0), relax=True, budget=(500
             lv = np.empty(len(me.loops), dtype=np.int32)
             me.loops.foreach_get('vertex_index', lv)
             cnt = np.maximum(np.bincount(lv, minlength=len(me.vertices)), 1)
-            for c in (1, 2):
+            if soot and o.name not in ('glow_lava', 'shards'):
+                co = np.empty(len(me.vertices) * 3)
+                me.vertices.foreach_get('co', co)
+                x, y, z = co.reshape(-1, 3).T
+                burnt = np.clip(soot * (1 + 0.45 * noise3(x * 0.9, y * 0.9, z * 0.9, 77)), 0, 1)
+                col[:, 2] = np.maximum(col[:, 2], burnt[lv])
+            col[:, 1] *= worn
+            for c in (1, 2) if relax else ():
                 col[:, c] = (np.bincount(lv, col[:, c], len(me.vertices)) / cnt)[lv]
             att.data.foreach_set('color', col.ravel())
             me.update()

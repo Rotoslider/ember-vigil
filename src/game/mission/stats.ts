@@ -71,9 +71,12 @@ export function mergePreview(entries: readonly WavePreviewEntry[]): HudWave['pre
 /** Where a core stands in the HUD's row of pips. */
 const PIP_RANK: Record<CoreState['state'], number> = { home: 0, dropped: 1, returning: 1, towed: 1, carried: 2, lost: 3 };
 
-/** The core behind pip `index` of the HUD, which lists home, loose, carried and lost cores in that order. */
-export function coreAtPip(cores: readonly CoreState[], index: number): CoreState | undefined {
-  return [...cores].sort((a, b) => PIP_RANK[a.state] - PIP_RANK[b.state])[index]; // stable within a state
+/**
+ * The core behind pip `index` of the HUD, which lists home, loose, carried and lost cores in that order. Pips of one
+ * state look alike, so the carried ones run from the closest to escaping (`toExit`, metres its carrier still has to go).
+ */
+export function coreAtPip(cores: readonly CoreState[], index: number, toExit: (c: CoreState) => number = () => 0): CoreState | undefined {
+  return [...cores].sort((a, b) => PIP_RANK[a.state] - PIP_RANK[b.state] || (a.state === 'carried' && b.state === 'carried' ? toExit(a) - toExit(b) : 0))[index];
 }
 
 const REFUSAL: Record<BuildRefusal, string> = {

@@ -5,9 +5,9 @@
 import { STRATAGEM_KINDS } from '../core/types';
 import type { EnemyKind, SpawnGroup, StratagemKind, StratagemUse, TowerReport, Vec2, WaveContext, WavePlan } from '../core/types';
 import { clamp } from '../core/util';
-import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, tierForWave, towerTotalCost, unitThreat } from '../data';
+import { ELITE, ENEMIES, STRATAGEMS, TOWERS, tierForWave, towerTotalCost, unitThreat } from '../data';
 import { groupCost } from './budget';
-import { fillBudget, isSupport, makeGroup } from './compose';
+import { choosable, fillBudget, isSupport, makeGroup } from './compose';
 import {
   FIRST_FLIGHT_CAP, PLAN_LIMITS, defaultInterval, groupEnd, isBoss, isFlyer, maxWaveDuration, minInterval, round2,
 } from './limits';
@@ -209,7 +209,7 @@ export function capFirstFlight(groups: SpawnGroup[], budget: number, ctx: WaveCo
   if (!ground.some((g) => !isBoss(g.kind) && !isSupport(g.kind)) && kept.length < PLAN_LIMITS.maxGroups) {
     // Nobody walks in this plan: a dozen or so foot soldiers take the flyers' place.
     const portal = ctx.entrances?.[0]?.id;
-    const walkers = availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies ?? [])
+    const walkers = choosable(ctx)
       .filter((k) => !isFlyer(k) && !isBoss(k) && !isSupport(k) && unitThreat(k) <= left - cost(ground));
     const fit = (k: EnemyKind): number => Math.abs((left - cost(ground)) / unitThreat(k) - 12);
     if (portal !== undefined && walkers.length) ground.push(makeGroup(walkers.reduce((a, b) => (fit(b) < fit(a) ? b : a)), 1, 0, portal));

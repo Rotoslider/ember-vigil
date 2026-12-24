@@ -16,7 +16,7 @@ export interface ValidationResult {
   ok: boolean;
 }
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** At most this many entries of any array are looked at. */
 const SCAN = 200;
@@ -41,7 +41,7 @@ function enumOf<T extends string>(v: unknown, all: readonly T[]): T | undefined 
 }
 
 /** Match an id loosely: "A", "a", "gate A", "entrance_a". */
-function matchId(v: unknown, ids: readonly string[]): string | undefined {
+export function matchId(v: unknown, ids: readonly string[]): string | undefined {
   if (typeof v !== 'string' && typeof v !== 'number') return undefined;
   const s = String(v).slice(0, 60).trim();
   const low = s.toLowerCase();
@@ -54,7 +54,7 @@ const show = (v: unknown): string => {
   return v === null || typeof v !== 'object' ? String(v).slice(0, 30) : Array.isArray(v) ? '[array]' : '{object}';
 };
 
-function unwrap(raw: unknown): Obj | undefined {
+export function unwrap(raw: unknown): Obj | undefined {
   let v = raw;
   if (typeof v === 'string' && v.length < 200_000) {
     const a = v.indexOf('{');
@@ -73,7 +73,7 @@ function unwrap(raw: unknown): Obj | undefined {
   return v;
 }
 
-function readGroups(raw: unknown, ctx: WaveContext, issues: string[]): SpawnGroup[] {
+export function readGroups(raw: unknown, ctx: WaveContext, issues: string[]): SpawnGroup[] {
   if (!Array.isArray(raw)) {
     issues.push('no groups array');
     return [];
@@ -115,7 +115,7 @@ function readGroups(raw: unknown, ctx: WaveContext, issues: string[]): SpawnGrou
   return out;
 }
 
-function readStratagems(raw: unknown, issues: string[]): StratagemUse[] {
+export function readStratagems(raw: unknown, issues: string[]): StratagemUse[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
     issues.push('stratagems is not an array: ignored');

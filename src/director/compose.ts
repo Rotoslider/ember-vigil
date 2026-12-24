@@ -1,11 +1,15 @@
 /** Group-building helpers shared by the heuristic director and the script generator. */
-import type { EnemyKind, SpawnGroup } from '../core/types';
-import { ELITE, unitThreat } from '../data';
+import type { EnemyKind, SpawnGroup, WaveContext } from '../core/types';
+import { ELITE, availableEnemies, unitThreat } from '../data';
 import { groupCost } from './budget';
 import { PLAN_LIMITS, defaultInterval, isBoss, minInterval, round2 } from './limits';
 
 export const SUPPORTS: readonly EnemyKind[] = ['warder', 'mender', 'hexer'];
 export const isSupport = (k: EnemyKind): boolean => SUPPORTS.includes(k);
+
+/** Kinds a director may choose from in this wave: the authored roster when there is one, else by unlock tier. */
+export const choosable = (ctx: Pick<WaveContext, 'waveIndex' | 'waveCount' | 'allowedEnemies' | 'roster'>): EnemyKind[] =>
+  ctx.roster ? [...ctx.roster] : availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies ?? []);
 
 /** A group whose spawns span at most `window` seconds (spacing never tighter than legal). */
 export function makeGroup(kind: EnemyKind, count: number, delay: number, entrance: string, window = 14): SpawnGroup {

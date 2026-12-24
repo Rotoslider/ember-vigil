@@ -7,6 +7,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _props_wild_a_kit import *
 
 
+def groomed(parts):
+    """Jungle look-dev on everything not painted yet: damp mossy bark, deeper greens."""
+    for o in parts:
+        if o is None or o.data.attributes.get('pw_ao'):
+            continue
+        m = used_materials(o)
+        if 'bark' in m:
+            paint(o, dirt=lambda c: 0.5 + 0.35 * fbm(c, 1.1, 3, 2) + 0.3 * sstep(1.6, 0.0, c.z))
+        elif m & {'foliage_a', 'foliage_b'}:
+            paint(o, ao=0.72)
+    return parts
+
+
 def curve_pts(p0, p1, bow, n=4):
     a, b = Vector(p0), Vector(p1)
     return [a.lerp(b, i / n) + Vector(bow) * math.sin(math.pi * i / n) for i in range(n + 1)]
@@ -90,7 +103,7 @@ def tree_a(name):
     P = [trunk(path, rad, ribs=9, rib=0.2, twist=26, segs=36, rings=20, seed=1, flare=0.95)]
     P += roots(7, 1.3, 2.1, 0.17, 3)
     P += cap((0.12, 0.42, 6.2), (-0.16, 0.1, 1), 3.3, 1.35, seed=4, segs=64, lobes=5, lobe=0.075, pleats=16, pleat=0.02, spots=46, gills=30, kick=0.06, umbo=0.16,
-             tendrils=11, tendril_len=(0.7, 2.0), stem_r=0.24, spot_r=(0.05, 0.15))
+             tendrils=11, tendril_len=(0.7, 2.0), stem_r=0.24, spot_r=(0.07, 0.19))
     for (t0, end, ax, R, H, sd) in (((0.42, -0.02, 2.7), (2.05, -1.05, 4.15), (0.42, -0.24, 1), 1.35, 0.8, 7),
                                     ((0.5, 0.1, 3.7), (-1.55, -1.15, 4.75), (-0.35, -0.25, 1), 1.0, 0.62, 9),
                                     ((0.3, -0.05, 2.0), (0.1, 1.75, 2.9), (0.0, 0.4, 1), 0.72, 0.5, 11)):
@@ -103,7 +116,7 @@ def tree_a(name):
         cx = 0.05 + 0.2 * (z - 1)
         P += shelf((cx + n[0] * 0.42, n[1] * 0.42, z), n, s, a)
     P += fern_ring((0.0, 0.0, 0.25), 9, 1.25, 5)
-    part('tree', P, parent=r)
+    part('tree', groomed(P), parent=r)
     return r
 
 
@@ -127,7 +140,7 @@ def tree_b(name):
         P.append(trunk(pts, lambda t: 0.27 * (1 - t) ** 0.9 + 0.105, ribs=4, rib=0.24, twist=30, segs=16, rings=26, seed=sd, flare=0.8, knots=0.15))
         ax = Vector((end[0] * 0.2, end[1] * 0.2, 1))
         P += cap(end, ax, R, H, seed=sd, segs=42, lobes=6, lobe=0.1, pleats=14, pleat=0.035, bell=0.78, droop=0.42, kick=0.16, umbo=0.1, spots=22, gills=20,
-                 tendrils=9, tendril_len=(1.0, 2.7), stem_r=0.13, spot_r=(0.06, 0.15), top='foliage_b')
+                 tendrils=9, tendril_len=(1.0, 2.7), stem_r=0.13, spot_r=(0.09, 0.2))
     # young buds on short stalks
     for z, a, L, s in ((3.3, 1.0, 0.9, 0.42), (2.4, 3.6, 0.8, 0.34), (4.5, 5.2, 0.85, 0.36)):
         p0 = Vector((0.15 * math.cos(a), 0.15 * math.sin(a), z))
@@ -141,7 +154,7 @@ def tree_b(name):
         P.append(pipe([((0.43 - 0.02 * k) * math.cos(ph + k * 0.95), (0.43 - 0.02 * k) * math.sin(ph + k * 0.95), 0.25 + k * 0.6) for k in range(7)],
                       lambda t: 0.035 * (1 - t) + 0.012, segs=5, curve=True, samples=3, smooth=180, mat='bio_glow'))
     P += fern_ring((0, 0, 0.2), 8, 1.15, 12, mat='foliage_a')
-    part('tree', P, parent=r)
+    part('tree', groomed(P), parent=r)
     return r
 
 
@@ -160,7 +173,7 @@ def fern(name):
             pts.append(c + d * math.cos(q) * rr + Vector((0, 0, math.sin(q) * rr)))
         P.append(pipe(pts[:4], lambda t: 0.03 - 0.008 * t, segs=5, curve=True, samples=2, smooth=180, mat='foliage_a'))
         P.append(pipe(pts[2:], lambda t: 0.024 - 0.008 * t, segs=5, curve=False, smooth=180, mat='bio_glow'))
-    part('fern', P, parent=r)
+    part('fern', groomed(P), parent=r)
     return r
 
 
@@ -225,7 +238,7 @@ def vine_arch(name):
         P.append(pipe([c - Vector((0, y, 0.4)), c], 0.06, segs=6, mat='bark'))
         P += cap(c, (math.cos(math.pi * (1 - t)) * 0.4, y, 1), s, s * 0.6, seed=sd, segs=20, lean=True, lobes=4, pleats=5, umbo=0.1, spots=9, gills=12, tendrils=0,
                  stem_r=0.06, thick=0.05, spot_r=(0.16, 0.28), collar=False)
-    part('arch', P, parent=r)
+    part('arch', groomed(P), parent=r)
     return r
 
 
@@ -267,7 +280,7 @@ def spore_pod(name):
             P.append(pipe([top, top.lerp(e, 0.6) + Vector((0, 0, 0.05 * s)), top.lerp(e, 0.93), e], [0.014 * s, 0.01 * s, 0.045 * s, 0.01], segs=5, smooth=180, mat='bio_glow'))
     P += fern_ring((0, 0, 0.0), 7, 1.0, 21, mat='foliage_a', pairs=7, rise=0.42, width=0.26)
     P += roots(4, 0.4, 0.75, 0.06, 6)
-    part('pod', P, parent=r)
+    part('pod', groomed(P), parent=r)
     return r
 
 
@@ -291,7 +304,9 @@ def mossy_rock(name, v):
     floor_cut(o, -0.25)
     tree = bvh(o)
     moss = cover(o, 'foliage_a', thick=0.12, start=0.42, full=0.75, patch=0.4, patch_scale=0.9, seed=sd, tris=c['moss'], zmin=0.05)
-    reduce(o, c['tris'], 32, 'rock')
+    reduce(o, c['tris'], 32, 'rock_dark')
+    if moss:
+        paint(moss, ao=0.5)
     P = [o, moss, pebbles(5, 1.15, 1.6, (0.16, 0.36), sd, 'rock_dark')]
     # little glow caps and a fern on the moss
     rnd = random.Random(sd)
@@ -310,7 +325,7 @@ def mossy_rock(name, v):
         made += 1
     a = {'a': (1.15, .75), 'b': (-1.3, .9), 'c': (.75, -.95)}[v]
     P += fern_ring((a[0], a[1], 0), 5, 0.75, sd, pairs=7, width=0.16)
-    part('boulder', P, parent=r)
+    part('boulder', groomed(P), parent=r)
     return r
 
 

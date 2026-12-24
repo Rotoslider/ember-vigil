@@ -235,7 +235,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
     talk(start) { if (start) refuse('Voice channel is offline'); },
     focusHearth() { cancelIntro(); rig.focus(builtWorld.anchors.hearth, { distance: 44 }); },
     focusCore(index) {
-      const c = coreAtPip(s.cores, index);
+      const c = coreAtPip(s.cores, index, (k) => s.enemies.find((e) => e.id === k.carrierId)?.goalDist ?? 0);
       if (!c || c.state === 'home' || c.state === 'lost') return;
       cancelIntro();
       rig.focus({ x: c.x, y: c.y, z: c.z }, { distance: 38 });

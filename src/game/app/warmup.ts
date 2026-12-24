@@ -11,7 +11,6 @@ import type { EngineApi } from '../../core/engine';
 import { withTimeout } from './persist';
 
 const LIGHT_STEP = 8;
-const MIN_LIGHTS = 40;
 const COMPILE_TIMEOUT_MS = 60_000;
 
 export interface Warmup {
@@ -32,7 +31,9 @@ export function createWarmup(engine: EngineApi): Warmup {
   function padLights(): void {
     let n = 0;
     scene.traverseVisible((o) => { if ((o as THREE.PointLight).isPointLight && o.parent !== padding) n++; });
-    const want = Math.max(MIN_LIGHTS, Math.ceil(n / LIGHT_STEP) * LIGHT_STEP) - n;
+    // buildWorld already brings every world of a quality tier to the same count (WORLD_LIGHTS + the effect pool);
+    // this only rounds up what the view systems add on top, so low and medium are not pushed to the high count.
+    const want = Math.ceil(n / LIGHT_STEP) * LIGHT_STEP - n;
     while (padding.children.length < want) padding.add(new THREE.PointLight(0x000000, 0, 0.01));
     padding.children.forEach((l, i) => { l.visible = i < want; });
   }

@@ -3,6 +3,8 @@ export { TOWERS, towerParam, towerTotalCost, towerCanTarget } from './towers';
 export type { TowerLevel } from './towers';
 export { ENEMIES, enemyResist } from './enemies';
 export { DIFFICULTY, DIFFICULTY_SCORE_MULT, difficultyOf } from './difficulty';
+export { authoredWave, groupExists } from './authored';
+export type { AuthoredWaveOptions } from './authored';
 export { STRATAGEMS } from './stratagems';
 export type { StratagemDef } from './stratagems';
 export { ABILITIES } from './abilities';

@@ -6,7 +6,7 @@ import { CELL, DAMAGE_TYPES, ENEMY_KINDS, SIM_DT, STRATAGEM_KINDS } from '../cor
 import type { EnemyKind, SpawnGroup, StratagemKind, StratagemUse, WaveContext, WavePlan } from '../core/types';
 import { Rng } from '../core/util';
 import {
-  ELITE, ENEMIES, STRATAGEMS, availableEnemies, earlyCallBonus, eliteChance, isEndless, stratagemBudget, tierForWave,
+  ELITE, ENEMIES, STRATAGEMS, authoredWave, availableEnemies, earlyCallBonus, eliteChance, isEndless, stratagemBudget, tierForWave,
   waveBudget, waveClearBonus,
 } from '../data';
 import { addFlux } from './combat';
@@ -57,33 +57,27 @@ function eliteP(ctx: Ctx, index: number): number {
   return Math.min(0.6, Math.max(0, eliteChance(index, ctx.diff) + ctx.fx.eliteChanceAdd));
 }
 
-function planRng(ctx: Ctx, index: number): Rng {
-  return new Rng((Math.imul(ctx.opts.seed | 0, 0x9e3779b1) ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0);
+function planSeed(ctx: Ctx, index: number): number {
+  return (Math.imul(ctx.opts.seed | 0, 0x9e3779b1) ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0;
 }
 
 function groundEntrances(ctx: Ctx): string[] {
   return ctx.grid.entrances.map((e) => e.id);
 }
 
-/** Scripted mission wave → what actually runs: difficulty/mutator count scaling and elite rolls. */
+/** Scripted mission wave → what actually runs: gates, difficulty/mutator count scaling and elite rolls, decided here and not at spawn. */
 function fromScript(ctx: Ctx, src: WavePlan, index: number): WavePlan {
-  const rng = planRng(ctx, index);
-  const scale = ctx.diff.enemyCount * ctx.fx.waveBudgetMult;
-  const p = eliteP(ctx, index);
-  const plan = deepClone(src);
+  const plan = authoredWave(src, {
+    difficulty: ctx.diff, countMult: ctx.fx.waveBudgetMult, eliteChance: eliteP(ctx, index), seed: planSeed(ctx, index),
+  });
   plan.index = index;
-  for (const g of plan.groups) {
-    const boss = ENEMIES[g.kind]?.size === 'boss';
-    if (!boss) g.count = Math.max(1, Math.round(g.count * scale));
-    if (g.elite === undefined && !boss && p > 0) g.elite = rng.chance(p);
-  }
   return plan;
 }
 
 /** Built-in simple planner used when neither a director plan nor a scripted wave exists. */
 export function fallbackPlan(ctx: Ctx, index: number): WavePlan {
   const o = ctx.opts;
-  const rng = planRng(ctx, index);
+  const rng = new Rng(planSeed(ctx, index));
   let left = waveBudget(index, o.waveCount, ctx.diff) * ctx.fx.waveBudgetMult;
   const all = availableEnemies(index, o.waveCount, o.allowedEnemies);
   const bosses = all.filter((k) => ENEMIES[k].size === 'boss');

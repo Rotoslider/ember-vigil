@@ -29,6 +29,9 @@ export interface Mixer {
   readonly sends: Record<Exclude<ReverbKind, 'none'>, GainNode>;
   /** Post-limiter analyser (meters). */
   readonly analyser: AnalyserNode;
+  /** Master dynamics, for gain-reduction metering (`reduction`, dB). */
+  readonly glue: DynamicsCompressorNode;
+  readonly limiter: DynamicsCompressorNode;
   setVolumes(v: Volumes): void;
   /** 0 = no ducking … 1 = full duck of music + sfx under a voice line. */
   setDuck(amount: number): void;
@@ -165,7 +168,7 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   };
 
   return {
-    ctx, worldIn, uiIn, musicIn, musicVerb, voiceIn, voiceRoom, voiceCathedral, sends, analyser,
+    ctx, worldIn, uiIn, musicIn, musicVerb, voiceIn, voiceRoom, voiceCathedral, sends, analyser, glue, limiter,
     setVolumes(v) {
       const t = ctx.currentTime;
       const c = (x: number): number => Math.max(0, Math.min(1.5, x));

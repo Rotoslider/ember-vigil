@@ -171,6 +171,7 @@ export class CoreActors {
     const target = this.a;
     const loose = c.state !== 'home';
     let decay = 5, glowGain = 1, spinRate = 1, wantScale = 1.3;
+    let fit = 1; // how small the carrier is: the core and its light must not swallow it
     const bob = Math.sin(f.time * 1.7 + v.seed * 6.28) * 0.07;
 
     switch (c.state) {
@@ -181,6 +182,7 @@ export class CoreActors {
         break;
       case 'carried':
         if (!ctx.query.enemies.anchor(c.carrierId, 'core_anchor', target, c.carryIdx)) target.lerpVectors(v.prev, v.cur, f.alpha);
+        fit = Math.min(1, ctx.query.enemies.carryScale?.(c.carrierId) ?? 1);
         decay = 8; wantScale = 1.05 * (ctx.query.enemies.carryScale?.(c.carrierId) ?? 1); spinRate = 2.2; glowGain = 1.15;
         break;
       case 'dropped':
@@ -223,7 +225,7 @@ export class CoreActors {
     v.trail?.setPosition?.(v.pos);
     v.hum?.setPosition(v.pos);
     if (c.state === 'dropped') v.idle?.setIntensity?.(0.35 + 0.7 * pulse);
-    else if (c.state === 'carried') v.idle?.setIntensity?.(0.3); // let the carrier stay readable
+    else if (c.state === 'carried') v.idle?.setIntensity?.(0.3 * fit); // let the carrier stay readable
 
     // halo: visible from any zoom; loose cores keep a much larger minimum size and shine through cover
     this.col.copy(COL.ember);
@@ -231,8 +233,8 @@ export class CoreActors {
     else if (c.state === 'carried') this.col.lerp(COL.magenta, 0.12 + 0.12 * Math.sin(f.time * 7));
     if (loose) {
       const urgent = c.state === 'dropped' ? 1 + pulse * 0.6 : 1;
-      glow.add(GLOW.halo, v.pos, (c.state === 'carried' ? 2.6 : 3.6) * urgent, this.col, 1.4 * urgent, 30, 0.45, v.seed);
-      glow.add(GLOW.star, v.pos, 2.3 * urgent, COL.emberHot, c.rushing ? 1.5 : 0.7, 20, 0.2, v.seed);
+      glow.add(GLOW.halo, v.pos, (c.state === 'carried' ? 1.2 + 1.4 * fit : 3.6) * urgent, this.col, (c.state === 'carried' ? 0.75 + 0.65 * fit : 1.4) * urgent, 30, 0.45, v.seed);
+      glow.add(GLOW.star, v.pos, 2.3 * urgent * fit, COL.emberHot, c.rushing ? 1.5 : 0.7 * fit, 20, 0.2, v.seed);
       const gy = ctx.world.heightAt(v.pos.x, v.pos.z);
       const near = clamp01(1.4 - (v.pos.y - gy) / 6);
       if (c.state === 'dropped') {

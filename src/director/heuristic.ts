@@ -10,7 +10,7 @@ import { DIFFICULTY, ENEMIES, STRATAGEMS, availableEnemies, eliteChance, isEndle
 import { analyzeDefense, laneFraction, onLane, plural, travelTime } from './analysis';
 import type { DefenseProfile, Insight } from './analysis';
 import { groupCost } from './budget';
-import { fillBudget, isSupport, makeElite, makeGroup, startNow } from './compose';
+import { choosable, fillBudget, isSupport, makeElite, makeGroup, startNow } from './compose';
 import { FIRST_FLIGHT_CAP, PLAN_LIMITS, isBoss, isFlyer, maxWaveDuration } from './limits';
 import { cleanText, emergencyGroup, isFirstFlight, keyTower, legalizeGroups, legalizeStratagems, safeBudget, topKillZone, towerCluster, usableStratagems } from './sanitize';
 import { pickTaunt } from './taunts';
@@ -32,7 +32,7 @@ export function kindWeights(ctx: WaveContext, profile: DefenseProfile): Map<Enem
   const tier = tierForWave(ctx.waveIndex, ctx.waveCount);
   const aggr = aggression(cunningOf(ctx));
   const out = new Map<EnemyKind, number>();
-  for (const k of availableEnemies(ctx.waveIndex, ctx.waveCount, ctx.allowedEnemies)) {
+  for (const k of choosable(ctx)) {
     if (isBoss(k) || !(isFlyer(k) ? ctx.airLanes.length : ctx.entrances.length)) continue;
     let score = 0.4 * profile.weakness[k];
     for (const i of profile.insights) score += 1.4 * i.strength * (i.kinds[k] ?? 0);
