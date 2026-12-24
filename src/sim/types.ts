@@ -120,6 +120,8 @@ export interface EnemyState {
   hitType: DamageType;
   startDist: number;
   reachedHearth: boolean;
+  sepX: number;
+  sepZ: number;
   summoned: boolean;
   dead: boolean;
 }

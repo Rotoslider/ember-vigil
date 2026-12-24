@@ -9,6 +9,9 @@ import { spawnChildren } from './enemies';
 import { RULES } from './rules';
 import type { EnemyState, FluxReason, JamSource, TowerState } from './types';
 
+// local aliases: imported bindings are noticeably slower than locals in hot loops under some loaders
+const DEFS = ENEMIES;
+
 const hit: HitResult = { hull: 0, shield: 0 };
 const tgt: HitTarget = { armor: 0, shield: 0, resist: {} };
 const mods: HitMods = { armorPierce: 0, markPct: 0 };
@@ -38,7 +41,7 @@ export function damageEnemy(
   if (e.dead || !(amount > 0)) return 0;
   tgt.armor = e.armor;
   tgt.shield = e.shield;
-  tgt.resist = ENEMIES[e.kind].resist;
+  tgt.resist = DEFS[e.kind].resist;
   mods.armorPierce = armorPierce;
   mods.markPct = e.marked;
   resolveHit(amount, type, tgt, mods, hit);
@@ -73,7 +76,7 @@ export function damageEnemy(
 }
 
 function bossPhases(ctx: Ctx, e: EnemyState): void {
-  const def = ENEMIES[e.kind];
+  const def = DEFS[e.kind];
   for (const a of def.abilities) {
     if (a.type !== 'bossPhases') continue;
     while (e.phase < a.phases && e.hp <= e.maxHp * (1 - (e.phase + 1) / (a.phases + 1))) {
@@ -91,7 +94,7 @@ export function killEnemy(ctx: Ctx, e: EnemyState, tower: TowerState | null, typ
   e.dead = true;
   e.hp = 0;
   const s = ctx.state;
-  const def = ENEMIES[e.kind];
+  const def = DEFS[e.kind];
   const bounty = killBounty(e.kind, ctx.diff, { elite: e.elite, bountyMult: ctx.fx.bountyMult, beaconBountyPct: e.bountyPct });
   s.stats.kills++;
   s.stats.byEnemy[e.kind].killed++;
@@ -134,7 +137,7 @@ export function resolveEnemyStats(ctx: Ctx, e: EnemyState, killed: boolean, esca
 /** Stun (Arc shock, Quake stagger). Bosses resist; a short immunity window prevents stun-locks. */
 export function stunEnemy(e: EnemyState, seconds: number): void {
   if (e.dead || seconds <= 0 || e.stunImmune > 0) return;
-  const t = ENEMIES[e.kind].size === 'boss' ? seconds * RULES.bossStunMult : seconds;
+  const t = DEFS[e.kind].size === 'boss' ? seconds * RULES.bossStunMult : seconds;
   if (t > e.shock) e.shock = t;
 }
 

@@ -1,0 +1,2 @@
+- scorch mk1/mk2/mk3 finished + exported (assets/blender/towers/scorch.py, helpers in _towers_a_kit.py).
+- lance mk1/mk2/mk3 finished + exported (lance.py). Both families checked in the engine viewer. Collision-free pitch range: scorch -25..+45 deg, lance -40..+45 deg.

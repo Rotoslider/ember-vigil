@@ -1,7 +1,9 @@
 /** Battlefield fixtures shared by tools/ai-probe.ts and the tests. Not exported from the module. */
 import type { TowerKind, TowerReport, WaveContext } from '../core/types';
 import { ENEMY_KINDS, STRATAGEM_KINDS } from '../core/types';
-import { stratagemBudget, waveBudget } from '../data';
+import { TOWERS, stratagemBudget, waveBudget } from '../data';
+import type { GameDigest } from './digest';
+import type { BattleSummary } from './nemesis';
 
 let id = 0;
 const tower = (kind: TowerKind, level: number, x: number, z: number, kills = 4, damage = 400): TowerReport =>
@@ -79,3 +81,29 @@ export const CONTEXTS: Record<string, () => WaveContext> = {
     memory: ['The Warden builds walls of Rails at the first gate it sees.'],
   }),
 };
+
+/** Mid-mission: two gates, a Lance that carries, an idle Scorch, flyers next. */
+export function makeDigest(over: Partial<GameDigest> = {}): GameDigest {
+  const t = (id: number, kind: TowerKind, level: number, x: number, z: number, kills: number, damage: number): GameDigest['towers'][number] =>
+    ({ id, kind, level, x, z, kills, damage, builtAt: 20, upgradeCost: level < 2 ? TOWERS[kind].levels[level + 1].cost : null, sellValue: Math.round(TOWERS[kind].levels[0].cost * 0.75) });
+  return {
+    missionId: 'c1m2', missionName: 'The Long Grass', biome: 'verdant', difficulty: 'warden', timeSec: 300, speed: 1, paused: false,
+    wave: { index: 6, total: 12, inProgress: false, countdown: 18, enemiesAlive: 0 },
+    flux: 340, cores: { total: 10, home: 9, loose: 0, carried: 0, lost: 1 },
+    towers: [
+      t(1, 'sentry', 1, 15, 4, 19, 2300), t(2, 'sentry', 0, 14, 5, 8, 900), t(3, 'lance', 0, 14, 12, 12, 3800), t(4, 'scorch', 0, 26, 14, 0, 40), t(5, 'scorch', 1, 15, 6, 21, 2100),
+    ],
+    entrances: [{ id: 'A', x: 15, z: 0 }, { id: 'B', x: 29, z: 16 }], airLanes: ['air1'], hearth: { x: 15, z: 16 },
+    lanePressure: { A: 0.35, B: 0.78 },
+    allowedTowers: (['sentry', 'scorch', 'lance', 'stasis', 'rail', 'javelin'] as const).map((kind) => ({ kind, cost: TOWERS[kind].levels[0].cost })),
+    abilities: [{ kind: 'recall_pulse', ready: true, cooldown: 0 }, { kind: 'orbital_lance', ready: false, cooldown: 22 }],
+    enemies: {}, preview: [{ kind: 'wisp', count: 8 }, { kind: 'husk', count: 4 }], selectedTowerId: null, ...over,
+  };
+}
+
+export const makeSummary = (over: Partial<BattleSummary> = {}): BattleSummary => ({
+  missionId: 'c2m1', mapName: 'Glacier Line', biome: 'glacier', difficulty: 'warden', victory: true, coresKept: 6, coresTotal: 10, wavesCleared: 12, waveCount: 12,
+  towers: [{ kind: 'lance', built: 4, kills: 88, damage: 41000 }, { kind: 'sentry', built: 5, kills: 61, damage: 12000 }, { kind: 'stasis', built: 1, kills: 0, damage: 0 }],
+  favouredArea: 'at the Hearth', leakers: [{ kind: 'dart', escapedWithCore: 3, reachedHearth: 9 }, { kind: 'wisp', escapedWithCore: 1, reachedHearth: 5 }],
+  averageBank: 620, ...over,
+});

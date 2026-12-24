@@ -267,7 +267,7 @@ const GENERATORS: Record<string, Gen> = {
     const H = v === 0 ? 4.6 : 6.6, R = v === 0 ? 3.6 : 2.9;
     b.add(new THREE.CylinderGeometry(0.2, 0.55, H, 5, 1, true), { color: rgb('#3a2a2c'), m: T(0, H / 2, 0) });
     const prof = [new THREE.Vector2(0.01, 1.7), new THREE.Vector2(R * 0.5, 1.4), new THREE.Vector2(R * 0.9, 0.5), new THREE.Vector2(R, -0.5), new THREE.Vector2(R * 0.4, -0.1), new THREE.Vector2(0.2, 0.1)];
-    b.add(new THREE.LatheGeometry(prof, 10), {
+    b.add(new THREE.LatheGeometry(prof.reverse(), 10), {
       m: T(0, H, 0, rng.range(-0.2, 0.2), 0, rng.range(-0.2, 0.2)),
       displace: (p) => { const a = Math.atan2(p.z, p.x); const k = 1 + 0.12 * Math.sin(a * 3 + v * 2) + 0.08 * Math.sin(a * 7); p.x *= k; p.z *= k; },
       color: (p) => (p.y < H - 0.1 ? lerp3(glow, capA, 0.5) : lerp3(capA, capB, sat(0.5 + fbm3(p.x * 0.6, p.y, p.z * 0.6, 4 + v, 2) * 1.6))),

@@ -1,0 +1,491 @@
+/** Parsing, validation and fallback paths, against a fake AiClient. Live quality: tools/ai-probe.ts. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
+import type { AudioApi, VoicePlayback } from '../core/engine';
+import type { DialogueLine, WavePlan } from '../core/types';
+import { HeuristicDirector, planCost } from '../director';
+import { ENEMIES } from '../data';
+import { Advisor, type AdvisorLineMeta } from './advisor';
+import { progression, templateExpansion, writeExpansion } from './atlas';
+import { LlmDirector, TAUNT_MAX_WORDS, buildDirectorPrompt, finishTaunt, sharesToCounts } from './chorus';
+import { extractJson } from './client';
+import { gateName, resolveNear } from './digest';
+import { CONTEXTS, makeContext, makeDigest, makeSummary } from './fixtures';
+import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory } from './nemesis';
+import { checkCommands, isQuestion, parseOrder, quickOrder } from './orders';
+import { cleanCue, clampSentences, toLine, wordCount } from './text';
+import { VOICE_PRIORITY, VoiceDirector, subtitleMs, wavMs, type Subtitle } from './voice';
+
+type Answer = string | null | ((req: ChatRequest) => string | null | Promise<string | null>);
+
+function fakeClient(answer: Answer, over: { llm?: boolean; tts?: AiClient['tts'] } = {}): AiClient & { calls: ChatRequest[]; saved: Map<string, unknown> } {
+  const calls: ChatRequest[] = [];
+  const saved = new Map<string, unknown>();
+  return {
+    calls,
+    saved,
+    status: async () => ({ server: true, llm: over.llm ?? true, tts: !!over.tts, stt: false }),
+    async chat(req): Promise<ChatResult | null> {
+      calls.push(req);
+      const text = typeof answer === 'function' ? await answer(req) : answer;
+      if (text === null) return null;
+      const json = req.json ? extractJson(text) : undefined;
+      return { text, ms: 1, ...(json ? { json } : {}) };
+    },
+    tts: over.tts ?? (async () => null),
+    stt: async () => null,
+    store: {
+      get: async <T>(k: string) => (saved.has(k) ? (structuredClone(saved.get(k)) as T) : null),
+      set: async (k, v) => (saved.set(k, structuredClone(v)), true),
+      list: async (p) => [...saved.keys()].filter((k) => k.startsWith(p)),
+      remove: async (k) => saved.delete(k),
+    },
+  };
+}
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+describe('text', () => {
+  it('reads cues in every form models use', () => {
+    for (const raw of ['[warm] The road is quiet.', 'warm\nThe road is quiet.', '[Warm]\nThe road is quiet.', '"[warm] The road is quiet."', 'VESTA: [warm] The road is quiet.']) {
+      expect(toLine(raw, 'vesta', 20)?.text).toBe('The road is quiet.');
+    }
+    expect(toLine('[warm] All clear. [dry] For now.', 'vesta', 20)).toEqual({ speaker: 'vesta', text: 'All clear. For now.', cue: 'warm' });
+    expect(cleanCue('very slow and extremely sad')).toBeUndefined();
+  });
+  it('strips markup and enforces length at sentence ends', () => {
+    expect(toLine('**Hold** the _line_ \u{1F525}<b>now</b>', 'rook', 20)?.text).toBe('Hold the line now.');
+    expect(clampSentences('One two three. Four five six.', 4)).toBe('One two three.');
+    expect(wordCount(toLine('word '.repeat(90), 'rook', 12)!.text)).toBeLessThanOrEqual(12);
+    expect(toLine('...', 'rook', 12)).toBeNull();
+    expect(toLine(42, 'rook', 12)).toBeNull();
+  });
+});
+
+describe('LlmDirector', () => {
+  const good = (over: object = {}): string => JSON.stringify({
+    reasoning: 'We saw guns that look down.', groups: [{ kind: 'wisp', share: 60, interval: 0.5, delay: 4, entrance: 'air1' }, { kind: 'thrall', share: 40, interval: 1, delay: 0, entrance: 'B' }],
+    stratagems: [], intent: 'Wings over walkers', taunt: 'You have so many sentries at the north gate, Warden. We looked up instead.', ...over,
+  });
+
+  it('turns shares into a legal plan that spends the budget', async () => {
+    const d = new LlmDirector(fakeClient(good()));
+    const ctx = CONTEXTS.sentries();
+    const plan = await d.plan(ctx);
+    expect(plan.source).toBe('llm');
+    expect(plan.index).toBe(ctx.waveIndex);
+    const cost = planCost(plan).threat;
+    expect(cost).toBeLessThanOrEqual(ctx.budget);
+    expect(cost).toBeGreaterThan(ctx.budget * 0.88);
+    expect(plan.taunt).toContain('sentries');
+    expect(d.lastTrace).toMatchObject({ ok: true, source: 'llm' });
+  });
+  it('accepts plain counts, tops up small plans and trims greedy ones', async () => {
+    const ctx = CONTEXTS.sentries();
+    for (const count of [2, 500]) {
+      const plan = await new LlmDirector(fakeClient(good({ groups: [{ kind: 'thrall', count, interval: 1, delay: 0, entrance: 'A' }, { kind: 'dart', count: 1, delay: 5, entrance: 'B' }] }))).plan(ctx);
+      expect(plan.source).toBe('llm');
+      expect(planCost(plan).threat).toBeLessThanOrEqual(ctx.budget);
+      expect(planCost(plan).threat).toBeGreaterThan(ctx.budget * 0.7);
+    }
+  });
+  it('normalises shares that do not add up', () => {
+    const r = sharesToCounts({ groups: [{ kind: 'thrall', share: 100 }, { kind: 'thrall', share: '100' }] }, 100) as { groups: { count: number }[] };
+    expect(r.groups.map((g) => g.count)).toEqual([10, 10]);
+    expect(sharesToCounts('x', 10)).toBe('x');
+  });
+  it('falls back on timeouts, garbage, a missing LLM, exceptions and a broken fallback', async () => {
+    const mark: WavePlan = { ...new HeuristicDirector().plan(makeContext()), intent: 'mine' };
+    const fallback = { id: 'x', plan: () => mark };
+    const reasons: [AiClient, string][] = [
+      [fakeClient(null), 'timeout'], [fakeClient('I would rather not.'), 'unusable'], [fakeClient('{"groups": []}'), 'unusable'],
+      [fakeClient('{"groups": [{"kind": "dragon", "share": 100}]}'), 'unusable'], [fakeClient(good(), { llm: false }), 'offline'],
+      [fakeClient(() => { throw new Error('boom'); }), 'error'],
+    ];
+    for (const [client, reason] of reasons) {
+      const d = new LlmDirector(client, { fallback });
+      expect((await d.plan(makeContext())).intent).toBe('mine');
+      expect(d.lastTrace?.reason).toBe(reason);
+    }
+    const broken = new LlmDirector(fakeClient(null), { fallback: { id: 'b', plan: () => Promise.reject(new Error('no')) } });
+    expect((await broken.plan(makeContext())).groups.length).toBeGreaterThan(0);
+  });
+  it('keeps the boss of an authored wave out of the model\'s hands', async () => {
+    const ctx = makeContext({ waveIndex: 14, waveCount: 15, budget: 1000, allowedEnemies: ['thrall', 'wisp', 'cantor'], scripted: { index: 14, source: 'script', stratagems: [], groups: [{ kind: 'cantor', count: 1, interval: 8, delay: 10, entrance: 'A' }] } });
+    const plan = await new LlmDirector(fakeClient(good())).plan(ctx);
+    expect(plan.groups.filter((g) => g.kind === 'cantor')).toHaveLength(1);
+    expect(planCost(plan).threat).toBeLessThanOrEqual(1000);
+    expect(buildDirectorPrompt(ctx)).not.toMatch(/^cantor:/m);
+  });
+  it('only offers what this wave may use', () => {
+    const p = buildDirectorPrompt(CONTEXTS.opening());
+    expect(p).toMatch(/^skitter:/m);
+    expect(p).not.toMatch(/^(husk|wisp|burrower):/m);
+    expect(p).toContain('STRATAGEMS: none');
+  });
+  it('replaces taunts that are too long, repeated or out of character', () => {
+    const ctx = CONTEXTS.sentries();
+    for (const bad of ['', undefined, 'I will crush you, Warden, tonight.', 'Our threat budget is large this time.', 'Twenty-four0 flux sits in your bank.', 'word '.repeat(40)]) {
+      const t = finishTaunt(bad, ctx);
+      expect(t.length).toBeGreaterThan(10);
+      expect(t).not.toBe(bad);
+      expect(wordCount(t)).toBeLessThanOrEqual(TAUNT_MAX_WORDS);
+    }
+    const said = 'Your walls at the north gate are magnificent, Warden.';
+    expect(finishTaunt('Your walls at the north gate are magnificent.', ctx, [said])).not.toContain('magnificent');
+    expect(finishTaunt(said, ctx)).toBe(said);
+  });
+});
+
+describe('orders', () => {
+  const d = makeDigest();
+  const check = (raw: unknown, said = 'do it') => checkCommands(raw, d, said);
+
+  it('drops everything malformed', () => {
+    for (const raw of [null, 'build', 5, [null, 1, 'x'], [{ cmd: 'nuke' }], { cmd: 'speed', value: 'fast' }, [{ cmd: 'focus', what: 'moon' }]]) expect(check(raw).commands).toEqual([]);
+  });
+  it('validates builds against the mission and the purse', () => {
+    expect(check([{ cmd: 'build', tower: 'Sentries', near: 'North gate' }]).commands).toEqual([{ cmd: 'build', tower: 'sentry', near: 'north gate' }]);
+    expect(check([{ cmd: 'build', tower: 'sentry', near: 'the moon' }]).commands).toEqual([{ cmd: 'build', tower: 'sentry' }]);
+    expect(check([{ cmd: 'build', tower: 'quake' }]).refused[0]).toMatch(/not available/);
+    const two = check([{ cmd: 'build', tower: 'rail' }, { cmd: 'build', tower: 'rail' }]);
+    expect(two.commands).toHaveLength(1);
+    expect(two.refused[0]).toMatch(/costs 300 flux and we have 40/);
+  });
+  it('sells only on request, and only what exists', () => {
+    const sell = [{ cmd: 'sell', which: 'id', id: 4 }];
+    expect(check(sell, 'how are we doing').commands).toEqual([]);
+    expect(check(sell, 'tidy up a bit').commands).toEqual([]);
+    expect(check(sell, 'sell the east scorch').commands).toEqual([{ cmd: 'sell', which: 'id', id: 4 }]);
+    expect(check([{ cmd: 'sell', which: 'id', id: 99 }], 'sell it').commands).toEqual([]);
+    expect(check([{ cmd: 'sell', which: 'all' }], 'sell everything').commands).toEqual([]);
+    expect(check([{ cmd: 'sell', which: 'selected' }], 'sell this').refused[0]).toMatch(/selected/);
+  });
+  it('never spends flux on a question', () => {
+    expect(checkCommands([{ cmd: 'build', tower: 'sentry' }], d, 'What should I build next?').commands).toEqual([]);
+    for (const q of ['what should I build?', 'Vesta, should we sell the scorch', 'are the cores safe', 'can I afford a rail?']) expect(isQuestion(q)).toBe(true);
+    for (const q of ['can you upgrade the lance?', 'build a sentry', 'please could you pause', 'upgrade the lance, ok?']) expect(isQuestion(q)).toBe(false);
+  });
+  it('checks abilities, waves and upgrades', () => {
+    expect(check({ cmd: 'ability', ability: 'recall pulse' }).commands).toEqual([{ cmd: 'ability', ability: 'recall_pulse' }]);
+    expect(check({ cmd: 'ability', ability: 'orbital_lance' }).refused[0]).toMatch(/22 seconds/);
+    expect(checkCommands({ cmd: 'nextWave' }, makeDigest({ wave: { ...d.wave, inProgress: true } }), 'next wave').commands).toEqual([]);
+    const maxed = makeDigest({ towers: d.towers.map((t) => ({ ...t, level: 2, upgradeCost: null })) });
+    expect(checkCommands({ cmd: 'upgrade', which: 'all' }, maxed, 'upgrade all').refused[0]).toMatch(/fully upgraded/);
+  });
+  it('reads orders without a model', () => {
+    expect(quickOrder('Vesta, pause!')).toEqual([{ cmd: 'pause' }]);
+    expect(quickOrder('2x speed')).toEqual([{ cmd: 'speed', value: 2 }]);
+    expect(quickOrder('send the next wave')).toEqual([{ cmd: 'nextWave' }]);
+    expect(quickOrder('do not pause the game yet')).toBeNull();
+    const run = (s: string) => checkCommands(parseOrder(s, d), d, s).commands;
+    expect(run('sell the scorch by the east gate')).toEqual([{ cmd: 'sell', which: 'id', id: 4 }]);
+    expect(run('build two sentries near the north gate')).toHaveLength(2);
+    expect(run('upgrade the lance')).toEqual([{ cmd: 'upgrade', which: 'kind', tower: 'lance' }]);
+    expect(run('fire the recall pulse')).toEqual([{ cmd: 'ability', ability: 'recall_pulse' }]);
+  });
+  it('resolves places', () => {
+    expect(gateName(d, 'A')).toBe('the north gate');
+    expect(resolveNear('north gate', d)).toEqual({ x: 15, z: 0 });
+    expect(resolveNear('gate B', d)).toEqual({ x: 29, z: 16 });
+    expect(resolveNear('b', d)).toEqual({ x: 29, z: 16 });
+    expect(resolveNear('the hearth', d)).toEqual({ x: 15, z: 16 });
+    expect(resolveNear('narnia', d)).toBeNull();
+  });
+});
+
+describe('Advisor', () => {
+  function setup(client: AiClient) {
+    const lines: { line: DialogueLine; meta: AdvisorLineMeta }[] = [];
+    const clock = { t: 100 };
+    const a = new Advisor(client, { onLine: (line, meta) => lines.push({ line, meta }), now: () => clock.t, rng: { next: () => 0.1 } });
+    return { a, lines, clock };
+  }
+  const wave = (over: object) => ({ ...makeDigest().wave, ...over });
+
+  it('speaks up at once, from the bark pool, when a core is lost', async () => {
+    const client = fakeClient('[warm] Too slow.');
+    const { a, lines } = setup(client);
+    a.update(makeDigest());
+    a.update(makeDigest({ timeSec: 301, cores: { total: 10, home: 8, loose: 0, carried: 0, lost: 2 } }));
+    expect(lines).toHaveLength(1);
+    expect(lines[0].meta).toMatchObject({ situation: 'coreLost', source: 'bark' });
+    expect(client.calls).toHaveLength(0);
+  });
+  it('uses the LLM for calm events and barks when it fails', async () => {
+    for (const [answer, source] of [['[dry] The Lance paid for itself.', 'llm'], [null, 'bark']] as const) {
+      const { a, lines } = setup(fakeClient(answer));
+      a.update(makeDigest({ wave: wave({ inProgress: true }) }));
+      a.update(makeDigest({ timeSec: 301 }));
+      await tick();
+      expect(lines.map((l) => l.meta.source)).toEqual([source]);
+    }
+  });
+  it('is quiet: a busy minute yields few lines', async () => {
+    const { a, lines, clock } = setup(fakeClient(null));
+    for (let i = 0; i < 120; i++) {
+      clock.t += 0.5;
+      a.update(makeDigest({ timeSec: 300 + i * 0.5, wave: wave({ inProgress: i % 8 < 4 }), cores: { total: 10, home: 9 - (i % 3), loose: 0, carried: i % 3, lost: 1 }, flux: 5000 }));
+      await tick();
+    }
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.length).toBeLessThan(9);
+  });
+  it('lets a graver event overtake a line being written', async () => {
+    let release: (s: string) => void = () => undefined;
+    const { a, lines, clock } = setup(fakeClient(() => new Promise<string>((r) => { release = r; })));
+    a.notify('waveClear', makeDigest());
+    await tick();
+    clock.t += 1;
+    a.notify('coreLost', makeDigest());
+    release('[warm] What a lovely wave.');
+    await tick();
+    expect(lines.map((l) => l.meta.situation)).toEqual(['coreLost']);
+  });
+  it('points out a weak lane and an idle tower offline', () => {
+    for (const [s, word] of [['weakLane', 'east gate'], ['towerIdle', 'Scorch']] as const) {
+      const { a, lines } = setup(fakeClient(null));
+      a.setUseLlm(false);
+      a.notify(s, makeDigest());
+      expect(lines[0].line.text).toContain(word);
+    }
+  });
+  it('gives intel without leaking what the Warden cannot know', async () => {
+    const ctx = CONTEXTS.sentries();
+    const plan = new HeuristicDirector().plan(ctx);
+    const client = fakeClient('[grave] They are coming.');
+    const { a } = setup(client);
+    expect((await a.intel(ctx, plan, 0.3)).text).toBe('They are coming.');
+    const prompt = client.calls[0].messages.map((m) => m.content).join('\n');
+    if (plan.reasoning) expect(prompt).not.toContain(plan.reasoning);
+    if (plan.taunt) expect(prompt).not.toContain(plan.taunt);
+    const off = await setup(fakeClient(null)).a.intel(ctx, plan, 1);
+    expect(plan.groups.some((g) => off.text.includes(ENEMIES[g.kind].name))).toBe(true);
+  });
+
+  it('answers with checked commands', async () => {
+    const { a } = setup(fakeClient('{"speaker":"rook","cue":"dry","text":"Upgrading the Lance.","commands":[{"cmd":"upgrade","which":"id","id":3},{"cmd":"sell","which":"id","id":1}]}'));
+    expect(await a.ask('upgrade the lance', makeDigest())).toEqual({ speaker: 'rook', cue: 'dry', text: 'Upgrading the Lance.', commands: [{ cmd: 'upgrade', which: 'id', id: 3 }] });
+  });
+  it('does not confirm an order it cannot carry out', async () => {
+    const { a } = setup(fakeClient('{"speaker":"rook","text":"One Quake, coming up.","commands":[{"cmd":"build","tower":"quake"}]}'));
+    const r = await a.ask('build a quake', makeDigest());
+    expect(r.commands).toEqual([]);
+    expect(r.text).toMatch(/cannot do that.*not available/);
+  });
+  it('answers reflex orders without waiting for the model', async () => {
+    const client = fakeClient('{}');
+    expect((await setup(client).a.ask('pause', makeDigest())).commands).toEqual([{ cmd: 'pause' }]);
+    expect(client.calls).toHaveLength(0);
+  });
+  it('still helps when the model is away or rambling', async () => {
+    for (const client of [fakeClient(null), fakeClient('no json here'), fakeClient('{"text": 5}'), fakeClient('', { llm: false })]) {
+      const { a } = setup(client);
+      expect((await a.ask('sell the scorch by the east gate', makeDigest())).commands).toEqual([{ cmd: 'sell', which: 'id', id: 4 }]);
+      const advice = await a.ask('what should I build?', makeDigest());
+      expect(advice.commands).toEqual([]);
+      expect(advice.text).toMatch(/flux/);
+      expect((await a.ask('how do I stop husks?', makeDigest())).text).toMatch(/Lance|Rail|Quake/);
+      expect((await a.ask('   ', makeDigest())).commands).toEqual([]);
+    }
+  });
+});
+
+describe('NemesisMemory', () => {
+  it('stores what the model wrote and reads it back', async () => {
+    const client = fakeClient('"At Glacier Line the Warden trusted its Lances and left the sky open to us."');
+    const e = await new NemesisMemory(client).record(makeSummary());
+    expect(e.source).toBe('llm');
+    expect(e.text.startsWith('At Glacier Line')).toBe(true);
+    const again = new NemesisMemory(client);
+    await again.load();
+    expect(again.recall(3)).toEqual([e.text]);
+  });
+  it('writes its own memory offline', async () => {
+    const e = await new NemesisMemory(fakeClient(null, { llm: false })).record(makeSummary());
+    expect(e).toMatchObject({ source: 'heuristic', towers: ['lance', 'sentry', 'stasis'] });
+    expect(e.text).toMatch(/Glacier Line.*Lances.*Darts took 3 Embers/);
+    expect(heuristicMemory(makeSummary({ towers: [], leakers: [], favouredArea: undefined, averageBank: 0 }))).toContain('little to study');
+  });
+  it('keeps thirty, never dropping the newest, and prefers relevant ones', async () => {
+    const client = fakeClient(null);
+    const m = new NemesisMemory(client);
+    for (let i = 0; i < 40; i++) await m.record(makeSummary({ missionId: `m${i % 4}`, mapName: `Place ${i}`, biome: i % 2 ? 'dunes' : 'glacier' }), new Date(Date.now() - (40 - i) * 86_400_000));
+    expect(m.all()).toHaveLength(MAX_MEMORIES);
+    expect(m.all()[0].mapName).toBe('Place 39');
+    expect((client.saved.get(NEMESIS_KEY) as { entries: unknown[] }).entries).toHaveLength(MAX_MEMORIES);
+    const top = m.recall(1, { missionId: 'm2' })[0];
+    expect(m.all().find((e) => e.text === top)?.missionId).toBe('m2');
+  });
+  it('survives a damaged store', async () => {
+    const client = fakeClient(null);
+    client.saved.set(NEMESIS_KEY, { entries: [null, 4, { text: 7 }, { text: 'A fine old memory of the Warden.', date: 'yesterday', towers: 'x' }] });
+    const m = new NemesisMemory(client);
+    await m.load();
+    expect(m.recall(5)).toEqual(['A fine old memory of the Warden.']);
+  });
+});
+
+describe('VoiceDirector', () => {
+  afterEach(() => vi.useRealTimers());
+  const line = (text: string): DialogueLine => ({ speaker: 'vesta', text });
+  const wav = (ms: number): ArrayBuffer => {
+    const bytes = Math.round((ms / 1000) * 48000);
+    const b = new ArrayBuffer(44 + bytes);
+    const v = new DataView(b);
+    const put = (at: number, s: string): void => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+    put(0, 'RIFF'); put(8, 'WAVE'); put(12, 'fmt '); v.setUint32(16, 16, true); v.setUint32(28, 48000, true); put(36, 'data'); v.setUint32(40, bytes, true);
+    return b;
+  };
+  /** Audio whose lines last `ms`, or for ever when null; decoding empties the buffer, as in browsers. */
+  function fakeAudio(ms: number | null) {
+    const played: number[] = [];
+    const voice: AudioApi['voice'] = {
+      play(data): VoicePlayback {
+        played.push(data.byteLength);
+        structuredClone(data, { transfer: [data] });
+        let stop = (): void => undefined;
+        const done = new Promise<void>((r) => { stop = r; if (ms !== null) setTimeout(r, ms); });
+        return { done, stop: () => stop() };
+      },
+      level: () => 0, current: () => null, stopAll: () => undefined,
+    };
+    return { voice, played };
+  }
+  function setup(tts: AiClient['tts'] | undefined, ms: number | null = 100, extra: { voices?: boolean; ttsWaitMs?: number } = {}) {
+    vi.useFakeTimers();
+    const audio = fakeAudio(ms);
+    const shown: Subtitle[] = [];
+    const ended: number[] = [];
+    const v = new VoiceDirector({ client: fakeClient(null, { tts }), audio, onSubtitle: (s) => shown.push(s), onSubtitleEnd: (id) => ended.push(id), gapMs: 0, ...extra });
+    return { v, audio, shown, ended };
+  }
+
+  it('plays lines in order with subtitles, and repeats one from the cache intact', async () => {
+    const tts = vi.fn(async () => wav(100));
+    const { v, audio, shown, ended } = setup(tts);
+    const all = Promise.all([v.speak(line('One.')), v.speak(line('Two.')), v.speak(line('One.'))]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await all).toEqual(['voiced', 'voiced', 'voiced']);
+    expect(shown.map((s) => s.text)).toEqual(['One.', 'Two.', 'One.']);
+    expect(ended).toHaveLength(3);
+    expect(tts).toHaveBeenCalledTimes(2);
+    expect(audio.played).toEqual([4844, 4844, 4844]);
+  });
+  it('orders by priority, drops stale lines and lets urgent ones interrupt', async () => {
+    const { v, shown } = setup(async () => wav(1000), 1000);
+    const first = v.speak(line('First.'));
+    await vi.advanceTimersByTimeAsync(10);
+    const stale = v.speak(line('Stale.'), { priority: VOICE_PRIORITY.ambient, maxWaitMs: 500 });
+    const low = v.speak(line('Low.'));
+    const reply = v.speak(line('Reply.'), { priority: VOICE_PRIORITY.reply });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await first).toBe('voiced');
+    const critical = v.speak(line('Critical.'), { priority: VOICE_PRIORITY.critical, interrupt: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await reply).toBe('cut');
+    expect(await critical).toBe('voiced');
+    expect(await low).toBe('dropped');
+    expect(await stale).toBe('dropped');
+    expect(shown.map((s) => s.text)).toEqual(['First.', 'Reply.', 'Critical.']);
+  });
+  it('runs on timed subtitles without TTS, when voices are off, or when speech is late', async () => {
+    const never = (): Promise<ArrayBuffer | null> => new Promise(() => undefined);
+    for (const s of [() => setup(undefined), () => setup(async () => wav(100), 100, { voices: false }), () => setup(never, 100, { ttsWaitMs: 300 })]) {
+      const { v, shown, audio } = s();
+      const done = v.speak(line('The road is quiet tonight.'));
+      await vi.advanceTimersByTimeAsync(subtitleMs('The road is quiet tonight.') + 400);
+      expect(await done).toBe('subtitled');
+      expect(shown[0].voiced).toBe(false);
+      expect(audio.played).toEqual([]);
+    }
+  });
+  it('does not hang on audio that never ends', async () => {
+    const { v } = setup(async () => wav(200), null);
+    const done = v.speak(line('Hello.'));
+    await vi.advanceTimersByTimeAsync(4300);
+    expect(await done).toBe('voiced');
+  });
+  it('skips a briefing as a whole and stops on clear', async () => {
+    const { v } = setup(async () => wav(5000), 5000);
+    const all = v.speakAll([line('A.'), line('B.'), line('C.')]);
+    await vi.advanceTimersByTimeAsync(50);
+    v.clear();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await all).toEqual(['cut']);
+    expect(v.pending).toBe(0);
+  });
+  it('prewarms, and gives up when the service is gone', async () => {
+    const lines = Array.from({ length: 8 }, (_, i) => line(`Line ${i}.`));
+    expect(await setup(async () => wav(50)).v.prewarm(lines)).toBe(8);
+    const tts = vi.fn(async () => null);
+    expect(await setup(tts).v.prewarm(lines)).toBe(0);
+    expect(tts).toHaveBeenCalledTimes(3);
+  });
+  it('reads WAV lengths', () => {
+    expect(wavMs(wav(500))).toBeCloseTo(500);
+    expect(wavMs(new ArrayBuffer(100))).toBeNull();
+  });
+});
+
+describe('ATLAS', () => {
+  const arc = {
+    name: 'Quiet Geometry', blurb: 'Something under the ice is building.',
+    missions: [
+      { name: 'First Frost', subtitle: 'Shallow contact', biome: 'glacier', mapWish: 'one gate, serpentine', waveNotes: 'Light probes.', newEnemies: ['skitter'], story: 'Voids below.' },
+      { name: 'Buried Chords', subtitle: 'It moves', biome: 'atlantis', mapWish: '', newEnemies: ['burrower'], story: 'Labourers, not soldiers.' },
+      { name: 'First Frost', subtitle: 'It speaks', biome: 'orbital', mapWish: 'two gates, ring', waveNotes: 'Everything.' },
+    ],
+  };
+  const talk = {
+    briefing: [{ speaker: 'vesta', cue: 'warm', text: 'The ice is moving.' }, { speaker: 'cantor', text: 'Hello.' }, { speaker: 'rook', text: 'I would like it to stop.' }, { speaker: 'rook', text: 'I packed a Drone Bay for this.' }],
+    beats: [{ on: 'waveStart', wave: 99, lines: [{ speaker: 'vesta', text: 'Here they come.' }] }, { on: 'explosion', lines: [{ speaker: 'vesta', text: 'No.' }] }, { on: 'firstSeen', kind: 'dragon', lines: [{ speaker: 'vesta', text: 'No.' }] }, { on: 'victory', lines: [{ speaker: 'bob', text: 'No.' }] }],
+    debriefWin: [{ speaker: 'rook', text: 'Still standing.' }], debriefLoss: [],
+  };
+  const playable = (x: Awaited<ReturnType<typeof writeExpansion>>): void => {
+    expect(x.missions.length).toBeGreaterThanOrEqual(3);
+    expect(x.missions.length).toBeLessThanOrEqual(5);
+    expect(new Set(x.missions.map((m) => m.name)).size).toBe(x.missions.length);
+    x.missions.forEach((m, i) => {
+      expect(m.mapWish && m.subtitle && m.waveNotes).toBeTruthy();
+      expect(m.briefing.length).toBeGreaterThanOrEqual(2);
+      expect(m.debriefWin.length && m.debriefLoss.length && m.dialogue.length).toBeTruthy();
+      expect(m.dialogue.length).toBeLessThanOrEqual(5);
+      if (m.allowedEnemies.includes('burrower')) expect(m.allowedTowers).toContain('quake');
+      if (m.allowedEnemies.includes('shade')) expect(m.allowedTowers).toContain('beacon');
+      if (i) for (const k of x.missions[i - 1].allowedTowers) expect(m.allowedTowers).toContain(k);
+      for (const b of m.dialogue) if ('wave' in b.trigger) expect(b.trigger.wave).toBeLessThan(m.waveCount);
+    });
+    expect(x.missions.at(-1)?.bossWaves).toEqual([x.missions.at(-1)!.waveCount - 1]);
+  };
+
+  it('repairs what the model wrote', async () => {
+    const x = await writeExpansion(fakeClient((r) => JSON.stringify(r.messages[1].content.includes('WRITE MISSION') ? talk : arc)), 'ice', { seed: 5 });
+    playable(x);
+    expect(x).toMatchObject({ name: 'Quiet Geometry', source: 'llm' });
+    expect(x.missions[0].briefing.map((l) => l.text)).toEqual(['The ice is moving.', 'I would like it to stop.']);
+    expect(x.missions[0].dialogue[0].trigger).toEqual({ on: 'waveStart', wave: x.missions[0].waveCount - 1 });
+    expect(x.missions[1].allowedEnemies).toContain('burrower');
+  });
+  it('keeps the arc when the dialogue fails', async () => {
+    const x = await writeExpansion(fakeClient((r) => (r.messages[1].content.includes('WRITE MISSION') ? null : JSON.stringify(arc))), 'ice', { seed: 5, missions: 4 });
+    playable(x);
+    expect(x.source).toBe('mixed');
+    expect(x.missions).toHaveLength(4);
+  });
+  it('falls back to a deterministic template', async () => {
+    for (const client of [fakeClient(null), fakeClient('{"missions": 3}'), fakeClient('', { llm: false })]) {
+      const x = await writeExpansion(client, 'a volcano', { seed: 9, missions: 5 });
+      playable(x);
+      expect(x).toEqual(templateExpansion('a volcano', { seed: 9, missions: 5 }));
+      expect(x.missions[0].biome).toBe('caldera');
+    }
+  });
+  it('unlocks everything in time for every length', () => {
+    for (const n of [3, 4, 5]) {
+      const steps = progression(n);
+      expect(steps[n - 1].towers).toHaveLength(11);
+      expect(steps[0].towers).toContain('sentry');
+      expect(steps[n - 1].enemies).toContain('cantor');
+    }
+  });
+});

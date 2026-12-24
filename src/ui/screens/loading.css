@@ -1,0 +1,14 @@
+.ev-load { position: absolute; inset: 0; background: rgba(3, 6, 9, 0.72); }
+.ev-load__scope { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ev-load__shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(3, 5, 9, 0.96), rgba(3, 5, 9, 0.7) 26%, transparent 50%), linear-gradient(90deg, rgba(3, 5, 9, 0.82), rgba(3, 5, 9, 0.3) 42%, transparent 58%); }
+.ev-load:not(.is-atlas) .ev-load__shade { background: linear-gradient(0deg, rgba(3, 5, 9, 0.96), rgba(3, 5, 9, 0.8) 26%, transparent 55%); }
+.ev-load__atlas { position: absolute; left: 5.5rem; top: 5.5rem; display: flex; gap: var(--sp-6); align-items: flex-start; }
+.ev-load__atlas ol { list-style: none; margin: 0; padding: 0; width: 42rem; display: flex; flex-direction: column; gap: 0.875rem; }
+.ev-load__atlas li { font: 400 1.25rem/1.45 var(--font-ui); color: var(--green-200); opacity: calc(1 - var(--age) * 0.15); text-wrap: pretty; }
+.ev-load__atlas li:last-child { color: #fff; }
+.ev-load__foot { position: absolute; left: 5.5rem; right: 5.5rem; bottom: 4.5rem; display: flex; flex-direction: column; gap: var(--sp-5); }
+.ev-load__sub { font: 600 1.25rem/1 var(--font-label); color: var(--tone-hi); }
+.ev-load__title { font: 700 5.5rem/0.95 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: #fff; text-shadow: 0 0 3rem color-mix(in srgb, var(--tone) 45%, transparent), 0 0.25rem 0.5rem rgba(0, 0, 0, 0.8); animation: ev-slide-l-in 700ms var(--ease-out) both; }
+.ev-load__pct { font: 600 4rem/0.9 var(--font-display); font-variant-numeric: tabular-nums; color: var(--tone-hi); }
+.ev-load__pct small { font-size: 0.5em; margin-left: 0.15em; color: var(--text-mute); }
+.ev-load__tip { min-height: 1.7rem; font: 400 1.1875rem/1.4 var(--font-ui); color: var(--text-dim); animation: ev-fade-in 700ms both; }

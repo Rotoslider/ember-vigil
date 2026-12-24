@@ -1,0 +1,154 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMockBridge } from '../dev/mockBridge';
+import type { MockBridge } from '../dev/mockBridge';
+import type { HudState } from '../../core/ui';
+import { featuredLine } from './Comms';
+import { resolveKey, runAction, stepSpeed, upgradeState } from './keys';
+import type { HudAction, KeyLike } from './keys';
+import { disarm, sameData } from './local';
+import { overlapArea, placePanel } from './place';
+import { waveWindow } from './Wave';
+
+const key = (code: string, k: string, mods: Partial<KeyLike> = {}): KeyLike => ({ code, key: k, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...mods });
+
+let mock: MockBridge;
+const setup = (variant?: string, patch: Partial<HudState> = {}): MockBridge['bridge'] => {
+  mock = createMockBridge({ screen: 'mission', animate: false, variant });
+  mock.bridge.state.hud.value = { ...mock.bridge.state.hud.value, ...patch };
+  return mock.bridge;
+};
+const sent = (): string[] => mock.calls.map((c) => c.cmd).filter((c) => c !== 'uiSound');
+const act = (a: HudAction): void => runAction(mock.bridge, a);
+afterEach(() => {
+  mock?.dispose();
+  disarm();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+/** Refusals shake a DOM node; there is no DOM here. */
+const noDom = (): void => { vi.stubGlobal('document', { querySelector: () => null }); };
+
+describe('resolveKey', () => {
+  it('maps towers, abilities and fixed keys', () => {
+    const hud = setup().state.hud.value;
+    expect(resolveKey(key('Digit1', '1'), hud)).toEqual({ do: 'build', kind: 'sentry' });
+    expect(resolveKey(key('Digit0', '0'), hud)).toEqual({ do: 'build', kind: 'beacon' });
+    expect(resolveKey(key('Minus', '-'), hud)).toEqual({ do: 'build', kind: 'dronebay' });
+    expect(resolveKey(key('KeyZ', 'z'), hud)).toEqual({ do: 'ability', kind: 'orbital_lance' });
+    expect(resolveKey(key('KeyT', 't'), hud)).toEqual({ do: 'targeting' });
+    expect(resolveKey(key('NumpadEnter', 'Enter'), hud)).toEqual({ do: 'comms' });
+  });
+  it('slows down with shift+minus, numpad minus or [, and with plain minus when no tower uses it', () => {
+    const hud = setup().state.hud.value;
+    const slower = { do: 'speed', dir: -1 };
+    expect(resolveKey(key('Minus', '_', { shiftKey: true }), hud)).toEqual(slower);
+    expect(resolveKey(key('NumpadSubtract', '-'), hud)).toEqual(slower);
+    expect(resolveKey(key('BracketLeft', '['), hud)).toEqual(slower);
+    expect(resolveKey(key('Minus', '-'), { ...hud, buildMenu: hud.buildMenu.slice(0, 5) })).toEqual(slower);
+    expect(resolveKey(key('Equal', '+', { shiftKey: true }), hud)).toEqual({ do: 'speed', dir: 1 });
+  });
+  it('leaves camera keys and browser shortcuts alone', () => {
+    const hud = setup().state.hud.value;
+    for (const c of ['W', 'A', 'S', 'D', 'Q', 'E']) expect(resolveKey(key(`Key${c}`, c.toLowerCase()), hud)).toBeNull();
+    expect(resolveKey(key('KeyR', 'r', { ctrlKey: true }), hud)).toBeNull();
+  });
+});
+
+describe('runAction', () => {
+  it('Esc cancels placement, then deselects, then opens the pause menu', () => {
+    const b = setup('build');
+    act({ do: 'cancel' });
+    expect(b.state.hud.value.placing).toBeNull();
+    expect(b.state.pauseMenu.value).toBe(false);
+    act({ do: 'cancel' });
+    expect(b.state.pauseMenu.value).toBe(true);
+    const c = setup();
+    act({ do: 'cancel' });
+    expect(c.state.hud.value.selection).toBeNull();
+    expect(c.state.pauseMenu.value).toBe(false);
+  });
+  it('sells Mk II at once but asks twice for Mk III, and forgets the question after a while', () => {
+    vi.useFakeTimers();
+    setup();
+    act({ do: 'sell' });
+    expect(sent()).toEqual(['sellSelected']);
+    const b = setup();
+    b.state.hud.value = { ...b.state.hud.value, selection: { ...b.state.hud.value.selection!, level: 2 } };
+    act({ do: 'sell' });
+    vi.advanceTimersByTime(5000);
+    act({ do: 'sell' });
+    expect(sent()).toEqual([]);
+    act({ do: 'sell' });
+    expect(sent()).toEqual(['sellSelected']);
+  });
+  it('refuses what is locked, unaffordable or cooling down', () => {
+    noDom();
+    const b = setup('early');
+    b.state.hud.value = { ...b.state.hud.value, buildMenu: b.state.hud.value.buildMenu.map((o) => ({ ...o, affordable: o.cost <= 60 })) };
+    act({ do: 'build', kind: 'rail' });
+    act({ do: 'build', kind: 'dronebay' });
+    act({ do: 'ability', kind: 'orbital_lance' });
+    expect(sent()).toEqual([]);
+    act({ do: 'build', kind: 'sentry' });
+    expect(b.state.hud.value.placing).toBe('sentry');
+    act({ do: 'build', kind: 'sentry' });
+    expect(b.state.hud.value.placing).toBeNull();
+  });
+  it('cycles targeting and wraps', () => {
+    const b = setup();
+    for (let i = 0; i < 6; i++) act({ do: 'targeting' });
+    expect(b.state.hud.value.selection?.targeting).toBe('first');
+  });
+  it('rewinds only on the second press', () => {
+    setup();
+    act({ do: 'rewind' });
+    expect(sent()).toEqual([]);
+    act({ do: 'rewind' });
+    expect(sent()).toEqual(['rewindCheckpoint']);
+  });
+});
+
+describe('helpers', () => {
+  it('explains why an upgrade is unavailable', () => {
+    expect(upgradeState({ upgradeCost: 100, canUpgrade: false, busy: null }, 40).reason).toBe('Need 60 more flux');
+    expect(upgradeState({ upgradeCost: null, canUpgrade: false, busy: null }, 40).ok).toBe(false);
+    expect(upgradeState({ upgradeCost: 100, canUpgrade: true, busy: null }, 100)).toEqual({ ok: true, reason: null });
+  });
+  it('steps speed within 1/2/4', () => {
+    expect([stepSpeed(1, 1), stepSpeed(2, 1), stepSpeed(4, 1), stepSpeed(1, -1)]).toEqual([2, 4, 4, 1]);
+  });
+  it('compares slices structurally', () => {
+    expect(sameData({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true);
+    expect(sameData({ a: 1 }, { a: 1, b: undefined })).toBe(false);
+  });
+  it('features the newest voiced line, never the player or system', () => {
+    expect(featuredLine(setup().state.hud.value.comms)?.id).toBe(7);
+    expect(featuredLine([])).toBeNull();
+  });
+  it('windows long and endless wave strips around the current wave', () => {
+    expect(waveWindow(3, 15)).toEqual({ from: 1, to: 15 });
+    const w = waveWindow(34, 0);
+    expect(w.from).toBeLessThanOrEqual(34);
+    expect(w.to).toBeGreaterThan(34);
+    expect(waveWindow(40, 40).to).toBe(40);
+  });
+});
+
+describe('placePanel', () => {
+  const bounds = { x: 24, y: 100, w: 1872, h: 960 };
+  const comms = { x: 24, y: 736, w: 408, h: 320 };
+  const bar = { x: 458, y: 958, w: 1028, h: 122 };
+  it('stays on screen and clear of the tower and other blocks for any tower position', () => {
+    for (let x = 0; x <= 1920; x += 60) for (let y = 100; y <= 940; y += 60) {
+      const p = placePanel({ anchor: { x, y }, w: 344, h: 390, bounds, gap: 80, obstacles: [comms, bar] });
+      const box = { x: p.x, y: p.y, w: 344, h: 390 };
+      expect(p.x >= bounds.x && p.x + 344 <= bounds.x + bounds.w && p.y >= bounds.y && p.y + 390 <= bounds.y + bounds.h).toBe(true);
+      expect(overlapArea(box, comms) + overlapArea(box, bar), `${x},${y}`).toBe(0);
+      expect(x > p.x && x < p.x + 344 && y > p.y && y < p.y + 390, `${x},${y}`).toBe(false);
+    }
+  });
+  it('keeps its side when both would do', () => {
+    const at = (side: 'left' | 'right') => placePanel({ anchor: { x: 960, y: 500 }, w: 344, h: 390, bounds, gap: 80, obstacles: [], side }).side;
+    expect([at('left'), at('right')]).toEqual(['left', 'right']);
+  });
+});

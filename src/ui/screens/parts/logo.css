@@ -1,0 +1,21 @@
+.ev-logotype { position: relative; flex: none; }
+.ev-logotype svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 0.2rem 0.2rem rgba(0, 0, 0, 0.75)) drop-shadow(0 0 1.6rem rgba(255, 110, 30, 0.28)); }
+.ev-logotype__glow { position: absolute; width: calc(var(--lw) * 1.25); height: calc(var(--lw) * 0.8); transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255, 140, 50, 0.3), rgba(255, 90, 20, 0.1) 45%, transparent); animation: ev-ember-throb 4.6s ease-in-out infinite; pointer-events: none; }
+.ev-logotype__core.ev-core { position: absolute; transform: translate(-50%, -50%); }
+
+.ev-core { position: relative; display: inline-block; flex: none; }
+.ev-core > i { position: absolute; border-radius: 50%; }
+.ev-core__halo { inset: -120%; background: radial-gradient(closest-side, rgba(255, 190, 90, 0.75), rgba(255, 110, 30, 0.28) 32%, rgba(255, 80, 10, 0.08) 62%, transparent); animation: ev-ember-throb 3.1s ease-in-out infinite; mix-blend-mode: screen; }
+.ev-core__sun { inset: 21%; background: radial-gradient(circle at 50% 46%, #fff 0 22%, #fff0bd 40%, #ffc24a 64%, #ff7a24 88%); box-shadow: 0 0 0.6rem #ffb648, 0 0 1.4rem rgba(255, 122, 36, 0.8); animation: ev-ember-throb 1.9s ease-in-out infinite; }
+.ev-core__ring { inset: 0; border: max(1px, 0.09rem) solid rgba(255, 214, 140, 0.9); transform: rotateX(68deg) rotateZ(0); animation: ev-core-spin 7s linear infinite; box-shadow: 0 0 0.4rem rgba(255, 170, 70, 0.6); }
+.ev-core__ring--b { animation: ev-core-spin-b 9s linear infinite; border-color: rgba(255, 190, 110, 0.55); }
+@keyframes ev-ember-throb { 0%, 100% { opacity: 0.82; } 45% { opacity: 1; } 60% { opacity: 0.9; } 72% { opacity: 1; } }
+@keyframes ev-core-spin { from { transform: rotateZ(20deg) rotateX(68deg); } to { transform: rotateZ(380deg) rotateX(68deg); } }
+@keyframes ev-core-spin-b { from { transform: rotateZ(80deg) rotateX(74deg); } to { transform: rotateZ(-280deg) rotateX(74deg); } }
+
+.is-ignite .ev-logotype__g { animation: ev-logo-glyph 900ms var(--ease-out) both; animation-delay: calc(var(--reveal-delay, 0ms) + 500ms + var(--i) * 70ms); }
+.is-ignite .ev-logotype__sheen, .is-ignite .ev-logotype__rule { animation: ev-fade-in 900ms var(--ease-out) both; animation-delay: calc(var(--reveal-delay, 0ms) + 1300ms); }
+.is-ignite .ev-logotype__core { animation: ev-core-ignite 1100ms var(--ease-out) both; animation-delay: var(--reveal-delay, 0ms); }
+.is-ignite .ev-logotype__glow { animation: ev-fade-in 1600ms var(--ease-out) both; animation-delay: calc(var(--reveal-delay, 0ms) + 300ms); }
+@keyframes ev-logo-glyph { 0% { opacity: 0; stroke-width: 2; } 35% { opacity: 1; stroke-width: 5; } 100% { stroke-width: 16; } }
+@keyframes ev-core-ignite { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(2.6); } 100% { transform: translate(-50%, -50%) scale(1); } }

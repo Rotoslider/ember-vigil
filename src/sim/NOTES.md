@@ -1,25 +1,31 @@
 # sim — working notes (resume log)
 
-Second engineer picked this up after an outage. Brief: docs/briefs/sim.md.
+Brief: docs/briefs/sim.md. Status: **all must-haves done, 50 tests green, README written.**
 
-## Found on disk (kept, all typechecked)
-- types.ts (state/event/snapshot types), ctx.ts (shared context, hash, clone), rules.ts (sim-local tuning),
-  grid.ts (grid + Dijkstra flow fields + air lanes), combat.ts (damage/kill/stun/burn/jam),
-  cores.ts (core lifecycle), enemies.ts (spawn, abilities, movement).
+## History
+- Engineer 1 (cut off): types.ts, ctx.ts, rules.ts, grid.ts, combat.ts, cores.ts, enemies.ts — all kept.
+- Engineer 2 (this log): towers.ts, projectiles.ts, drones.ts, zones.ts, waves.ts, sim.ts, index.ts,
+  testkit.ts, bench.ts, sim.test.ts, combat.test.ts, README.md. Small edits to the inherited files:
+  `WaveRuntime.pendingSpawns`, `EnemyState.sepX/sepZ`, `hyp2/hyp3` helpers, staggered separation and
+  enemy auras (perf), local aliases for imported tables.
 
-## Done by me
-- (see bottom, updated per milestone)
+## Done
+- [x] 1 grid + flow fields + steering (inherited) — tested: maze refusal, trap refusal, recompute, ramps, lanes
+- [x] 2 cores (inherited) — tested: full lifecycle, snatch, lost, defeat, no-core-leave, Recall Pulse
+- [x] 3 towers: build/upgrade/sell, targeting modes, turn rates, all 11 attacks, projectiles, drones
+- [x] 4 damage model, statuses, elites, all 8 enemy abilities, flyers
+- [x] 5 waves: countdown, early call, groups, all 10 stratagems, clear, victory/defeat, fallback planner, WaveContext
+- [x] 6 economy, score, all effect keys, three Warden abilities
+- [x] 7 snapshot/restore + determinism hash
+- [x] tests (sim.test.ts 19, combat.test.ts 31), bench (`npx tsx src/sim/bench.ts`, ≈5500–8700 ticks/s), README
 
-## Plan / order
-1. towers.ts (commands, aim, 11 attacks) + projectiles.ts + drones.ts
-2. zones.ts (timed zones + Warden abilities)
-3. waves.ts (countdown, plans, fallback planner, 10 stratagems, wave clear, WaveContext)
-4. sim.ts (createSim, step order, queries, snapshot/restore) + index.ts
-5. tests (sim.test.ts), bench, README.md
+## Verify
+    npx tsc --noEmit -p tsconfig.json 2>&1 | grep src/sim     # nothing
+    npx vitest run src/sim --silent=false
 
-## Status
-- [x] 1 towers/projectiles/drones (written, typechecks, NOT yet exercised by tests)
-- [x] 2 zones/abilities (same)
-- [x] 3 waves (same)
-- [x] 4 sim/index (same; `internalsOf(sim)` in sim.ts is the test hook)
-- [ ] 5 tests/bench/README
+## If you continue from here (nice-to-have, none started)
+- Split towers.ts (attacks vs commands) and enemies.ts (abilities vs movement) to get under 600 lines.
+- Emit the declared `heal` event (throttled) if the view wants a heal VFX trigger.
+- Balance pass with a real bot: the naive auto-builder wins Warden without losing a core.
+- A director integration test (HeuristicDirector → setWavePlan) was run by hand and works; not committed
+  because it would make the sim suite depend on src/director.

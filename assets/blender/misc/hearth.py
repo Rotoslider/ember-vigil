@@ -65,7 +65,7 @@ def dais():
             S.append(p)
             for d in (-15.5, 15.5):
                 S.append(bolts([pol(2.96, a + d, .31), pol(2.93, a + d, .46)], r=.014, normal=nrm))
-        for d in (-19, -11, 11, 19):
+        for d in (-11, 11):
             S.append(bolt(.026, loc=pol(3.13, a + d, .24)))
     # deck plates: outer apron per slot, radial seams left dark
     for i in range(12):
@@ -79,13 +79,13 @@ def cradle():
     x, z = SLOT_R, D + .02
     S = [lathe([(0, 0), (.43, 0), (.43, .035, .01), (.37, .06), (.30, .16), (.30, .225), (.27, .23), (.27, .265), (.30, .27), (.285, .31),
                 (.22, .33), (.17, .285), (0, .285)], 20, fillet_segs=1, loc=(x, 0, z), mat='metal_dark')]
-    S.append(bolt_circle(.40, 4, r=.016, loc=(x, 0, z + .034), start=30))
+    for a in (60, 180, 300):
+        S.append(cylinder(.02, .03, segs=6, loc=(x + .4 * math.cos(math.radians(a)), .4 * math.sin(math.radians(a)), z + .04), mat='metal_bare'))
     S.append(lathe([(0, .27), (.12, .27), (.12, .32, .02), (.07, .35), (0, .35)], 10, fillet_segs=1, loc=(x, 0, z), mat='copper'))
     G = [tube(.291, .262, .034, segs=20, loc=(x, 0, z + .2475), mat='emissive_secondary')]
-    rib = Rib([(.24, .17), (.42, .26), (.525, .52), (.52, .84), (.405, 1.08)], 6)
-    claw_ = [rib.plate(0, 1, lambda t: .085 - .045 * t, -.02, .016, .006, 4, mat='metal_bare'),
-             rib.plate(.17, .56, lambda t: .135 - .05 * t, .010, .036, .008, 2, mat='hull_primary'),
-             rib.plate(.59, .90, lambda t: .115 - .06 * t, .010, .032, .007, 2, mat='hull_accent'),
+    rib = Rib([(.24, .17), (.44, .25), (.535, .52), (.53, .80), (.425, 1.03)], 8)
+    claw_ = [rib.plate(0, 1, lambda t: .105 - .055 * t, -.028, .018, .009, 5, mat='metal_bare'),
+             rib.plate(.15, .74, lambda t: .175 - .095 * t, .004, .046, .011, 3, mat='hull_primary'),
              cylinder(.032, .13, segs=8, axis=(0, 1, 0), loc=rib.pt(.13), mat='metal_dark')]
     claw_ = join(claw_)
     radial_array(claw_, 3)
@@ -101,7 +101,7 @@ def cradle():
 def column():
     S = [lathe([(0, D - .02), (1.42, D - .02), (1.42, D + .10, .02), (1.32, D + .16, .02), (1.24, D + .16), (.80, 1.42, .03), (.74, 1.48, .01), (.60, 1.50, .01),
                 (.60, 1.60), (.50, 1.62), (.50, 2.0), (.60, 2.02), (.66, 2.08, .02), (.66, 2.16, .015), (.40, 2.24, .02), (.22, 2.26), (.16, 2.33, .01), (.12, 2.33), (0, 2.33)],
-               36, fillet_segs=1, mat='metal_dark')]
+               34, fillet_segs=1, mat='metal_dark')]
     for k in range(6):                                      # conical armour petals with a glow seam between them
         a = 30 + 60 * k
         p = arc_plate(1.235, .045, a - 25, a + 25, .60, z=D + .19, r_top=.86, bevel=.012, segs=5, mat='hull_primary')
@@ -115,12 +115,12 @@ def column():
             S.append(bolt(.017, axis=nrm, loc=pol(1.215 + .04, a + d, D + .245)))
         b = pol(1, a + 30)
         S.append(pipe([(b[0] * 1.215, b[1] * 1.215, D + .22), (b[0] * .885, b[1] * .885, 1.36)], .026, segs=5, mat='light_strip'))
-    S.append(bolt_circle(1.365, 12, r=.02, loc=(0, 0, D + .125)))
+    S.append(bolt_circle(1.365, 6, r=.02, loc=(0, 0, D + .125)))
     coil_ = [(.49, 1.63)]
     for i in range(5):
         z = 1.655 + .07 * i
         coil_ += [(.50, z), (.575, z + .008), (.595, z + .025), (.575, z + .042), (.50, z + .05)]
-    S.append(lathe(coil_ + [(.49, 2.0)], 24, cap=False, mat='copper'))
+    S.append(lathe(coil_ + [(.49, 2.0)], 22, cap=False, mat='copper'))
     S.append(tube(.64, .55, .05, segs=28, bevel=.012, bevel_segs=1, loc=(0, 0, 1.55), mat='ceramic'))
     S.append(tube(.675, .645, .04, segs=36, loc=(0, 0, 2.115), mat='light_strip'))
     petal = Rib([(.56, 2.10), (.67, 2.24), (.61, 2.40)], 5)  # focus petals round the bearing
@@ -139,16 +139,16 @@ def ribs():
     """One containment rib on +X -> solid."""
     R = Rib([(3.10, .30), (3.25, 1.5), (3.14, 2.95), (2.62, 4.25), (1.56, 5.46)], 14)
     taper = lambda a, b: (lambda t: a + (b - a) * t)
-    S = [R.plate(0, 1, taper(.36, .20), taper(-.20, -.11), .02, .02, 11, mat='metal_dark'),
-         R.plate(.02, .99, taper(.56, .32), -.06, .035, .014, 11, mat='hull_secondary')]
+    S = [R.plate(0, 1, taper(.36, .20), taper(-.20, -.11), .02, .02, 9, mat='metal_dark'),
+         R.plate(.02, .99, taper(.56, .32), -.06, .035, .014, 9, mat='hull_secondary')]
     cuts = [(.10, .285), (.315, .50), (.53, .715), (.745, .965)]
     for k, (a, b) in enumerate(cuts):                       # overlapping outer armour
         S.append(R.plate(a, b, taper(.70, .40), .028, taper(.135, .10), .022, 3, mat='hull_primary'))
         m, h = (a + b) / 2, (b - a) / 2
         if k in (1, 3):
-            S.append(R.plate(m - h * .62, m + h * .62, taper(.24, .14), .09, taper(.143, .107), .006, 2, mat='hull_accent'))
+            S.append(R.plate(m - h * .62, m + h * .62, taper(.24, .14), .09, taper(.151, .115), .006, 3, mat='hull_accent'))
         else:
-            S.append(R.plate(m - h * .66, m + h * .66, .05, .09, taper(.144, .109), .005, 2, mat='metal_dark'))
+            S.append(R.plate(m - h * .66, m + h * .66, .05, .09, taper(.150, .115), .005, 3, mat='metal_dark'))
             for s in (-1, 1):
                 S.append(bolts([R.pt(t, .131 - .035 * t, s * (.28 - .13 * t)) for t in (a + .022, b - .022)], r=.022, normal=R.normal(m)))
         for s in (-1, 1):                                   # side cheeks
@@ -158,7 +158,7 @@ def ribs():
         S.append(cylinder(.092 - .02 * t, w + .1, segs=14, bevel=.014, bevel_segs=1, axis=(0, 1, 0), loc=R.pt(t, .0), mat='metal_bare'))
         for s in (-1, 1):
             S.append(cylinder(.05, .03, segs=6, axis=(0, s, 0), loc=R.pt(t, 0, s * (w / 2 + .058)), mat='metal_dark'))
-    S.append(R.plate(.15, .90, taper(.09, .07), taper(-.207, -.122), taper(-.16, -.09), .006, 9, mat='light_strip'))
+    S.append(R.plate(.15, .90, taper(.09, .07), taper(-.207, -.122), taper(-.16, -.09), .006, 7, mat='light_strip'))
     for s in (-1, 1):                                       # conduits down both flanks
         S.append(pipe([R.pt(.05 + .058 * i, -.185 + .004 * i, s * (.225 - .0075 * i)) for i in range(12)], .028, segs=6, mat='copper' if s > 0 else 'rubber'))
         for t in (.2, .42, .62):
@@ -204,7 +204,7 @@ def crown(R):
         xform(S[-1], rot=(0, 0, a))
     # hoop tying the ribs together
     x, _, z = R.pt(.62, -.02)
-    S.append(torus(x, .042, 60, 6, loc=(0, 0, z), mat='metal_bare'))
+    S.append(torus(x, .042, 48, 6, loc=(0, 0, z), mat='metal_bare'))
     for k in range(12):
         S.append(cylinder(.066, .16, segs=8, axis=(0, 1, 0), loc=(x, 0, z), mat='metal_dark'))
         xform(S[-1], rot=(0, 0, 15 + 30 * k - 0))
@@ -225,10 +225,10 @@ def console():
 def fire():
     """The hearth-fire: a small star drawn out along the polar axis, with arcing prominences."""
     S = [lathe([(0, -.98), (.03, -.80), (.075, -.62), (.19, -.46), (.38, -.28), (.465, -.10), (.48, 0), (.465, .10), (.38, .28), (.18, .50), (.07, .70), (.03, .92), (0, 1.15)],
-               24, smooth=180, loc=FIRE, mat='ember')]
+               18, smooth=180, loc=FIRE, mat='ember')]
     rnd = random.Random(4)
-    for k in range(7):
-        a0, el = 360 * k / 7 + rnd.uniform(-12, 12), rnd.uniform(-35, 35)
+    for k in range(6):
+        a0, el = 360 * k / 6 + rnd.uniform(-12, 12), rnd.uniform(-35, 35)
         d = Vector((math.cos(math.radians(a0)) * math.cos(math.radians(el)), math.sin(math.radians(a0)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
         t = d.cross(Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 1))).normalized()
         h, w = rnd.uniform(.58, .68), rnd.uniform(.12, .2)
@@ -249,12 +249,13 @@ if __name__ == '__main__':
     rib, R = ribs()
     radial_array(rib, 6)
     rb = join([rib] + crown(R))
+    clean(rb, 1e-5)
     G = [g, extract_material(rb, 'emissive_secondary')]
     part('ribs', rb, parent=r)
     part('glow_cradles', G, parent=r)
     part('glow_fire', fire(), parent=r, origin=FIRE)
     # gyroscope: each ring hangs on the pivots of the previous one
-    outer = part('spin_gyro_outer', gyro_ring(1.27, .24, .095, 4, loc=FIRE, axis=(0, 1, 0), spin=90, segs=56), parent=r, origin=FIRE, props={'axis': 'Z', 'speed': 0.45})
+    outer = part('spin_gyro_outer', gyro_ring(1.27, .24, .095, 4, loc=FIRE, axis=(0, 1, 0), spin=90, segs=52), parent=r, origin=FIRE, props={'axis': 'Z', 'speed': 0.45})
     mid = part('spin_gyro_mid', gyro_ring(1.03, .18, .08, 3, loc=FIRE, axis=(0, 0, 1), spin=0, segs=48, gap=20), parent=empty('gimbal_mid', FIRE, parent=outer), origin=FIRE, props={'axis': 'X', 'speed': -0.7})
     part('spin_gyro_inner', gyro_ring(.82, .13, .06, 4, loc=FIRE, axis=(1, 0, .6), spin=0, segs=40, gap=14, plate_mat='copper', accent=None), parent=empty('gimbal_inner', FIRE, parent=mid), origin=FIRE,
          props={'axis': 'Y', 'speed': 1.1})
@@ -264,4 +265,5 @@ if __name__ == '__main__':
     empty('fx_crown', (0, 0, 5.6), parent=r)
     empty('fx_vent0', pol(2.95, 30, .42), parent=r)
     empty('fx_vent1', pol(2.95, 210, .42), parent=r)
-    finish(r, 'hearth', kind='misc', budget=(20000, 82000), focus=(.9, -2.2, 1.25), zoom=2.3)
+    finish(r, 'hearth', kind='misc', focus=(.75, -2.2, 1.2), zoom=2.6,
+           views=(dict(VIEWS['hero'], yaw=14), 'side', dict(VIEWS['top'], yaw=20), 'detail'))

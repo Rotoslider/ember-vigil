@@ -1,5 +1,5 @@
 # terrain — running log
-- done: heightfield, terrain material, reactive field, liquids, props, cover, life (4 ground biomes render), dev page.
-- done: orbital.ts (keel, spines, solar, hull, booms, clamps, asteroids, dust).
-- in progress: look rounds (caldera was fogged out, glacier too cyan, orbital planet blown out).
-- next: verify reactive stamps on all biomes, dispose, README.md.
+- done: all brief must-haves; five biomes looked at in gameplay + hero cameras; reactive stamps, dispose and world.html checked.
+- untested: real biome GLBs (none in public/models yet) — re-check scale/orientation in props.ts and orbital.ts when they land.
+- polish ideas: ice/rock boundary on far glacier peaks is blocky; steep cliffs stretch the grid; dunes basin has few real dunes.
+- tip: another module's save makes Vite reload the page; a screenshot taken then shows only fog/sky or white. Re-shoot.

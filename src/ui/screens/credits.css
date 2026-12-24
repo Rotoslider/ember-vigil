@@ -1,0 +1,8 @@
+.ev-cred .ev-shell__main { position: static; }
+.ev-cred__in { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-6); text-align: center; }
+.ev-cred__lead { font: italic 400 1.375rem/1.5 var(--font-ui); color: var(--amber-200); }
+.ev-cred dl { width: 52rem; margin: 0; }
+.ev-cred dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-6); padding: 0.5rem 0; }
+.ev-cred dt { text-align: right; font: 600 1.125rem/1.4 var(--font-display); letter-spacing: 0.03em; color: var(--text); }
+.ev-cred dd { margin: 0; text-align: left; font: 400 1.125rem/1.4 var(--font-ui); color: var(--text-dim); }
+.ev-cred__legal { font: 400 1rem/1.5 var(--font-ui); color: var(--text-mute); }

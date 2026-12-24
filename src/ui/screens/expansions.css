@@ -1,0 +1,29 @@
+.ev-exp__grid { grid-template-columns: 42rem minmax(0, 1fr); gap: var(--sp-5); }
+.ev-exp__desk { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-5); }
+.ev-exp__say { font: 400 1.25rem/1.5 var(--font-ui); color: var(--green-200); text-wrap: pretty; }
+.ev-exp__log { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); min-height: 14rem; background: rgba(2, 8, 6, 0.6); }
+.ev-exp__log p { font: 400 1rem/1.45 var(--font-ui); color: var(--text-mute); }
+.ev-exp__log p.is-new { color: var(--green-200); }
+.ev-exp__desk .ev-chip:disabled { opacity: 0.4; cursor: not-allowed; }
+.ev-exp__none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); flex: 1; color: var(--text-mute); }
+.ev-exp__none b { font: 600 1.5rem/1 var(--font-display); color: var(--text-dim); }
+.ev-exp__none p { font: 400 1.0625rem/1.4 var(--font-ui); }
+.ev-exp__list { display: flex; flex-direction: column; gap: var(--sp-4); }
+.ev-exp__art { position: absolute; inset: var(--hair); overflow: hidden; pointer-events: none; }
+.ev-exp__art > canvas { position: absolute; right: -4rem; top: -7rem; }
+.ev-exp__card.is-on .ev-exp__art > canvas { top: -5rem; }
+.ev-exp__body { position: relative; display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5) var(--sp-6); max-width: 44rem; }
+.ev-exp__title { text-align: left; cursor: pointer; }
+.ev-exp__title h2 { font: 700 2rem/1.1 var(--font-display); letter-spacing: 0.04em; color: #fff; text-shadow: 0 0 1rem rgba(0, 0, 0, 0.8); }
+.ev-exp__title:hover h2 { color: var(--green-200); }
+.ev-exp__body > p { font: 400 1.125rem/1.5 var(--font-ui); color: var(--text-dim); max-width: 34rem; text-wrap: pretty; }
+.ev-exp__missions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ev-exp__mission { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: 4rem; padding: 0.5rem var(--sp-4) 0.5rem 0; text-align: left; cursor: pointer; background: linear-gradient(90deg, rgba(8, 16, 22, 0.9), rgba(8, 16, 22, 0.62)); transition: background var(--t-fast); }
+.ev-exp__mission > i { flex: none; align-self: stretch; width: 3rem; margin: -0.5rem 0; display: grid; place-items: center; font: 700 1.25rem/1 var(--font-display); color: #071016; background: var(--bio); }
+.ev-exp__mission > span { flex: 1; }
+.ev-exp__mission b { display: block; font: 600 1.125rem/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--text); }
+.ev-exp__mission small { font: 400 1rem/1.3 var(--font-ui); color: var(--text-dim); }
+.ev-exp__mission:not(:disabled):is(:hover, :focus-visible) { background: color-mix(in srgb, var(--bio) 34%, rgba(8, 16, 22, 0.9)); }
+.ev-exp__mission.is-locked { cursor: not-allowed; }
+.ev-exp__mission.is-locked > i { background: rgba(168, 185, 199, 0.14); color: var(--text-mute); }
+.ev-exp__mission.is-locked :is(b, small) { color: var(--text-mute); }

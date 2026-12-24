@@ -1,0 +1,223 @@
+/**
+ * Keeps `services.ui.hud` in step with the sim (~10 Hz, plus immediately after player commands) and
+ * implements the HudController helpers mission modules use. Sub-objects keep their identity while
+ * their content is unchanged, so the UI can memoise on them.
+ */
+import type { AbilityKind, Speaker, TowerKind } from '../../core/types';
+import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
+import type { CommsEntry, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, HudWave } from '../../core/ui';
+import { ABILITIES, ENEMIES, TOWERS } from '../../data';
+import type { Sim } from '../../sim';
+import type { HudController, MissionLaunch, Services } from '../types';
+import { mergePreview, statRows } from './stats';
+
+export const TOWER_HOTKEYS: Record<TowerKind, string> = {
+  sentry: '1', scorch: '2', lance: '3', stasis: '4', rail: '5', quake: '6', mortar: '7', javelin: '8', arc: '9', beacon: '0', dronebay: '-',
+};
+export const ABILITY_HOTKEYS: Record<AbilityKind, string> = { orbital_lance: 'Z', overclock: 'C', recall_pulse: 'B' };
+
+const EMPTY_PREVIEW: HudWave['preview'] = [];
+const HUD_INTERVAL = 0.1;
+const MAX_ALERTS = 5;
+const MAX_COMMS = 60;
+const ALERT_LIFE: Record<HudAlert['level'], number> = { info: 4, good: 4.5, warn: 5, danger: 6.5 };
+/** With modules attached, wait this long for their intel before showing the sim's own preview. */
+const INTEL_GRACE = 6;
+
+/** What the session tells the HUD each sync. */
+export interface HudInputs {
+  speed: number;
+  paused: boolean;
+  placing: TowerKind | null;
+  aiming: AbilityKind | null;
+  selectedTowerId: number;
+  checkpointAvailable: boolean;
+  /** Screen anchor of the selected tower (px), or null when off-screen. */
+  anchor: { x: number; y: number } | null;
+}
+
+export interface MissionHud extends HudController {
+  /** Real-time tick: expires alerts, syncs at 10 Hz, moves the selection anchor every frame. */
+  update(dt: number, input: HudInputs): void;
+  /** Write the signal now (after a command). */
+  sync(input: HudInputs): void;
+  /** The wave everyone was waiting for has started: published intel is stale. */
+  waveStarted(): void;
+  resync(): void;
+}
+
+function same<T extends object>(a: T, b: T): boolean {
+  for (const k in b) if (a[k] !== b[k]) return false;
+  return true;
+}
+/** Reuse `prev` (or its elements) when nothing changed. */
+function stableList<T extends object>(prev: T[], next: T[]): T[] {
+  if (prev.length !== next.length) return next;
+  let changed = false;
+  for (let i = 0; i < next.length; i++) {
+    if (same(prev[i], next[i])) next[i] = prev[i];
+    else changed = true;
+  }
+  return changed ? next : prev;
+}
+
+export function createMissionHud(services: Services, launch: MissionLaunch, sim: Sim, hasModules: boolean): MissionHud {
+  const signal = services.ui.hud;
+  const s = sim.state;
+  let alerts: HudAlert[] = [];
+  const alertExpiry = new Map<number, number>();
+  let comms: CommsEntry[] = [];
+  let nextId = 1;
+  let speaking: Speaker | null = null;
+  let advisorBusy = false;
+  let listening = false;
+  let intent: string | null = null;
+  let preview: HudWave['preview'] | null = null;
+  let simPreview: HudWave['preview'] = [];
+  let simIntent = '';
+  let sinceWave = 0;
+  let previewAge = Infinity;
+  let clock = 0;
+  let sinceSync = Infinity;
+  let fps = 60;
+  let dirty = true;
+
+  function refreshSimPreview(): void {
+    previewAge = 0;
+    const next = s.wave.index + 1;
+    const list = sim.wavePreview(next);
+    simPreview = stableList(simPreview, list ? mergePreview(list) : []);
+    const hasNext = s.wave.total === 0 || next < s.wave.total;
+    if (!hasNext) simIntent = '';
+    else if (!list) simIntent = 'No reading. The fog hides them.';
+    else simIntent = sim.getWavePlan(next)?.intent ?? '';
+  }
+
+  function buildMenu(prev: HudTowerOption[]): HudTowerOption[] {
+    return stableList(prev, TOWER_KINDS.map((kind) => {
+      const def = TOWERS[kind];
+      const cost = sim.canBuild(kind, -1, -1).cost;
+      return {
+        kind, name: def.name, role: def.role, cost, color: def.color, hotkey: TOWER_HOTKEYS[kind],
+        affordable: s.flux >= cost, unlocked: sim.options.allowedTowers.includes(kind),
+      };
+    }));
+  }
+
+  function abilities(prev: HudAbility[]): HudAbility[] {
+    return stableList(prev, ABILITY_KINDS.map((kind) => {
+      const def = ABILITIES[kind];
+      const a = s.abilities.find((k) => k.kind === kind);
+      return {
+        kind, name: def.name, description: def.description, hotkey: ABILITY_HOTKEYS[kind],
+        unlocked: a?.unlocked ?? false, ready: (a?.unlocked && a.ready) ?? false,
+        cooldown: Math.round((a?.cooldown ?? 0) * 10) / 10, cooldownTotal: a?.cooldownTotal || def.cooldown,
+      };
+    }));
+  }
+
+  function selection(input: HudInputs): HudSelection | null {
+    if (!input.selectedTowerId) return null;
+    const info = sim.towerStats(input.selectedTowerId);
+    if (!info) return null;
+    return {
+      towerId: info.id, kind: info.kind, name: info.name, level: info.level, kills: info.kills, damage: Math.round(info.damage),
+      targeting: info.targeting, targetingModes: info.targetingModes,
+      upgradeCost: info.level < 2 ? info.upgradeCost : null, canUpgrade: info.canUpgrade, sellValue: info.canSell ? info.sellValue : 0,
+      stats: statRows(info), busy: info.state === 'active' ? null : info.state, progress: info.progress, screen: input.anchor,
+    };
+  }
+
+  function boss(): HudState['boss'] {
+    let best = null as (typeof s.enemies)[number] | null;
+    for (const e of s.enemies) if (ENEMIES[e.kind].size === 'boss' && (!best || e.maxHp > best.maxHp)) best = e;
+    if (!best) return null;
+    return { name: ENEMIES[best.kind].name, hp: Math.max(0, best.hp / best.maxHp), shield: best.maxShield > 0 ? Math.max(0, best.shield / best.maxShield) : 0 };
+  }
+
+  function wave(prev: HudWave): HudWave {
+    const w = s.wave;
+    const useSim = !hasModules || sinceWave > INTEL_GRACE;
+    const next: HudWave = {
+      index: w.index + 1, total: w.total, inProgress: w.inProgress, countdown: Math.round(w.countdown * 10) / 10,
+      enemiesAlive: w.alive, enemiesRemaining: w.remaining, preview: preview ?? (useSim ? simPreview : EMPTY_PREVIEW),
+      intent: intent ?? (useSim ? simIntent : ''), canCallEarly: w.canCallEarly && !w.inProgress && s.outcome === 'playing', earlyBonus: Math.round(w.earlyBonus),
+    };
+    return same(prev, next) ? prev : next;
+  }
+
+  function write(input: HudInputs): void {
+    sinceSync = 0;
+    dirty = false;
+    const prev = signal.peek();
+    const cores = { ...s.coreCounts };
+    signal.value = {
+      flux: Math.floor(s.flux), interestRate: s.interestRate, cores: same(prev.cores, cores) ? prev.cores : cores,
+      wave: wave(prev.wave), speed: input.speed, paused: input.paused, score: s.score, timeSec: s.time,
+      buildMenu: buildMenu(prev.buildMenu), placing: input.placing, selection: selection(input), abilities: abilities(prev.abilities),
+      aiming: input.aiming, comms, speaking, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
+      missionName: launch.mission.name, fps: Math.round(fps),
+    };
+  }
+
+  const hud: MissionHud = {
+    pushAlert(text, level) {
+      const last = alerts[alerts.length - 1];
+      if (last && last.text === text) { alertExpiry.set(last.id, clock + ALERT_LIFE[level]); return; }
+      const a: HudAlert = { id: nextId++, text, level };
+      alertExpiry.set(a.id, clock + ALERT_LIFE[level]);
+      alerts = [...alerts, a].slice(-MAX_ALERTS);
+      dirty = true;
+    },
+    pushComms(entry) {
+      comms = [...comms, { id: nextId++, speaker: entry.speaker, text: entry.text, kind: entry.kind, time: s.time }].slice(-MAX_COMMS);
+      dirty = true;
+    },
+    setIntent(text) { intent = text; dirty = true; },
+    setPreview(entries) { preview = entries; dirty = true; },
+    setSpeaking(speaker) { if (speaking !== speaker) { speaking = speaker; dirty = true; } },
+    setAdvisorBusy(busy) { if (advisorBusy !== busy) { advisorBusy = busy; dirty = true; } },
+    setListening(on) { if (listening !== on) { listening = on; dirty = true; } },
+    waveStarted() {
+      intent = null;
+      preview = null;
+      sinceWave = 0;
+      previewAge = Infinity;
+      dirty = true;
+    },
+    resync() { hud.waveStarted(); },
+    update(dt, input) {
+      clock += dt;
+      sinceSync += dt;
+      sinceWave += dt;
+      previewAge += dt;
+      if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3);
+      if (previewAge > 1) refreshSimPreview();
+      if (alerts.length && alerts.some((a) => (alertExpiry.get(a.id) ?? 0) <= clock)) {
+        alerts = alerts.filter((a) => (alertExpiry.get(a.id) ?? 0) > clock);
+        for (const id of [...alertExpiry.keys()]) if (!alerts.some((a) => a.id === id)) alertExpiry.delete(id);
+        dirty = true;
+      }
+      if (sinceSync >= HUD_INTERVAL || (dirty && sinceSync > 0.03)) { write(input); return; }
+      // between syncs only the selection anchor follows the camera
+      const cur = signal.peek();
+      const a = cur.selection?.screen ?? null;
+      const b = input.anchor;
+      if (cur.selection && (!a !== !b || (a && b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 0.75))) {
+        signal.value = { ...cur, selection: { ...cur.selection, screen: b } };
+      }
+    },
+    sync(input) { write(input); },
+  };
+  return hud;
+}
+
+/** Neutral HUD state for the moment between two missions. */
+export function emptyHud(missionName = ''): HudState {
+  return {
+    flux: 0, interestRate: 0, cores: { total: 0, home: 0, loose: 0, carried: 0, lost: 0 },
+    wave: { index: 0, total: 0, inProgress: false, countdown: 0, enemiesAlive: 0, enemiesRemaining: 0, preview: [], intent: '', canCallEarly: false, earlyBonus: 0 },
+    speed: 1, paused: false, score: 0, timeSec: 0, buildMenu: [], placing: null, selection: null, abilities: [], aiming: null, comms: [], speaking: null,
+    alerts: [], advisorBusy: false, listening: false, boss: null, checkpointAvailable: false, missionName, fps: 0,
+  };
+}

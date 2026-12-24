@@ -76,7 +76,15 @@ def channel_sec(w, d, th, skirt, c=0.05):
     """U-shaped armour shell wrapped over the outer face of a ``w`` x ``d`` beam, ``skirt`` deep."""
     a, b, g = w / 2 + 0.006, d / 2 + 0.004, th
     return [(-a - g, b - skirt), (-a - g, b + g - c), (-a - g + c, b + g), (a + g - c, b + g), (a + g, b + g - c), (a + g, b - skirt),
-            (a, b - skirt), (a, b - c * 0.8), (a - c * 0.8, b), (-a + c * 0.8, b), (-a, b - c * 0.8), (-a, b - skirt)]
+            (a, b - skirt), (a - c * 0.5, b - 0.002), (-a + c * 0.5, b - 0.002), (-a, b - skirt)]
+
+
+def strip_sec(w, d, v=0.0):
+    """Cheap inlay section: a trapezoid whose raised face (sign of ``d``) is slightly narrower."""
+    a, b = w / 2, abs(d) / 2
+    k = min(0.005, a * 0.3)
+    q = [(-a, v - b), (a, v - b), (a - k, v + b), (-a + k, v + b)]
+    return q if d > 0 else [(u, 2 * v - o) for u, o in reversed(q)]
 
 
 def annular(r0, r1, z0, z1, a0, a1, bevel=0.008, segs=None, **kw):

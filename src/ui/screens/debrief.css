@@ -1,0 +1,58 @@
+.ev-debrief.is-win > .ev-shell__veil { background: radial-gradient(50rem 40rem at 17% 38%, rgba(255, 130, 30, 0.26), transparent 70%), linear-gradient(180deg, rgba(3, 5, 9, 0.84), rgba(3, 5, 9, 0.6) 40%, rgba(3, 5, 9, 0.9)); }
+.ev-debrief.is-loss > .ev-shell__veil { background: radial-gradient(50rem 40rem at 17% 38%, rgba(160, 10, 30, 0.24), transparent 70%), linear-gradient(180deg, rgba(5, 3, 6, 0.9), rgba(5, 3, 6, 0.72) 40%, rgba(5, 3, 6, 0.94)); backdrop-filter: blur(0.375rem) saturate(0.35); }
+.ev-debrief .ev-shell__main { position: static; }
+.ev-debrief .ev-embers { inset: 0; }
+.ev-debrief__sep { display: inline-block; width: 1.5rem; height: var(--hair); background: currentColor; vertical-align: middle; margin: 0 0.5rem; opacity: 0.6; }
+.is-win .ev-debrief__title { background: linear-gradient(180deg, #fff6dc, #ffd27a 55%, #ff9a35); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 1.5rem rgba(255, 140, 40, 0.5)); }
+.ev-debrief__grid { grid-template-columns: 27rem minmax(0, 1fr) 35rem; gap: var(--sp-5); position: relative; }
+
+.ev-debrief__stage { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ev-debrief__medal { position: relative; width: 19rem; height: 18rem; display: grid; place-items: center; }
+.ev-debrief__medal > i { position: absolute; left: 50%; top: 50%; border-radius: 50%; }
+.ev-debrief__rays { width: 34rem; height: 34rem; margin: -17rem 0 0 -17rem; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--mb) 34%, transparent) 0 3deg, transparent 7deg 13deg, color-mix(in srgb, var(--mh) 22%, transparent) 15deg 16deg, transparent 20deg 30deg); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.35) 45%, transparent 88%); animation: ev-spin 60s linear infinite, ev-fade-in 1.4s 1s var(--ease-out) both; }
+.ev-debrief__ring { width: 16rem; height: 16rem; margin: -8rem 0 0 -8rem; border: var(--hair) solid color-mix(in srgb, var(--mh) 60%, transparent); box-shadow: 0 0 2rem color-mix(in srgb, var(--mb) 40%, transparent), inset 0 0 2rem color-mix(in srgb, var(--mb) 28%, transparent); animation: ev-scale-in 900ms 1s var(--ease-out) both; }
+.ev-debrief__ring--b { border-width: var(--hair-2); box-shadow: none; animation: ev-medal-shock 1200ms 1.05s var(--ease-out) both; }
+@keyframes ev-medal-shock { 0% { transform: scale(0.4); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+.ev-debrief__icon { position: relative; filter: drop-shadow(0 0.5rem 1rem rgba(0, 0, 0, 0.6)) drop-shadow(0 0 1.5rem color-mix(in srgb, var(--mb) 70%, transparent)); animation: ev-medal-in 1100ms 550ms cubic-bezier(0.2, 1.1, 0.3, 1) both; }
+@keyframes ev-medal-in { 0% { opacity: 0; transform: scale(3.4) rotateY(-200deg); } 45% { opacity: 1; } 55% { transform: scale(0.92) rotateY(0); } 75% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.ev-debrief__icon--dark { color: #5a4247; animation: ev-loss-in 2.4s 400ms var(--ease-out) both; }
+@keyframes ev-loss-in { 0% { color: var(--ember-hot); filter: drop-shadow(0 0 2rem var(--ember-warm)); } 30% { color: #7a3a22; } 38% { color: var(--ember-warm); } 60% { color: #5a2a24; } 100% { color: #5a4247; filter: none; } }
+.is-loss .ev-debrief__rays, .is-loss .ev-debrief__ring--b { display: none; }
+.is-loss .ev-debrief__ring { border-color: rgba(238, 38, 60, 0.35); box-shadow: inset 0 0 2.5rem rgba(238, 38, 60, 0.18); }
+.ev-debrief__medalname { font: 600 1.25rem/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--red-300); margin-top: 0.25rem; animation: ev-rise-in 700ms 1.3s var(--ease-out) both; }
+.ev-debrief__score { font: 700 4.75rem/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; color: #fff; margin-top: var(--sp-4); text-shadow: 0 0 2rem color-mix(in srgb, var(--tone) 60%, transparent); }
+.ev-debrief__cores { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.625rem; margin: var(--sp-5) 0 var(--sp-3); }
+.ev-debrief__cores > i { width: 1.375rem; height: 1.375rem; border-radius: 50%; border: var(--hair) solid rgba(168, 185, 199, 0.35); background: rgba(4, 7, 11, 0.6); }
+.ev-debrief__cores > i.is-on { border-color: #ffd58a; background: radial-gradient(circle, #fff 0 18%, #ffe7a6 32%, #ffb43c 58%, #ff7a24); box-shadow: 0 0 0.75rem rgba(255, 150, 50, 0.85), 0 0 1.75rem rgba(255, 110, 20, 0.4); animation: ev-pop-in 480ms calc(1.6s + var(--i) * 110ms) var(--ease-out) both; }
+.ev-debrief__break { width: 100%; margin-top: auto; text-align: left; }
+.ev-debrief__mid { min-height: 0; }
+
+.ev-debrief__line { display: flex; align-items: center; gap: var(--sp-4); text-align: left; cursor: pointer; min-height: 5.5rem; padding-right: var(--sp-4); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 14%, transparent), transparent 80%); }
+.ev-debrief__thead, .ev-debrief__tower { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 5.5rem 4.5rem 4.5rem; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); }
+.ev-debrief__thead { height: 2.25rem; font: 600 var(--fs-xs)/1 var(--font-label); letter-spacing: 0.08em; color: var(--text-mute); }
+.ev-debrief__thead > :first-child { grid-column: 1 / 3; }
+.ev-debrief__thead > :not(:first-child), .ev-debrief__tower > .ev-t-num { text-align: right; }
+.ev-debrief__tower { position: relative; height: 3.5rem; border-top: var(--hair) solid rgba(168, 185, 199, 0.09); font-size: 1.125rem; }
+.ev-debrief__tower > svg { color: var(--c); filter: drop-shadow(0 0 0.375rem color-mix(in srgb, var(--c) 55%, transparent)); }
+.ev-debrief__tname b { font: 600 1.0625rem/1 var(--font-display); letter-spacing: 0.06em; color: var(--text); }
+.ev-debrief__tname small { margin-left: 0.5rem; font: 500 var(--fs-md)/1 var(--font-label); color: var(--text-mute); }
+.ev-debrief__support { grid-column: 3 / -1; text-align: right; font: 500 var(--fs-md)/1 var(--font-label); color: var(--text-mute); }
+.ev-debrief__bar { position: absolute; left: 0; bottom: 0; right: 0; height: 100%; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 4%, transparent), color-mix(in srgb, var(--c) 24%, transparent)); border-bottom: var(--hair-2) solid var(--c); transform-origin: left; transform: scaleX(var(--w)); animation: ev-bar-in 1100ms calc(700ms + var(--i) * 90ms) var(--ease-out) both; }
+@keyframes ev-bar-in { from { transform: scaleX(0); } }
+.ev-debrief__none { padding: var(--sp-5); }
+.ev-debrief__unlock { display: flex; align-items: center; gap: var(--sp-3); }
+.ev-debrief__unlock b { display: block; font: 600 1.125rem/1.2 var(--font-display); letter-spacing: 0.06em; color: var(--text); }
+.ev-debrief__unlock small { font: 400 var(--fs-md)/1.3 var(--font-ui); color: var(--text-dim); }
+
+.ev-debrief__log { list-style: none; margin: 0; padding: var(--sp-4) var(--sp-5) var(--sp-4) var(--sp-4); }
+.ev-debrief__log > li { position: relative; display: grid; grid-template-columns: 2.5rem 1fr; gap: var(--sp-4); padding-bottom: var(--sp-5); }
+.ev-debrief__log > li::before { content: ''; position: absolute; left: 1.25rem; top: 2.5rem; bottom: 0; width: var(--hair); background: linear-gradient(180deg, var(--violet-500), rgba(177, 58, 240, 0.12)); }
+.ev-debrief__log > li:last-child::before { display: none; }
+.ev-debrief__wave { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; font-size: 1.125rem; color: var(--violet-200); background: radial-gradient(circle, rgba(177, 58, 240, 0.42), rgba(41, 11, 63, 0.7)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.ev-debrief__intent { font: 600 1.125rem/1.25 var(--font-ui); color: var(--violet-200); }
+.ev-debrief__log p { font: 400 var(--fs-md)/1.5 var(--font-ui); color: var(--text-dim); text-wrap: pretty; }
+.ev-debrief__src { display: inline-flex; align-items: center; gap: 0.375rem; font: 500 var(--fs-sm)/1.4 var(--font-label); color: var(--text-mute); }
+.ev-debrief__src.is-llm { color: var(--violet-300); }
+.ev-debrief__note { display: flex; align-items: center; gap: var(--sp-4); width: 100%; }
+.ev-debrief__note p { font: italic 500 1.0625rem/1.4 var(--font-ui); color: var(--violet-200); text-wrap: pretty; }
+.ev-debrief__chorus > .ev-panel__foot { background: linear-gradient(90deg, rgba(177, 58, 240, 0.26), rgba(41, 11, 63, 0.2)); padding-top: var(--sp-4); padding-bottom: var(--sp-4); }

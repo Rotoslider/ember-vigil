@@ -10,7 +10,15 @@ import type { LanePath, Portal } from './grid';
 import { RULES } from './rules';
 import type { EnemyState } from './types';
 
+// local aliases: imported bindings are noticeably slower than locals in hot loops under some loaders
+const DEFS = ENEMIES;
+const DT = SIM_DT;
+const CS = CELL;
+
 const lp = [0, 0, 0, 0];
+/** Own cell first, then the 8 neighbours. */
+const SEP_DX = [0, 1, -1, 0, 0, 1, 1, -1, -1];
+const SEP_DZ = [0, 0, 0, 1, -1, 1, -1, 1, -1];
 
 export interface SpawnOpts {
   elite?: boolean;
@@ -68,7 +76,7 @@ function findLane(ctx: Ctx, id: string): number {
 }
 
 function flyAltitude(ctx: Ctx, e: EnemyState, lane: LanePath): number {
-  const size = ENEMIES[e.kind].size;
+  const size = DEFS[e.kind].size;
   const alt = size === 'boss' ? RULES.flyAltBoss : size === 'large' || size === 'huge' ? RULES.flyAltLarge : RULES.flyAltSmall;
   // dip toward the Hearth so the snatch reads from the top-down camera
   const near = 1 - Math.min(1, Math.abs(e.laneS - lane.hearthS) / 12);
@@ -77,7 +85,7 @@ function flyAltitude(ctx: Ctx, e: EnemyState, lane: LanePath): number {
 
 export function spawnEnemy(ctx: Ctx, kind: EnemyKind, entranceId: string, o: SpawnOpts): EnemyState {
   const g = ctx.grid;
-  const def = ENEMIES[kind];
+  const def = DEFS[kind];
   const fx = ctx.fx;
   const elite = !!o.elite && def.size !== 'boss';
   const hpScale = ctx.diff.enemyHp * waveHpScale(o.wave);
@@ -105,7 +113,7 @@ export function spawnEnemy(ctx: Ctx, kind: EnemyKind, entranceId: string, o: Spa
     nativeShield: shield, auraShield: 0, auraRegen: 0, auraPrimed: false, shieldDelay: 99, regen: fx.enemyRegenPct * maxHp,
     burnDps: 0, burnTower: 0, stunImmune: 0, haste: 0, hasteMult: 1, grabT: 0, abilityT, revealT: 0,
     laneIdx: -1, laneS: 0, goalDist: 0, cell: -1, stuckT: 0, bountyPct: 0, healRate: 0,
-    hitAcc: 0, hitShieldAcc: 0, hitType: 'kinetic', startDist: 1, reachedHearth: false,
+    hitAcc: 0, hitShieldAcc: 0, hitType: 'kinetic', startDist: 1, reachedHearth: false, sepX: 0, sepZ: 0,
     summoned: o.cause === 'brood' || o.cause === 'summon', dead: false,
   };
   if (def.flying) {
@@ -142,7 +150,7 @@ export function spawnEnemy(ctx: Ctx, kind: EnemyKind, entranceId: string, o: Spa
     e.cell = g.cellAt(e.x, e.z);
     e.y = g.heightAt(e.x, e.z);
     const d = e.cell >= 0 ? g.toHearthStatic.dist[e.cell] : Infinity;
-    e.startDist = d < Infinity ? Math.max(1, d * CELL) : 1;
+    e.startDist = d < Infinity ? Math.max(1, d * CS) : 1;
     e.goalDist = e.startDist;
   }
   e.px = e.x;
@@ -190,6 +198,8 @@ export function spawnChildren(ctx: Ctx, parent: EnemyState, kind: EnemyKind, cou
 /** Reset the per-tick aura inputs before towers and abilities write them. */
 export function beginEnemyTick(ctx: Ctx): void {
   const enemies = ctx.state.enemies;
+  // Warder domes and Mender heals are re-evaluated every RULES.auraTicks ticks and held in between
+  const auraTick = ctx.state.tick % RULES.auraTicks === 0;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     e.px = e.x;
@@ -198,21 +208,24 @@ export function beginEnemyTick(ctx: Ctx): void {
     e.slow = 0;
     e.marked = 0;
     e.bountyPct = 0;
-    e.auraShield = 0;
-    e.healRate = 0;
+    if (auraTick) {
+      e.auraShield = 0;
+      e.healRate = 0;
+    }
   }
 }
 
 function enemyAbilities(ctx: Ctx): void {
   const enemies = ctx.state.enemies;
+  const auraTick = ctx.state.tick % RULES.auraTicks === 0;
   const towers = ctx.state.towers;
   const shieldMult = ctx.fx.enemyShieldMult;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (e.dead) continue;
-    const def = ENEMIES[e.kind];
+    const def = DEFS[e.kind];
     if (e.escort > 0) {
-      e.escort -= SIM_DT;
+      e.escort -= DT;
       if (e.escort < 0) e.escort = 0;
     }
     if (def.abilities.length === 0 && e.escort <= 0) continue;
@@ -237,7 +250,7 @@ function enemyAbilities(ctx: Ctx): void {
           break;
         }
         case 'heal': {
-          if (e.burrowed) break;
+          if (e.burrowed || !auraTick) break;
           const r2 = a.radius * a.radius;
           const hps = a.hps * e.hpScale;
           for (let j = 0; j < enemies.length; j++) {
@@ -264,7 +277,7 @@ function enemyAbilities(ctx: Ctx): void {
             }
           }
           if (seen) e.revealT = COMBAT_RULES.recloakDelay;
-          else e.revealT -= SIM_DT;
+          else e.revealT -= DT;
           const hidden = e.revealT <= 0;
           if (hidden !== e.cloaked) {
             e.cloaked = hidden;
@@ -276,7 +289,7 @@ function enemyAbilities(ctx: Ctx): void {
         case 'jamPulse':
         case 'bombard': {
           if (e.burrowed) break;
-          e.abilityT -= SIM_DT;
+          e.abilityT -= DT;
           if (e.abilityT > 0) break;
           e.abilityT = a.interval;
           const r2 = a.radius * a.radius;
@@ -306,7 +319,7 @@ function enemyAbilities(ctx: Ctx): void {
           break;
       }
     }
-    if (domeR > 0 && domeShield > 0 && !e.burrowed) {
+    if (auraTick && domeR > 0 && domeShield > 0 && !e.burrowed) {
       const r2 = domeR * domeR;
       for (let j = 0; j < enemies.length; j++) {
         const o = enemies[j];
@@ -357,7 +370,7 @@ function reachHearth(ctx: Ctx, e: EnemyState): void {
     ctx.state.stats.byEnemy[e.kind].reachedHearth++;
     perfOf(ctx.priv.cur, e.kind).reachedHearth++;
   }
-  if (ENEMIES[e.kind].carry > e.carrying && ctx.state.coreCounts.home > 0) {
+  if (DEFS[e.kind].carry > e.carrying && ctx.state.coreCounts.home > 0) {
     e.mode = 'grab';
     e.grabT = CORE_RULES.hearthGrabTime;
   } else {
@@ -370,13 +383,13 @@ function moveFlyer(ctx: Ctx, e: EnemyState, speed: number): void {
   const g = ctx.grid;
   const lane = g.lanes[e.laneIdx];
   if (e.mode === 'grab') {
-    e.grabT -= SIM_DT;
+    e.grabT -= DT;
     if (e.grabT <= 0) {
       grabAtHearth(ctx, e);
       e.mode = 'flee';
     }
   } else {
-    e.laneS += speed * SIM_DT;
+    e.laneS += speed * DT;
     if (e.mode === 'advance' && e.laneS >= lane.hearthS) {
       e.laneS = lane.hearthS;
       reachHearth(ctx, e);
@@ -390,7 +403,7 @@ function moveFlyer(ctx: Ctx, e: EnemyState, speed: number): void {
   e.x = lp[0] - lp[3] * e.lane * RULES.flyLaneSpread;
   e.z = lp[1] + lp[2] * e.lane * RULES.flyLaneSpread;
   e.y = flyAltitude(ctx, e, lane);
-  e.heading = turnToward(e.heading, Math.atan2(lp[2], lp[3]), RULES.enemyTurnRate * 0.5 * SIM_DT);
+  e.heading = turnToward(e.heading, Math.atan2(lp[2], lp[3]), RULES.enemyTurnRate * 0.5 * DT);
   if (e.mode === 'flee') {
     e.goalDist = lane.length - e.laneS;
   } else {
@@ -404,7 +417,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
   const g = ctx.grid;
   const under = e.burrowed;
   if (e.mode === 'grab') {
-    e.grabT -= SIM_DT;
+    e.grabT -= DT;
     if (e.grabT <= 0) {
       grabAtHearth(ctx, e);
       e.mode = 'flee';
@@ -424,7 +437,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
       const tx0 = g.centerX(near);
       const tz0 = g.centerZ(near);
       const d0 = hyp2(tx0 - e.x, tz0 - e.z) || 1;
-      const st = Math.min(d0, speed * SIM_DT);
+      const st = Math.min(d0, speed * DT);
       e.x += ((tx0 - e.x) / d0) * st;
       e.z += ((tz0 - e.z) / d0) * st;
       e.y = g.heightAt(e.x, e.z);
@@ -450,11 +463,11 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
     const nz = g.centerZ(nxt);
     let dx = nx - cx;
     let dz = nz - cz;
-    const len = dx !== 0 && dz !== 0 ? CELL * Math.SQRT2 : CELL;
+    const len = dx !== 0 && dz !== 0 ? CS * Math.SQRT2 : CS;
     dx /= len;
     dz /= len;
     const margin = e.radius < 2.3 ? e.radius * 0.6 : 1.4;
-    const off = e.lane * Math.max(0, CELL * 0.5 - margin - 0.25);
+    const off = e.lane * Math.max(0, CS * 0.5 - margin - 0.25);
     tx = nx - dz * off;
     tz = nz + dx * off;
   }
@@ -464,7 +477,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
   if (nxt < 0) {
     e.goalDist = d;
     if (!fleeing) {
-      e.grabT += SIM_DT; // dwell on the Hearth deck
+      e.grabT += DT; // dwell on the Hearth deck
       if (d < 1.1 || e.grabT > 1.4) {
         reachHearth(ctx, e);
         return;
@@ -475,7 +488,7 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
       return;
     }
   } else {
-    e.goalDist = field.dist[nxt] * CELL + d;
+    e.goalDist = field.dist[nxt] * CS + d;
     if (!fleeing) {
       const p = 1 - e.goalDist / e.startDist;
       if (p > e.progress) e.progress = p > 1 ? 1 : p;
@@ -487,26 +500,29 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
   }
   let mx = vx * speed;
   let mz = vz * speed;
-  // light separation so crowds spread instead of stacking
+  // light separation so crowds spread instead of stacking (re-evaluated every few ticks per unit)
   if (!under) {
-    const w = g.w;
-    const h = g.h;
-    const cxi = cell % w;
-    const czi = (cell / w) | 0;
-    const enemies = ctx.state.enemies;
-    let pairs = 0;
-    let sx = 0;
-    let sz = 0;
-    for (let oz = -1; oz <= 1 && pairs < RULES.separationPairs; oz++) {
-      const zz = czi + oz;
-      if (zz < 0 || zz >= h) continue;
-      for (let ox = -1; ox <= 1 && pairs < RULES.separationPairs; ox++) {
-        const xx = cxi + ox;
-        if (xx < 0 || xx >= w) continue;
+    if ((ctx.state.tick + e.id) % RULES.separationTicks === 0) {
+      const w = g.w;
+      const h = g.h;
+      const cxi = cell % w;
+      const czi = (cell / w) | 0;
+      const enemies = ctx.state.enemies;
+      let pairs = 0;
+      let seen = 0;
+      let sx = 0;
+      let sz = 0;
+      const maxPairs = RULES.separationPairs;
+      const maxSeen = RULES.separationScan;
+      for (let k9 = 0; k9 < 9 && pairs < maxPairs && seen < maxSeen; k9++) {
+        const zz = czi + SEP_DZ[k9];
+        const xx = cxi + SEP_DX[k9];
+        if (zz < 0 || zz >= h || xx < 0 || xx >= w) continue;
         const b = ctx.buckets[zz * w + xx];
-        for (let k = 0; k < b.length && pairs < RULES.separationPairs; k++) {
+        for (let k = 0; k < b.length && pairs < maxPairs && seen < maxSeen; k++) {
           const o = enemies[b[k]];
           if (o === e || o.dead) continue;
+          seen++;
           const ddx = e.x - o.x;
           const ddz = e.z - o.z;
           const min = (e.radius + o.radius) * 0.9;
@@ -526,30 +542,37 @@ function moveGround(ctx: Ctx, e: EnemyState, speed: number): void {
           }
         }
       }
+      if (pairs > 0) {
+        const sl = Math.sqrt(sx * sx + sz * sz);
+        const cap = sl > 1 ? 1 / sl : 1;
+        e.sepX = sx * cap;
+        e.sepZ = sz * cap;
+      } else {
+        e.sepX = 0;
+        e.sepZ = 0;
+      }
     }
-    if (pairs > 0) {
-      const sl = Math.sqrt(sx * sx + sz * sz);
-      const cap = sl > 1 ? 1 / sl : 1;
+    if (e.sepX !== 0 || e.sepZ !== 0) {
       const push = RULES.separation * Math.max(speed, e.speedBase * 0.5);
-      mx += sx * cap * push;
-      mz += sz * cap * push;
+      mx += e.sepX * push;
+      mz += e.sepZ * push;
     }
   }
   const ox = e.x;
   const oz2 = e.z;
-  tryMove(ctx, e, e.x + mx * SIM_DT, e.z + mz * SIM_DT, under);
+  tryMove(ctx, e, e.x + mx * DT, e.z + mz * DT, under);
   const ty = g.heightAt(e.x, e.z);
-  e.y += Math.max(-8 * SIM_DT, Math.min(8 * SIM_DT, ty - e.y));
+  e.y += Math.max(-8 * DT, Math.min(8 * DT, ty - e.y));
   const ax = e.x - ox;
   const az = e.z - oz2;
-  if (ax * ax + az * az > 1e-8) e.heading = turnToward(e.heading, Math.atan2(vx, vz), RULES.enemyTurnRate * SIM_DT);
+  if (ax * ax + az * az > 1e-8) e.heading = turnToward(e.heading, Math.atan2(vx, vz), RULES.enemyTurnRate * DT);
   // stuck guard
   const now = g.cellAt(e.x, e.z);
   if (now !== e.cell) {
     e.cell = now;
     e.stuckT = 0;
   } else if (nxt >= 0 && speed > 0) {
-    e.stuckT += SIM_DT;
+    e.stuckT += DT;
     if (e.stuckT > RULES.stuckTime) {
       e.x = g.centerX(nxt);
       e.z = g.centerZ(nxt);
@@ -588,8 +611,8 @@ export function updateEnemies(ctx: Ctx): void {
     // burn
     if (e.burn > 0) {
       const t = e.burnTower ? ctx.towerById.get(e.burnTower) ?? null : null;
-      damageEnemy(ctx, e, e.burnDps * SIM_DT, 'thermal', t);
-      e.burn -= SIM_DT;
+      damageEnemy(ctx, e, e.burnDps * DT, 'thermal', t);
+      e.burn -= DT;
       if (e.burn <= 0) {
         e.burn = 0;
         e.burnDps = 0;
@@ -609,27 +632,27 @@ export function updateEnemies(ctx: Ctx): void {
       e.shield = maxShield;
       if (maxShield <= 0) emit(ctx, { type: 'shieldBreak', id: e.id, x: e.x, y: e.y, z: e.z, cause: 'auraLost' });
     }
-    e.shieldDelay += SIM_DT;
+    e.shieldDelay += DT;
     if (e.shield < maxShield && e.shieldDelay >= regenDelay) {
-      const rate = e.nativeShield > 0 ? ENEMIES[e.kind].shieldRegen * e.hpScale : e.auraRegen;
-      e.shield = Math.min(maxShield, e.shield + rate * SIM_DT);
+      const rate = e.nativeShield > 0 ? DEFS[e.kind].shieldRegen * e.hpScale : e.auraRegen;
+      e.shield = Math.min(maxShield, e.shield + rate * DT);
     }
     // heal + regen
     if (e.hp < e.maxHp && (e.healRate > 0 || e.regen > 0)) {
-      e.hp = Math.min(e.maxHp, e.hp + (e.healRate + e.regen) * SIM_DT);
+      e.hp = Math.min(e.maxHp, e.hp + (e.healRate + e.regen) * DT);
     }
     // stun
     let stunned = false;
     if (e.shock > 0) {
       stunned = true;
-      e.shock -= SIM_DT;
+      e.shock -= DT;
       if (e.shock <= 0) {
         e.shock = 0;
         e.stunImmune = RULES.stunImmunity;
       }
-    } else if (e.stunImmune > 0) e.stunImmune -= SIM_DT;
+    } else if (e.stunImmune > 0) e.stunImmune -= DT;
     if (e.haste > 0) {
-      e.haste -= SIM_DT;
+      e.haste -= DT;
       e.hasted = e.haste > 0;
     }
     if (enrage > 1) e.enraged = true;

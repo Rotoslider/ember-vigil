@@ -36,7 +36,12 @@ export const RULES = {
   speedVariance: 0.05,
   /** Separation push strength (fraction of own speed at full overlap) and pair cap per unit. */
   separation: 0.7,
-  separationPairs: 8,
+  separationPairs: 6,
+  /** Neighbours examined at most per separation pass, and ticks between passes per unit. */
+  separationScan: 14,
+  separationTicks: 3,
+  /** Ticks between evaluations of enemy auras (Warder dome, Mender heal). */
+  auraTicks: 3,
   /** Flyer cruise altitude above the Hearth deck by size (m). */
   flyAltSmall: 6,
   flyAltLarge: 8,

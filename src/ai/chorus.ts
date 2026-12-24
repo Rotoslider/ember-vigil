@@ -12,7 +12,7 @@ import {
   HeuristicDirector, PLAN_LIMITS, analyzeDefense, groupCost, maxWaveDuration, pickTaunt, planCost, totalEnemies,
   usableStratagems, validateWavePlan,
 } from '../director';
-import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, unitThreat } from '../data';
+import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, towerCanTarget, unitThreat } from '../data';
 import { PERSONAS, SPEECH_RULES, WORLD_PRIMER } from './personas';
 import { clampSentences, compass, finite, isObject, oneOf, pct, plain, splitCue, wordCount, type JsonObject } from './text';
 
@@ -123,8 +123,9 @@ function towerLines(ctx: WaveContext): string[] {
   if (top.length) {
     lines.push(`hardest hitters: ${top.map((t) => `id ${t.id} ${t.kind} at ${t.x},${t.z} (${Math.round(t.damage)} damage, ${t.kills} kills)`).join('; ')}`);
   }
-  const air = ctx.towers.filter((t) => TOWERS[t.kind]?.targets.air && TOWERS[t.kind].damageType).length;
-  lines.push(`can shoot flyers: ${air} of ${ctx.towers.length}`);
+  const air = ctx.towers.filter((t) => towerCanTarget(t.kind, t.level as 0 | 1 | 2, true) && TOWERS[t.kind].damageType);
+  const kinds = [...new Set(air.map((t) => t.kind))];
+  lines.push(`can shoot flyers: ${air.length} of ${ctx.towers.length}${kinds.length ? ` (${kinds.join(', ')}); the others cannot` : ''}`);
   return lines;
 }
 
@@ -230,7 +231,7 @@ Reply with one JSON object, keys in this order:
  "taunt": "what the Cantor says to the Warden"}
 interval = seconds between units of a group; delay = seconds until its first unit. Leave out stratagem fields that are not needed.
 
-THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It may hint at the plan but never lists units or numbers of what is coming.
+THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It never mentions cells or distances. It may hint at the plan but never lists units or numbers of what is coming.
 ${SPEECH_RULES}`;
 
 /**
@@ -247,7 +248,7 @@ export function sharesToCounts(raw: unknown, budget: number): unknown {
     groups: groups.map(({ g, kind, share }) => {
       if (!kind || share <= 0) return g;
       const count = ((share / total) * budget) / unitThreat(kind, g.elite === true);
-      return { ...g, count: Math.max(1, Math.round(count)) };
+      return { ...g, count: Math.max(1, Math.floor(count + 0.05)) };
     }),
   };
 }
@@ -278,11 +279,21 @@ export function topUp(plan: WavePlan, ctx: WaveContext, target = 0.9): WavePlan 
   return grown.ok && planCost(grown.plan).threat > spent ? grown.plan : plan;
 }
 
+/** Mostly the same words: a repeat to anyone listening. */
+function similar(a: string, b: string): boolean {
+  const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[a-z]{3,}/g) ?? []);
+  const x = words(a);
+  const y = words(b);
+  let same = 0;
+  for (const w of x) if (y.has(w)) same++;
+  return same >= 0.6 * Math.max(1, Math.min(x.size, y.size)) && same >= 4;
+}
+
 /** A taunt fit to be spoken, or an authored one that matches what we noticed. */
 export function finishTaunt(raw: unknown, ctx: WaveContext, used: readonly string[] = []): string {
   const text = clampSentences(splitCue(plain(raw)).text.replace(/^"|"$/g, ''), TAUNT_MAX_WORDS);
   const breaks = /\b(I|I'm|my|JSON|budget|threat|stratagems?)\b|[a-z]-?\d|\d[a-z]/.test(text);
-  if (wordCount(text) >= 3 && !breaks && !used.includes(text)) return /[.!?]$/.test(text) ? text : `${text}.`;
+  if (wordCount(text) >= 3 && !breaks && !used.some((u) => similar(u, text))) return /[.!?]$/.test(text) ? text : `${text}.`;
   const key = analyzeDefense(ctx).insights[0]?.key ?? (ctx.waveIndex === 0 ? 'opening' : 'generic');
   return pickTaunt(key, ctx.missionId, ctx.waveIndex);
 }

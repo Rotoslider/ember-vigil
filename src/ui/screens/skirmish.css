@@ -1,0 +1,53 @@
+.ev-skir__grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr) minmax(0, 1fr); gap: var(--sp-4); }
+.ev-skir__pad { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-5); }
+.ev-skir__source, .ev-skir__two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.ev-skir__two { gap: var(--sp-5); }
+
+.ev-choice { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 4.75rem; padding: var(--sp-3) var(--sp-4); text-align: left; cursor: pointer; color: var(--text-dim); background: rgba(168, 185, 199, 0.06); clip-path: polygon(0.625rem 0, 100% 0, 100% calc(100% - 0.625rem), calc(100% - 0.625rem) 100%, 0 100%, 0 0.625rem); transition: background var(--t-fast), color var(--t-fast); }
+.ev-choice::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 0.25rem; background: var(--tone); transform: scaleY(0); transition: transform var(--t-med) var(--ease-out); }
+.ev-choice > svg { flex: none; color: var(--text-mute); }
+.ev-choice b { display: block; font: 600 1.0625rem/1.2 var(--font-display); letter-spacing: 0.05em; color: inherit; }
+.ev-choice small { display: block; margin-top: 0.1875rem; font: 400 var(--fs-md)/1.35 var(--font-ui); color: var(--text-dim); }
+.ev-choice:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--text); outline: none; }
+.ev-choice:focus-visible { box-shadow: inset 0 0 0 var(--hair-2) var(--tone-hi); }
+.ev-choice.is-on { color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 42%, transparent), color-mix(in srgb, var(--tone) 14%, transparent)); }
+.ev-choice.is-on::after { transform: none; }
+.ev-choice.is-on > svg { color: var(--tone-hi); }
+.ev-choice--sm { min-height: 3.5rem; padding: var(--sp-2) var(--sp-4); }
+.ev-skir__diffs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.ev-skir__desc { min-height: 2.9em; }
+
+.ev-chip { padding: 0.4375rem 0.75rem; cursor: pointer; font: 500 var(--fs-md)/1 var(--font-label); color: var(--tone-hi); background: color-mix(in srgb, var(--tone) 11%, transparent); box-shadow: inset 0 0 0 var(--hair) color-mix(in srgb, var(--tone) 32%, transparent); transition: background var(--t-fast); }
+.ev-chip:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--tone) 28%, transparent); color: #fff; }
+
+.ev-skir__biomes { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sp-1); }
+.ev-biome { position: relative; height: 9.5rem; cursor: pointer; overflow: hidden; background: linear-gradient(180deg, transparent, rgba(3, 6, 10, 0.55)); transition: background var(--t-med); }
+.ev-biome > canvas { position: absolute; left: 50%; top: -0.625rem; margin-left: -4.875rem; opacity: 0.72; filter: saturate(0.75); transition: transform 500ms var(--ease-out), opacity var(--t-med), filter var(--t-med); }
+.ev-biome > b { position: absolute; left: 0; right: 0; bottom: 0.625rem; text-align: center; font: 600 var(--fs-md)/1 var(--font-label); color: var(--text-dim); }
+.ev-biome::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: 0; height: 0.1875rem; background: var(--bio, var(--steel-300)); transform: scaleX(0); transition: transform var(--t-med) var(--ease-out); }
+.ev-biome:is(:hover, :focus-visible) > canvas { transform: scale(1.08); opacity: 1; }
+.ev-biome.is-on { background: linear-gradient(0deg, color-mix(in srgb, var(--bio, var(--steel-400)) 38%, transparent), transparent 75%); }
+.ev-biome.is-on > canvas { opacity: 1; filter: none; transform: scale(1.12); }
+.ev-biome.is-on > b { color: #fff; }
+.ev-biome.is-on::after { transform: none; }
+.ev-biome--any > span { position: absolute; left: 50%; top: 1.125rem; width: 6.125rem; height: 6.125rem; margin-left: -3.0625rem; display: grid; place-items: center; border-radius: 50%; border: var(--hair-2) dashed rgba(168, 185, 199, 0.5); font: 600 2.25rem/1 var(--font-display); color: var(--text-dim); }
+.ev-biome--any.is-on > span { border-color: var(--steel-300); color: #fff; box-shadow: 0 0 1.5rem rgba(214, 226, 235, 0.25); }
+.ev-skir__mood { margin-top: calc(var(--sp-3) * -1); }
+.ev-skir__dice { display: grid; animation: ev-dice 500ms var(--ease-out); }
+@keyframes ev-dice { from { transform: rotate(-270deg) scale(0.6); } }
+
+.ev-skir__muts { display: flex; flex-direction: column; padding: var(--sp-2) 0; }
+.ev-mut { display: flex; align-items: center; gap: var(--sp-4); padding: 0.6875rem var(--sp-5); text-align: left; cursor: pointer; border-bottom: var(--hair) solid rgba(168, 185, 199, 0.07); transition: background var(--t-fast); }
+.ev-mut b { display: block; font: 600 1rem/1.2 var(--font-display); letter-spacing: 0.04em; color: var(--text); }
+.ev-mut small { display: block; margin-top: 0.125rem; font: 400 0.875rem/1.35 var(--font-ui); color: var(--text-dim); }
+.ev-mut__box { flex: none; width: 1.25rem; height: 1.25rem; display: grid; place-items: center; font-size: 1rem; color: #14041f; box-shadow: inset 0 0 0 var(--hair-2) color-mix(in srgb, var(--violet-400) 45%, transparent); }
+.ev-mut:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--violet-400) 11%, transparent); }
+.ev-mut.is-on { background: linear-gradient(90deg, color-mix(in srgb, var(--violet-400) 30%, transparent), color-mix(in srgb, var(--violet-400) 7%, transparent)); }
+.ev-mut.is-on .ev-mut__box { background: var(--violet-300); box-shadow: 0 0 0.75rem var(--violet-400); }
+
+.ev-skir__run { display: flex; align-items: center; gap: var(--sp-3); padding: 0.3125rem 0; font: 500 1rem/1 var(--font-label); }
+.ev-skir__run > span { color: var(--tone); }
+.ev-skir__run > small { font-size: var(--fs-md); color: var(--text-mute); }
+.ev-skir__run > b { margin-left: auto; font-size: 1.125rem; }
+.ev-skir__sum { display: flex; align-items: baseline; gap: var(--sp-2); margin-right: var(--sp-4); font: 500 1rem/1 var(--font-label); color: var(--text-dim); }
+.ev-skir__sum > b { margin-left: var(--sp-4); font-size: 1.75rem; color: var(--tone-hi); }

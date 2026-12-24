@@ -10,6 +10,10 @@ import { emit } from './ctx';
 import { RULES } from './rules';
 import type { CoreState, EnemyState } from './types';
 
+// local aliases: imported bindings are noticeably slower than locals in hot loops under some loaders
+const DEFS = ENEMIES;
+const DT = SIM_DT;
+
 export function initCores(ctx: Ctx, total: number): void {
   const g = ctx.grid;
   const cores: CoreState[] = [];
@@ -57,7 +61,7 @@ function attach(ctx: Ctx, c: CoreState, e: EnemyState, from: 'hearth' | 'loose')
 
 /** Take cores from the Hearth up to the enemy's free capacity. Returns how many were taken. */
 export function grabAtHearth(ctx: Ctx, e: EnemyState): number {
-  const cap = ENEMIES[e.kind].carry;
+  const cap = DEFS[e.kind].carry;
   let taken = 0;
   const cores = ctx.state.cores;
   for (let i = cores.length - 1; i >= 0 && e.carrying < cap; i--) {
@@ -109,7 +113,7 @@ export function loseCores(ctx: Ctx, e: EnemyState, exitId: string): void {
 
 function moveHome(ctx: Ctx, c: CoreState, speed: number): void {
   const g = ctx.grid;
-  const step = speed * SIM_DT;
+  const step = speed * DT;
   let cell = g.cellAt(c.x, c.z);
   let tx: number;
   let tz: number;
@@ -162,7 +166,7 @@ function moveHome(ctx: Ctx, c: CoreState, speed: number): void {
     c.z += dz * m;
   }
   const ty = final ? c.homeY : g.heightAt(c.x, c.z) + RULES.coreFloat;
-  c.y += Math.max(-8 * SIM_DT, Math.min(8 * SIM_DT, ty - c.y));
+  c.y += Math.max(-8 * DT, Math.min(8 * DT, ty - c.y));
 }
 
 /** Nearest enemy with free capacity inside the grab radius of a loose core. */
@@ -179,7 +183,7 @@ function findGrabber(ctx: Ctx, c: CoreState): EnemyState | null {
     if (dx > reach || dx < -reach || dz > reach || dz < -reach) continue;
     const d2 = dx * dx + dz * dz;
     if (d2 > reach * reach || d2 >= bestD) continue;
-    if (e.carrying >= ENEMIES[e.kind].carry) continue;
+    if (e.carrying >= DEFS[e.kind].carry) continue;
     bestD = d2;
     best = e;
   }
@@ -209,9 +213,9 @@ export function updateCores(ctx: Ctx): void {
       c.y = e.flying ? e.y - e.radius * 0.5 - 0.4 : e.y + e.radius * 1.5 + 0.6;
       continue;
     }
-    if (c.immune > 0) c.immune -= SIM_DT;
+    if (c.immune > 0) c.immune -= DT;
     if (c.rush > 0) {
-      c.rush -= SIM_DT;
+      c.rush -= DT;
       if (c.rush <= 0) c.rushing = false;
     }
     // snatch check first: a loose core within reach of a free pair of claws is taken
@@ -228,8 +232,8 @@ export function updateCores(ctx: Ctx): void {
     }
     if (st === 'dropped') {
       const ty = ctx.grid.heightAt(c.x, c.z) + RULES.coreFloat;
-      c.y += Math.max(-8 * SIM_DT, Math.min(8 * SIM_DT, ty - c.y));
-      c.hang -= SIM_DT;
+      c.y += Math.max(-8 * DT, Math.min(8 * DT, ty - c.y));
+      c.hang -= DT;
       if (c.hang <= 0 || c.rush > 0) {
         c.state = 'returning';
         emit(ctx, { type: 'coreReturning', coreId: c.id, x: c.x, y: c.y, z: c.z });

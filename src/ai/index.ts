@@ -1,0 +1,16 @@
+/** Public surface of src/ai. See README.md. */
+export { createAiClient, extractJson, type ThinkingChatRequest } from './client';
+export { LlmDirector, TAUNT_MAX_WORDS, buildDirectorPrompt, type DirectorTrace, type LlmDirectorOptions } from './chorus';
+export {
+  Advisor, COUNTERS, recommend, type AdvisorLineMeta, type AdvisorOptions, type AdvisorSituation,
+} from './advisor';
+export { digestText, gateName, placeName, resolveNear, type DigestTower, type GameDigest } from './digest';
+export { checkCommands, describeCommand, isQuestion, parseOrder, quickOrder, type CheckedCommands } from './orders';
+export {
+  MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory, readHabits, type BattleSummary, type NemesisEntry, type RecallContext,
+} from './nemesis';
+export {
+  VOICE_PRIORITY, VoiceDirector, subtitleMs, type SpeakOptions, type SpeakOutcome, type Subtitle, type VoiceDirectorOptions,
+} from './voice';
+export { templateExpansion, writeExpansion, type ExpansionMission, type ExpansionOptions, type ExpansionOutline } from './atlas';
+export { CUE_GUIDE, PERSONAS, SPEECH_RULES, WORLD_PRIMER, personaPrompt, type Persona } from './personas';

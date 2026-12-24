@@ -1,28 +1,108 @@
-/** STUB — ATLAS-written campaigns. */
+/** Expansions: campaigns ATLAS has written, and a desk to commission another. */
 import type { VNode } from 'preact';
-import { useState } from 'preact/hooks';
-import { Button, Panel, Portrait, ScreenShell, TextInput } from '../components';
-import { Icon } from '../icons';
-import { useBridge } from '../lib';
+import { useEffect, useState } from 'preact/hooks';
+import type { CampaignDef } from '../../core/types';
+import { Badge, Button, Panel, Portrait, ProgressBar, ScreenShell, ScrollArea, TextInput, TypeText } from '../components';
+import { Icon, MedalIcon } from '../icons';
+import { cx, fmtPct, useBridge } from '../lib';
+import { DIFF_LIST, Planet, bestMedal, biomeStyle, menuMemory, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav } from './parts';
+import './expansions.css';
+
+const IDEAS = ['A dead Hearth under the ice that starts answering', 'A supply convoy crossing the dunes, hunted', 'The forge runs out of time', 'A quiet orbital posting that is not quiet'];
 
 export function Expansions(): VNode {
   const { state, commands: cmd } = useBridge();
   const [prompt, setPrompt] = useState('');
+  const [asked, setAsked] = useState<{ prompt: string; had: number } | null>(null);
+  const list = state.campaigns.value.filter((c) => c.origin === 'atlas');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const prof = state.profile.value;
+  const ai = state.ai.value;
+  const load = state.loading.value;
+  // The bridge has no "expansion finished" signal: a new campaign in the list, or full progress, ends the wait.
+  const writing = !!asked && list.length <= asked.had && load.progress < 1;
+  useEffect(() => { if (asked && !writing) setAsked(null); }, [writing]);
+  const cur = list.find((c) => c.id === openId) ?? list[0];
+  const send = (): void => {
+    const p = prompt.trim();
+    if (!p || writing || !ai.llm) return;
+    setAsked({ prompt: p, had: list.length });
+    cmd.generateExpansion(p);
+    setPrompt('');
+  };
+  const play = (c: CampaignDef | undefined, id?: string): void => { const m = id ?? nextMissionOf(c, prof)?.id; if (m) cmd.openBriefing(m, menuMemory.difficulty); };
+  const [diff, setDiff] = useState(menuMemory.difficulty);
+  useSpatialNav();
+  usePrimaryKey(() => { cmd.uiSound('confirm'); play(cur); }, !!cur?.missions.length);
   return (
-    <ScreenShell title="Expansions" kicker="Vigil OS // ATLAS" tone="green" onBack={() => cmd.goto('title')}>
-      <div class="ev-col ev-gap-4">
-        <Panel tone="green" title="Commission a campaign" icon={<Portrait who="atlas" size={2.5} level={state.voiceLevel} />} reveal={0}>
-          <div class="ev-row ev-gap-3">
-            <TextInput class="ev-grow" block value={prompt} onInput={setPrompt} placeholder="A glacier siege told in four missions…" />
-            <Button variant="primary" tone="green" icon={<Icon name="send" />} disabled={!prompt.trim()} onClick={() => cmd.generateExpansion(prompt)}>Commission</Button>
-          </div>
+    <ScreenShell title="Expansions" kicker="Written by ATLAS" tone="green" veil="heavy" onBack={() => cmd.goto('title')}
+      actions={cur && cur.missions.length > 0 && <Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={() => play(cur)}>Play {cur.name}</Button>}>
+      <div class="ev-cols ev-exp__grid">
+        <Panel tone="green" title="Commission a campaign" icon={<Icon name="expansion" />} reveal={0} pad="none">
+          <ScrollArea><div class="ev-exp__desk">
+            <div class="ev-row ev-gap-5">
+              <Portrait who="atlas" size={9} level={state.voiceLevel} />
+              <p class="ev-exp__say">{!ai.llm ? 'I cannot write without the language model. Start it, and I will be here.' : writing ? 'Writing. I have found somewhere interesting. You may leave the desk if you like.' : 'Tell me where, and what goes wrong there. I will find the world, draw the ground and write the rest.'}</p>
+            </div>
+            {writing ? (
+              <div class="ev-col ev-gap-4">
+                <p class="ev-t-body ev-t-bright">“{asked.prompt}”</p>
+                <ProgressBar tone="green" value={load.progress} indeterminate={load.progress <= 0} label="Writing" valueText={fmtPct(load.progress)} />
+                <div class="ev-exp__log">{load.log.slice(-7).map((l, i, a) => <p key={l} class={i === a.length - 1 ? 'is-new' : ''}>{i === a.length - 1 ? <TypeText text={l} cps={80} /> : l}</p>)}</div>
+              </div>
+            ) : (
+              <>
+                <TextInput block rows={5} maxLength={600} tone="green" value={prompt} disabled={!ai.llm} onInput={setPrompt} onSubmit={send} aria-label="Campaign idea" placeholder="Four missions on a frozen moon. The Chorus got there first." />
+                <div class="ev-row ev-gap-2 ev-wrap">{IDEAS.map((t) => <button key={t} type="button" class="ev-chip ev-hit" disabled={!ai.llm} onClick={() => { cmd.uiSound('click'); setPrompt(t); }}>{t}</button>)}</div>
+                <div><Button variant="primary" tone="green" size="lg" icon={<Icon name="send" />} disabled={!prompt.trim() || !ai.llm} onClick={send}>Commission</Button></div>
+              </>
+            )}
+          </div></ScrollArea>
         </Panel>
-        <div class="ev-grid-auto">
-          {state.campaigns.value.filter((c) => c.origin === 'atlas').map((c) => (
-            <Panel key={c.id} tone="green" title={c.name} reveal={1} actions={<Button size="sm" disabled={!c.missions[0]} onClick={() => cmd.openBriefing(c.missions[0].id, 'warden')}>Play</Button>}>
-              <p class="ev-t-body-sm ev-t-dim">{c.blurb}</p>
-            </Panel>
-          ))}
+
+        <div class="ev-col ev-gap-4">
+          {list.length === 0 && <div class="ev-exp__none"><Icon name="map" size={4} /><b>No expansions yet</b><p>Describe one, and ATLAS will add it here.</p></div>}
+          <ScrollArea class="ev-grow">
+            <div class="ev-exp__list">
+              {list.map((c, ci) => {
+                const on = c.id === cur?.id;
+                const biome = c.missions[0] ? missionBiome(c, c.missions[0]) : c.chapters[0]?.biome ?? 'verdant';
+                const done = c.missions.filter((m) => prof.completedMissions.includes(m.id)).length;
+                return (
+                  <Panel key={c.id} tone={on ? 'green' : 'steel'} pad="none" reveal={ci + 1} class={cx('ev-exp__card', on && 'is-on')} style={biomeStyle(biome)}>
+                    <div class="ev-exp__art"><Planet biome={biome} size={27} /></div>
+                    <div class="ev-exp__body">
+                      <button type="button" class="ev-exp__title ev-hit" aria-expanded={on} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); setOpenId(c.id); }}>
+                        <h2>{c.name}</h2>
+                      </button>
+                      <p>{c.blurb}</p>
+                      <div class="ev-row ev-gap-2"><Badge size="lg" tone="green">{c.missions.length} {c.missions.length === 1 ? 'mission' : 'missions'}</Badge><Badge size="lg" tone={done === c.missions.length && done > 0 ? 'amber' : 'steel'}>{done} held</Badge></div>
+                      {on && (
+                        <>
+                          <ol class="ev-exp__missions">
+                            {c.missions.map((m, i) => {
+                              const st = missionStatus(c, prof, i);
+                              return (
+                                <li key={m.id}>
+                                  <button type="button" class={cx('ev-exp__mission ev-hit', `is-${st}`)} disabled={st === 'locked'} onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('confirm'); play(c, m.id); }}>
+                                    <i>{st === 'locked' ? <Icon name="lock" /> : i + 1}</i><span><b>{m.name}</b>{m.subtitle && <small>{m.subtitle}</small>}</span>
+                                    {bestMedal(prof, m.id) !== 'none' ? <MedalIcon medal={bestMedal(prof, m.id)} size={1.75} /> : st !== 'locked' && <Icon name="forward" size={1.25} />}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                          <div class="ev-row ev-gap-2">
+                            {DIFF_LIST.map((d) => <Button key={d.id} size="sm" tone={d.tone} active={d.id === diff} onClick={() => { menuMemory.difficulty = d.id; setDiff(d.id); }}>{d.name}</Button>)}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </Panel>
+                );
+              })}
+            </div>
+          </ScrollArea>
         </div>
       </div>
     </ScreenShell>

@@ -7,7 +7,7 @@
  *   · liquid glow lights (lava / algae pools) and heat glow over lava
  */
 import * as THREE from 'three';
-import type { WorldBuildContext } from '../../core/engine';
+import { LAYERS, type WorldBuildContext } from '../../core/engine';
 import type { MapDef } from '../../core/types';
 import { Rng } from '../../core/util';
 import type { TerrainPart } from './buildTerrain';
@@ -52,7 +52,7 @@ void main() {
     p += vec3(sin(t * 0.13), sin(t * 0.09 + 2.0), cos(t * 0.11)) * 6.0;
     a = 0.5 + 0.5 * sin(t * 1.3 + aSeed.w * 20.0);
   #endif
-  vec4 mv = viewMatrix * vec4(p, 1.0);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float sz = aSeed.z * uSize * uPx / max(0.5, -mv.z);
   a *= min(1.0, sz * sz * 0.6);
@@ -76,6 +76,19 @@ void main() {
   #endif
   gl_FragColor = vec4(c * uGain * s * vA, s * vA);
   ${OUT_CHUNKS}
+}
+`;
+
+const SHIMMER_FRAG = /* glsl */ `
+uniform sampler2D uDetail;
+uniform float uTime;
+uniform float uGain;
+varying float vA;
+void main() {
+  vec2 q = gl_PointCoord;
+  float m = smoothstep(1.0, 0.2, length(q - 0.5) * 2.0) * vA;
+  vec2 n = texture2D(uDetail, q * 0.35 + vec2(0.0, uTime * 0.09)).rg + texture2D(uDetail, q * 0.8 + vec2(0.3, uTime * 0.17)).ga - 1.0;
+  gl_FragColor = vec4(n * uGain * m, 0.0, 0.0);
 }
 `;
 
@@ -133,7 +146,7 @@ void main() {
   float ang = uTime * (4.6 - k * 2.6) * (0.7 + aSeed.y * 0.5) + aSeed.x * 18.85;
   vec3 p = dv.xyz + vec3(cos(ang) * r, hgt, sin(ang) * r);
   p.xz += uWind.xy * k * k * 4.0 + vec2(sin(uTime * 0.9 + k * 4.0), cos(uTime * 0.7 + k * 3.0)) * k * 0.9;
-  vec4 mv = viewMatrix * vec4(p, 1.0);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float sz = (0.5 + aSeed.z * 0.9 + k * 1.4) * uPx / max(0.5, -mv.z);
   gl_PointSize = max(sz, 1.5);
@@ -364,6 +377,20 @@ export function buildLife(
       pts.renderOrder = 5;
       group.add(pts);
       disposables.push(geo, mat);
+      // heat shimmer: the same spots refract the frame through the engine's distortion buffer (rg = uv offset)
+      const heat = new THREE.ShaderMaterial({
+        defines: { MODE: 3 },
+        uniforms: { ...shared, uPx: px, uSize: { value: 0.55 }, uColor: { value: new THREE.Color(1, 1, 1) }, uGain: { value: 0.0018 } },
+        vertexShader: MOTE_VERT, fragmentShader: SHIMMER_FRAG, transparent: true, depthWrite: false,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      });
+      const haze = new THREE.Points(geo, heat);
+      haze.name = 'heat_shimmer';
+      haze.layers.set(LAYERS.DISTORTION);
+      haze.position.y = 2.2;
+      haze.frustumCulled = false;
+      group.add(haze);
+      disposables.push(heat);
     }
   }
 

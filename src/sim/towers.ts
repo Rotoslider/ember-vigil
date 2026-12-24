@@ -12,6 +12,11 @@ import { aimY, spawnProjectile } from './projectiles';
 import { RULES } from './rules';
 import type { BuildCheck, BuildRefusal, EnemyState, TowerInfo, TowerState } from './types';
 
+// local aliases: imported bindings are noticeably slower than locals in hot loops under some loaders
+const TDEFS = TOWERS;
+const DT = SIM_DT;
+const EDEFS = ENEMIES;
+
 export const TARGETING_MODES: TargetingMode[] = ['first', 'last', 'strong', 'weak', 'carrier', 'near'];
 
 const OC_RATE = ABILITIES.overclock.params.fireRateMult;
@@ -19,7 +24,7 @@ const OC_CLEANSE = ABILITIES.overclock.params.cleanse > 0;
 const FOG_RANGE = STRATAGEMS.spore_fog.params.rangeMult;
 const TWO_PI = Math.PI * 2;
 
-const stats = (t: TowerState) => TOWERS[t.kind].levels[t.level];
+const stats = (t: TowerState) => TDEFS[t.kind].levels[t.level];
 
 /** Fire-rate multiplier right now (effects × Overclock). Continuous attacks multiply damage by it. */
 function rateOf(ctx: Ctx, t: TowerState): number {
@@ -38,10 +43,10 @@ export function towerCost(ctx: Ctx, kind: TowerKind, level: number, upgrading = 
 export function canBuild(ctx: Ctx, kind: TowerKind, cx: number, cz: number): BuildCheck {
   const s = ctx.state;
   const g = ctx.grid;
-  const cost = TOWERS[kind] ? towerCost(ctx, kind, 0) : 0;
+  const cost = TDEFS[kind] ? towerCost(ctx, kind, 0) : 0;
   const no = (reason: BuildRefusal): BuildCheck => ({ ok: false, reason, cost });
   if (s.outcome !== 'playing') return no('game over');
-  if (!TOWERS[kind] || !ctx.opts.allowedTowers.includes(kind)) return no('tower locked');
+  if (!TDEFS[kind] || !ctx.opts.allowedTowers.includes(kind)) return no('tower locked');
   if (!Number.isInteger(cx) || !Number.isInteger(cz) || !g.inside(cx, cz)) return no('out of bounds');
   const cell = cz * g.w + cx;
   if (!g.buildable[cell]) return no('not buildable');
@@ -73,8 +78,8 @@ export function build(ctx: Ctx, kind: TowerKind, cx: number, cz: number): number
   const g = ctx.grid;
   const s = ctx.state;
   const cell = cz * g.w + cx;
-  const lv = TOWERS[kind].levels[0];
-  const buildTotal = Math.max(SIM_DT, lv.buildTime * ctx.fx.buildTimeMult);
+  const lv = TDEFS[kind].levels[0];
+  const buildTotal = Math.max(DT, lv.buildTime * ctx.fx.buildTimeMult);
   const t: TowerState = {
     id: ctx.priv.nextTowerId++, kind, level: 0, cx, cz,
     x: (cx + 0.5) * CELL, y: g.level[cell] * LEVEL_H, z: (cz + 0.5) * CELL,
@@ -111,7 +116,7 @@ export function upgrade(ctx: Ctx, towerId: number): boolean {
   const t = ctx.towerById.get(towerId);
   if (!t || !canUpgrade(ctx, t)) return false;
   const cost = towerCost(ctx, t.kind, t.level + 1, true);
-  const total = Math.max(SIM_DT, TOWERS[t.kind].levels[t.level + 1].buildTime * ctx.fx.buildTimeMult);
+  const total = Math.max(DT, TDEFS[t.kind].levels[t.level + 1].buildTime * ctx.fx.buildTimeMult);
   stopFiring(ctx, t);
   t.state = 'upgrading';
   t.buildLeft = total;
@@ -151,7 +156,7 @@ export function sell(ctx: Ctx, towerId: number): boolean {
 export function towerInfo(ctx: Ctx, towerId: number): TowerInfo | null {
   const t = ctx.towerById.get(towerId);
   if (!t) return null;
-  const def = TOWERS[t.kind];
+  const def = TDEFS[t.kind];
   const mult = towerDamageMult(ctx, t.kind);
   const rate = ctx.fx.towerFireRateMult;
   const at = (level: number) => {
@@ -180,8 +185,20 @@ export function towerInfo(ctx: Ctx, towerId: number): TowerInfo | null {
 }
 
 // ───────────────────────────────────────────────────────────── targeting / aiming
+/** Per-kind/level targeting capability [ground, air], cached (towerCanTarget is too slow for inner loops). */
+const CAN: Partial<Record<TowerKind, boolean[]>> = {};
+function canHit(t: TowerState, flying: boolean): boolean {
+  let c = CAN[t.kind];
+  if (!c) {
+    c = [];
+    for (let l = 0; l < 3; l++) c.push(towerCanTarget(t.kind, l, false), towerCanTarget(t.kind, l, true));
+    CAN[t.kind] = c;
+  }
+  return c[t.level * 2 + (flying ? 1 : 0)];
+}
+
 function valid(t: TowerState, e: EnemyState, range2: number, min2: number): boolean {
-  if (e.dead || e.cloaked || e.burrowed || !towerCanTarget(t.kind, t.level, e.flying)) return false;
+  if (e.dead || e.cloaked || e.burrowed || !canHit(t, e.flying)) return false;
   const dx = e.x - t.x;
   const dz = e.z - t.z;
   const d2 = dx * dx + dz * dz;
@@ -211,9 +228,17 @@ function pick(ctx: Ctx, t: TowerState, range: number, minRange: number, exclude:
   const m2 = minRange * minRange;
   let best: EnemyState | null = null;
   let bs = Infinity;
+  const ground = canHit(t, false);
+  const air = canHit(t, true);
+  const tx = t.x;
+  const tz = t.z;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
-    if (!valid(t, e, r2, m2)) continue;
+    if (e.dead || e.cloaked || e.burrowed || !(e.flying ? air : ground)) continue;
+    const dx = e.x - tx;
+    const dz = e.z - tz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > r2 || d2 < m2) continue;
     if (exclude !== null && exclude.includes(e.id)) continue;
     const sc = score(t.targeting, t, e);
     if (sc < bs) {
@@ -243,11 +268,11 @@ function aimAt(t: TowerState, x: number, y: number, z: number, fixedPitch?: numb
   const dx = x - t.x;
   const dz = z - t.z;
   const yaw = Math.atan2(dx, dz);
-  const turn = TOWERS[t.kind].turnRate;
+  const turn = TDEFS[t.kind].turnRate;
   if (turn <= 0) return true;
   const rawPitch = fixedPitch ?? Math.atan2(y - (t.y + RULES.muzzleHeight), Math.sqrt(dx * dx + dz * dz));
   const pitch = rawPitch > RULES.maxPitch ? RULES.maxPitch : rawPitch < -0.6 ? -0.6 : rawPitch;
-  const step = turn * SIM_DT;
+  const step = turn * DT;
   let ny = turnToward(t.yaw, yaw, step);
   if (ny > Math.PI) ny -= TWO_PI;
   else if (ny < -Math.PI) ny += TWO_PI;
@@ -279,7 +304,7 @@ function fireEvent(ctx: Ctx, t: TowerState, tx: number, ty: number, tz: number, 
 function attackBullet(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
   const e = acquire(ctx, t, 0, false);
-  if (t.cooldown > 0) t.cooldown -= SIM_DT;
+  if (t.cooldown > 0) t.cooldown -= DT;
   if (!e) return;
   if (!aimAt(t, e.x, aimY(e), e.z)) return;
   const interval = lv.fireInterval / rateOf(ctx, t);
@@ -321,10 +346,10 @@ function attackCone(ctx: Ctx, t: TowerState): void {
     emit(ctx, { type: 'beamStart', id: t.id, kind: t.kind, targetId: e.id });
   }
   const mult = towerDamageMult(ctx, t.kind) * rateOf(ctx, t);
-  const dmg = lv.damage * mult * SIM_DT;
+  const dmg = lv.damage * mult * DT;
   const burnDps = towerParam(t.kind, t.level, 'burnDps') * towerDamageMult(ctx, t.kind);
   const burnTime = towerParam(t.kind, t.level, 'burnTime');
-  const type = TOWERS[t.kind].damageType ?? 'thermal';
+  const type = TDEFS[t.kind].damageType ?? 'thermal';
   const r2 = t.range * t.range;
   const enemies = ctx.state.enemies;
   for (let i = 0; i < enemies.length; i++) {
@@ -362,9 +387,9 @@ function attackBeam(ctx: Ctx, t: TowerState): void {
   const rampTime = towerParam(t.kind, t.level, 'rampTime', 1);
   const k = t.rampT >= rampTime ? 1 : t.rampT / rampTime;
   t.charge = k;
-  t.rampT += SIM_DT;
-  const dmg = lv.damage * (1 + (rampMax - 1) * k) * towerDamageMult(ctx, t.kind) * rateOf(ctx, t) * SIM_DT;
-  damageEnemy(ctx, e, dmg, TOWERS[t.kind].damageType ?? 'energy', t);
+  t.rampT += DT;
+  const dmg = lv.damage * (1 + (rampMax - 1) * k) * towerDamageMult(ctx, t.kind) * rateOf(ctx, t) * DT;
+  damageEnemy(ctx, e, dmg, TDEFS[t.kind].damageType ?? 'energy', t);
 }
 
 function auraStasis(ctx: Ctx, t: TowerState): void {
@@ -378,7 +403,7 @@ function auraStasis(ctx: Ctx, t: TowerState): void {
     const dx = e.x - t.x;
     const dz = e.z - t.z;
     if (dx * dx + dz * dz > r2) continue;
-    const s = ENEMIES[e.kind].size === 'boss' ? bossSlow : slow;
+    const s = EDEFS[e.kind].size === 'boss' ? bossSlow : slow;
     if (s > e.slow) e.slow = s;
   }
 }
@@ -405,7 +430,7 @@ const lineHits: LineHit[] = [];
 
 function attackPierce(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
-  if (t.cooldown > 0) t.cooldown -= SIM_DT;
+  if (t.cooldown > 0) t.cooldown -= DT;
   const e = acquire(ctx, t, 0, false);
   if (!e) return;
   if (!aimAt(t, e.x, aimY(e), e.z) || t.cooldown > 0) return;
@@ -418,7 +443,7 @@ function attackPierce(ctx: Ctx, t: TowerState): void {
   const maxPierce = towerParam(t.kind, t.level, 'pierce', 1);
   const ap = towerParam(t.kind, t.level, 'armorPierce');
   const dmg = lv.damage * towerDamageMult(ctx, t.kind);
-  const type = TOWERS[t.kind].damageType ?? 'kinetic';
+  const type = TDEFS[t.kind].damageType ?? 'kinetic';
   const enemies = ctx.state.enemies;
   lineHits.length = 0;
   for (let i = 0; i < enemies.length; i++) {
@@ -451,7 +476,7 @@ function attackPierce(ctx: Ctx, t: TowerState): void {
 function attackPulse(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
   if (t.cooldown > 0) {
-    t.cooldown -= SIM_DT;
+    t.cooldown -= DT;
     return;
   }
   if ((ctx.state.tick + t.id) % RULES.retargetTicks !== 0) return;
@@ -473,7 +498,7 @@ function attackPulse(ctx: Ctx, t: TowerState): void {
   const dmg = lv.damage * towerDamageMult(ctx, t.kind);
   const stagger = towerParam(t.kind, t.level, 'stagger');
   const burrowedMult = towerParam(t.kind, t.level, 'burrowedMult', 1);
-  const type = TOWERS[t.kind].damageType ?? 'seismic';
+  const type = TDEFS[t.kind].damageType ?? 'seismic';
   let hits = 0;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
@@ -490,7 +515,7 @@ function attackPulse(ctx: Ctx, t: TowerState): void {
 
 function attackLob(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
-  if (t.cooldown > 0) t.cooldown -= SIM_DT;
+  if (t.cooldown > 0) t.cooldown -= DT;
   const minRange = lv.minRange ?? 0;
   const e = acquire(ctx, t, minRange, false);
   if (!e) return;
@@ -500,8 +525,8 @@ function attackLob(ctx: Ctx, t: TowerState): void {
   // lead the target a little (it follows a winding path, so only partially)
   const d0 = hyp2(e.x - t.x, e.z - t.z);
   const lead = e.shock > 0 ? 0 : (d0 / speed) * 0.7;
-  let tx = e.x + ((e.x - e.px) / SIM_DT) * lead;
-  let tz = e.z + ((e.z - e.pz) / SIM_DT) * lead;
+  let tx = e.x + ((e.x - e.px) / DT) * lead;
+  let tz = e.z + ((e.z - e.pz) / DT) * lead;
   if (!ctx.grid.passable(ctx.grid.cellAt(tx, tz))) {
     tx = e.x;
     tz = e.z;
@@ -519,7 +544,7 @@ function attackLob(ctx: Ctx, t: TowerState): void {
 
 function attackMissile(ctx: Ctx, t: TowerState): void {
   const lv = stats(t);
-  if (t.cooldown > 0) t.cooldown -= SIM_DT;
+  if (t.cooldown > 0) t.cooldown -= DT;
   const e = acquire(ctx, t, 0, false);
   const lockTime = towerParam(t.kind, t.level, 'lockTime', 0.3);
   if (!e) {
@@ -528,7 +553,7 @@ function attackMissile(ctx: Ctx, t: TowerState): void {
     return;
   }
   const aimed = aimAt(t, e.x, aimY(e), e.z);
-  t.lockT += SIM_DT;
+  t.lockT += DT;
   t.charge = t.lockT >= lockTime ? 1 : t.lockT / lockTime;
   if (!aimed || t.cooldown > 0 || t.lockT < lockTime) return;
   t.cooldown = lv.fireInterval / rateOf(ctx, t);
@@ -570,10 +595,10 @@ function attackChain(ctx: Ctx, t: TowerState): void {
   const rate = rateOf(ctx, t);
   const maxCharges = towerParam(t.kind, t.level, 'maxCharges', 1);
   if (t.charge < maxCharges) {
-    t.charge += (SIM_DT / towerParam(t.kind, t.level, 'chargeTime', 1)) * rate;
+    t.charge += (DT / towerParam(t.kind, t.level, 'chargeTime', 1)) * rate;
     if (t.charge > maxCharges) t.charge = maxCharges;
   }
-  if (t.cooldown > 0) t.cooldown -= SIM_DT;
+  if (t.cooldown > 0) t.cooldown -= DT;
   const e = acquire(ctx, t, 0, false);
   if (!e || t.cooldown > 0 || t.charge < 1) return;
   t.charge -= 1;
@@ -581,7 +606,7 @@ function attackChain(ctx: Ctx, t: TowerState): void {
   const chains = towerParam(t.kind, t.level, 'chains');
   const chainRange = towerParam(t.kind, t.level, 'chainRange', 6);
   const falloff = towerParam(t.kind, t.level, 'falloff', 0.75);
-  const type = TOWERS[t.kind].damageType ?? 'electric';
+  const type = TDEFS[t.kind].damageType ?? 'electric';
   let dmg = lv.damage * towerDamageMult(ctx, t.kind);
   const points = [{ x: t.x, y: t.y + RULES.muzzleHeight + 1.2, z: t.z }];
   const ids: number[] = [];
@@ -634,8 +659,8 @@ export function updateTowers(ctx: Ctx): void {
       else t.fogged = true;
     }
     if (t.state === 'building' || t.state === 'upgrading') {
-      t.buildLeft -= SIM_DT;
-      if (t.jamLeft > 0) t.jamLeft = Math.max(0, t.jamLeft - SIM_DT);
+      t.buildLeft -= DT;
+      if (t.jamLeft > 0) t.jamLeft = Math.max(0, t.jamLeft - DT);
       if (t.buildLeft <= 1e-9) {
         if (t.state === 'upgrading') t.level++;
         t.state = 'active';
@@ -649,7 +674,7 @@ export function updateTowers(ctx: Ctx): void {
     }
     if (t.overclocked && OC_CLEANSE) t.jamLeft = 0;
     if (t.jamLeft > 0) {
-      t.jamLeft -= SIM_DT;
+      t.jamLeft -= DT;
       if (t.state !== 'jammed') {
         t.state = 'jammed';
         stopFiring(ctx, t);
@@ -682,7 +707,7 @@ export function updateTowers(ctx: Ctx): void {
     const t = towers[i];
     t.range = baseRange(ctx, t);
     if (t.state !== 'active') continue;
-    switch (TOWERS[t.kind].attack) {
+    switch (TDEFS[t.kind].attack) {
       case 'bullet': attackBullet(ctx, t); break;
       case 'cone': attackCone(ctx, t); break;
       case 'beam': attackBeam(ctx, t); break;

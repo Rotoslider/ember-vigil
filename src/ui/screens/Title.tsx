@@ -1,36 +1,105 @@
-/** STUB — title menu. */
+/** Title: logotype, main menu, profile summary, AI status, and what the Chorus remembers about you. */
 import type { VNode } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { Screen } from '../../core/ui';
-import { Badge, Button, Panel } from '../components';
-import { Icon } from '../icons';
+import { Badge, KeyHint, NumberTicker, Panel, Portrait } from '../components';
+import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
-import { useBridge } from '../lib';
+import { cx, fmtCompact, useBridge } from '../lib';
+import { BIOME, EmberField, Logo, biomeStyle, medalCounts, menuMemory, missionBiome, nextMissionOf, useSpatialNav } from './parts';
+import './title.css';
 
-const MENU: [Screen, string, IconName][] = [
-  ['skirmish', 'Skirmish', 'skirmish'], ['expansions', 'Expansions', 'expansion'], ['tech', 'Tech', 'tech'],
-  ['codex', 'Codex', 'codex'], ['settings', 'Settings', 'settings'], ['credits', 'Credits', 'info'],
+const MENU: [Screen, string, string, IconName][] = [
+  ['campaign', 'Campaign', 'Thirteen Hearths, one song', 'campaign'],
+  ['skirmish', 'Skirmish', 'A new world every time', 'skirmish'],
+  ['expansions', 'Expansions', 'Campaigns written by ATLAS', 'expansion'],
+  ['tech', 'Tech', 'Spend Insight on lasting upgrades', 'tech'],
+  ['codex', 'Codex', 'Towers, the Chorus, the story so far', 'codex'],
+  ['settings', 'Settings', 'Display, sound, intelligence', 'settings'],
+  ['credits', 'Credits', 'Who keeps the lamps lit', 'info'],
 ];
+
+function Memory({ lines }: { lines: string[] }): VNode {
+  const { state } = useBridge();
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (lines.length < 2) return;
+    const t = setInterval(() => setI((n) => n + 1), 7000);
+    return () => clearInterval(t);
+  }, [lines.length]);
+  const k = lines.length ? i % lines.length : 0;
+  return (
+    <Panel class="ev-title__memory" tone="violet" reveal={8} revealFrom="right" kicker="Nemesis" title="The Chorus remembers"
+      icon={<Icon name="memory" />} actions={lines.length > 0 && <Badge tone="violet">{lines.length} {lines.length === 1 ? 'memory' : 'memories'}</Badge>}>
+      <div class="ev-row ev-gap-4 ev-start">
+        <Portrait who="cantor" size={5.5} level={state.voiceLevel} />
+        <div class="ev-col ev-gap-3 ev-grow">
+          <p key={k} class="ev-title__quote">{lines[k] ?? 'It has not met you yet. It will be listening from the first shot.'}</p>
+          {lines.length > 1 && <div class="ev-title__dots">{lines.map((l, n) => <i key={l} class={n === k ? 'is-on' : ''} />)}</div>}
+        </div>
+      </div>
+    </Panel>
+  );
+}
 
 export function Title(): VNode {
   const { state, commands: cmd } = useBridge();
   const ai = state.ai.value;
-  const lines = state.nemesis.value;
+  const prof = state.profile.value;
+  const core = state.campaigns.value.find((c) => c.origin === 'core');
+  const next = nextMissionOf(core, prof);
+  const started = prof.completedMissions.length > 0;
+  const biome = next ? missionBiome(core, next) : 'verdant';
+  const medals = medalCounts(prof);
+  const total = core?.missions.length ?? 0;
+  const done = core ? core.missions.filter((m) => prof.completedMissions.includes(m.id)).length : 0;
+  useSpatialNav();
+  const go = (): void => { if (next) cmd.openBriefing(next.id, menuMemory.difficulty); else cmd.goto('campaign'); };
   return (
     <div class="ev-title">
-      <h1 class="ev-t-hero ev-logo ev-reveal ev-reveal--left"><em>Ember</em><br />Vigil</h1>
-      <nav class="ev-title__menu ev-col ev-gap-2">
-        <Button block size="lg" variant="primary" icon={<Icon name="campaign" />} onClick={() => cmd.goto('campaign')}>Campaign</Button>
-        {MENU.map(([s, label, icon]) => <Button key={s} block icon={<Icon name={icon} />} onClick={() => cmd.goto(s)}>{label}</Button>)}
+      <EmberField count={70} />
+      <Logo width={33} ignite class="ev-title__logo" />
+      <nav class="ev-title__menu" aria-label="Main menu">
+        <button type="button" class="ev-continue ev-hit ev-reveal ev-reveal--left" style={{ '--i': 5, ...biomeStyle(biome) }} data-nav-first
+          onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('confirm'); go(); }}>
+          <i class="ev-continue__bg" />
+          <span class="ev-continue__play"><Icon name="play" size={1.5} /></span>
+          <span class="ev-col ev-gap-1 ev-grow">
+            <span class="ev-continue__label">{started ? 'Continue campaign' : 'Begin the vigil'}</span>
+            {next && <span class="ev-continue__sub">{next.name} <i>·</i> {BIOME[biome].name}{started ? <> <i>·</i> Mission {next.index + 1} of {total}</> : null}</span>}
+          </span>
+          <Icon name="forward" size={1.5} class="ev-continue__go" />
+        </button>
+        {MENU.map(([s, label, hint, icon], i) => (
+          <button key={s} type="button" class="ev-menuitem ev-hit ev-reveal ev-reveal--left" style={{ '--i': i + 6 }}
+            onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('click'); cmd.goto(s); }}>
+            <Icon name={icon} size={1.375} />
+            <span class="ev-menuitem__label">{label}</span>
+            <span class="ev-menuitem__hint">{hint}</span>
+          </button>
+        ))}
       </nav>
-      <div class="ev-title__status ev-row ev-gap-2">
-        <Badge tone={ai.llm ? 'green' : 'amber'} dot>{ai.llm ? ai.model ?? 'LLM online' : 'LLM offline'}</Badge>
-        <Badge tone="amber" icon={<Icon name="insight" />}>{state.profile.value.insight} insight</Badge>
-      </div>
-      {lines.length > 0 && (
-        <Panel class="ev-title__memory" tone="violet" kicker="Nemesis" title="The Chorus remembers" icon={<Icon name="memory" />} reveal={4}>
-          <div class="ev-col ev-gap-2">{lines.slice(0, 3).map((l) => <p key={l} class="ev-t-body-sm ev-t-dim">{l}</p>)}</div>
+
+      <div class="ev-title__top">
+        <div class="ev-row ev-gap-2 ev-reveal ev-reveal--down" style={{ '--i': 6 }}>
+          {([['Mind', ai.llm, ai.model], ['Voices', ai.tts, undefined], ['Hearing', ai.stt, undefined]] as const).map(([n, ok, detail]) => (
+            <Badge key={n} tone={ok ? 'green' : 'steel'} dot>{n} · {ok ? detail ?? 'online' : 'offline'}</Badge>
+          ))}
+        </div>
+        <Panel class="ev-title__profile" variant="thin" reveal={7} revealFrom="right" kicker="Warden on duty" title={prof.name} icon={<Icon name="profile" />}>
+          <div class="ev-title__stats">
+            {(['gold', 'silver', 'bronze'] as const).map((m) => <div key={m} class="ev-title__medal"><MedalIcon medal={m} size={2.25} /><b class="ev-t-num">{medals[m]}</b></div>)}
+            <i class="ev-vrule" />
+            <div class="ev-title__stat ev-tone-amber"><b class="ev-t-num ev-t-hi"><NumberTicker value={prof.insight} from={0} duration={1200} /></b><span class="ev-t-label">Insight</span></div>
+            <div class="ev-title__stat"><b class="ev-t-num">{done}<small>/{total}</small></b><span class="ev-t-label">Hearths</span></div>
+            <div class="ev-title__stat"><b class="ev-t-num">{fmtCompact(prof.stats.kills ?? 0)}</b><span class="ev-t-label">Silenced</span></div>
+          </div>
         </Panel>
-      )}
+      </div>
+      <Memory lines={state.nemesis.value} />
+      <footer class={cx('ev-title__foot', 'ev-reveal ev-reveal--fade')} style={{ '--i': 14 }}>
+        <KeyHint k="up" label="" /><KeyHint k="down" label="Navigate" /><KeyHint k="Enter" label="Select" />
+      </footer>
     </div>
   );
 }

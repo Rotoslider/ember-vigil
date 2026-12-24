@@ -1,0 +1,42 @@
+# In-mission HUD
+
+`Hud` (exported from `Hud.tsx` / `index.ts`) is the `mission` screen. It renders `bridge.state.hud` and calls
+`bridge.commands`; static tooltip text comes from the pure tables in `src/data`, through `intel.ts` only.
+
+| File | What |
+|---|---|
+| `Hud.tsx` | layout, the single key listener |
+| `TopBar.tsx` | flux (ticker, floating gains/costs, interest), core pips, score/time; speed controls, rewind, FPS |
+| `Wave.tsx` | wave tracker + timeline, next-wave panel (countdown, composition, intel, call early), boss bar |
+| `BuildBar.tsx` | tower cards, abilities, placing/aiming ribbon |
+| `Selection.tsx`, `place.ts` | tower panel beside its tower; placement is a pure function |
+| `Comms.tsx` | portrait, typed subtitle, log, message to VESTA, push-to-talk |
+| `Overlays.tsx` | alerts, danger glow, paused banner, pause menu with confirmations |
+| `keys.ts` | `resolveKey` (pure) → `HudAction` → `runAction(bridge, action)`, shared by keys and buttons |
+| `local.ts` | `useHud(selector)`, two-step confirms, FPS preference |
+| `dev/variants.ts` | extra states on the mock bridge |
+
+## Keys
+`1–9 0 -` towers and ability letters come from the hotkeys in HudState. `Esc` cancel → deselect → pause menu ·
+`Space` pause · `+` `=` `]` faster · `[` `Shift+-` `Numpad -` slower · `U` upgrade · `X` sell (twice for Mk III) · `T` targeting ·
+`N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS.
+
+- Plain `-` belongs to the eleventh tower; it only slows time when no tower claims it.
+- `W A S D Q E` are the camera's: do not give abilities those keys.
+- **The HUD owns these keys.** It listens in the capture phase and stops what it handles, so the game's input layer must
+  not bind them again (Esc in particular). Nothing fires while typing or while a modal is open.
+
+## For the game layer
+- `hud` may be replaced as often as you like; components re-render only when their slice changes in content.
+- `selection.screen` is CSS px relative to the UI root. The panel follows it every frame; `null` docks it at the right.
+- A tower that cannot be afforded is refused here (error sound + shake); `selectBuild` is not called.
+- Pressing an aimed ability again calls `aimAbility(null)`.
+- `restartMission` / `quitToMenu` are called with the pause menu open; close it yourself.
+- `comms` ids must increase: lines newer than the HUD's mount are typed out, older ones appear complete.
+
+## Limits
+Fits 16:9 up to UI scale 1.2 and 16:10 up to 1.05; larger scales overlap at the top.
+
+## Dev
+`/dev/ui.html?screen=mission&state=…` plus, for extra states (`aim poor max building offscreen endless talk busy long`):
+`--eval "(await import('/src/ui/hud/dev/variants.ts')).applyVariant('aim')"`. Tests: `npx vitest run src/ui/hud`.

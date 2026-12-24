@@ -1,0 +1,154 @@
+import { signal } from '@preact/signals';
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
+import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
+import type { CampaignDef, MissionDef, Profile } from '../../core/types';
+import type { HudState } from '../../core/ui';
+import { TOWERS } from '../../data';
+import { createSim } from '../../sim';
+import type { MissionLaunch, Services } from '../types';
+import { createAutoplay } from './autoplay';
+import { gameplayFraming, platformBounds } from './camera';
+import { createMissionHud, emptyHud } from './hud';
+import type { HudInputs } from './hud';
+import { buildOutcome } from './outcome';
+import { nearestPathDir } from './paths';
+import { mergePreview, refusalText, statRows } from './stats';
+
+const mission: MissionDef = {
+  id: 'm1', chapter: 1, index: 0, name: 'Test', map: SAMPLE_MAP_A, waves: [], directorMode: 'script', startFlux: 900,
+  allowedTowers: ['sentry', 'rail'], allowedAbilities: ['overclock'], allowedEnemies: [], briefing: [], debriefWin: [{ speaker: 'vesta', text: 'win' }],
+  debriefLoss: [{ speaker: 'rook', text: 'loss' }], dialogue: [], interWaveTime: 20, insightReward: 4, unlocks: { towers: ['rail', 'arc'], abilities: ['overclock'] },
+};
+const launch: MissionLaunch = { mission, difficulty: 'warden', mode: 'campaign', campaignId: 'main', seed: 7, mutators: [], waveCount: 3 };
+const mkSim = (over: Partial<Parameters<typeof createSim>[0]> = {}) => createSim({
+  map: SAMPLE_MAP_A, difficulty: 'warden', seed: 7, startFlux: 900, waveCount: 3, interWaveTime: 20,
+  allowedTowers: mission.allowedTowers, allowedAbilities: mission.allowedAbilities, mutators: [], tech: [], ...over,
+});
+const profile: Profile = {
+  version: 1, name: 'W', best: {}, unlockedTowers: ['sentry', 'rail'], unlockedAbilities: [], completedMissions: [], insight: 0, tech: [], codex: [], stats: {}, skirmishHistory: [],
+};
+const idle: HudInputs = { speed: 1, paused: false, placing: null, aiming: null, selectedTowerId: 0, checkpointAvailable: false, anchor: null };
+
+function mkHud(hasModules = false) {
+  const hud = signal<HudState>(emptyHud());
+  const sim = mkSim();
+  return { signal: hud, sim, hud: createMissionHud({ ui: { hud } } as unknown as Services, launch, sim, hasModules) };
+}
+
+describe('hud', () => {
+  it('reports unlocks, affordability and keeps unchanged lists identical', () => {
+    const t = mkHud();
+    t.hud.update(0.1, idle);
+    const a = t.signal.value;
+    expect(a.buildMenu).toHaveLength(TOWER_KINDS.length);
+    expect(a.buildMenu.find((b) => b.kind === 'sentry')).toMatchObject({ unlocked: true, affordable: true, hotkey: '1', cost: TOWERS.sentry.levels[0].cost });
+    expect(a.buildMenu.find((b) => b.kind === 'arc')?.unlocked).toBe(false);
+    expect(a.abilities).toHaveLength(ABILITY_KINDS.length);
+    expect(a.wave.preview.length).toBeGreaterThan(0);
+    t.hud.update(0.1, idle);
+    expect(t.signal.value).not.toBe(a);
+    expect(t.signal.value.buildMenu).toBe(a.buildMenu);
+    expect(t.signal.value.abilities).toBe(a.abilities);
+  });
+
+  it('expires alerts, merges repeats, and only moves the anchor between syncs', () => {
+    const t = mkHud();
+    t.hud.pushAlert('x', 'info');
+    t.hud.pushAlert('x', 'info');
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.alerts).toHaveLength(1);
+    const id = t.sim.build('sentry', 8, 6) ?? t.sim.build('sentry', 7, 5);
+    expect(id).not.toBeNull();
+    const sel = { ...idle, selectedTowerId: id!, anchor: { x: 10, y: 10 } };
+    t.hud.sync(sel);
+    const flux = t.signal.value.flux;
+    t.hud.update(0.016, { ...sel, anchor: { x: 40, y: 12 } });
+    expect(t.signal.value.selection?.screen).toEqual({ x: 40, y: 12 });
+    expect(t.signal.value.flux).toBe(flux);
+    for (let i = 0; i < 50; i++) t.hud.update(0.1, idle);
+    expect(t.signal.value.alerts).toHaveLength(0);
+  });
+
+  it('module intel wins until its wave starts; the sim preview waits for a grace period', () => {
+    const t = mkHud(true);
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.wave.preview).toEqual([]);
+    t.hud.setPreview([{ kind: 'dart', count: 3 }]);
+    t.hud.setIntent('intel');
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.wave).toMatchObject({ preview: [{ kind: 'dart', count: 3 }], intent: 'intel' });
+    t.hud.waveStarted();
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.wave).toMatchObject({ preview: [], intent: '' });
+    for (let i = 0; i < 70; i++) t.hud.update(0.1, idle);
+    expect(t.signal.value.wave.preview.length).toBeGreaterThan(0);
+  });
+});
+
+describe('presentation helpers', () => {
+  it('stat rows carry the next value for every tower without NaN', () => {
+    const sim = mkSim({ allowedTowers: [...TOWER_KINDS], startFlux: 100000 });
+    const pads: [number, number][] = [];
+    SAMPLE_MAP_A.cells.forEach((row, z) => [...row].forEach((c, x) => { if (c === 'B') pads.push([x, z]); }));
+    TOWER_KINDS.forEach((k, i) => {
+      const id = sim.build(k, ...pads[i]);
+      const rows = statRows(sim.towerStats(id!)!);
+      expect(rows.some((r) => r.next !== undefined), k).toBe(true);
+      for (const r of rows) expect(`${r.value} ${r.next ?? ''}`, k).not.toMatch(/NaN|undefined|Infinity/);
+    });
+  });
+  it('merges previews across entrances but keeps elites apart', () => {
+    expect(mergePreview([
+      { kind: 'skitter', count: 4, elite: false, entrance: 'A' }, { kind: 'skitter', count: 6, elite: false, entrance: 'B' }, { kind: 'skitter', count: 1, elite: true, entrance: 'A' },
+    ])).toEqual([{ kind: 'skitter', count: 10 }, { kind: 'skitter', count: 1, elite: true }]);
+    expect(refusalText('would block the path')).toMatch(/seal/);
+  });
+  it('finds the direction of the closest path segment', () => {
+    const out = { x: 0, z: 0 };
+    const path = [{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 40, z: 40 }, { x: 40, z: 80 }, { x: 40, z: 120 }];
+    expect(nearestPathDir([path], 44, 90, out)).toEqual({ x: 0, z: 1 });
+    expect(nearestPathDir([[]], 0, 0, out)).toBeNull();
+  });
+  it('frames the whole platform at any aspect', () => {
+    const b = platformBounds(SAMPLE_MAP_A);
+    for (const aspect of [16 / 9, 21 / 9, 4 / 3]) {
+      const f = gameplayFraming(SAMPLE_MAP_A, 45, aspect);
+      const cam = new THREE.PerspectiveCamera(45, aspect, 0.5, 5000);
+      const y = THREE.MathUtils.degToRad(f.yawDeg), p = THREE.MathUtils.degToRad(f.pitchDeg);
+      cam.position.set(f.pos.x + Math.sin(y) * Math.cos(p) * f.distance, f.pos.y + Math.sin(p) * f.distance, f.pos.z + Math.cos(y) * Math.cos(p) * f.distance);
+      cam.lookAt(f.pos.x, f.pos.y, f.pos.z);
+      cam.updateMatrixWorld();
+      for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) {
+        const v = new THREE.Vector3(x, f.pos.y, z).project(cam);
+        expect(Math.max(Math.abs(v.x), Math.abs(v.y))).toBeLessThan(1);
+      }
+      expect(f.distance).toBeLessThan(200);
+    }
+  });
+});
+
+describe('outcome', () => {
+  const campaigns = [{ id: 'main', name: '', blurb: '', chapters: [], origin: 'core', missions: [mission, { ...mission, id: 'm2' }] }] as CampaignDef[];
+  it('plays a mission to the end with the bot and builds the debrief', () => {
+    const sim = mkSim({ allowedTowers: [...TOWER_KINDS], startFlux: 5000, difficulty: 'recruit' });
+    const bot = createAutoplay(sim);
+    for (let i = 0; i < 30 * 900 && sim.state.outcome === 'playing'; i++) { sim.step(); bot.step(); }
+    expect(sim.state.outcome).toBe('victory');
+    const o = buildOutcome({ reason: 'victory', launch, sim, profile, campaigns, chorusLog: [], nemesisNote: 'n' });
+    expect(o.result).toMatchObject({ victory: true, missionId: 'm1', wavesCleared: 3 });
+    expect(o.result.medal).not.toBe('none');
+    expect(o.debrief.unlocked).toMatchObject({ towers: ['arc'], abilities: ['overclock'] });
+    expect(o.debrief.unlocked.insight).toBeGreaterThan(0);
+    expect(o.debrief.nextMissionId).toBe('m2');
+    expect(o.debrief.towerStats.length).toBeGreaterThan(0);
+    expect(o.debrief.lines).toEqual(mission.debriefWin);
+  });
+  it('quitting unlocks nothing', () => {
+    const o = buildOutcome({ reason: 'quit', launch, sim: mkSim(), profile, campaigns, chorusLog: [], nemesisNote: null });
+    expect(o.result).toMatchObject({ victory: false, medal: 'none' });
+    expect(o.debrief.unlocked).toEqual({ towers: [], abilities: [], insight: 0 });
+    expect(o.debrief.lines).toEqual([]);
+  });
+});

@@ -449,6 +449,8 @@ export function finishWaveTick(ctx: Ctx): boolean {
     if (st.stage === 0 && UNIT_BRINGERS[st.use.kind]) {
       st.use.time = Math.min(st.use.time, w.time);
       more = true;
+    } else if (st.use.kind === 'relay_runners' && st.stage === 1 && (st.at >= 0 || s.coreCounts.loose >= STRATAGEMS.relay_runners.params.looseCores)) {
+      more = true; // the last carrier just fell and its cores lie loose: exactly what the runners wait for
     } else st.stage = 2;
   }
   if (more) return false;

@@ -71,9 +71,16 @@ export function splitCue(raw: string): { text: string; cue?: string } {
   return cue ? { text, cue } : { text };
 }
 
+/** Models drop the brackets: a short first line without punctuation is the cue. */
+function bracketCue(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw;
+  const m = /^\s*[[(*]*([A-Za-z]+(?:[ ,-]+[A-Za-z]+){0,2})[\])*:]*\s*\n+\s*(?=\S)/.exec(raw);
+  return m && !/^(vesta|rook|atlas|cantor|system)$/i.test(m[1]) ? `[${m[1]}] ${raw.slice(m[0].length)}` : raw;
+}
+
 /** LLM prose to a line for one speaker: strips "VESTA:", quotes, cue brackets; limits the length. */
 export function toLine(raw: unknown, speaker: Speaker, maxWords: number, cue?: unknown): DialogueLine | null {
-  let s = plain(raw);
+  let s = plain(bracketCue(raw));
   const label = /^(?:the )?(vesta|rook|atlas|cantor|system)\s*:\s*/i;
   s = s.replace(label, '');
   const parts = splitCue(s);

@@ -32,8 +32,10 @@ heights (``pipe_row``), growing out of a collar, tallest at the rear, leaning ou
 core (0.8 m sphere, scaled down by the engine for small carriers) at ``core_anchor``.  ``pores`` adds small glowing
 spiracles along the flanks, which stay visible at any zoom.
 
-**Triangle prices** (rough): Shell nu=12 nv=4 -> 260, leg (a+b) at default detail -> 900-1300 per leg, pipe 30 (90
-bevelled), eye with socket 110, blade 60-100.  Small enemies: ``segs=6``, ``nu=8``, ``nv=3``, no bevels.
+**Triangle prices** (rough): Shell nu=12 nv=4 -> 260-330, leg (a+b) 1400 at detail=1 and 700 at
+detail=0 with segs=6 nu=6, pipe 60 (150 bevelled), eye with socket 90-110, blade 60-120.  Small enemies: detail=0, nu 8-10, nv 2,
+no bevels, mandible samples=3 - eyes, hip sockets and crystals add up faster than you expect.
+Two-tone plates (``steps=1, band='chitin_mid'``) and low ``ribs`` cost almost nothing and give a plate its finished look.
 Instancing draws every (part, material) pair once per kind: keep legs at 2-3 materials, jaws at 1-2, body at up to 6.
 
 **Rig contract** (engine IK, checked by ``check_rig``): ``leg_<L|R><i>_a`` pivots at the hip, ``_b`` at the knee, ``_tip``
@@ -56,7 +58,7 @@ from lib import cli_args, log  # noqa: E402
 
 __all__ = ['Shell', 'shell_run', 'hull', 'limb_loft', 'blade', 'spur', 'horn', 'leg_pair', 'hip_sockets', 'pipe_row',
            'organ_pipe', 'pores', 'eye_cluster', 'mandible_pair', 'lower_jaw', 'tail_chain', 'wing_pair', 'both', 'flip',
-           'check_rig', 'finish_enemy']
+           'rescale', 'check_rig', 'finish_enemy']
 
 
 # --------------------------------------------------------------------------------------------
@@ -157,14 +159,17 @@ class Shell:
     ``teeth`` / ``tooth``  number and length of points along the rear edge (frills);
     ``rim``    material of the raised rear rim (None = same as ``mat``), ``rim_w`` its width in metres;
     ``square`` superellipse exponent (2 = ellipse, 3 = boxier);  ``up`` = the plate's crown direction.
-    ``nu`` / ``nv`` = resolution around / along;  ``steps`` = growth lamellae (sharp little terraces across the plate).
+    ``nu`` / ``nv`` = resolution around / along;  ``steps`` = growth lamellae (sharp little terraces across the plate);
+    ``ribs``   height of ridges fanning out to the rear edge (one per tooth, else one per second column);
+    ``band``   material of the last terrace in front of the rim (two-tone plate, needs ``steps`` >= 1).
 
     ``.build()`` returns the mesh (a closed solid).  ``.at(u, v, lift=0)`` returns (point, normal) on the outer
     surface for u in -1..1 (-1 = its right edge, +1 = its left edge), v in 0..1 - mount spikes, eyes, pores there."""
 
     def __init__(self, p0, p1, s0, s1, arc=100, t=0.03, lift=0.0, bulge=0.0, keel=0.0, keel_w=0.16, point=0.0, lobes=0.0,
                  sweep=0.25, teeth=0, tooth=0.0, rim='chitin_light', rim_w=0.03, mat='chitin_dark', square=2.3,
-                 up=(0, 0, 1), nu=12, nv=4, steps=0, name='tergite'):
+                 up=(0, 0, 1), nu=12, nv=4, steps=0, ribs=0.0, band=None,
+                 name='tergite'):
         self.p0, self.p1 = V(p0), V(p1)
         self.L = (self.p1 - self.p0).length
         self.d = (self.p1 - self.p0).normalized()
@@ -177,7 +182,7 @@ class Shell:
         self.keel, self.keel_w, self.point, self.lobes, self.sweep = keel, keel_w, point, lobes, sweep
         self.teeth, self.tooth, self.rim, self.rim_w = teeth, tooth, rim or mat, rim_w
         self.mat, self.e, self.nu, self.nv, self.name = mat, 2.0 / square, nu, nv, name
-        self.steps = steps
+        self.steps, self.ribs, self.band = steps, ribs, band or mat
 
     def _ext(self, u):
         """rear edge extension (metres) at u"""
@@ -196,7 +201,11 @@ class Shell:
         w, hu, hd = (_lerp(self.s0[i], self.s1[i], f) for i in range(3))
         extra = self.bulge * math.sin(math.pi * f) + self.lift * (max(s, 0) / self.L) ** 3 + off
         if self.keel:
-            extra += self.keel * max(0.0, 1 - a / self.keel_w) ** 1.2 * (0.25 + 0.75 * f)
+            k = max(0.0, 1 - a / self.keel_w)
+            extra += self.keel * k * k * (3 - 2 * k) * (0.25 + 0.75 * f)
+        if self.ribs:
+            m = (self.teeth - 1) if self.teeth else self.nu / 2
+            extra += self.ribs * (0.5 + 0.5 * math.cos(math.pi * m * (u + 1))) * min(1.0, max(0.0, f) * 1.3) * (1 - 0.6 * a)
         sx, cz = _spow(math.sin(th), self.e), _spow(math.cos(th), self.e)
         rad = Vector((sx * w, cz * (hu if cz >= 0 else hd)))
         n = Vector((math.sin(th) / max(w, 1e-3), math.cos(th) / max(hu if cz >= 0 else hd, 1e-3))).normalized()
@@ -215,7 +224,7 @@ class Shell:
         us = [-1 + 2 * i / self.nu for i in range(self.nu + 1)]
         if self.keel:                                   # columns that pin the keel's foot
             us = [u for u in us if abs(abs(u) - self.keel_w) > 0.06 and (abs(u) < 1e-6 or abs(u) > self.keel_w * 0.8)]
-            us = sorted(set(us) | {-self.keel_w, 0.0, self.keel_w})
+            us = sorted(set(us) | {-self.keel_w, -self.keel_w / 2, 0.0, self.keel_w / 2, self.keel_w})
         if self.teeth:                                  # columns on every tooth tip and notch
             k = (self.teeth - 1) * 2
             us = sorted(set(round(u, 4) for u in us if min(abs(u - (-1 + 2 * i / k)) for i in range(k + 1)) > 0.05) |
@@ -230,13 +239,23 @@ class Shell:
             o = 0.6 * t * min(1.0, 2.2 * f)
             prof.append((f * (1 - rw), o + (0.45 * t if f in lam else 0), M))
             if f in lam:                                # growth step: a sharp little drop
-                prof.append((f * (1 - rw) + min(0.02, 0.25 * t / self.L), o - 0.15 * t, M))
+                prof.append((f * (1 - rw) + min(0.02, 0.25 * t / self.L), o - 0.15 * t, self.band if f == lam[-1] else M))
+            elif lam and f > lam[-1]:
+                prof[-1] = (*prof[-1][:2], self.band)
         prof += [(1 - rw, 0.6 * t, R), (1 - rw * 0.8, 1.05 * t, R), (1 - rw * 0.25, 1.15 * t, R), (1.0, 0.75 * t, R),
                  (0.995, -0.1 * t, R), (1 - rw, -0.4 * t, M), (0.0, -0.5 * t, M)]
         rings = []
         for u in us:
             thin = 1 - 0.75 * max(0.0, (abs(u) - 0.8) / 0.2) ** 2      # plates get thin towards the lower edge
-            rings.append([self._pos(u, v, o * thin) for v, o, _ in prof])
+            fade = 1 - 0.55 * abs(u) ** 1.4                             # the bone rim swells on the crown and dies out sideways
+            if self.teeth:
+                fade *= 0.75 + 0.45 * (0.5 + 0.5 * math.cos(math.pi * (self.teeth - 1) * (u + 1)))
+            ring = []
+            for v, o, m in prof:
+                if m == R and R != M and v < 0.99:
+                    v = 1 - (1 - v) * fade
+                ring.append(self._pos(u, v, o * thin))
+            rings.append(ring)
         n, verts = len(prof), [p for r in rings for p in r]
         faces, fm = [], []
         for i in range(len(rings) - 1):
@@ -389,7 +408,7 @@ def horn(points, r=0.05, rings=0, segs=7, mat='chitin_light', root_mat='chitin_d
 # --------------------------------------------------------------------------------------------
 
 def leg_pair(body, i, hip, knee, tip, r=0.09, r_knee=None, r_foot=0.02, claw=0.24, armor=True, spurs=3, spur_len=None, toes=2, kneecap=1.0,
-             segs=8, rim='chitin_light', armor_mat='chitin_dark', core_mat='chitin_mid', shin_mat='chitin_dark', nu=8, detail=1,
+             greave=True, segs=8, rim='chitin_light', armor_mat='chitin_dark', core_mat='chitin_mid', shin_mat='chitin_dark', nu=8, detail=1,
              extra_a=None, extra_b=None):
     """Build legs ``leg_L<i>`` and ``leg_R<i>`` (upper ``_a``, lower ``_b``, ``_tip`` empty) - guaranteed rig contract.
 
@@ -397,6 +416,7 @@ def leg_pair(body, i, hip, knee, tip, r=0.09, r_knee=None, r_foot=0.02, claw=0.2
     ``r`` = femur half thickness at the hip, ``r_knee`` at the knee, ``r_foot`` just above the claw.
     ``claw``   fraction of the shin that is the bone claw;  ``toes`` 0-2 small side claws splayed on the ground;
     ``armor``  overlapping ``Shell`` greave on the femur;  ``spurs`` thorns down the back of the shin (length ``spur_len``);
+    ``greave``  shin armour: a long pointed ``Shell`` below the knee (plus a second lamella at ``detail`` >= 1);
     ``kneecap`` size of the bone knee spike (0 = none);  ``segs`` / ``nu`` / ``detail`` (0-2) = resolution.
     ``extra_a`` / ``extra_b`` = more world-space meshes for the left segments (mirrored too).
     Returns {'L': (a, b, tip), 'R': (a, b, tip)}.  Pair it with ``hip_sockets`` on the body."""
@@ -421,7 +441,7 @@ def leg_pair(body, i, hip, knee, tip, r=0.09, r_knee=None, r_foot=0.02, claw=0.2
         a0, a1, a2 = hip + fem * 0.10, hip + fem * 0.56, hip + fem * 0.92
         if detail:
             A.append(Shell(a0, a1 + fem * 0.04, (r * 1.02, r * 1.2), (r * 1.08, r * 1.3), arc=112, t=t, bulge=r * 0.12, lift=r * 0.12, keel=r * 0.22,
-                           keel_w=0.2, point=r * 0.7, lobes=r * 0.3, rim=rim, rim_w=r * 0.32, mat=M, nu=nu, nv=3).build())
+                           keel_w=0.2, point=r * 0.7, lobes=r * 0.3, rim=rim, rim_w=r * 0.32, mat=M, nu=nu, nv=2, steps=1).build())
             A.append(Shell(a1 - fem * 0.05, a2, (r * 0.92, r * 1.08), (rk * 1.12, rk * 1.35), arc=105, t=t * 0.9, bulge=r * 0.05, lift=r * 0.1,
                            keel=r * 0.18, keel_w=0.2, point=rk * 0.5, rim=rim, rim_w=r * 0.26, mat=M, nu=nu, nv=2).build())
         else:
@@ -432,13 +452,20 @@ def leg_pair(body, i, hip, knee, tip, r=0.09, r_knee=None, r_foot=0.02, claw=0.2
     c0 = 1 - claw
     S, B = shin_mat, 'chitin_light'
     ss = [(-0.7 * rk / Ls, rk * 0.5, rk * 0.55, 0, S), (0.02, rk * 0.98, rk * 1.05, 0, S), (0.10, rk * 0.92, rk * 1.25, rk * 0.10, S),
-          (0.24, rk * 0.88, rk * 1.38, rk * 0.12, S), (0.45, rk * 0.66, rk * 1.02, rk * 0.04, S), (c0 - 0.03, _lerp(rk, r_foot, 0.62), _lerp(rk, r_foot, 0.5), 0, S),
+          (0.24, rk * 0.88, rk * 1.38, rk * 0.12, C), (0.45, rk * 0.66, rk * 1.02, rk * 0.04, C), (c0 - 0.03, _lerp(rk, r_foot, 0.62), _lerp(rk, r_foot, 0.5), 0, S),
           (c0, _lerp(rk, r_foot, 0.55) * 1.15, _lerp(rk, r_foot, 0.45) * 1.15, 0, B), (c0 + 0.03, _lerp(rk, r_foot, 0.62), _lerp(rk, r_foot, 0.55), 0, B),
           (c0 + claw * 0.55, _lerp(rk, r_foot, 0.85), _lerp(rk, r_foot, 0.8), 0, B), (0.997, r_foot * 0.35, r_foot * 0.35, 0, B)]
     if not detail:
         ss = [ss[k] for k in (0, 1, 3, 5, 6, 8, 9)]
     P = [limb_loft(knee, tip, ss, up=out, segs=segs, smooth=52.0)]
     sl = spur_len or rk * 1.9
+    if greave:
+        q0, q1, q2 = knee + shin * 0.03, knee + shin * 0.40, knee + shin * 0.66
+        P.append(Shell(q0, q1, (rk * 1.0, rk * 1.25), (rk * 0.98, rk * 1.32), arc=100, t=rk * 0.24, bulge=rk * 0.22, lift=rk * 0.14, keel=rk * 0.28, keel_w=0.22,
+                       point=rk * 1.5, rim=rim, rim_w=rk * 0.34, mat=M, up=out, nu=nu, nv=2, steps=2 if detail else 0, sweep=0.12).build())
+        if detail:
+            P.append(Shell(knee + shin * 0.34, q2, (rk * 0.74, rk * 1.0), (rk * 0.66, rk * 0.86), arc=95, t=rk * 0.18, lift=rk * 0.12, keel=rk * 0.2, keel_w=0.22,
+                           point=rk * 1.1, rim=rim, rim_w=rk * 0.26, mat=M, up=out, nu=nu, nv=2, sweep=0.12).build())
     if kneecap:                                                            # bone spike continuing the femur over the knee
         k0 = knee + su * rk * 0.55 - shin.normalized() * rk * 0.2
         d = (su * 1.0 - shin.normalized() * 0.9).normalized()
@@ -446,15 +473,15 @@ def leg_pair(body, i, hip, knee, tip, r=0.09, r_knee=None, r_foot=0.02, claw=0.2
                        up=(0, 0, 1), samples=2))
     for k in range(spurs):
         t = _lerp(0.2, c0 - 0.08, k / max(spurs - 1, 1)) if spurs > 1 else 0.35
-        back = _lerp(rk * 1.35, r_foot * 1.6, min(1, max(0.0, t - 0.2) / 0.7))
+        back = _lerp(rk * (1.75 if greave else 1.35), r_foot * 1.6, min(1, max(0.0, t - 0.2) / 0.7))
         P.append(spur(knee + shin * t + su * back * 0.8, su * 0.8 + shin.normalized() * 0.75, sl * (0.95 - 0.22 * k), rk * (0.3 - 0.04 * k)))
     for k in range(toes):
         ang = (1 if k else -1) * 58
         a = Vector((out.x * math.cos(math.radians(ang)) - out.y * math.sin(math.radians(ang)),
                     out.x * math.sin(math.radians(ang)) + out.y * math.cos(math.radians(ang)), 0))
         q = knee + shin * (c0 + claw * 0.22)
-        end = Vector((tip.x, tip.y, 0.004)) + a * claw * Ls * 0.55
-        P.append(blade([q, q.lerp(end, 0.45) + a * claw * Ls * 0.16 + Vector((0, 0, claw * Ls * 0.10)), end], rk * 0.34, rk * 0.26, up=(0, 0, 1), samples=2))
+        end = Vector((tip.x, tip.y, 0.004)) + a * claw * Ls * 0.42
+        P.append(blade([q, q.lerp(end, 0.45) + a * claw * Ls * 0.10 + Vector((0, 0, claw * Ls * 0.05)), end], rk * 0.42, rk * 0.32, up=(0, 0, 1), samples=2))
     A += list(extra_a or [])
     P += list(extra_b or [])
     Am, Pm = join(A), join(P)
@@ -472,10 +499,13 @@ def hip_sockets(hip, knee, r=0.09, mat='chitin_mid', ball='flesh', rim='chitin_l
     """Coxa collar + soft ball around a hip, both sides (list for the body): hides the femur root in every pose."""
     h, d = V(hip), (V(knee) - V(hip)).normalized()
     st = [(-1.5, 1.25), (-0.5, 1.45), (0.05, 1.42), (0.12, 1.55), (0.38, 1.5), (0.42, 1.28), (0.0, 1.0)]
+    ms = [mat, mat, rim, rim, rim, mat]
+    if segs <= 8:                                        # light version for small creatures
+        st, ms = [st[0], st[1], st[3], st[4], st[6]], [mat, rim, rim, mat]
     s, u = _frame(d, (0, 0, 1))
     rings = [[tuple(h + d * r * (t - 0.25) + (s * math.cos(2 * math.pi * k / segs) + u * math.sin(2 * math.pi * k / segs)) * r * q) for k in range(segs)] for t, q in st]
-    collar = _tube(rings, [mat, mat, rim, rim, rim, mat], 'coxa', 45.0)
-    return both([collar, sphere(r * 1.12, segs, 6, loc=tuple(h), mat=ball, smooth=180)])
+    collar = _tube(rings, ms, 'coxa', 45.0)
+    return both([collar, sphere(r * 1.12, segs, 6 if segs > 8 else 4, loc=tuple(h), mat=ball, smooth=180)])
 
 
 # --------------------------------------------------------------------------------------------
@@ -501,6 +531,7 @@ def organ_pipe(p, axis, r=0.06, h=0.5, spin=0.0, slant=0.35, bevel=0.0, tip=0.22
 
 def pipe_row(points, heights, lean, r=0.06, bevel=0.0, collar='chitin_mid', cores=True, seed=0, jitter=0.06, fringe=True, tip_mat=None):
     """Organ-pipe row: one crystal per point of ``points`` (world, on the shell surface) with stepped ``heights``.
+    When the pipes are raked far off the surface normal, sink the points about one radius into the shell so the collars stay buried.
 
     ``lean``   growth direction (one vector, or one per pipe);  ``r`` radius (number or list);
     ``collar`` material of the swollen shell collar each pipe breaks through (None = none);
@@ -515,12 +546,13 @@ def pipe_row(points, heights, lean, r=0.06, bevel=0.0, collar='chitin_mid', core
     out = []
     for i, p in enumerate(P):
         d = (ln[i] + Vector([rnd.uniform(-jitter, jitter) for _ in range(3)])).normalized()
-        out.append(organ_pipe(p, d, rr[i], heights[i], spin=rnd.uniform(0, 60), bevel=bevel, tip=rnd.uniform(0.16, 0.26), tip_mat=tip_mat))
+        out.append(organ_pipe(p, d, rr[i], heights[i], spin=rnd.uniform(0, 60), bevel=bevel, tip=rnd.uniform(0.16, 0.26), tip_mat=tip_mat,
+                              sink=min(0.12, 1.1 * rr[i] / heights[i])))
         if collar:
             s, u = _frame(d, (0, 0.3, 1))
             q = rr[i]
             rings = [[tuple(p + d * q * z + (s * math.cos(math.pi * k / 4) + u * math.sin(math.pi * k / 4)) * q * w) for k in range(8)]
-                     for z, w in ((-1.0, 1.75), (0.1, 1.5), (0.55, 1.22), (0.45, 0.8))]
+                     for z, w in ((-1.7, 0.9), (-0.35, 1.65), (0.55, 1.22), (0.45, 0.8))]
             out.append(_tube(rings, [collar], 'crystal_collar', 60.0))
         if fringe:
             a = rnd.uniform(0, 6.28)
@@ -571,13 +603,13 @@ def eye_cluster(spots, socket='chitin_mid', segs=8, bulge=0.45):
     return both(out)
 
 
-def mandible_pair(head, hinge, points, width=0.05, thick=0.025, teeth=1, angle=25, back=None, name='jaw', extra=None, root=0.28):
+def mandible_pair(head, hinge, points, width=0.05, thick=0.025, teeth=1, angle=25, back=None, name='jaw', extra=None, root=0.28, samples=4):
     """Pair of side-swinging mandibles ``jaw_L`` / ``jaw_R`` under ``head`` (hinge axis Z, prop angle +/-; positive opens left).
 
     ``hinge`` and ``points`` (root -> tip curve) are for the LEFT mandible.  The back of the blade faces outwards (``back`` to override)."""
     h = V(hinge)
-    o = blade([hinge] + list(points), width, thick, up=back or (1, -0.15, 0), root_mat='chitin_dark', root=root, teeth=teeth, tooth=0.45)
-    ball = sphere(width * 1.05, 10, 6, loc=tuple(h), mat='chitin_dark', smooth=180)
+    o = blade([hinge] + list(points), width, thick, up=back or (1, -0.15, 0), root_mat='chitin_dark', root=root, teeth=teeth, tooth=0.45, samples=samples)
+    ball = sphere(width * 1.05, 10 if samples > 3 else 8, 6 if samples > 3 else 4, loc=tuple(h), mat='chitin_dark', smooth=180)
     L = join([o, ball] + list(extra or []))
     R = mirrored(L, 'X')
     pr = {'motion': 'hinge', 'axis': 'Z'}
@@ -678,6 +710,18 @@ def wing_pair(body, i, root, tips, thick=0.008, vein=0.018, angle=40, mat='membr
 # rig validation
 # --------------------------------------------------------------------------------------------
 
+def rescale(root, k):
+    """Scale a finished rig uniformly about the ground origin (vertices and pivots; transforms stay clean).  Call it at the
+    end of ``build`` when the proportions are right but the creature is too long for its size class."""
+    from mathutils import Matrix
+    for o in descendants(root, include_self=False):
+        o.location = o.location * k
+        if o.type == 'MESH':
+            o.data.transform(Matrix.Scale(k, 4))
+            o.data.update()
+    return root
+
+
 def check_rig(root, quiet=False):
     """Enemy rig checks that go beyond ``lib.validate``.  Returns a list of (level, message); 'ERROR' = the engine's IK or
     instancing would visibly break."""
@@ -741,6 +785,8 @@ def finish_enemy(root, size, focus=None, zoom=2.2, ground=True, **kw):
     if any(p[0] == 'ERROR' for p in check_rig(root)):
         sys.stdout.flush()
         sys.exit(1)
+    for o in meshes_of(root):
+        o['_smooth'] = 180.0            # sharp edges are already marked; plain normals shade curved chitin better than area-weighted ones
     return finish(root, kind='enemy', size=size, focus=focus, zoom=zoom, ground=ground, **kw)
 
 

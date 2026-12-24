@@ -1,26 +1,51 @@
-/** STUB — boot: any key / click continues (the gesture unlocks audio). */
+/** Boot: Vigil OS self-test, then the logo ignites. Any key or click continues (the gesture unlocks audio). */
 import type { VNode } from 'preact';
-import { useEffect } from 'preact/hooks';
-import { Badge } from '../components';
-import { useBridge } from '../lib';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { cx, useBridge } from '../lib';
+import { EmberField, Logo } from './parts';
+import './boot.css';
 
 export function Boot(): VNode {
   const { state, commands: cmd } = useBridge();
   const ai = state.ai.value;
-  const go = (): void => { cmd.uiSound('confirm'); cmd.goto('title'); };
+  const [ready, setReady] = useState(false);
+  const left = useRef(false);
+  const go = (): void => {
+    if (left.current) return;
+    left.current = true;
+    cmd.uiSound('confirm');
+    cmd.goto('title');
+  };
   useEffect(() => {
-    window.addEventListener('keydown', go, { once: true });
-    return () => window.removeEventListener('keydown', go);
+    const key = (e: KeyboardEvent): void => { if (!e.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) go(); };
+    window.addEventListener('keydown', key);
+    const t = setTimeout(() => setReady(true), 3200);
+    return () => { window.removeEventListener('keydown', key); clearTimeout(t); };
   }, []);
+  const fallback = 'offline, fallback protocols';
+  const lines: [string, string, boolean][] = [
+    ['Hearth lattice', 'synchronised', true],
+    ['Ember containment', 'stable', true],
+    ['Tactical mind', ai.llm ? ai.model ?? 'online' : fallback, ai.llm],
+    ['Voices', ai.tts ? 'online' : `${fallback} (text only)`, ai.tts],
+    ['Hearing', ai.stt ? 'online' : 'offline, typed orders only', ai.stt],
+    ['Long-range listening', 'something is singing', true],
+  ];
   return (
-    <div class="ev-boot" onClick={go}>
-      <h1 class="ev-t-hero ev-logo ev-reveal ev-reveal--flicker"><em>Ember</em> Vigil</h1>
-      <div class="ev-row ev-gap-3">
-        {([['LLM', ai.llm], ['TTS', ai.tts], ['STT', ai.stt]] as const).map(([n, ok]) => (
-          <Badge key={n} tone={ok ? 'green' : 'amber'} dot>{n} {ok ? 'online' : 'offline — fallback'}</Badge>
-        ))}
+    <div class="ev-boot ev-hit" onClick={go}>
+      <EmberField count={46} burst={150} burstDelay={1.75} oy={0.44} ox={0.503} />
+      <div class="ev-boot__logo"><Logo width={44} ignite /></div>
+      <div class="ev-boot__log">
+        <span class="ev-boot__os">Vigil OS <i>//</i> Hearth station self-test</span>
+        <ul>
+          {lines.map(([k, v, ok], i) => (
+            <li key={k} class={cx('ev-reveal ev-reveal--fade', !ok && 'is-warn', i === lines.length - 1 && 'is-song')} style={{ '--i': i * 5 }}>
+              <span>{k}</span><i /><b>{v}</b>
+            </li>
+          ))}
+        </ul>
       </div>
-      <span class="ev-t-label ev-anim-breathe">Press any key</span>
+      <div class={cx('ev-boot__go', ready && 'is-on')}>Press any key</div>
     </div>
   );
 }

@@ -1,0 +1,13 @@
+.ev-boot { position: absolute; inset: 0; cursor: pointer; background: radial-gradient(80rem 44rem at 50% 43%, rgba(70, 24, 4, 0.5), rgba(10, 6, 6, 0.86) 48%, rgba(2, 3, 5, 0.98)); }
+.ev-boot__logo { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); --reveal-delay: 1300ms; }
+.ev-boot__log { position: absolute; left: 50%; bottom: 8.5rem; width: 44rem; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--sp-3); --stagger: 60ms; }
+.ev-boot__os { font: 600 var(--fs-sm)/1 var(--font-label); letter-spacing: 0.14em; color: var(--text-mute); }
+.ev-boot__os > i { font-style: normal; color: var(--amber-500); }
+.ev-boot__log ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--sp-6); row-gap: 0.625rem; list-style: none; margin: 0; padding: var(--sp-3) 0 0; border-top: var(--hair) solid rgba(255, 180, 90, 0.25); }
+.ev-boot__log li { display: flex; align-items: baseline; gap: 0.625rem; font: 500 var(--fs-md)/1.2 var(--font-label); color: var(--text-dim); white-space: nowrap; }
+.ev-boot__log li > i { flex: 1; height: var(--hair); align-self: center; background: rgba(168, 185, 199, 0.18); }
+.ev-boot__log li > b { font-weight: 600; color: var(--green-300); }
+.ev-boot__log li.is-warn > b { color: var(--amber-300); }
+.ev-boot__log li.is-song > b { color: var(--violet-300); }
+.ev-boot__go { position: absolute; left: 0; right: 0; bottom: 3.5rem; text-align: center; font: 600 1.125rem/1 var(--font-display); letter-spacing: 0.3em; text-transform: uppercase; color: var(--text); opacity: 0; transition: opacity 600ms; }
+.ev-boot__go.is-on { opacity: 1; animation: ev-breathe 2.6s 0.6s var(--ease-in-out) infinite; }

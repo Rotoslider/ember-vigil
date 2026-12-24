@@ -37,8 +37,8 @@ def build():
     r = root('enemy_thrall')
     # ---- thorax
     T = shell_run(SPINE, [-0.80, -0.36, -0.06, 0.24, 0.56], overlap=0.3, clearance=0.03, arc=[102, 96, 96, 100], t=0.036, lift=[0.05, 0.04, 0.035, 0.03],
-                  keel=[0.05, 0.03, 0.03, 0.03], keel_w=0.13, point=[0.10, 0.05, 0.05, 0.05], lobes=[0.06, 0.08, 0.08, 0.06], bulge=0.02, rim_w=0.035,
-                  steps=[2, 1, 1, 1], nu=[14, 12, 12, 10], nv=3)
+                  keel=[0.045, 0.03, 0.03, 0.03], keel_w=0.12, square=2.05, ribs=0.016, point=[0.10, 0.05, 0.05, 0.05], lobes=[0.06, 0.08, 0.08, 0.06], bulge=0.02, rim_w=0.035,
+                  steps=[2, 1, 1, 1], nu=[18, 14, 14, 12], nv=3, band='chitin_mid')
     B = [s.build() for s in T]
     B.append(hull(SPINE, 12, 3, folds=5, fold=0.02, mat='chitin_mid'))
     # belly scutes: overlapping leathery plates seen from low angles
@@ -49,7 +49,12 @@ def build():
     B += T[0].studs((-0.62, -0.36, 0.36, 0.62), 0.86, 0.10, 0.024)
     for s in T[1:]:
         B += s.studs((-0.88, 0.88), 0.8, 0.11, 0.022)
-    B += hip_sockets(HIP1, KNEE1, 0.105) + hip_sockets(HIP2, KNEE2, 0.095)
+    # dorsal thorns along the keel of the pronotum, tubercles on its shoulders
+    for v, k in ((0.34, 0.7), (0.62, 0.85), (0.92, 1.1)):
+        p, n = T[0].at(0, v)
+        B.append(blade([p - n * 0.03, p + n * 0.07 * k + V((0, 0.03, 0)), p + n * 0.13 * k + V((0, 0.12, 0))], 0.034 * k, 0.016, up=(0, -1, 0.3), samples=2))
+    B += T[0].studs((-0.47, -0.25, 0.25, 0.47), 0.56, 0.035, 0.018, back=0.3)
+    B += hip_sockets(HIP1, KNEE1, 0.12) + hip_sockets(HIP2, KNEE2, 0.11)
     # organ pipes: a horseshoe, tallest at the rear, leaving a cradle for the core
     row = [T[1].at(0.44, 0.45)[0], T[2].at(0.44, 0.12)[0], T[2].at(0.44, 0.72)[0], T[3].at(0.42, 0.35)[0], T[3].at(0.26, 0.78)[0]]
     B += both(pipe_row(row, [0.24, 0.36, 0.50, 0.66, 0.56], [(0.62, -0.05, 1), (0.58, 0.1, 1), (0.52, 0.25, 1), (0.44, 0.45, 1), (0.16, 0.62, 1)],
@@ -61,13 +66,13 @@ def build():
              (-0.68, 1.06, 0.14, 0.12, 0.13), (-0.58, 1.07, 0.07, 0.07, 0.07)]
     H = [hull(skull, 12, 2, mat='chitin_mid')]
     frill = Shell((0, -1.16, 0.95), (0, -0.74, 1.13), (0.17, 0.13), (0.42, 0.25), arc=98, t=0.036, lift=0.05, keel=0.05, keel_w=0.12, teeth=7, tooth=0.10,
-                  sweep=0.1, rim_w=0.05, nu=14, nv=3, steps=1)
+                  sweep=0.1, rim_w=0.055, nu=12, nv=3, steps=1, ribs=0.045, band='chitin_mid')
     snout = Shell((0, -1.46, 0.835), (0, -1.06, 0.945), (0.055, 0.045), (0.205, 0.15), arc=88, t=0.028, lift=0.02, keel=0.035, keel_w=0.16, point=0.06,
                   sweep=0.0, rim_w=0.028, nu=10, nv=3)
     H += [frill.build(), snout.build()]
     H += pores([frill], us=(0.36,), v=0.62, r=0.026, long=2.2)
     eyes = [(*snout.at(0.58, 0.60), 0.040), (*snout.at(0.70, 0.36), 0.028), (*snout.at(0.36, 0.42), 0.023)]
-    H += eye_cluster(eyes, segs=8)
+    H += eye_cluster(eyes, segs=10)
     # brow horns sweeping forward over the eyes, cheek spines behind the jaws
     p, n = frill.at(0.42, 0.16)
     H += both(horn([p - n * 0.03, p + n * 0.10 + V((0.03, -0.08, 0)), p + n * 0.20 + V((0.06, -0.26, 0.02))], 0.036, rings=3, segs=7))
@@ -77,8 +82,8 @@ def build():
     mandible_pair(head, (0.115, -1.20, 0.82), [(0.30, -1.38, 0.79), (0.31, -1.62, 0.76), (0.10, -1.84, 0.73)], 0.062, 0.030, teeth=1, angle=28)
 
     # ---- legs
-    leg_pair(body, 1, HIP1, KNEE1, TIP1, r=0.105, r_knee=0.075, r_foot=0.02, spurs=3, spur_len=0.17, kneecap=1.35, toes=2)
-    leg_pair(body, 2, HIP2, KNEE2, TIP2, r=0.095, r_knee=0.070, r_foot=0.02, spurs=3, spur_len=0.15, kneecap=1.15, toes=2)
+    leg_pair(body, 1, HIP1, KNEE1, TIP1, r=0.125, r_knee=0.092, r_foot=0.024, spurs=3, spur_len=0.19, kneecap=1.2, toes=2)
+    leg_pair(body, 2, HIP2, KNEE2, TIP2, r=0.115, r_knee=0.085, r_foot=0.024, spurs=3, spur_len=0.17, kneecap=1.1, toes=2)
 
     # ---- tail with a crystal sting
     e, d = V(TAIL[3]), (V(TAIL[3]) - V(TAIL[2])).normalized()
@@ -88,9 +93,9 @@ def build():
 
     empty('core_anchor', (0, 0.10, 1.66), parent=body)
     empty('hit_center', (0, -0.10, 1.08), parent=body)
-    return r
+    return rescale(r, 0.9)               # 2.65 m from snout to sting
 
 
 if __name__ == '__main__':
     reset_scene(seed=11)
-    finish_enemy(build(), 'medium', focus=(0, -1.0, 1.0), zoom=2.0)
+    finish_enemy(build(), 'medium', focus=(0, -0.9, 0.9), zoom=2.0)

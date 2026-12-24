@@ -33,11 +33,11 @@ from _towers_a_kit import *  # noqa: E402,F401,F403
 
 CFG = {
     1: dict(tz=1.23, gap=0.31, cheek=0.25, roof=1.48, nozz=[(0.0, 0.0, 0.135)], tip=1.56, drum=0.27, plate=0.026,
-            br=0.25, bl=1.12, bx=0.33, stacks=(0.0,), skirt_h=0.34),
-    2: dict(tz=1.27, gap=0.40, cheek=0.27, roof=1.54, nozz=[(-0.20, 0.0, 0.125), (0.20, 0.0, 0.125)], tip=1.60, drum=0.29, plate=0.031,
-            br=0.285, bl=1.24, bx=0.36, stacks=(-0.0,), skirt_h=0.36),
+            br=0.25, bl=1.12, bx=0.33, stacks=(0.0,), skirt_h=0.34, hex=1.57),
+    2: dict(tz=1.27, gap=0.40, cheek=0.27, roof=1.54, nozz=[(-0.183, 0.0, 0.122), (0.183, 0.0, 0.122)], tip=1.60, drum=0.29, plate=0.031,
+            br=0.285, bl=1.24, bx=0.36, stacks=(-0.0,), skirt_h=0.36, hex=1.62),
     3: dict(tz=1.32, gap=0.47, cheek=0.29, roof=1.60, nozz=[(-0.245, -0.06, 0.13), (0.245, -0.06, 0.13), (0.0, 0.165, 0.13)], tip=1.68,
-            drum=0.33, plate=0.036, br=0.30, bl=1.32, bx=0.36, stacks=(-0.62, 0.62), skirt_h=0.38),
+            drum=0.33, plate=0.036, br=0.30, bl=1.32, bx=0.36, stacks=(-0.62, 0.62), skirt_h=0.38, hex=1.69),
 }
 YAW_Z = 0.66
 PY = -0.42              # trunnion axis (y)
@@ -51,9 +51,9 @@ TILT = 9.0              # bottles lean back
 
 def build_base(mk, c):
     S = []
-    hx = fillet_path(circle_points(1.60, 6), 0.16, 2, closed=True)
+    hx = fillet_path(circle_points(c['hex'], 6), 0.16, 2, closed=True)
     S.append(extrude_polygon(hx, 0.075, bevel=0.014, mat='metal_dark'))
-    S.append(extrude_polygon(fillet_path(circle_points(1.49, 6), 0.14, 2, closed=True), 0.07, bevel=0.012, loc=(0, 0, 0.065),
+    S.append(extrude_polygon(fillet_path(circle_points(c['hex'] - 0.10, 6), 0.14, 2, closed=True), 0.07, bevel=0.012, loc=(0, 0, 0.065),
                              mat='hull_secondary'))
     # furnace core: dark cone, glowing slot under the bearing race, toothed ring
     S.append(lathe([(0.80, 0.12), (1.14, 0.12, 0.012), (1.06, 0.40, 0.012), (0.965, 0.50, 0.01), (0.965, 0.525), (0.93, 0.53), (0.93, 0.572),
@@ -120,10 +120,10 @@ def build_base(mk, c):
             L.append(extrude_polygon([(1.06, 0.12), (1.25, 0.12), (1.235, 0.22), (1.13, 0.43), (1.06, 0.43)], 0.024, plane='XZ', bevel=0.005, segs=1,
                                      loc=(0, sy * 0.10, 0), mat='metal_dark'))
         L.append(lathe([(0, 0.13), (0.105, 0.13, 0.006), (0.105, 0.165, 0.01), (0.07, 0.185, 0.006), (0.07, 0.20), (0, 0.20)], 14, fillet_segs=1,
-                       loc=(1.36, 0, 0), mat='hazard'))
-        L.append(hex_prism(0.05, 0.05, bevel=0.006, segs=1, loc=(1.36, 0, 0.215), mat='metal_bare'))
+                       loc=(c['hex'] - 0.235, 0, 0), mat='hazard'))
+        L.append(hex_prism(0.05, 0.05, bevel=0.006, segs=1, loc=(c['hex'] - 0.235, 0, 0.215), mat='metal_bare'))
         if mk >= 2 and a in (0, 60, 120, 180, 240, 300) and a % 120 == 0:
-            L.append(warning_light(0.03, 0.05, cage=(mk == 3), loc=(1.36, 0.0, 0.238)))
+            L.append(warning_light(0.03, 0.05, cage=(mk == 3), loc=(c['hex'] - 0.235, 0.0, 0.238)))
         L = join(L)
         xform(L, rot=(0, 0, a))
         S.append(L)
@@ -160,6 +160,12 @@ def build_bottle(r, L, side, mk, small=False):
                              fillet_segs=2, mat='metal_dark'))
         cage.append(torus(r * 0.52, 0.013, segs=16, ring_segs=5, loc=(0, 0, L + 0.185), mat='metal_dark'))
         P += cage
+    if not small:                                        # rear: data placard, hazard flash, lifting lug
+        P.append(arc_plate(r - 0.003, 0.012, 62, 118, L * 0.17, z=L * 0.36, bevel=0.003, segs=5, mat='metal_dark'))
+        P.append(arc_plate(r + 0.006, 0.006, 70, 110, L * 0.045, z=L * 0.455, bevel=0, segs=4, mat='hazard'))
+        P.append(arc_plate(r + 0.006, 0.006, 70, 98, 0.022, z=L * 0.40, bevel=0, segs=3, mat='hull_primary'))
+        P.append(arc_plate(r + 0.006, 0.006, 70, 90, 0.022, z=L * 0.375, bevel=0, segs=3, mat='hull_primary'))
+        P.append(bolts([pol(r + 0.004, 90 + s_ * 40, L * 0.775) for s_ in (-1, 1)], r=0.012, normal=(0, 1, 0)))
     # sight glass: glowing level tube between two fittings, looking forward / outward
     a = -90 + side * 42
     zg0, zg1 = L * 0.30, L * 0.585
@@ -202,7 +208,8 @@ def build_hull(mk, c):
     S.append(bolt_circle(0.87, 18, r=0.013, loc=(0, 0, 0.745)))
     z0 = 0.74
     # ---- engine block behind the drum
-    A = [(-0.14, z0), (-0.14, roof - 0.20), (0.00, roof), (0.60, roof), (0.80, roof - 0.20), (0.80, z0 + 0.17), (0.66, z0)]
+    yw = PY + c['drum'] + 0.045                          # front wall, clear of the drum
+    A = [(yw, z0), (yw, roof - 0.20), (yw + 0.13, roof), (0.60, roof), (0.80, roof - 0.20), (0.80, z0 + 0.17), (0.66, z0)]
     bw = hw - 0.065                                      # engine block half width: the cheeks stand proud of it
     core = extrude_polygon(A, 2 * bw, plane='YZ')
     prof = [(-bw - .1, z0 - .1), (bw + .1, z0 - .1), (bw + .1, roof - 0.17), (bw - 0.11, roof + 0.06), (-bw + 0.11, roof + 0.06), (-bw - .1, roof - 0.17)]
@@ -225,6 +232,8 @@ def build_hull(mk, c):
     for sx in (-1, 1):
         S.append(box((0.01, 0.40, 0.27), loc=(sx * (bw + 0.002), 0.42, tz + 0.03), mat='carbon'))
         # fender locker along the flank: hinged lid, latch, accent stripe
+        if mk == 3:
+            continue                                     # Mk III has the armoured skirt there
         lx = bw + th
         lk = tapered_box((0.15, 0.60, 0.19), top=(0.62, 0.95), shift=(-sx * 0.028, 0), bevel=0.012, loc=(sx * (lx + 0.055), 0.40, z0 + 0.105), mat='hull_secondary')
         S.append(lk)
@@ -288,10 +297,10 @@ def build_hull(mk, c):
         for p, ax in (((sx * (hw + 0.045), 0.185, roof - 0.02), (0.0, -1, -0.28)),):
             S.append(box((0.10, 0.05, 0.075), bevel=0.008, segs=1, loc=p, mat='metal_dark'))
     # ---- apron under the drum + splash lip
-    S.append(extrude_polygon([(-0.12, z0), (PY - 0.24, z0), (PY - 0.28, z0 + 0.045), (PY - 0.10, z0 + 0.075), (-0.12, z0 + 0.12)], 2 * g + 0.02, plane='YZ', bevel=0.008,
+    S.append(extrude_polygon([(yw + 0.02, z0), (PY - 0.24, z0), (PY - 0.28, z0 + 0.045), (PY - 0.10, z0 + 0.075), (yw + 0.02, z0 + 0.12)], 2 * g + 0.02, plane='YZ', bevel=0.008,
                              mat='metal_dark'))
     # back wall seen past the drum
-    S.append(vent((2 * g - 0.04, 0.14), slats=4, depth=0.03, loc=(0, -0.145, roof - 0.31), axis=(0, -1, 0)))
+    S.append(vent((2 * g - 0.04, 0.14), slats=4, depth=0.03, loc=(0, yw + 0.004, roof - 0.31), axis=(0, -1, 0)))
     # ---- bottle rack
     S.append(box((2 * c['bx'] + 2 * c['br'] * 0.8, 0.46, 0.06), bevel=0.012, loc=(0, RACK_Y - 0.02, z0 + 0.09), mat='metal_dark'))
     for sx in (-1, 1):
@@ -356,7 +365,12 @@ def build_hull(mk, c):
     if mk == 3:                                          # side skirts standing off the flanks
         for sx in (-1, 1):
             sk = armor_plate([(-0.62, -0.12), (0.36, -0.12), (0.42, -0.04), (0.42, 0.06), (0.36, 0.12), (-0.50, 0.12), (-0.62, 0.02)], 0.034, 0.011,
-                             mat='hull_primary')
+                             holes=[fillet_path(rect_points(0.07, 0.10, center=(-0.02 + 0.115 * k, 0.0)), 0.02, 2, closed=True) for k in range(3)], mat='hull_primary')
+            sk = join([sk, armor_plate([(-0.53, -0.055), (-0.14, -0.055), (-0.10, -0.015), (-0.10, 0.02), (-0.50, 0.02), (-0.53, -0.01)], 0.008, 0.003, segs=1,
+                                       loc=(0, 0, 0.032), mat='hull_accent'),
+                       bolts([(-0.54, 0.055, 0.033), (-0.10, 0.075, 0.033), (0.355, 0.07, 0.033), (0.355, -0.07, 0.033), (-0.56, -0.085, 0.033)], r=0.012),
+                       box((0.46, 0.17, 0.02), loc=(0.10, 0, -0.012), mat='metal_dark'),
+                       box((0.05, 0.12, 0.09), loc=(-0.42, 0, -0.04), mat='metal_dark'), box((0.05, 0.12, 0.16), loc=(0.28, 0, -0.07), mat='metal_dark')])
             if sx > 0:
                 xform(sk, axis=(1, 0, 0), loc=(hw + 0.075, 0, z0 + 0.12))
             else:

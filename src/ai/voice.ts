@@ -1,0 +1,288 @@
+/**
+ * VoiceDirector: one mouth for the whole cast. Queues lines by priority, fetches speech ahead of time,
+ * plays it through AudioApi.voice and reports subtitles. Without TTS the same queue runs on timed
+ * subtitles, so callers never need to know which mode they are in.
+ */
+import type { AiClient } from '../core/ai';
+import type { AudioApi } from '../core/engine';
+import type { DialogueLine, Speaker } from '../core/types';
+import { wordCount } from './text';
+
+/** Suggested priorities. Higher speaks first. */
+export const VOICE_PRIORITY = { ambient: 0, comms: 1, taunt: 2, dialogue: 3, reply: 4, critical: 5 } as const;
+
+export interface SpeakOptions {
+  /** Default VOICE_PRIORITY.comms. */
+  priority?: number;
+  /** Cut off a line of lower priority instead of waiting for it, and drop waiting lines of lower priority. */
+  interrupt?: boolean;
+  /** Drop the line if it has not started within this time. Default: never. */
+  maxWaitMs?: number;
+}
+
+/** 'voiced' and 'subtitled' lines ran to the end; 'cut' ones were interrupted; 'dropped' never started. */
+export type SpeakOutcome = 'voiced' | 'subtitled' | 'cut' | 'dropped';
+
+export interface Subtitle {
+  id: number;
+  speaker: Speaker;
+  text: string;
+  cue?: string;
+  /** False when nobody is heard: no TTS, or it was too slow. */
+  voiced: boolean;
+  /** Expected time on screen. */
+  durationMs: number;
+}
+
+export interface VoiceDirectorOptions {
+  client: AiClient;
+  /** Null for a silent run. Only `voice` is used. */
+  audio: Pick<AudioApi, 'voice'> | null;
+  /** A line starts. Show it until onSubtitleEnd with the same id. */
+  onSubtitle?: (s: Subtitle) => void;
+  onSubtitleEnd?: (id: number) => void;
+  /** Settings.aiVoices. Default true. */
+  voices?: boolean;
+  /** How long a line at the head of the queue waits for its speech before going out as a subtitle. Default 5 s. */
+  ttsWaitMs?: number;
+  /** Pause between two lines. Default 250 ms. */
+  gapMs?: number;
+  /** In-memory cache limit. Default 96 MB; the server keeps everything on disk anyway. */
+  cacheBytes?: number;
+}
+
+interface Item {
+  id: number;
+  line: DialogueLine;
+  priority: number;
+  expires: number;
+  resolve: (o: SpeakOutcome) => void;
+  /** Set while playing. */
+  stop?: () => void;
+  cut?: boolean;
+}
+
+const MAX_QUEUE = 24;
+
+/** Comfortable reading time. */
+export const subtitleMs = (text: string): number => Math.round(Math.min(12_000, Math.max(1800, 900 + wordCount(text) * 340)));
+
+/** Length of a PCM WAV in ms, or null if the header is not understood. */
+export function wavMs(data: ArrayBuffer): number | null {
+  if (data.byteLength < 44) return null;
+  const v = new DataView(data);
+  const tag = (at: number): string => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  let rate = 0;
+  for (let at = 12; at + 8 <= data.byteLength; ) {
+    const size = v.getUint32(at + 4, true);
+    if (tag(at) === 'fmt ' && at + 20 <= data.byteLength) rate = v.getUint32(at + 16, true);
+    // Streaming encoders write 0 or 0xffffffff as the data size.
+    if (tag(at) === 'data') return rate > 0 ? (1000 * Math.min(size || Infinity, data.byteLength - at - 8)) / rate : null;
+    at += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+export class VoiceDirector {
+  private queue: Item[] = [];
+  private current: Item | null = null;
+  private nextId = 1;
+  private voices: boolean;
+  private readonly cache = new Map<string, { data: Promise<ArrayBuffer | null>; bytes: number }>();
+  private cached = 0;
+  private disposed = false;
+  private running = false;
+
+  constructor(private readonly opts: VoiceDirectorOptions) {
+    this.voices = opts.voices ?? true;
+  }
+
+  /** Settings.aiVoices. Takes effect from the next line. */
+  setVoices(on: boolean): void {
+    this.voices = on;
+  }
+
+  /** Who has the floor, voiced or not. */
+  speaking(): Speaker | null {
+    return this.current?.line.speaker ?? null;
+  }
+
+  get pending(): number {
+    return this.queue.length;
+  }
+
+  /** Queue a line. The promise resolves when it is over, whatever happened to it. */
+  speak(line: DialogueLine, opts: SpeakOptions = {}): Promise<SpeakOutcome> {
+    if (this.disposed || !line.text.trim()) return Promise.resolve('dropped');
+    const priority = opts.priority ?? VOICE_PRIORITY.comms;
+    return new Promise((resolve) => {
+      const item: Item = { id: this.nextId++, line, priority, expires: Date.now() + (opts.maxWaitMs ?? Infinity), resolve };
+      if (opts.interrupt) {
+        this.drop((q) => q.priority < priority);
+        if (this.current && this.current.priority < priority) this.cut(this.current);
+      }
+      const at = this.queue.findIndex((q) => q.priority < priority);
+      this.queue.splice(at < 0 ? this.queue.length : at, 0, item);
+      if (this.queue.length > MAX_QUEUE) this.queue.pop()?.resolve('dropped');
+      if (this.queue[0] === item) void this.fetch(line); // start early; it may be next
+      void this.run();
+    });
+  }
+
+  /** Several lines in order. A cut or cleared line ends the sequence, so skipping a briefing works. */
+  async speakAll(lines: readonly DialogueLine[], opts: SpeakOptions = {}): Promise<SpeakOutcome[]> {
+    const out: SpeakOutcome[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const said = this.speak(lines[i], opts);
+      if (lines[i + 1]) void this.fetch(lines[i + 1]);
+      out.push(await said);
+      if (out[i] === 'cut' || out[i] === 'dropped') break;
+    }
+    return out;
+  }
+
+  /** Fetch speech for lines that will be needed, one at a time (the TTS is single-stream). Returns how many are ready. */
+  async prewarm(lines: readonly DialogueLine[], opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {}): Promise<number> {
+    let ready = 0;
+    let missed = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (opts.signal?.aborted || this.disposed || missed >= 3) break; // the service is gone: do not hold up loading
+      if (await this.fetch(lines[i])) {
+        ready++;
+        missed = 0;
+      } else missed++;
+      opts.onProgress?.(i + 1, lines.length);
+    }
+    return ready;
+  }
+
+  /** Skip the line being spoken. */
+  skip(): void {
+    if (this.current) this.cut(this.current);
+  }
+
+  /** Silence now: cut the current line and forget the queue. */
+  clear(): void {
+    this.drop(() => true);
+    this.skip();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clear();
+    this.cache.clear();
+    this.cached = 0;
+  }
+
+  // ------------------------------------------------------------------------------ internals
+
+  private drop(which: (q: Item) => boolean): void {
+    const gone = this.queue.filter(which);
+    this.queue = this.queue.filter((q) => !which(q));
+    for (const q of gone) q.resolve('dropped');
+  }
+
+  private cut(item: Item): void {
+    item.cut = true;
+    item.stop?.();
+  }
+
+  private async run(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (let item = this.queue.shift(); item; item = this.queue.shift()) {
+        if (Date.now() > item.expires) {
+          item.resolve('dropped');
+          continue;
+        }
+        this.current = item;
+        let outcome: SpeakOutcome;
+        try {
+          outcome = await this.perform(item);
+        } catch {
+          outcome = 'subtitled'; // a subscriber or the audio layer threw: carry on with the next line
+        }
+        this.current = null;
+        item.resolve(outcome);
+        if (this.queue.length && !item.cut) await sleep(this.opts.gapMs ?? 250);
+      }
+    } finally {
+      this.running = false;
+      this.current = null;
+    }
+  }
+
+  private async perform(item: Item): Promise<SpeakOutcome> {
+    const { line } = item;
+    const stopped = new Promise<void>((r) => { item.stop = r; });
+    const wait = this.opts.ttsWaitMs ?? 5000;
+    if (this.queue[0]) void this.fetch(line).then(() => this.queue[0] && this.fetch(this.queue[0].line));
+    const data = await Promise.race([this.fetch(line), sleep(wait).then(() => null), stopped.then(() => null)]);
+    if (item.cut) return 'dropped';
+    const audio = this.opts.audio;
+    if (!data || !audio || !this.voices) {
+      const ms = subtitleMs(line.text);
+      return this.show(item, false, ms, Promise.race([sleep(ms), stopped]));
+    }
+    const ms = wavMs(data) ?? subtitleMs(line.text);
+    // The audio layer decodes in place, which empties the buffer: hand it a copy.
+    const playback = audio.voice.play(data.slice(0), line.speaker, { interrupt: true });
+    item.stop = () => playback.stop();
+    // A suspended AudioContext never finishes a line; the queue must not hang on it.
+    return this.show(item, true, ms, Promise.race([playback.done, sleep(ms + 4000).then(() => playback.stop())]));
+  }
+
+  private async show(item: Item, voiced: boolean, durationMs: number, end: Promise<void>): Promise<SpeakOutcome> {
+    const { line, id } = item;
+    this.opts.onSubtitle?.({ id, speaker: line.speaker, text: line.text, ...(line.cue ? { cue: line.cue } : {}), voiced, durationMs });
+    try {
+      await end;
+    } catch {
+      // playback failed; the subtitle was still shown
+    } finally {
+      this.opts.onSubtitleEnd?.(id);
+    }
+    return item.cut ? 'cut' : voiced ? 'voiced' : 'subtitled';
+  }
+
+  /** Speech for a line, from memory if possible. Null without TTS. */
+  private fetch(line: DialogueLine): Promise<ArrayBuffer | null> {
+    if (!this.voices || !this.opts.audio) return Promise.resolve(null);
+    const key = `${line.speaker}|${line.cue ?? ''}|${line.text}`;
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.cache.delete(key); // move to the back: least recently used goes first
+      this.cache.set(key, hit);
+      return hit.data;
+    }
+    const entry = { data: this.synthesize(line), bytes: 0 };
+    this.cache.set(key, entry);
+    void entry.data.then((d) => {
+      if (this.cache.get(key) !== entry) return;
+      if (!d) return void this.cache.delete(key); // try again next time
+      entry.bytes = d.byteLength;
+      this.cached += d.byteLength;
+      for (const [k, e] of this.cache) {
+        if (this.cached <= (this.opts.cacheBytes ?? 96 * 1024 * 1024) || k === key) break;
+        this.cached -= e.bytes;
+        this.cache.delete(k);
+      }
+    });
+    return entry.data;
+  }
+
+  private async synthesize(line: DialogueLine): Promise<ArrayBuffer | null> {
+    try {
+      const { client } = this.opts;
+      if (!(await client.status()).tts) return null;
+      const data = await client.tts({ text: line.text, speaker: line.speaker, ...(line.cue ? { cue: line.cue } : {}) });
+      return data && data.byteLength > 44 ? data : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
