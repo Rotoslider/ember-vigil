@@ -79,9 +79,13 @@ export async function createBackdrop(services: Services, map: MapDef, opts: Back
   const world = await buildWorld(map, { engine, assets, materials, vfx, quality: settings.quality });
   vfx.setGroundSampler((x, z) => world.heightAt(x, z));
   let raid: Raid | null = null;
+  // The view keeps this object: refreshed in place, so a setting changed in the menus (colour-blind mode,
+  // damage numbers) reaches the battle behind them at once, as it does in a mission.
+  const live: Settings = { ...settings };
+  let settingsAge = 0;
   if (opts.battle) {
     try {
-      raid = await createRaid(services, engine, world, map, { ...settings });
+      raid = await createRaid(services, engine, world, map, live);
     } catch (e) {
       console.warn('[app] the menu battle could not start, showing the station only', e);
     }
@@ -150,6 +154,10 @@ export async function createBackdrop(services: Services, map: MapDef, opts: Back
     setOffset(v) { wantOffset = v; },
     update(dt, elapsed) {
       moveCamera(dt);
+      if ((settingsAge += dt) > 0.25) {
+        settingsAge = 0;
+        Object.assign(live, services.settings());
+      }
       if (raid && !failed) {
         try { stepRaid(raid, dt); } catch (e) { failed = true; console.error('[app] menu battle stopped', e); }
       }
