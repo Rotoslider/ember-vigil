@@ -1,7 +1,7 @@
 /** Tower view system: instanced towers, life cycle, aiming, weapons and the TowerQuery. See README.md. */
 import * as THREE from 'three';
 import { CELL, TOWER_KINDS, type TowerKind } from '../../core/types';
-import { smoothstep } from '../../core/util';
+import { clamp01, smoothstep } from '../../core/util';
 import { TOWERS } from '../../data';
 import type { SimEvent, TowerState } from '../../sim';
 import type { FrameInfo, TowerQuery, ViewContext, ViewSystem } from '../types';
@@ -149,7 +149,7 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
       reconcile();
     },
 
-    onEvents(events: readonly SimEvent[]) {
+    onEvents(events: readonly SimEvent[], frame: FrameInfo) {
       if (!ready) return;
       reconcile();
       env.enemies = ctx.query.enemies;
@@ -160,7 +160,8 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
             const v = views.get(e.id);
             if (!v) break;
             tmp.set(v.x, v.y + 0.05, v.z);
-            ctx.vfx.burst('build_start', tmp, { color: TOWERS[e.kind].color });
+            // particles stand still during a pause: the flash on the pad would outshine the hologram until it ends
+            if (!frame.paused) ctx.vfx.burst('build_start', tmp, { color: TOWERS[e.kind].color });
             ctx.audio.sfx('build_place', { pos: tmp });
             break;
           }
@@ -184,7 +185,8 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
           }
           case 'towerSold':
             tmp.set(e.x, ctx.world.cellToWorld(e.cx, e.cz).y + 0.05, e.z);
-            ctx.vfx.burst('sell_poof', tmp, { color: TOWERS[e.kind].color });
+            // likewise, sparks would hang over the empty pad
+            if (!frame.paused) ctx.vfx.burst('sell_poof', tmp, { color: TOWERS[e.kind].color });
             ctx.audio.sfx('sell', { pos: tmp });
             break;
           case 'towerJammed': { const v = views.get(e.id); if (v) weapons.jammed(v); break; }
@@ -214,6 +216,7 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
         if (!v) continue;
         v.update(t, env);
         weapons.update(v, t, frame);
+        v.plan = clamp01(v.plan + (frame.paused ? 4 : -4) * frame.dt);
         if (t.state === 'building' || t.state === 'upgrading') scaffold(v, t);
       }
       for (let i = dying.length - 1; i >= 0; i--) {
@@ -250,16 +253,19 @@ export function createTowerSystem(ctx: ViewContext): ViewSystem & { query: Tower
     },
   };
 
-  /** Construction hologram: scan plane rises, the shell condenses, pad ring shows progress. */
+  /**
+   * Construction hologram: scan plane rises, the shell condenses, pad ring shows progress. While the battle is paused the
+   * scan runs to the top in real time, so that a site placed during the pause shows what will stand there.
+   */
   function scaffold(v: TowerView, t: TowerState): void {
     const up = t.state === 'upgrading';
     const model = up ? models.get(key(t.kind, Math.min(2, t.level + 1)))! : v.model;
     const p = t.progress, H = model.height + 0.2;
-    const rise = smoothstep(0, up ? 0.8 : 0.55, p);
-    const alpha = up ? 0.55 + 0.35 * p : 0.95 * (1 - smoothstep(0.72, 1, p)) + 0.05;
+    const rise = Math.max(smoothstep(0, up ? 0.8 : 0.55, p), smoothstep(0, 1, v.plan));
+    const alpha = up ? 0.55 + 0.35 * p : 0.95 * (1 - smoothstep(0.72, 1, p)) + 0.05 + 1.5 * v.plan;
     holos.push(model, TOWERS[t.kind].color, v.root, rise * H + 0.05, alpha, model.yaw >= 0 && TOWERS[t.kind].turnRate > 0 ? v.yaw : 0, v.seed);
     rings.push(0, v.x, v.y + 0.09, v.z, CELL * 0.52, p, 1.1, v.color, v.seed);
-    const sweep = rise < 1 ? rise : 0.5 + 0.5 * Math.cos((p - 0.55) * 22);
+    const sweep = rise < 1 || v.plan > 0 ? rise : 0.5 + 0.5 * Math.cos((p - 0.55) * 22);
     rings.push(1, v.x, v.y + sweep * H + 0.05, v.z, 1.9, p, rise < 1 ? 1 : 0.55, v.color, v.seed);
   }
 }

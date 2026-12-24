@@ -8,7 +8,7 @@ fb.setInteraction(view.interaction);    // same object every frame is fine; the 
 The system reads `sim.state` and sim events and only calls contract APIs (vfx, audio, world, postfx, cameraRig).
 
 ## Files
-- `index.ts` wires the parts. `shared.ts`: `ViewCull` (frustum test), `shakeAt` (distance falloff), `Schedule` (delayed beats, paused with the game).
+- `index.ts` wires the parts. `shared.ts`: `ViewCull` (frustum test), `shakeAt` (distance falloff), `Schedule` (delayed beats, paused with the game; `gameLater` runs in game time for beats that belong to a vfx effect).
 - `budget.ts`: token buckets and per-id cooldowns refilled in REAL time, so 4× speed never means 4× the particles.
 - `enemyFx.ts`: spawns, impacts by damage type, shields, deaths (vfx, splat, scorch, impulse, shake), pulses, burrowing,
   boss phases, footsteps (from `query.enemies.onFootfall` when present, else by stride), movement sound loops.

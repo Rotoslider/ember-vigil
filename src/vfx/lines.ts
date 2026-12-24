@@ -140,6 +140,9 @@ const BRANCH_SEGS = 8;
 
 export class Lightning {
   readonly segs: SegmentMesh;
+  /** Effect instance the next strikes belong to (0 = none), see release(). */
+  owner = 0;
+  private owners: Int32Array;
   private cursor = 0;
   private filled = 0;
   private dirty = false;
@@ -148,6 +151,7 @@ export class Lightning {
 
   constructor(shared: LineShared, private rng: Rng) {
     this.segs = new SegmentMesh(8192, shared, 'bolt', 15);
+    this.owners = new Int32Array(this.segs.capacity);
   }
 
   private path(out: Float32Array, n: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, disp: number): void {
@@ -184,6 +188,7 @@ export class Lightning {
       const ka = i / n, kb = (i + 1) / n;
       s.write(this.cursor, p[ip], p[ip + 1], p[ip + 2], p[ia], p[ia + 1], p[ia + 2], p[ib], p[ib + 1], p[ib + 2], p[inx], p[inx + 1], p[inx + 2],
         w0 + (w1 - w0) * ka, w0 + (w1 - w0) * kb, r, g, b, alpha, alpha, t0, t1, seed, 1, ka, kb);
+      this.owners[this.cursor] = this.owner;
       this.cursor = (this.cursor + 1) % s.capacity;
       this.filled = Math.min(s.capacity, this.filled + 1);
     }
@@ -222,6 +227,16 @@ export class Lightning {
         this.path(this.bpts, BRANCH_SEGS, this.pts[o], this.pts[o + 1], this.pts[o + 2], ex, ey, ez, bl * 0.16);
         this.emitPath(this.bpts, BRANCH_SEGS, wq * 0.55, wq * 0.12, r, g, b, alpha * 0.7, t0, last ? time + duration * 0.7 : t1, seed + 0.37);
       }
+    }
+  }
+
+  /** End the bolts of an effect instance now (they stand still while the game is paused). */
+  release(owner: number): void {
+    for (let i = 0; i < this.filled; i++) {
+      if (this.owners[i] !== owner) continue;
+      this.owners[i] = 0;
+      this.segs.data[i * SEG_FLOATS + 23] = -1; // t1: over
+      this.dirty = true;
     }
   }
 

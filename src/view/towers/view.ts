@@ -62,6 +62,8 @@ export class TowerView implements BatchMember {
   private punch = 0;
   // life cycle
   dissolve = 0;
+  /** 0..1: how far the hologram of a site stands complete because the battle is paused and construction cannot advance. */
+  plan = 0;
   /** ≥ 0 while collapsing after a sale. */
   dying = -1;
   jamKick = 0;

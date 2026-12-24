@@ -36,6 +36,12 @@ Extensions over `VfxApi`: `loop()` returns `VfxLoopHandle` (`setDirection`, `set
   same spot (`VfxSystem.crowd`), so 13 jam pulses read as a strong one. Sheets within one burst are never dimmed.
 - The deck is dark (radiance about 0.1): ground pools above 1 become a flat disc of paint. A flash may clip for two frames.
 
+- Pause (`update(0)`): everything stands still, except what was let go during the pause. A stopped loop with its particles,
+  bolts and light, and a stopped beam, fade in real time (`engine.elapsed`), so nothing hangs over a tower that was sold.
+- Wind: call `setWeather(kind, intensity)` without the third argument and it is the environment's `windDir × windStrength`.
+  An explicit wind is a full vector (length = strength) and turns that off for good.
+- Decals with `life: 0` never fade and have their own 48 slots; the other 720 are a ring that overwrites the oldest.
+
 ## Dev page — /dev/vfx.html
 `?fx=<id>` · `?all=1` · `?weather=<kind>` · `?demo=beams|lightning|tracers|decals|text|stress|battle` · `?atlas=c`; options in
 `src/dev/vfx.ts`. For exact frames: `--eval "__dev.solo('explosion_large'); __dev.advance(0.35)"`.

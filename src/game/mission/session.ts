@@ -87,7 +87,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
       applyEnv: false,
       onProgress: (stage, f) => progress(stage === 'terrain' ? 'Surveying terrain' : stage === 'platform' ? 'Raising the platform' : 'Station online', 0.05 + f * 0.55),
     });
-    vfx.setWeather(baseEnv.weather, baseEnv.weatherIntensity, baseEnv.windDir);
+    vfx.setWeather(baseEnv.weather, baseEnv.weatherIntensity); // direction and strength of the wind come from the engine's environment
     // vfx gets its ground sampler from the feedback system (view/feedback/worldFx.ts), which knows where the deck ends.
     view = await createMissionView({ engine, world, assets, materials, vfx, audio, sim, settings: liveSettings });
     progress('Arming the batteries', 0.65);
@@ -319,7 +319,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
     for (let i = 0; i < stage; i++) env = { ...env, ...envEvents[i].env };
     if (s.night) env = withNight(env);
     engine.setEnvironment(env, transition ?? envEvents[stage - 1]?.transition ?? 4);
-    vfx.setWeather(env.weather, env.weatherIntensity, env.windDir);
+    vfx.setWeather(env.weather, env.weatherIntensity);
   }
 
   // ─────────────────────────────────────────────── camera

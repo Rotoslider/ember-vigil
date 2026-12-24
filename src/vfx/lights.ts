@@ -20,7 +20,7 @@ export class LightPool {
   private life = new Float32Array(VIRTUAL); // <= 0: persistent
   private age = new Float32Array(VIRTUAL);
   private flicker = new Float32Array(VIRTUAL);
-  private state = new Uint8Array(VIRTUAL); // 0 free, 1 flash, 2 persistent
+  private state = new Uint8Array(VIRTUAL); // 0 free, 1 flash, 2 persistent, 3 released
   private cur = new Float32Array(VIRTUAL);
   private order = new Int32Array(VIRTUAL);
 
@@ -38,7 +38,7 @@ export class LightPool {
     let weakest = -1, wv = Infinity;
     for (let i = 0; i < VIRTUAL; i++) {
       if (this.state[i] === 0) return i;
-      if (this.state[i] === 1 && this.cur[i] < wv) { wv = this.cur[i]; weakest = i; }
+      if (this.state[i] !== 2 && this.cur[i] < wv) { wv = this.cur[i]; weakest = i; }
     }
     return weakest;
   }
@@ -67,17 +67,18 @@ export class LightPool {
   setIntensity(i: number, v: number): void { if (i >= 0) this.intensity[i] = v; }
   release(i: number): void {
     if (i < 0 || this.state[i] !== 2) return;
-    // fade out as a short flash
-    this.state[i] = 1; this.life[i] = 0.25; this.age[i] = 0; this.intensity[i] = this.cur[i];
+    // fade out as a short flash, also while the game is paused
+    this.state[i] = 3; this.life[i] = 0.25; this.age[i] = 0; this.intensity[i] = this.cur[i];
   }
 
-  update(dt: number, time: number): void {
+  /** `real`: seconds that also pass while the game is paused (dt 0). */
+  update(dt: number, time: number, real = 0): void {
     let n = 0;
     for (let i = 0; i < VIRTUAL; i++) {
       const st = this.state[i];
       if (st === 0) continue;
-      this.age[i] += dt;
-      if (st === 1) {
+      this.age[i] += st === 3 && dt === 0 ? real : dt;
+      if (st !== 2) {
         const k = 1 - this.age[i] / this.life[i];
         if (k <= 0) { this.state[i] = 0; this.cur[i] = 0; continue; }
         this.cur[i] = this.intensity[i] * k * k;

@@ -56,7 +56,11 @@ describe.each([['procedural', false], ['GLB', true]] as const)('buildPlatform wi
     for (let t = 0; t < 6; t += 0.1) p.update(0.1, t);
     expect(ctx.materials.uniforms.powerLevel.value).toBeLessThan(0.01);
     p.setCellOccupied(1, 2, false);
+    let rifts = 0, freed = 0;
+    p.root.traverse((o) => { if (o.name === 'rift') { rifts++; (o as THREE.Mesh).geometry.addEventListener('dispose', () => { freed++; }); } });
+    expect(rifts).toBeGreaterThan(0);
     p.dispose();
     p.dispose();
+    expect(freed).toBeGreaterThanOrEqual(rifts);
   });
 });

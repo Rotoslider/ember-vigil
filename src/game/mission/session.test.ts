@@ -33,17 +33,18 @@ async function boot(hooks: MissionHooks = {}) {
   const frames = new Set<(dt: number, elapsed: number) => void>();
   const store = { profile: newProfile() };
   const audio: (number | 'silence')[] = [];
+  const setWeather = vi.fn();
   const rig = { target: new THREE.Vector3(), setBounds() {}, setEnabled() {}, focus() {}, orbit: () => () => undefined };
   const canvas = Object.assign(new EventTarget(), { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1, height: 1 }) });
   const services = {
     engine: { canvas, camera: new THREE.PerspectiveCamera(), cameraRig: rig, postfx: { setDanger() {}, setPowerLoss() {} }, setEnvironment() {}, onUpdate: (f: (dt: number, elapsed: number) => void) => { frames.add(f); return () => frames.delete(f); } },
-    vfx: { setWeather() {}, update() {}, clear() {} }, audio: { setGameSpeed: (v: number) => { audio.push(v); }, stopAllSfx: () => { audio.push('silence'); }, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
+    vfx: { setWeather, update() {}, clear() {} }, audio: { setGameSpeed: (v: number) => { audio.push(v); }, stopAllSfx: () => { audio.push('silence'); }, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
     ai: {}, ui: { hud: signal({}), screen: signal('mission'), pauseMenu: signal(false), campaigns: signal([]), voiceLevel: signal(0) },
     settings: () => DEFAULT_SETTINGS, profile: () => store.profile, uiSound() {},
   } as unknown as Services;
   const session = await createMissionSession(services, launch, hooks);
   const frame = (n = 1): void => { for (let i = 0; i < n; i++) for (const f of [...frames]) f(0.05, 0); };
-  return { session, sim: session.runtime.sim, frame, store, audio, ui: services.ui };
+  return { session, sim: session.runtime.sim, frame, store, audio, setWeather, ui: services.ui };
 }
 
 beforeEach(() => {
@@ -106,6 +107,15 @@ describe('the end of a battle', () => {
     expect(sim.state.time).toBe(time);
     session.dispose();
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the weather', () => {
+  it('gets its wind from the environment of the engine: a direction alone would blow at full strength on every map', async () => {
+    const { session, setWeather } = await boot();
+    expect(setWeather).toHaveBeenCalled();
+    for (const call of setWeather.mock.calls) expect(call[2]).toBeUndefined();
+    session.dispose();
   });
 });
 

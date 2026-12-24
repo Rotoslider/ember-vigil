@@ -144,7 +144,7 @@ export class ParticleTypes {
 }
 
 export const PARTICLE_VERT = /* glsl */ `
-uniform float uTime, uClearTime, uViewH;
+uniform float uTime, uRealTime, uClearTime, uViewH;
 uniform sampler2D uTypeTex;
 uniform highp sampler3D uCurl;
 uniform vec3 uWind;
@@ -214,7 +214,8 @@ void main(){
   float t = uTime - a0.w;
   float life = a1.w;
   float age = t/life;
-  if (t < 0.0 || age >= 1.0 || a0.w < uClearTime){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float gone = a4.w > 0.0 ? (uRealTime - a4.w)/0.35 : 0.0; // released during a pause: fades in real time
+  if (t < 0.0 || age >= 1.0 || gone >= 1.0 || a0.w < uClearTime){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   int row = int(a2.w + 0.5);
   vec4 P0 = tfetch(128, row), P1 = tfetch(129, row), P2 = tfetch(130, row), P3 = tfetch(131, row), P4 = tfetch(132, row);
   float seed = a2.z;
@@ -224,7 +225,7 @@ void main(){
 
   vec3 p = simulate(t, a0.xyz, a1.xyz, P1, P2, P3.w, P4.x, a4.x, seed);
   float size = a2.x*curve.r;
-  float alpha = ramp.a*a3.a;
+  float alpha = ramp.a*a3.a*(1.0 - max(gone, 0.0));
 
   vec3 camR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 camU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -351,6 +352,8 @@ void main(){
 
 export interface ParticleShared {
   uTime: { value: number };
+  /** Seconds that also pass while the game is paused. */
+  uRealTime: { value: number };
   uClearTime: { value: number };
   uViewH: { value: number };
   uTypeTex: { value: THREE.Texture };
@@ -383,6 +386,7 @@ export class ParticleMesh {
   private uploadStart = 0;
   private pending = 0;
   private emitted = 0;
+  private touched = false;
   private filled = 0;
   private r0 = { start: 0, count: 0 };
   private r1 = { start: 0, count: 0 };
@@ -426,7 +430,7 @@ export class ParticleMesh {
   /** Write one particle. No allocations. */
   emit(
     type: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, t0: number, life: number,
-    size: number, rot: number, spin: number, r: number, g: number, b: number, a: number, groundY: number, seed: number,
+    size: number, rot: number, spin: number, r: number, g: number, b: number, a: number, groundY: number, seed: number, owner: number,
   ): void {
     const d = this.data;
     const o = this.cursor * FLOATS;
@@ -434,15 +438,29 @@ export class ParticleMesh {
     d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = life;
     d[o + 8] = size; d[o + 9] = rot; d[o + 10] = seed; d[o + 11] = type;
     d[o + 12] = r; d[o + 13] = g; d[o + 14] = b; d[o + 15] = a;
-    d[o + 16] = groundY; d[o + 17] = spin; d[o + 18] = 0; d[o + 19] = 0;
+    d[o + 16] = groundY; d[o + 17] = spin; d[o + 18] = owner; d[o + 19] = 0;
     this.cursor = (this.cursor + 1) % this.capacity;
     this.emitted++;
     this.total++;
   }
 
+  /** Fade out, in real time, what `owner` has in the air (its particles stand still while the game is paused). */
+  release(owner: number, time: number, realTime: number): void {
+    const d = this.data;
+    let any = false;
+    for (let i = 0, n = Math.min(this.capacity, this.filled + this.emitted); i < n; i++) {
+      const o = i * FLOATS;
+      if (d[o + 18] !== owner || d[o + 19] > 0 || d[o + 3] + d[o + 7] <= time) continue;
+      d[o + 19] = Math.max(realTime, 1e-3);
+      any = true;
+    }
+    if (any) { this.pending = this.capacity; this.touched = true; } // scattered slots: upload the whole buffer once
+  }
+
   /** Upload what was written this frame. */
   flush(): void {
-    if (this.emitted === 0) return;
+    if (this.emitted === 0 && !this.touched) return;
+    this.touched = false;
     const cap = this.capacity;
     this.filled = Math.min(cap, this.filled + this.emitted);
     this.pending = Math.min(cap, this.pending + this.emitted);

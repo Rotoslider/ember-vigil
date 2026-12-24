@@ -152,6 +152,8 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
   private v3 = new THREE.Vector3();
   private ambient = new THREE.Color(0.5, 0.5, 0.5);
   private frame = 0;
+  /** engine.elapsed at the last update. */
+  private realAt = 0;
   private ground: ((x: number, z: number) => number) | null = null;
   private feedback: boolean;
   private disposed = false;
@@ -165,7 +167,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     const flashPos = [0, 1, 2, 3].map(() => new THREE.Vector4(0, -1e4, 0, 1));
     const flashCol = [0, 1, 2, 3].map(() => new THREE.Vector3());
     this.shared = {
-      uTime, uViewH, uClearTime: { value: -1e9 }, uTypeTex: { value: this.types.texture }, uCurl: { value: this.textures.curl },
+      uTime, uRealTime: { value: 0 }, uViewH, uClearTime: { value: -1e9 }, uTypeTex: { value: this.types.texture }, uCurl: { value: this.textures.curl },
       uAtlas: { value: this.textures.atlas }, uWind: { value: new THREE.Vector3() },
       uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4).normalize() }, uSunCol: { value: new THREE.Color(1, 1, 1) },
       uAmbSky: { value: new THREE.Color(0.3, 0.35, 0.45) }, uAmbGnd: { value: new THREE.Color(0.12, 0.1, 0.08) },
@@ -319,7 +321,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
         cx * spd + nx * out, cy * spd + ny * out + up, cz * spd + nz * out,
         born, (ce.l0 + (ce.l1 - ce.l0) * rng.next()) * I.lifeScale, (ce.z0 + (ce.z1 - ce.z0) * rng.next()) * s,
         ce.rot < 0 ? rng.next() * TWO_PI : ce.rot, ce.spin * (rng.next() * 2 - 1),
-        tr * br, tg * br, tb * br, (ce.a0 + (ce.a1 - ce.a0) * rng.next()) * alphaMul, I.groundY, rng.next(),
+        tr * br, tg * br, tb * br, (ce.a0 + (ce.a1 - ce.a0) * rng.next()) * alphaMul, I.groundY, rng.next(), I.serial,
       );
     }
   }
@@ -410,7 +412,9 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
         x0 = I.x + dx * r0; y0 = I.y + yo + dy * r0; z0 = I.z + dz * r0;
         x1 = x0 + dx * len; y1 = Math.max(I.groundY + 0.05, y0 + dy * len); z1 = z0 + dz * len;
       }
+      this.boltSys.owner = I.serial;
       this.boltSys.strike(this.time, x0, y0, z0, x1, y1, z1, cr, cg, cb, b.width * Math.sqrt(s), b.branches ?? 0, b.life);
+      this.boltSys.owner = 0;
       if (b.hit) {
         this.lights.flash(x1, y1 + 1, z1, cr, cg, cb, 900, 26, b.life * 1.6);
         const hitFx = this.fx.get('_bolt_hit');
@@ -527,6 +531,20 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     I.ribbon = -1;
     I.active = false;
     I.fx = null;
+  }
+
+  /**
+   * The game is paused, so nothing of a loop that was stopped (its tower was sold) would ever fade: take it off the
+   * battlefield in real time. Loops that go on and one-shots stay frozen like the battle around them.
+   */
+  private releaseStopped(): void {
+    for (let i = 0; i < this.instCount; i++) {
+      const I = this.inst[i];
+      if (!I.active || !I.looping || !I.stopped) continue;
+      for (const m of [this.back, this.front, this.distort]) m.release(I.serial, this.time, this.shared.uRealTime.value);
+      this.boltSys.release(I.serial);
+      this.endInstance(I);
+    }
   }
 
   private updateInstances(dt: number): void {
@@ -762,7 +780,7 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
         this.weather.windX = env.windDir.x * env.windStrength;
         this.weather.windZ = env.windDir.z * env.windStrength;
       }
-      sh.uWind.value.set(this.weather.windX * 4, 0, this.weather.windZ * 4);
+      if (force) sh.uWind.value.set(this.weather.windX * 4, 0, this.weather.windZ * 4);
     }
   }
 
@@ -772,14 +790,21 @@ export class VfxSystem implements VfxSystemApi, FxRuntime {
     this.time += dt;
     this.frame++;
     this.shared.uTime.value = this.time;
+    const real = Math.max(0, Math.min(this.engine.elapsed - this.realAt, 0.1));
+    this.realAt = this.engine.elapsed;
+    this.shared.uRealTime.value += real;
     this.syncEnvironment(false);
+    // a particle's drift is worked out from birth with the wind of now: a sudden change would make all smoke jump
+    const wind = this.shared.uWind.value, ease = 1 - Math.exp(-dt);
+    wind.x += (this.weather.windX * 4 - wind.x) * ease;
+    wind.z += (this.weather.windZ * 4 - wind.z) * ease;
     if (dt > 0) {
       this.updateInstances(dt);
       this.updateCarriers(dt);
-    }
+    } else this.releaseStopped();
     this.ribbons.update(this.time);
-    this.beams.update(dt);
-    this.lights.update(dt, this.time);
+    this.beams.update(dt, real);
+    this.lights.update(dt, this.time, real);
     const e = this.engine;
     const tgt = e.cameraRig.target;
     this.weather.update(dt, this.time, tgt, this.groundAt(tgt.x, tgt.y, tgt.z), e.camera.position.distanceTo(tgt), this.ambient);

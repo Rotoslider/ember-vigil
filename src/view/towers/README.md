@@ -10,7 +10,7 @@ events only trigger one-shots, so `resync()` and dropped events are safe.
 | `batch.ts` | `ModelBatch`: parts merged per material (paint, metal, lamps and screens as one FX composite) and posed on the GPU (`../shared/rigTexture.ts`: matrix + glow per part), one merged shadow caster, LODs by the nearest tower; a batch without towers frees its buffers after 30 s. `warmupGroup` compiles all tower shaders during loading |
 | `view.ts` | `TowerView`: aim, idle scan, recoil, spins, `anim_*`, glow, jam droop, build / sell animation |
 | `weapons.ts` | Muzzle flashes, tracers, beams, cones, fields, lightning, markers and their audio |
-| `holo.ts` | Construction hologram, pad / scan rings, arc charge orbs (immediate mode, FX layer) |
+| `holo.ts` | Construction hologram (complete while the battle is paused), pad / scan rings, arc charge orbs (immediate mode, FX layer) |
 | `casings.ts` | Sentry brass |
 | `standin.ts` | Contract-shaped procedural rigs, used only while a GLB is missing |
 

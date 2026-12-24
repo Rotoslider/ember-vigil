@@ -180,7 +180,8 @@ export class Beams {
   intensity(i: number): number { return this.data[i * B_FLOATS + 7] * this.data[i * B_FLOATS + 15]; }
   release(i: number): void { if (this.state[i] === 1) this.state[i] = 2; }
 
-  update(dt: number): void {
+  /** `real`: seconds that also pass while the game is paused (dt 0); a beam that was let go fades with it. */
+  update(dt: number, real = 0): void {
     let any = false;
     for (let i = 0; i < MAX_BEAMS; i++) {
       const st = this.state[i];
@@ -188,7 +189,7 @@ export class Beams {
       const o = i * B_FLOATS + 15;
       if (st === 1) this.data[o] = Math.min(1, this.data[o] + dt * 14);
       else {
-        this.data[o] -= dt * 7;
+        this.data[o] -= (dt > 0 ? dt : real) * 7;
         if (this.data[o] <= 0) { this.data[o] = 0; this.state[i] = 0; }
       }
       any = true;

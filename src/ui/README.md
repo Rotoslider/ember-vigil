@@ -98,7 +98,7 @@ use tones instead of literal colours, and check it through a deuteranopia filter
 | Preview: ground / flyer / boss / elite | nothing / plane / Chorus star and white frame / crown |
 | Intel certainty | the words "Reading", "Probably", "Faint echo of" |
 | Flux short | card goes dark and flat with a bar that fills up to the price; the upgrade button is disabled with "Need n more flux" |
-| Tower jammed / hexed / overclocked | plate: struck out / two triangles / chevrons up; words in the tower panel |
+| Tower jammed / hexed / overclocked | plate: struck out / filled, a triangle on its tip with a dot / chevrons up; words in the tower panel |
 | Tower building / upgrading | hologram of the next mark and a progress ring; words in the tower panel |
 | Medals | one diamond, two diamonds, a star; the name in the debrief |
 | Difficulty | always written out |

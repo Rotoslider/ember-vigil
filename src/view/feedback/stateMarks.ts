@@ -3,7 +3,7 @@
  *
  *   cores, hexagon plate:   carried = solid claw and a pointer down at the carrier · adrift = open ring in a dashed frame ·
  *                           floating home = chevrons up in a dashed frame · lost = a cross where it left the map
- *   towers, round plate:    jammed = struck out · hexed = two triangles · overclocked = chevrons up
+ *   towers, round plate:    jammed = struck out · hexed = a triangle on its tip with a dot in it · overclocked = chevrons up
  *
  * The HUD pips use the same shapes for cores (src/ui/hud/TopBar.tsx). Colours come from ../shared/palette.
  */
@@ -65,7 +65,7 @@ void main() {
   else if (vKind == 2) g = min(chev(p, 0.44), chev(p, 0.06)) - 0.1;
   else if (vKind == 3) g = min(seg(p, vec2(-0.36, -0.36), vec2(0.36, 0.36)), seg(p, vec2(-0.36, 0.36), vec2(0.36, -0.36))) - 0.1;
   else if (vKind == 4) g = seg(p, vec2(-0.56, -0.56), vec2(0.56, 0.56)) - 0.12;
-  else if (vKind == 5) g = min(abs(tri(p, 0.3)), abs(tri(vec2(p.x, -p.y), 0.3))) - 0.065;
+  else if (vKind == 5) g = min(abs(tri(vec2(p.x, 0.1 - p.y), 0.34)) - 0.08, length(p - vec2(0.0, 0.1)) - 0.13);
   else g = min(chev(p, 0.44), chev(p, 0.06)) - 0.1;
   float ink = max(cover(frame), cover(g));
   if (vKind == 0 && uSafe > 0.5) ink = cover(max(body, -max(g, -0.86 - p.y))); // colour-blind mode: dark claw on a full plate, like the HUD pip

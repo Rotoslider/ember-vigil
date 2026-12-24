@@ -78,7 +78,7 @@ export async function buildWorld(map: MapDef, ctx: WorldBuildContext, opts: Buil
   root.updateMatrixWorld(true);
   await compileForScene(ctx.engine, root, ctx.engine.scene.children.filter((o) => o.name.startsWith('world:')));
   ctx.engine.scene.add(root);
-  ctx.vfx?.setWeather(env.weather, env.weatherIntensity, env.windDir);
+  ctx.vfx?.setWeather(env.weather, env.weatherIntensity); // the wind is the engine environment's
   opts.onProgress?.('done', 1);
 
   let power = 1;
