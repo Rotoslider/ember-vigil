@@ -263,8 +263,8 @@ export function templateExpansion(prompt: string, opts: Pick<ExpansionOptions, '
 const KINDS = `Tower ids: ${TOWER_KINDS.map((k) => `${k} (${TOWERS[k].role.toLowerCase()})`).join('; ')}.
 Enemy ids: ${ENEMY_KINDS.filter((k) => ENEMIES[k].size !== 'boss').map((k) => `${k} (${ENEMIES[k].description.split('.')[0].toLowerCase()})`).join('; ')}. Boss of the last mission: the Cantor.`;
 
-/** Twists a mission may carry. Left out: the ones that decide a mission alone or that nobody would notice. */
-const TWISTS = ['fog_of_war', 'iron_chorus', 'rich_veins', 'no_refunds', 'swift_tide', 'night_raid', 'tower_tax', 'undying_chorus', 'paragons', 'skeleton_crew', 'heavy_embers'] as const;
+/** Twists a mission may carry. Left out: the ones that decide a mission alone (Glass Embers, Tower Tax) or that nobody would notice. */
+const TWISTS = ['fog_of_war', 'iron_chorus', 'rich_veins', 'no_refunds', 'swift_tide', 'night_raid', 'undying_chorus', 'paragons', 'skeleton_crew', 'heavy_embers'] as const;
 const THEME_GUIDE: Record<Theme, string> = {
   swarm: 'many small ones', column: 'marching infantry with heavies', siege: 'few, armoured, slow', raid: 'fast thieves', flight: 'through the air', pincer: 'from two gates at once',
 };

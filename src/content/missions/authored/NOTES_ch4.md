@@ -31,6 +31,9 @@ Still off target
 Live LLM director, Veteran, 2 seeds a mission: c4m1 8 and 6 of 8, c4m2 6 and 6 of 8, c4m3 4 and 7 of 10, no losses. It wrote 71 of 92 waves,
 19 timed out on a loaded machine. Two runs only show that it does not break the missions.
 
+In the game (caldera, live LLM): `?autoplay=1` is a much simpler bot than the measured one. It calls waves early and loses all three missions on Veteran
+(after 4, 8 and 9 waves), so do not read balance from it. Only waves 5 to 7 were seen on screen, on Warden; no late wave.
+
 For whoever edits this
 - CELL is 4 m, so a Sentry reaches four cells and a Hexer pulse two and a half: pads more than four cells from a road are for Rails and Mortars.
 - c4m3: the west arm of the ring is six cells shorter on purpose. With equal arms a small maze in one field sent everything down the empty

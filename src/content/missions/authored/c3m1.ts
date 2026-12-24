@@ -6,14 +6,22 @@
  * - North shelf and Hearth dais are one L-shaped plateau; the north road comes down from it and climbs back up.
  * - The way out runs behind the Hearth to the north-east, 14 cells, with few pads.
  * - The air lane follows the dark southern road, away from the plaza, so the sky needs its own guns.
- * Waves: Shades slip in unannounced in wave index 2, are absent from the surge (4), then trail every visible group.
+ * Idea: watch the loud road and lose the core on the quiet one. Shades slip in unannounced in wave index 2, are absent from the
+ * author's surge (4), then trail every visible group. (Wave numbers here are 0-based, like WavePlan.index.)
  *
- * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m1 --pairs --seeds 8):
- *   recruit   novice     wins 8/8  cores 8.4/9 (93%)  per seed 6 9 8 9 8 9 9 9
- *   warden    competent  wins 8/8  cores 7.6/8 (95%)  per seed 8 7 8 8 6 8 8 8
- *   veteran   competent  wins 7/8  cores 5.1/8 (64%)  per seed 5 8 8 4 4 0 4 8
- *   nightmare competent  wins 1/8  cores 0.1/7 (1%)  per seed 0 0 0 1 0 0 0 0
- *   nightmare expert     wins 6/8  cores 3.1/7 (44%)  per seed 5 0 2 1 0 4 7 6
+ * Difficulties: the elite Husks on the north road, the shortest one, are what moves the rows.
+ * - Recruit: none before wave 10; plain plate instead.
+ * - Warden: 2 in wave 6, 4 in wave 8, 5 in wave 11.
+ * - Veteran 2, 3, 3 and Nightmare 1, 2, 4 (after scaling): fewer, as hull, speed and the director's own share already grow there.
+ *
+ * Balance bot, no tech, adaptive director, LLM off. Seeds 33 to 64: no setting was chosen on them. The last column adds seeds 1 to 32,
+ * the first 16 of which the waves were tuned on.
+ *   npx tsx tools/balance/run.ts --mission c3m1 --pairs --seeds 32 --seed0 33
+ *   recruit   novice     wins 32/32  cores 8.3/9 (92%)  lost a core in 13/32  | all 64: 64/64, 92%
+ *   warden    competent  wins 32/32  cores 7.9/8 (99%)  lost a core in  2/32  | all 64: 64/64, 95%
+ *   veteran   competent  wins 27/32  cores 4.4/8 (55%)  lost a core in 28/32  | all 64: 54/64, 58%
+ *   nightmare competent  wins  0/32  cores 0.0/7 ( 0%)  lost a core in 32/32  | all 64:  1/64, 0%
+ *   nightmare expert     wins 25/32  cores 3.4/7 (49%)  lost a core in 28/32  | all 64: 48/64, 44%
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 

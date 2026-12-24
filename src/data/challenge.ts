@@ -64,10 +64,13 @@ export function dayKey(date: Date = new Date()): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-/** One rule that bites and one that only changes the plan, never two that fight each other. */
+/**
+ * One rule that bites and one that only changes the plan, never two that fight each other. Without Tower Tax: alone it
+ * takes the bot from 55% to 17% of its cores, twice as much as any other (docs/SKIRMISH.md).
+ */
 const DAILY_HARD: readonly MutatorDef['id'][] = ['iron_chorus', 'swift_tide', 'night_raid', 'undying_chorus', 'crescendo', 'skeleton_crew', 'fog_of_war'];
-const DAILY_SOFT: readonly MutatorDef['id'][] = ['no_refunds', 'tower_tax', 'paragons', 'static_skies', 'heavy_embers', 'rich_veins'];
-const CLASH: readonly (readonly [string, string])[] = [['skeleton_crew', 'tower_tax'], ['crescendo', 'rich_veins'], ['skeleton_crew', 'no_refunds']];
+const DAILY_SOFT: readonly MutatorDef['id'][] = ['no_refunds', 'paragons', 'static_skies', 'heavy_embers', 'rich_veins'];
+const CLASH: readonly (readonly [string, string])[] = [['crescendo', 'rich_veins'], ['skeleton_crew', 'no_refunds']];
 
 /** The vigil of a day: the same ground, cast and rules for everybody who plays on that day. */
 export function dailyChallenge(day: string = dayKey()): SkirmishConfig {

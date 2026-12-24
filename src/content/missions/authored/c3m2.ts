@@ -6,14 +6,24 @@
  * - Three raised back plateaus (two south, one east) are the Mortar ground: high, and set back from the road.
  * - Two ways out, both 14 cells from the Hearth. Air lanes from the east and the west swing round the south, off the basin,
  *   and cross over the cage. (Lanes over the basin made the mission far too easy.)
- * Waves: one Brood alone (2), storm swarms (5 to 8), one Manta alone (6), Mantas on both lanes (11, 12); never more than five Broods in a wave on Warden.
+ * Idea: the ground is won in the basin, so the danger is in the sky, and it comes to the cage. One Brood alone (2), storm swarms
+ * (5 to 8), one Manta alone (6), which comes back with company (7), Mantas on both lanes (11 to 13). (0-based wave numbers.)
+ * The two debuts, waves 2 and 6, lock their stratagems: nothing is added to them.
  *
- * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m2 --pairs --seeds 8):
- *   recruit   novice     wins 8/8  cores 7.5/10 (75%)  per seed 6 5 8 4 9 10 8 10
- *   warden    competent  wins 8/8  cores 8.6/9 (96%)  per seed 6 9 9 9 9 9 9 9
- *   veteran   competent  wins 8/8  cores 7.1/9 (79%)  per seed 4 4 9 7 9 9 9 6
- *   nightmare competent  wins 1/8  cores 0.1/8 (1%)  per seed 0 0 0 0 0 0 1 0
- *   nightmare expert     wins 7/8  cores 4.9/8 (61%)  per seed 4 5 8 8 4 4 0 6
+ * Difficulties: the sky, nothing else.
+ * - Recruit: no flyers in wave 7, about half the Mantas and Wisps in waves 8 to 11, and no elite rolls on most of those flights.
+ * - Warden: 3 Mantas and 10 Wisps in wave 7, elite Wisp flights on the east lane in waves 11 (24) and 13 (36).
+ * - Veteran: the same with smaller elite flights (9 and 22), because the director spends 45% of a wave there, mostly on flyers.
+ * - Nightmare: 2 Mantas in wave 7 and no scripted elite flights; it is on target without them.
+ *
+ * Balance bot, no tech, adaptive director, LLM off. Seeds 33 to 64: no setting was chosen on them. The last column adds seeds 1 to 32,
+ * which the waves were tuned on.
+ *   npx tsx tools/balance/run.ts --mission c3m2 --pairs --seeds 32 --seed0 33
+ *   recruit   novice     wins 31/32  cores 7.8/10 (78%)  lost a core in 22/32  | all 64: 63/64, 77%
+ *   warden    competent  wins 32/32  cores 8.8/9 (97%)  lost a core in  5/32  | all 64: 63/64, 93%
+ *   veteran   competent  wins 31/32  cores 6.2/9 (69%)  lost a core in 22/32  | all 64: 61/64, 70%
+ *   nightmare competent  wins  6/32  cores 0.6/8 ( 7%)  lost a core in 32/32  | all 64: 13/64, 8%
+ *   nightmare expert     wins 23/32  cores 2.4/8 (30%)  lost a core in 31/32  | all 64: 48/64, 41%
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 

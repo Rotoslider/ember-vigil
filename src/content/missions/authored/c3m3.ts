@@ -6,14 +6,24 @@
  *   the long way round.
  * - The Seraph comes in from the north and follows the ring west, south and east over the towers before it turns in to the
  *   cage. The second lane comes from the north-east.
- * Waves: Crusher alone (5), Crusher with Menders (9), Mantas in numbers (13), a light wave (14), the Seraph (15).
+ * Waves (0-based): Crusher alone (5), Crusher with Menders (9), two Crushers (12), Mantas in numbers (13), a light wave (14), the Seraph (15).
+ * Finale, one idea: the Seraph hushes the towers round the cage, and a flight of Wisps comes straight down the north lane about when
+ * it gets there (delay 102; the Seraph needs some 90 s for the ring). The debut of the Crusher, the light wave and the finale lock
+ * their stratagems: no Tower Hex on top of a boss that already jams.
  *
- * Balance bot, 8 seeds, no tech (npx tsx tools/balance/run.ts --mission c3m3 --pairs --seeds 8):
- *   recruit   novice     wins 8/8  cores 6.0/9 (67%)  per seed 7 2 7 9 6 5 5 7
- *   warden    competent  wins 8/8  cores 7.3/8 (91%)  per seed 8 8 8 8 6 4 8 8
- *   veteran   competent  wins 8/8  cores 4.5/8 (56%)  per seed 6 6 6 5 1 2 6 4
- *   nightmare competent  wins 2/8  cores 0.8/7 (11%)  per seed 0 3 0 0 0 0 0 3
- *   nightmare expert     wins 8/8  cores 3.4/7 (49%)  per seed 5 3 4 3 3 1 3 5
+ * Difficulties:
+ * - Recruit: the finale's Wisps come early (34 s), long before the Seraph.
+ * - Veteran: one Husk fewer in wave 3, where the first plate used to cost a core before there was money for an answer.
+ * - Nightmare: the Crusher of the finale is elite.
+ *
+ * Balance bot, no tech, adaptive director, LLM off. Seeds 33 to 64: no setting was chosen on them. The last column adds seeds 1 to 32,
+ * the first 16 of which the waves were tuned on.
+ *   npx tsx tools/balance/run.ts --mission c3m3 --pairs --seeds 32 --seed0 33
+ *   recruit   novice     wins 32/32  cores 7.9/9 (88%)  lost a core in 10/32  | all 64: 64/64, 84%
+ *   warden    competent  wins 32/32  cores 7.6/8 (95%)  lost a core in  6/32  | all 64: 64/64, 95%
+ *   veteran   competent  wins 30/32  cores 4.9/8 (62%)  lost a core in 29/32  | all 64: 60/64, 60%
+ *   nightmare competent  wins  5/32  cores 0.3/7 ( 4%)  lost a core in 32/32  | all 64: 11/64, 5%
+ *   nightmare expert     wins 21/32  cores 1.6/7 (23%)  lost a core in 32/32  | all 64: 41/64, 21%
  */
 import type { MapDef, WavePlan } from '../../../core/types';
 
