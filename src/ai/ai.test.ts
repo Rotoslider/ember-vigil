@@ -11,7 +11,7 @@ import { LlmDirector, TAUNT_MAX_WORDS, buildDirectorPrompt, finishTaunt, sharesT
 import { extractJson, type SpeechRequest } from './client';
 import { gateName, resolveNear } from './digest';
 import { CONTEXTS, makeContext, makeDigest, makeSummary } from './fixtures';
-import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory, mergeMemories } from './nemesis';
+import { MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, grounded, heuristicMemory, mergeMemories, readHabits } from './nemesis';
 import { checkCommands, describeCommand, isQuestion, parseOrder, quickOrder } from './orders';
 import { cleanCue, clampSentences, toLine, wordCount } from './text';
 import { VOICE_PRIORITY, VoiceDirector, speechParts, subtitleMs, wavMs, type Subtitle } from './voice';
@@ -387,6 +387,25 @@ describe('NemesisMemory', () => {
     const again = new NemesisMemory(client);
     await again.load();
     expect(again.recall(3)).toEqual([e.text]);
+  });
+  it('does not remember what did not happen', async () => {
+    // c1m2 as the designer saw it: no flyers were sent, and the Beacon was not on offer.
+    const early = makeSummary({
+      mapName: 'Cinder Ford', towers: [{ kind: 'sentry', built: 6, kills: 70, damage: 20000 }, { kind: 'scorch', built: 2, kills: 20, damage: 9000 }],
+      leakers: [{ kind: 'dart', escapedWithCore: 1, reachedHearth: 4 }], available: ['sentry', 'scorch', 'lance'], sent: ['skitter', 'thrall', 'dart'],
+    });
+    expect(readHabits(early).join(' ')).not.toMatch(/sky|Beacon|slowed/);
+    const lie = 'At Cinder Ford the Warden trusted its Sentries. We sent flyers past all of it and found no Beacon waiting.';
+    const e = await new NemesisMemory(fakeClient(lie)).record(early);
+    expect(e.source).toBe('heuristic');
+    expect(e.text).not.toMatch(/flyers|Beacon/);
+    const fair = 'At Cinder Ford the Warden leaned on its Sentries, and our Darts slipped one Ember past them.';
+    expect((await new NemesisMemory(fakeClient(fair)).record(early)).text).toBe(fair);
+    // With the whole armoury on offer and flyers in the field, the same habits are fair game.
+    const late = makeSummary({ available: ['sentry', 'lance', 'stasis', 'javelin', 'arc', 'beacon'], sent: ['dart', 'wisp'] });
+    expect(readHabits(late).join(' ')).toMatch(/sky.*Beacon/);
+    expect(grounded('At Glacier Line the Warden built no Beacon and left the sky to our Wisps.', 'Its towers: 4 Lance. Habits: it built no Beacon; it built nothing made for the sky. What worked: Wisps (flyers).')).toBe(true);
+    expect(grounded('Our Mantas flew over its Rails.', 'Its towers: 4 Lance. What worked: Darts (on foot). We sent: Darts. All of ours went on foot.')).toBe(false);
   });
   it('writes its own memory offline', async () => {
     const e = await new NemesisMemory(fakeClient(null, { llm: false })).record(makeSummary());

@@ -1,5 +1,6 @@
 /** Director module: the Chorus plans, VESTA reads it, the Cantor gloats, and the Chorus remembers. */
 import { NemesisMemory, VOICE_PRIORITY, placeName, type BattleSummary } from '../../ai';
+import { ENEMY_KINDS } from '../../core/types';
 import type { DifficultyId, WaveContext, WavePlan } from '../../core/types';
 import type { HudWave } from '../../core/ui';
 import { Rng, clamp } from '../../core/util';
@@ -97,8 +98,17 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
   });
   planner.next();
 
+  /** Does the script give the Cantor a line of its own in this wave? Then the director's taunt would talk over it. */
   const scriptedCantor = (wave: number): boolean =>
-    mission.dialogue.some((b) => b.trigger.on === 'waveStart' && b.trigger.wave === wave && b.lines.some((l) => l.speaker === 'cantor'));
+    mission.dialogue.some((b) => {
+      if (!b.lines.some((l) => l.speaker === 'cantor')) return false;
+      const t = b.trigger;
+      if (t.on === 'waveStart') return t.wave === wave;
+      // A line for the first sight of a kind plays in the wave the author first sends it.
+      if (t.on === 'firstSeen') return mission.waves.findIndex((w) => w.groups.some((g) => g.kind === t.kind)) === wave;
+      if (t.on === 'bossSpawn') return mission.waves[wave]?.groups.some((g) => ENEMIES[g.kind].size === 'boss') ?? false;
+      return false;
+    });
 
   return {
     onEvents(events) {
@@ -209,6 +219,8 @@ class BattleTracker {
       averageBank: this.samples ? Math.round(this.bank / this.samples) : 0,
       towersSold: this.sold, wavesCalledEarly: this.early.size,
       bestIntents: [...this.lost].sort((a, b) => b[1] - a[1]).map(([w]) => this.intents.get(w) ?? '').filter(Boolean).slice(0, 3),
+      available: [...mission.allowedTowers],
+      sent: ENEMY_KINDS.filter((k) => (stats.byEnemy[k]?.spawned ?? 0) > 0),
     };
   }
 }

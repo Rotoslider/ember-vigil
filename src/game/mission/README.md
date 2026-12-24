@@ -48,7 +48,7 @@ What the caller must know
   Modules see it as a `resync()` before their first `update()`.
 - **Hover**: `hud.hover` names the enemy or tower under the pointer; cloaked, burrowed and fogged units have no card.
 - **Ending**: `hooks.onVerdict` gets the result at once, to be saved; then a 4.5 s slow-motion orbit of the Hearth, in parallel with the
-  modules' `onEnd` (10 s limit); then `finished` brings the same result with the complete debrief.
+  modules' `onEnd` (22 s limit; comms ends it as soon as the last words are spoken); then `finished` brings the same result with the complete debrief.
 
 ## Dev
 `/dev/session.html?mission=sample&diff=warden&speed=4`: real UI, HUD and session on a sample map (params in `src/dev/session.ts`;

@@ -51,7 +51,8 @@ export const isRest = (ctx: WaveContext): boolean => hasScript(ctx) && threatOf(
  * The sim's report, narrowed to what the mission allows. `scripted` in it is already scaled (the sim did that).
  * - adaptive, and unbound without the LLM: the roster is what the author has introduced, the budget is the
  *   authored threat, and a rest gets no stratagem that brings units.
- * - unbound with the LLM: the wave budget, and only the bosses of the authored wave.
+ * - unbound with the LLM: the wave budget, and only the bosses of the authored wave (no boss of its own in
+ *   any wave). A rest stays a rest: its budget is the authored threat, and no stratagem brings units.
  * - always: no banned stratagems, and none at all on a locked wave.
  */
 export function missionContext(ctx: WaveContext, rules: MissionRules, planner: 'baseline' | 'llm' = 'baseline'): WaveContext {
@@ -64,6 +65,13 @@ export function missionContext(ctx: WaveContext, rules: MissionRules, planner: '
     const groups = ctx.scripted.groups.filter((g) => isBoss(g.kind));
     const stratagems = ctx.scripted.lockStratagems ? ctx.scripted.stratagems : [];
     out.scripted = groups.length || stratagems.length ? { ...ctx.scripted, groups, stratagems } : undefined;
+    // Bosses are the author's in every wave, also in one that has none: the model never buys its own.
+    out.allowedEnemies = ctx.allowedEnemies.filter((k) => !isBoss(k));
+    if (isRest(ctx)) {
+      // A breath the author wants the player to have: the model may rewrite it, not fill it.
+      out.budget = Math.round(threatOf(ctx.scripted.groups));
+      out.allowedStratagems = out.allowedStratagems.filter((k) => !stratagemKinds(k, ctx.waveIndex, ctx.waveCount).length);
+    }
     return out;
   }
   const own = ctx.scripted.groups.map((g) => g.kind);

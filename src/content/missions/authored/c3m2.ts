@@ -178,7 +178,8 @@ export const waves: WavePlan[] = [
       { kind: 'skitter', count: 30, interval: 0.3, delay: 7, entrance: 'B' },
       { kind: 'dart', count: 12, interval: 0.55, delay: 18, entrance: 'B' },
       { kind: 'shade', count: 6, interval: 1.3, delay: 27, entrance: 'B' },
-      { kind: 'manta', count: 2, interval: 1, delay: 24, entrance: 'air1', minDifficulty: 'warden' },
+      { kind: 'manta', count: 3, interval: 1, delay: 24, entrance: 'air1', minDifficulty: 'warden', maxDifficulty: 'veteran' },
+      { kind: 'manta', count: 2, interval: 1, delay: 24, entrance: 'air1', minDifficulty: 'nightmare' },
       { kind: 'wisp', count: 10, interval: 0.25, delay: 28, entrance: 'air1', minDifficulty: 'warden', maxDifficulty: 'veteran' },
     ],
     stratagems: [

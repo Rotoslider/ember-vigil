@@ -119,7 +119,7 @@ Per map with the shipped data (wins, cores kept). Generated maps are medium, num
 | ring:21 | 4/4 92% | 4/4 100% | 4/4 69% | 3/4 39% | 4/4 50% |
 
 (Before the ground was evened out; see `docs/SKIRMISH.md`.) The map matters more than one step of difficulty. `crossroads:4` and `serpentine:4` are brutal, `gauntlet_loop:21` and
-`serpentine:21` are gentle; skirmish generation has no notion of map difficulty yet.
+`serpentine:21` are gentle; `rateGround()` (src/mapgen/rating.ts) now evens that out for `skir:` missions and in the game.
 
 ## recommended-data.patch
 

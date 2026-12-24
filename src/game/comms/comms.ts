@@ -22,8 +22,9 @@ const COVER_SEC = 15;
 const INTEL_AFTER = 7;
 /** Real seconds between two alerts about a jammed tower. */
 const JAM_ALERT_EVERY = 10;
-/** The final words may take this long; the session gives modules 10 s. */
-const FAREWELL_MS = 8500;
+/** The final words may take this long (the last mission's ending is two slow lines, about 14 s); the
+ *  wait ends as soon as nobody is speaking. The session gives modules 22 s. */
+const FAREWELL_MS = 20_000;
 /** Lines that must be instant even though no script contains them. */
 const URGENT: readonly BarkSituation[] = ['firstCoreTaken', 'coreLost', 'lastCore', 'bossSpawn'];
 

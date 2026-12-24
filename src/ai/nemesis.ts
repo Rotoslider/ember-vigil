@@ -35,6 +35,10 @@ export interface BattleSummary {
   wavesCalledEarly?: number;
   /** Labels of the attacks that worked. */
   bestIntents?: string[];
+  /** Tower kinds the Warden could build in this battle. When given, nothing is said about a tower it could not have built. */
+  available?: TowerKind[];
+  /** Kinds we sent. When given, nothing is said about what a missing tower let through if we never sent it. */
+  sent?: EnemyKind[];
 }
 
 export interface NemesisEntry {
@@ -78,9 +82,13 @@ export function readHabits(s: BattleSummary): string[] {
     else out.push(`spread its work between ${list(used.slice(0, 3).map((t) => many(t.kind)))}`);
   }
   if (s.favouredArea) out.push(`kept most of its guns ${s.favouredArea}`);
-  if (built >= 5 && !used.some((t) => t.kind === 'javelin') && !used.some((t) => t.kind === 'arc')) out.push('built nothing made for the sky');
-  if (built >= 6 && !used.some((t) => t.kind === 'beacon')) out.push('built no Beacon');
-  if (built >= 6 && !used.some((t) => t.kind === 'stasis')) out.push('never slowed us');
+  // A tower it was not offered, or a threat we never sent, is no habit.
+  const could = (k: TowerKind): boolean => !s.available || s.available.includes(k);
+  const has = (k: TowerKind): boolean => used.some((t) => t.kind === k);
+  const flew = !s.sent || s.sent.some((k) => ENEMIES[k].flying);
+  if (built >= 5 && flew && (could('javelin') || could('arc')) && !has('javelin') && !has('arc')) out.push('built nothing made for the sky');
+  if (built >= 6 && could('beacon') && !has('beacon')) out.push('built no Beacon');
+  if (built >= 6 && could('stasis') && !has('stasis')) out.push('never slowed us');
   if ((s.averageBank ?? 0) > 500) out.push(`hoarded its flux, about ${Math.round((s.averageBank ?? 0) / 50) * 50} at a time`);
   if ((s.wavesCalledEarly ?? 0) >= 3) out.push('called us in early, again and again');
   if ((s.towersSold ?? 0) >= 4) out.push('kept selling and rebuilding');
@@ -115,7 +123,7 @@ ${PERSONAS.cantor.name}: ${PERSONAS.cantor.bible}
 After each battle the Chorus stores one memory of HOW this Warden plays, so that it can counter the habit next time.
 Write that memory: one or two sentences, at most 38 words, in our voice ("we"), past tense, calling the player "the Warden" or "it".
 Name the place, the habit (tower names, where they stood, what was neglected) and what worked against it. Concrete and useful for planning, with one quiet, unsettling touch.
-Use only what the report says; never guess at what was not reported. Do not address the Warden. Do not mention waves as "waves"; we call them verses.
+Use only what the report says; never guess at what was not reported. Name no tower and no kind of ours that the report does not name, and speak of flying or the sky only if the report does. Do not address the Warden. Do not mention waves as "waves"; we call them verses.
 ${SPEECH_RULES}
 Reply with the memory only.`;
 
@@ -129,8 +137,25 @@ function facts(s: BattleSummary): string {
   if (habits.length) lines.push(`Habits: it ${habits.join('; it ')}.`);
   const leak = (s.leakers ?? []).filter((l) => l.escapedWithCore || l.reachedHearth);
   lines.push(leak.length ? `What worked: ${leak.slice(0, 3).map((l) => `${ENEMIES[l.kind].name}s (${ENEMIES[l.kind].flying ? 'flyers' : l.kind === 'burrower' ? 'they tunnel under the guns' : 'on foot'}; ${l.reachedHearth} reached the Hearth, ${l.escapedWithCore} left with an Ember)`).join(', ')}.` : 'Nothing of ours reached the Hearth.');
+  if (s.sent?.length) lines.push(`We sent: ${s.sent.map((k) => `${ENEMIES[k].name}s${ENEMIES[k].flying ? ' (flyers)' : ''}`).join(', ')}${s.sent.some((k) => ENEMIES[k].flying) ? '' : `. ${GROUNDED_ONLY}`}.`);
   if (s.bestIntents?.length) lines.push(`Attacks that got furthest: ${s.bestIntents.slice(0, 3).map((x) => plain(x, 100)).join('; ')}.`);
   return lines.join('\n');
+}
+
+/** Said in the report when no flyer was sent. */
+const GROUNDED_ONLY = 'All of ours went on foot';
+const FLIGHT = /\b(fl(y|ies|ew|own|yers?|ying|ight)|wings?|winged|sky|skies|air|airborne|overhead)\b/i;
+const names = (text: string, table: Record<string, { name: string }>): string[] =>
+  Object.values(table).map((d) => d.name).filter((n) => new RegExp(`\\b${n.replace(/ /g, '\\s+')}(s|es)?\\b`).test(text) || (n.endsWith('y') && new RegExp(`\\b${n.slice(0, -1)}ies\\b`).test(text)));
+
+/**
+ * Does the memory only speak of what the report holds? A model that hears "built no Beacon" likes to add what
+ * flew past it. Towers and our kinds it names must be named in the report, and flight needs a flyer in it.
+ * A memory that fails is replaced by the template, which states facts only.
+ */
+export function grounded(text: string, report: string): boolean {
+  const told = (table: Record<string, { name: string }>): boolean => { const known = names(report, table); return names(text, table).every((n) => known.includes(n)); };
+  return told(TOWERS) && told(ENEMIES) && (!FLIGHT.test(text) || FLIGHT.test(report));
 }
 
 function readEntry(v: unknown): NemesisEntry | null {
@@ -249,13 +274,14 @@ export class NemesisMemory {
     try {
       if (this.opts.useLlm && !this.opts.useLlm()) return null;
       if (!(await this.client.status()).llm) return null;
+      const report = facts(s);
       const reply = await this.client.chat({
-        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: facts(s) }],
+        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: report }],
         maxTokens: 160, temperature: 0.7, timeoutMs: this.opts.timeoutMs ?? 10_000, tag: 'memory',
       });
       if (!reply) return null;
       const text = clampSentences(plain(reply.text).replace(/^"|"$/g, ''), MEMORY_WORDS);
-      return wordCount(text) >= 8 ? text : null;
+      return wordCount(text) >= 8 && grounded(text, report) ? text : null;
     } catch {
       return null;
     }

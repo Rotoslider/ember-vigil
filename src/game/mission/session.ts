@@ -36,7 +36,8 @@ const INTRO_HOLD = 1.3;
 const END_BEAT = 4.5;
 const END_SLOWMO = 0.3;
 const MODULE_BOOT_TIMEOUT = 15;
-const MODULE_END_TIMEOUT = 10;
+/** Longer than the comms module's farewell (20 s), which ends early when nobody is speaking. */
+const MODULE_END_TIMEOUT = 22;
 
 const wait = (sec: number): Promise<void> => new Promise((r) => setTimeout(r, sec * 1000));
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));

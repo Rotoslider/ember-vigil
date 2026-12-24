@@ -129,6 +129,25 @@ describe('mission contract', () => {
     expect(bound.scripted).toBe(ctx.scripted);
   });
 
+  it('keeps bosses and rests the author\'s in unbound missions too', () => {
+    const rules: MissionRules = { ...ADAPTIVE, directorMode: 'unbound' };
+    // No boss on the menu, in a boss wave or any other.
+    for (const i of [3, 12, 15]) {
+      const free = missionContext(report(WAVES, i), rules, 'llm');
+      expect(free.allowedEnemies.filter((k) => ENEMIES[k].size === 'boss')).toEqual([]);
+      expect(free.allowedEnemies).toContain('thrall');
+    }
+    // A rest keeps its size, and nothing arrives by stratagem.
+    const quiet = WAVES.map((w, i) => (i === 13 ? { ...w, groups: [g('skitter', 14), g('dart', 3)] } : w));
+    const rest = report(quiet, 13, 'nightmare');
+    expect(isRest(rest)).toBe(true);
+    const held = missionContext(rest, { ...rules, waves: quiet }, 'llm');
+    expect(held.budget).toBe(Math.round(threat(rest.scripted as WavePlan)));
+    expect(held.budget).toBeLessThan(0.5 * rest.budget);
+    for (const k of held.allowedStratagems) expect(stratagemKinds(k, 13, quiet.length)).toEqual([]);
+    expect(held.allowedStratagems.length).toBeGreaterThan(0);
+  });
+
   it('honours locks, bans and rests, but keeps what the author wrote', () => {
     const asks = { groups: [{ kind: 'thrall', count: 9, entrance: 'A' }], stratagems: STRATAGEM_KINDS.map((kind) => ({ kind, time: 5 })) };
     const banned: StratagemKind[] = ['emp_storm', 'blitz', 'enrage', 'tower_hex'];
