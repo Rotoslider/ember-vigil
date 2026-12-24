@@ -101,55 +101,55 @@ function mk(n: Partial<SkyLookNums>, c: Partial<SkyLookCols> = {}): SkyLook {
 }
 
 export const SKY_LOOKS: Record<SkyPreset, SkyLook> = {
-  clear: mk({}, { lift: [0.0, 0.003, 0.008], gain: [1.02, 1.0, 0.98] }),
+  clear: mk({ sunLight: 1.32, ambient: 0.72, shafts: 0.12, haze: 0.8, saturation: 1.16, contrast: 1.12, temperature: 0.03, exposure: 1.12 }, { lift: [0.0, 0.003, 0.008], gain: [1.02, 1.0, 0.98] }),
   overcast: mk(
     {
       flat: 0.88, cloudCover: 0.97, cloudDensity: 1.0, cloudSoft: 0.34, cloudScale: 0.8, cirrus: 0, stars: 0.05, milkyWay: 0,
-      sunDisc: 0.015, sunGlow: 0.35, sunLight: 0.34, ambient: 1.45, shadowSoft: 0.16, fogMul: 1.7, fogFalloff: 0.012, fogSky: 0.8,
-      shafts: 0.12, haze: 1.6, cloudShadow: 0, exposure: 1.08, saturation: 0.86, contrast: 0.98, temperature: -0.06, vignette: 0.36,
+      sunDisc: 0.015, sunGlow: 0.35, sunLight: 0.34, ambient: 1.15, shadowSoft: 0.16, fogMul: 1.25, fogFalloff: 0.012, fogSky: 0.8,
+      shafts: 0.12, haze: 1.6, cloudShadow: 0, exposure: 1.08, saturation: 0.95, contrast: 1.1, temperature: -0.06, vignette: 0.36,
     },
     { flatZenith: [0.36, 0.4, 0.45], flatHorizon: [0.58, 0.61, 0.64], cloudLit: [0.62, 0.65, 0.69], cloudShade: [0.3, 0.33, 0.38], lightTint: [0.9, 0.95, 1.0], gamma: [0.99, 1.0, 1.02] },
   ),
   storm: mk(
     {
       flat: 0.96, cloudCover: 0.86, cloudDensity: 1.0, cloudSoft: 0.16, cloudScale: 0.72, cloudSpeed: 3.2, cirrus: 0, stars: 0, milkyWay: 0,
-      lightning: 1, sunDisc: 0.25, sunGlow: 1.3, sunLight: 0.95, ambient: 0.85, shadowSoft: 0.05, fogMul: 2.3, fogFalloff: 0.014, fogSky: 0.85,
-      shafts: 1.25, haze: 1.9, cloudShadow: 0.88, cloudShadowCover: 0.47, exposure: 1.18, bloom: 1.15,
+      lightning: 1, sunDisc: 0.25, sunGlow: 0.7, sunLight: 1.0, ambient: 1.2, shadowSoft: 0.05, fogMul: 1.2, fogFalloff: 0.014, fogSky: 0.85,
+      shafts: 0.8, haze: 0.9, cloudShadow: 0.72, cloudShadowCover: 0.53, exposure: 1.2, bloom: 1.15,
       saturation: 0.82, contrast: 1.12, temperature: -0.16, tint: 0.03, vignette: 0.46,
     },
     {
-      flatZenith: [0.07, 0.085, 0.11], flatHorizon: [0.2, 0.25, 0.3], cloudLit: [0.5, 0.56, 0.62], cloudShade: [0.05, 0.062, 0.085],
-      lightTint: [1.0, 0.97, 0.9], fogTint: [0.82, 0.93, 1.0], lift: [0.0, 0.004, 0.012], gamma: [0.97, 1.0, 1.04], gain: [0.98, 1.0, 1.03],
+      flatZenith: [0.07, 0.085, 0.11], flatHorizon: [0.14, 0.18, 0.225], cloudLit: [0.3, 0.35, 0.41], cloudShade: [0.12, 0.15, 0.2],
+      lightTint: [1.0, 1.03, 1.08], fogTint: [0.82, 0.93, 1.0], lift: [0.0, 0.004, 0.012], gamma: [0.97, 1.0, 1.04], gain: [0.98, 1.0, 1.03],
     },
   ),
   aurora: mk(
     {
       elevLock: 0.92, elevTarget: -32, cloudCover: 0.14, cloudDensity: 0.6, cirrus: 0.25, stars: 1.25, milkyWay: 0.9, aurora: 1,
-      ambient: 1.5, fogMul: 0.9, fogSky: 0.75, shafts: 0.35, haze: 0.8, cloudShadow: 0.15,
-      exposure: 1.1, nightBoost: 1.35, bloom: 1.3, saturation: 1.12, contrast: 1.06, temperature: -0.1, tint: -0.06, vignette: 0.4,
+      ambient: 1.3, fogMul: 0.8, fogSky: 0.75, shafts: 0.35, haze: 0.8, cloudShadow: 0.15,
+      exposure: 1.1, nightBoost: 1.35, bloom: 1.3, saturation: 0.98, contrast: 1.08, temperature: -0.06, tint: 0.0, vignette: 0.4,
     },
-    { tintZenith: [0.75, 1.05, 1.15], tintHorizon: [0.7, 1.25, 1.1], fogTint: [0.8, 1.12, 1.05], lift: [0.0, 0.006, 0.01], gain: [0.97, 1.02, 1.03] },
+    { tintZenith: [0.9, 0.98, 1.15], tintHorizon: [0.8, 1.12, 1.1], fogTint: [0.85, 1.06, 1.05], lift: [0.0, 0.006, 0.01], gain: [0.97, 1.02, 1.03] },
   ),
   ashfall: mk(
     {
       flat: 0.93, ash: 1, cloudCover: 0.78, cloudDensity: 1.0, cloudSoft: 0.3, cloudScale: 0.62, cloudSpeed: 0.7, cirrus: 0, stars: 0, milkyWay: 0,
-      sunDisc: 0.5, sunGlow: 1.7, sunLight: 0.7, ambient: 1.0, shadowSoft: 0.07, fogMul: 2.5, fogFalloff: 0.012, fogSky: 0.9,
-      shafts: 1.05, haze: 2.4, cloudShadow: 0.6, cloudShadowCover: 0.52, exposure: 1.12, bloom: 1.25,
-      saturation: 0.94, contrast: 1.1, temperature: 0.2, tint: 0.04, vignette: 0.45,
+      sunDisc: 0.5, sunGlow: 1.1, sunLight: 1.0, ambient: 0.95, shadowSoft: 0.07, fogMul: 1.2, fogFalloff: 0.012, fogSky: 0.9,
+      shafts: 0.75, haze: 1.2, cloudShadow: 0.5, cloudShadowCover: 0.58, exposure: 1.12, bloom: 1.25,
+      saturation: 0.9, contrast: 1.14, temperature: 0.07, tint: 0.04, vignette: 0.45,
     },
     {
-      flatZenith: [0.13, 0.085, 0.06], flatHorizon: [0.82, 0.34, 0.1], cloudLit: [0.62, 0.3, 0.14], cloudShade: [0.06, 0.04, 0.035],
-      lightTint: [1.0, 0.55, 0.28], fogTint: [1.1, 0.8, 0.6], lift: [0.012, 0.004, 0.0], gamma: [1.03, 1.0, 0.96], gain: [1.05, 0.98, 0.9],
+      flatZenith: [0.1, 0.08, 0.08], flatHorizon: [0.36, 0.14, 0.055], cloudLit: [0.5, 0.26, 0.15], cloudShade: [0.12, 0.08, 0.075],
+      lightTint: [1.0, 0.7, 0.48], fogTint: [1.0, 0.82, 0.68], lift: [0.012, 0.004, 0.0], gamma: [1.03, 1.0, 0.96], gain: [1.05, 0.98, 0.9],
     },
   ),
   dusk: mk(
     {
-      elevLock: 0.9, elevTarget: 5.5, cloudCover: 0.46, cloudDensity: 0.85, cloudSoft: 0.24, cirrus: 0.9, stars: 0.5, milkyWay: 0.2,
-      sunGlow: 1.5, sunLight: 1.1, ambient: 1.2, shadowSoft: 0.04, fogMul: 1.5, fogSky: 0.85, shafts: 1.0, haze: 1.5,
-      cloudShadow: 0.3, exposure: 1.25, bloom: 1.2, saturation: 1.12, contrast: 1.06, temperature: 0.08, tint: 0.03, vignette: 0.42,
+      elevLock: 0.9, elevTarget: 5.5, cloudCover: 0.46, cloudDensity: 0.85, cloudSoft: 0.24, cirrus: 0.6, stars: 0.5, milkyWay: 0.2,
+      sunGlow: 1.05, sunLight: 1.9, ambient: 0.75, shadowSoft: 0.04, fogMul: 0.95, fogSky: 0.75, shafts: 0.65, haze: 1.1,
+      cloudShadow: 0.3, exposure: 1.25, bloom: 1.2, saturation: 0.98, contrast: 1.14, temperature: 0.0, tint: 0.0, vignette: 0.42,
     },
     {
-      tintZenith: [0.95, 0.9, 1.2], tintHorizon: [1.1, 0.95, 0.95], cloudLit: [1.25, 0.72, 0.5], cloudShade: [0.36, 0.26, 0.42],
+      tintZenith: [1.25, 1.15, 1.5], tintHorizon: [0.72, 0.78, 1.1], lightTint: [1.0, 1.12, 1.25], cloudLit: [1.0, 0.5, 0.36], cloudShade: [0.3, 0.22, 0.4],
       lift: [0.006, 0.0, 0.016], gamma: [1.02, 0.99, 0.98], gain: [1.06, 0.99, 0.93],
     },
   ),
@@ -355,7 +355,7 @@ export function resolveAtmosphere(inp: AtmoInput, out: AtmoFrame): AtmoFrame {
   ramp(SUN_COLOR, elev, out.sunColor);
   mix3(out.sunColor, out.sunColor, [1, 0.97, 0.93], 1 - atm);
   if (sunUp) {
-    dirFrom(inp.sunAzimuthDeg, Math.max(elev, 7), out.keyDir);
+    dirFrom(inp.sunAzimuthDeg, Math.max(elev, 14), out.keyDir); // low suns still rake across the deck instead of missing it
     const day = Math.pow(clamp01((elev + 3.5) / 25), 0.6);
     out.keyIntensity = lerp(5.2 * day, elev > 0 ? 5.6 : 5.6 * day, 1 - atm) * n.sunLight;
     mul(set(out.keyColor, out.sunColor), c.lightTint);

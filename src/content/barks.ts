@@ -1,0 +1,108 @@
+/**
+ * Offline fallback lines ("barks"). Written as "[cue] text"; parsed once at load.
+ *
+ *   pickBark('waveClear', 'rook', rng)      → { speaker: 'rook', text, cue? } or null if ROOK has no pool there
+ *   pickBark('waveClear', null, rng)        → any speaker who has something to say
+ *   pickBark('enemySeen.brood', null, rng)  → VESTA
+ *
+ * Every line is self-contained: no placeholders, no contractions (the TTS reads them more evenly and
+ * it is the house style), short enough for one breath or two.
+ */
+import type { DialogueLine, EnemyKind, TowerKind } from '../core/types';
+import { ENEMY_KINDS, TOWER_KINDS } from '../core/types';
+import { ATLAS_BARKS } from './barks/atlas';
+import { CANTOR_BARKS } from './barks/cantor';
+import { ENEMY_SEEN } from './barks/enemies';
+import { ROOK_BARKS } from './barks/rook';
+import { SITUATIONS, type BarkPools, type BarkSituation, type BarkSpeaker, type BaseSituation } from './barks/situations';
+import { TOWER_BUILT } from './barks/towers';
+import { VESTA_BARKS } from './barks/vesta';
+
+export { SITUATIONS };
+export type { BarkSituation, BarkSpeaker, BaseSituation };
+
+export const BARK_SPEAKERS: readonly BarkSpeaker[] = ['vesta', 'rook', 'atlas', 'cantor'];
+
+/** Anything with a next() in [0, 1): core's Rng, or { next: Math.random }. */
+export interface RandomSource { next(): number }
+
+export interface BarkLine extends DialogueLine { speaker: BarkSpeaker }
+
+type Pools = Partial<Record<BarkSpeaker, readonly BarkLine[]>>;
+
+const CUE = /^\[([a-z]+)\]\s+/;
+
+function parse(speaker: BarkSpeaker, raw: string): BarkLine {
+  const m = CUE.exec(raw);
+  return m ? { speaker, text: raw.slice(m[0].length), cue: m[1] } : { speaker, text: raw };
+}
+
+function build(): Record<BarkSituation, Pools> {
+  const out: Partial<Record<BarkSituation, Pools>> = {};
+  const bySpeaker: Record<BarkSpeaker, BarkPools> = {
+    vesta: VESTA_BARKS, rook: ROOK_BARKS, atlas: ATLAS_BARKS, cantor: CANTOR_BARKS,
+  };
+  for (const situation of Object.keys(SITUATIONS) as BaseSituation[]) {
+    const pools: Pools = {};
+    for (const speaker of BARK_SPEAKERS) {
+      const lines = bySpeaker[speaker][situation];
+      if (lines) pools[speaker] = lines.map((l) => parse(speaker, l));
+    }
+    out[situation] = pools;
+  }
+  for (const k of ENEMY_KINDS) out[enemySeen(k)] = { vesta: ENEMY_SEEN[k].map((l) => parse('vesta', l)) };
+  for (const k of TOWER_KINDS) out[towerBuilt(k)] = { rook: TOWER_BUILT[k].map((l) => parse('rook', l)) };
+  return out as Record<BarkSituation, Pools>;
+}
+
+export const enemySeen = (kind: EnemyKind): BarkSituation => `enemySeen.${kind}`;
+export const towerBuilt = (kind: TowerKind): BarkSituation => `towerBuilt.${kind}`;
+
+/** situation → speaker → lines. */
+export const BARKS: Readonly<Record<BarkSituation, Pools>> = build();
+
+/** Speakers with a pool for this situation, in BARK_SPEAKERS order. */
+export function speakersFor(situation: BarkSituation): BarkSpeaker[] {
+  return BARK_SPEAKERS.filter((s) => (BARKS[situation][s]?.length ?? 0) > 0);
+}
+
+/** Remembers what was said. Make one per mission, or use the shared pickBark(). */
+export class BarkPicker {
+  private readonly recent = new Map<string, number[]>();
+
+  /**
+   * A line, or null when that speaker has nothing for the situation. Never repeats any of the last
+   * floor(n / 2) lines of the same pool. `exclude` drops speakers when `speaker` is null, e.g.
+   * ['cantor'] before CANTOR_SPEAKS_FROM_INDEX.
+   */
+  pick(
+    situation: BarkSituation, speaker: BarkSpeaker | null, rng: RandomSource, exclude: readonly BarkSpeaker[] = [],
+  ): BarkLine | null {
+    const who = speaker ?? choose(speakersFor(situation).filter((s) => !exclude.includes(s)), rng);
+    const pool = who && BARKS[situation][who];
+    if (!pool?.length) return null;
+    const key = `${situation}:${who}`;
+    const recent = this.recent.get(key) ?? [];
+    const fresh = pool.map((_, i) => i).filter((i) => !recent.includes(i));
+    const index = choose(fresh, rng) ?? 0;
+    this.recent.set(key, [...recent, index].slice(-Math.floor(pool.length / 2)));
+    return pool[index];
+  }
+
+  reset(): void {
+    this.recent.clear();
+  }
+}
+
+function choose<T>(items: readonly T[], rng: RandomSource): T | undefined {
+  return items[Math.min(items.length - 1, Math.floor(rng.next() * items.length))];
+}
+
+const shared = new BarkPicker();
+
+/** pick() on a picker shared by the whole app. */
+export function pickBark(
+  situation: BarkSituation, speaker: BarkSpeaker | null, rng: RandomSource, exclude?: readonly BarkSpeaker[],
+): BarkLine | null {
+  return shared.pick(situation, speaker, rng, exclude);
+}

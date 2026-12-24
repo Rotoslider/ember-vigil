@@ -61,7 +61,8 @@ function series(nodes: AudioNode[]): [AudioNode, AudioNode] {
 export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: VoiceOutputs): { input: AudioNode; stop(): void } {
   const stops: (() => void)[] = [];
   let first: AudioNode, last: AudioNode;
-  let room = 0, cathedral = 0, level = 1;
+  // levels are matched on real TTS output: every speaker lands at −16…−18 dBFS loudness (offline.ts renderVoiceOffline)
+  let room = 0, cathedral = 0, level = 1.75;
   switch (speaker) {
     case 'vesta':
       [first, last] = series([
@@ -76,7 +77,7 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
         shaper(ctx, drive(3)), biquad(ctx, 'peaking', 1800, 1, 3), comp(ctx, -20, 3.5),
       ]);
       room = 0.07;
-      level = 0.9;
+      level = 1.5;
       break;
     case 'atlas': {
       const [a, b] = series([biquad(ctx, 'highpass', 90), biquad(ctx, 'highshelf', 7000, 0.7, 3), shaper(ctx, drive(1.2))]);
@@ -105,7 +106,7 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
         biquad(ctx, 'peaking', 2600, 3, 3), biquad(ctx, 'highshelf', 6000, 0.7, -3), comp(ctx, -22, 4),
       ]);
       cathedral = 0.4;
-      level = 0.85;
+      level = 2.3;
       break;
     default: {
       // 'system': narrow-band public-address voice with a touch of quantisation
@@ -115,7 +116,7 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
         biquad(ctx, 'lowpass', 5000), comp(ctx, -18, 3),
       ]);
       room = 0.12;
-      level = 0.8;
+      level = 1.5;
     }
   }
   const post = gain(ctx, level);

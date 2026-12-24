@@ -39,7 +39,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     id: 'glacier',
     name: 'Glacier Line',
     blurb: 'An ice shelf split by blue crevasses around a frozen lake, under glacier walls and nunataks.',
-    env: { sky: 'aurora', timeOfDay: 19.4, sunAzimuthDeg: 235, fogDensity: 0.0024, fogColor: '#9fb4c8', exposure: 1, weather: 'snow', weatherIntensity: 0.45, windDir: { x: -0.7, z: 0.7 }, windStrength: 0.6 },
+    env: { sky: 'clear', timeOfDay: 17.2, sunAzimuthDeg: 235, fogDensity: 0.0024, fogColor: '#a9b4c8', exposure: 0.92, weather: 'snow', weatherIntensity: 0.45, windDir: { x: -0.7, z: 0.7 }, windStrength: 0.6 },
     palette: { rock: '#4b5561', rockAlt: '#2f3842', soil: '#a9bccf', cover: '#eef3f8', coverAlt: '#cfdfee', accent: '#3f9fd8', glow: '#7fe9ff', liquidShallow: '#bfe4f2', liquidDeep: '#0b3550', mist: '#e3eef8' },
     water: 'ice', liquidDrop: 6.6, basinDepth: 5.8,
     props: [
@@ -50,7 +50,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
       ...SHARED_PROPS,
     ],
     cover: [
-      { kind: 'drift', count: 7000, radius: 170, color: '#dfe8f2', colorTip: '#ffffff', height: [0.25, 0.9], maxSlope: 0.3, cluster: 0.6 },
+      { kind: 'drift', count: 3000, radius: 170, color: '#b9cbe0', colorTip: '#dbe7f4', height: [0.25, 0.9], maxSlope: 0.3, cluster: 0.6 },
       { kind: 'shard', count: 12000, radius: 160, color: '#5fb0dc', colorTip: '#d8f2ff', height: [0.2, 0.9], maxSlope: 0.6, cluster: 0.85, glow: 0.25 },
       { kind: 'pebble', count: 6000, radius: 150, color: '#3f4852', colorTip: '#66727e', height: [0.12, 0.5], maxSlope: 0.8, cluster: 0.8 },
       { kind: 'tuft', count: 14000, radius: 150, color: '#7c8088', colorTip: '#e9f1f8', height: [0.25, 0.55], maxSlope: 0.3, cluster: 0.9 },
@@ -61,8 +61,8 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     id: 'dunes',
     name: 'Dune Sea',
     blurb: 'A canyon shelf of banded sandstone opening onto a sea of wind-cut dunes.',
-    env: { sky: 'dusk', timeOfDay: 17.9, sunAzimuthDeg: 250, fogDensity: 0.0022, fogColor: '#c9a27a', exposure: 1, weather: 'dust', weatherIntensity: 0.35, windDir: { x: 0.9, z: 0.4 }, windStrength: 0.5 },
-    palette: { rock: '#a4623b', rockAlt: '#d7a573', soil: '#b68352', cover: '#d6ac74', coverAlt: '#e7c896', accent: '#63301f', glow: '#ffb35a', liquidShallow: '#d6ac74', liquidDeep: '#8a5a34', mist: '#e6c79d' },
+    env: { sky: 'dusk', timeOfDay: 17.9, sunAzimuthDeg: 250, fogDensity: 0.0013, fogColor: '#c9a27a', exposure: 1.08, weather: 'dust', weatherIntensity: 0.35, windDir: { x: 0.9, z: 0.4 }, windStrength: 0.5 },
+    palette: { rock: '#a4623b', rockAlt: '#d7a573', soil: '#b68352', cover: '#d9a55a', coverAlt: '#ecc684', accent: '#63301f', glow: '#ffb35a', liquidShallow: '#d6ac74', liquidDeep: '#8a5a34', mist: '#e6c79d' },
     water: 'none', liquidDrop: 8.4, basinDepth: 6.4,
     props: [
       { id: 'mesa', glb: ['prop_dunes_mesa_rock', 'prop_dunes_mesa', 'prop_dunes_rock'], fallback: 'mesarock', variants: 3, count: 300, scale: [0.5, 2.8], range: [1, 520], maxSlope: 0.6, cluster: 0.7, sink: 0.2, align: 0.15 },
@@ -73,7 +73,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     ],
     cover: [
       { kind: 'tuft', count: 42000, radius: 170, color: '#7a6a3a', colorTip: '#d8c486', height: [0.3, 0.8], maxSlope: 0.3, cluster: 0.9 },
-      { kind: 'pebble', count: 20000, radius: 160, color: '#9a6a48', colorTip: '#c99a6e', height: [0.1, 0.55], maxSlope: 0.85, cluster: 0.8 },
+      { kind: 'pebble', count: 9000, radius: 160, color: '#9a6a48', colorTip: '#c99a6e', height: [0.1, 0.55], maxSlope: 0.85, cluster: 0.8 },
       { kind: 'shard', count: 5000, radius: 150, color: '#8c5232', colorTip: '#d9a877', height: [0.2, 0.7], maxSlope: 0.7, cluster: 0.9 },
     ],
     life: { motes: 'sand', moteColor: '#f1d3a0', moteCount: 3000, fogBanks: 0.55, fogColor: '#e8c9a0', devils: 4, lightning: 0.3, lightningColor: '#ffd9a8' },
@@ -82,9 +82,9 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     id: 'caldera',
     name: 'Caldera Forge',
     blurb: 'Black basalt plates over rivers of living lava inside a broken caldera rim.',
-    env: { sky: 'ashfall', timeOfDay: 13, sunAzimuthDeg: 140, fogDensity: 0.0034, fogColor: '#4a2a22', exposure: 1, weather: 'embers', weatherIntensity: 0.6, windDir: { x: 0.5, z: -0.85 }, windStrength: 0.3 },
+    env: { sky: 'ashfall', timeOfDay: 17.1, sunAzimuthDeg: 140, fogDensity: 0.0006, fogColor: '#3a1c16', exposure: 1.1, weather: 'embers', weatherIntensity: 0.6, windDir: { x: 0.5, z: -0.85 }, windStrength: 0.3 },
     palette: { rock: '#1d1c1f', rockAlt: '#2e2a29', soil: '#39302c', cover: '#4b4644', coverAlt: '#2b2726', accent: '#6e2713', glow: '#ff5a10', liquidShallow: '#ff9a2a', liquidDeep: '#c41e00', mist: '#6a4034' },
-    water: 'lava', liquidDrop: 7.0, basinDepth: 6.2,
+    water: 'lava', liquidDrop: 7.9, basinDepth: 6.2,
     props: [
       { id: 'columns', glb: ['prop_caldera_basalt_column_cluster', 'prop_caldera_basalt_columns', 'prop_caldera_basalt_column', 'prop_caldera_columns'], fallback: 'basalt', variants: 3, count: 520, scale: [0.5, 2.4], range: [1, 480], maxSlope: 0.6, cluster: 0.8, sink: 0.18, align: 0.1 },
       { id: 'vent', glb: ['prop_caldera_lava_vent', 'prop_caldera_vent'], fallback: 'lavavent', variants: 1, count: 30, scale: [0.8, 1.9], range: [8, 280], maxSlope: 0.25, cluster: 0.4, sink: 0.06, shore: 'avoid' },
@@ -103,7 +103,7 @@ export const BIOME_PRESETS: Record<BiomeId, BiomePreset> = {
     id: 'orbital',
     name: 'Orbital Hearth',
     blurb: 'A station keel hung over a planet limb, flanked by solar wings and a slow drift of asteroids.',
-    env: { sky: 'space', timeOfDay: 12, sunAzimuthDeg: 60, fogDensity: 0.0004, fogColor: '#05070c', exposure: 1, weather: 'none', weatherIntensity: 0, windDir: { x: 1, z: 0 }, windStrength: 0 },
+    env: { sky: 'space', timeOfDay: 16.3, sunAzimuthDeg: 322, fogDensity: 0.0004, fogColor: '#05070c', exposure: 1.05, weather: 'none', weatherIntensity: 0, windDir: { x: 1, z: 0 }, windStrength: 0 },
     palette: { rock: '#5d5852', rockAlt: '#383532', soil: '#4a4744', cover: '#77726c', coverAlt: '#2c2a29', accent: '#b8793a', glow: '#7fe9ff', liquidShallow: '#3f8fd0', liquidDeep: '#061a3a', mist: '#6fa8ff' },
     water: 'none', liquidDrop: 0, basinDepth: 9,
     props: [

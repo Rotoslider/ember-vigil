@@ -102,7 +102,7 @@ function addExit(L: MacroLayout, c: BuildCtx, minBack = 2, allowed?: (n: number)
 }
 
 /** Make sure the layout has the requested number of entrances and exits. */
-function finishPortals(L: MacroLayout, c: BuildCtx): boolean {
+export function finishPortals(L: MacroLayout, c: BuildCtx): boolean {
   for (let guard = 0; countEntrances(L) < c.entrances && guard < 4; guard++) if (!addEntrance(L, c)) return false;
   for (let guard = 0; countExits(L) < c.exits && guard < 4; guard++) if (!addExit(L, c)) return false;
   return countEntrances(L) >= c.entrances && countExits(L) >= c.exits && L.hearth >= 0;
@@ -510,11 +510,13 @@ const islands: Builder = (c) => {
     if (entry === exitNode) path = [entry];
     else path = bfsPath(L, entry, (n) => n === exitNode, (n) => L.occ[n] === FREE && inBlock(blk)(n), rng);
     if (!path) return null;
-    stretchPath(L, path, last ? perBlock + 2 : perBlock, rng, inBlock(blk), 0.3);
+    // lattice nodes the carriers' run out needs so that a stolen Ember can still be won back
+    const outNodes = nu >= 9 ? 4 : 3;
+    stretchPath(L, path, last ? perBlock + outNodes : perBlock, rng, inBlock(blk), 0.3);
     L.addWalk(path);
     if (last) {
       if (path.length >= 3) {
-        L.hearth = path[clamp(Math.round((path.length - 1) * 0.55), 1, path.length - 2)];
+        L.hearth = path[clamp(Math.min(Math.round((path.length - 1) * 0.55), path.length - 1 - outNodes), 1, path.length - 2)];
         if (!extendToRim(L, exitNode, 'exit', rng)) return null;
       } else {
         L.hearth = path[path.length - 1];

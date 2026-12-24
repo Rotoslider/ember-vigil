@@ -201,6 +201,7 @@ void main() {
 	float k = evG[ 1 ].w;
 	float base = evG[ 2 ].w;
 	int cascades = int( evG[ 7 ].x );
+	float upThin = mix( 1.0, 0.35, smoothstep( 0.02, 0.35, ray.y / rayLen ) ); // keep the cloud deck readable
 	float dz = viewZ / float( uSteps );
 	vec2 fc = gl_FragCoord.xy;
 	float jit = fract( evIGN( fc ) + 0.5 * evHash12( floor( fc * 0.5 ) ) );
@@ -209,7 +210,7 @@ void main() {
 	for ( int i = 0; i < uSteps; i ++ ) {
 		float z = ( float( i ) + jit ) * dz;
 		vec3 wp = cam + ray * z;
-		float dens = uDensity * exp( clamp( - k * ( wp.y - base ), -8.0, 3.0 ) );
+		float dens = uDensity * upThin * exp( clamp( - k * ( wp.y - base ), -8.0, 3.0 ) );
 		float sh = 1.0;
 		if ( cascades > 0 ) {
 			if ( z < evG[ 8 ].y || cascades == 1 ) sh = shadowTap( tShadow0, uShadowMat[ 0 ], wp );
@@ -222,7 +223,7 @@ void main() {
 		acc += T * dens * sh * stepLen;
 		T *= exp( - dens * stepLen * 0.6 );
 	}
-	outColor = vec4( acc, T, 0.0, 1.0 );
+	outColor = vec4( acc, T, viewZ, 1.0 );
 }
 `;
 
@@ -374,10 +375,34 @@ uniform vec3 uGain;
 uniform float uPowerLoss;
 uniform int uTonemap;       // 0 AgX, 1 ACES
 uniform int uDebug;
+uniform sampler2D tDepth;
+uniform float uVolMaxDist;
 ${GLSL_EVG_DECL}
+${DEPTH_FNS}
 
 const vec3 LUMA = vec3( 0.2126, 0.7152, 0.0722 );
 
+/** Depth-aware upsample of the half-res shaft buffer (r = in-scatter, g = transmittance, b = view depth). */
+vec2 volAt( vec2 uv ) {
+	vec2 sz = vec2( textureSize( tVol, 0 ) );
+	float d = textureLod( tDepth, uv, 0.0 ).r;
+	float z0 = d >= 0.99999 ? uVolMaxDist : min( evViewZ( d ), uVolMaxDist );
+	vec2 p = uv * sz - 0.5;
+	vec2 f = fract( p );
+	ivec2 ip = ivec2( floor( p ) );
+	ivec2 mx = ivec2( sz ) - 1;
+	vec2 acc = vec2( 0.0 );
+	float ws = 0.0;
+	for ( int i = 0; i < 4; i ++ ) {
+		ivec2 o = ivec2( i & 1, i >> 1 );
+		vec3 v = texelFetch( tVol, clamp( ip + o, ivec2( 0 ), mx ), 0 ).rgb;
+		vec2 b = mix( 1.0 - f, f, vec2( o ) );
+		float w = ( b.x * b.y + 0.02 ) / ( 1e-3 + abs( v.b - z0 ) / ( 0.05 * z0 + 0.05 ) );
+		acc += v.rg * w;
+		ws += w;
+	}
+	return acc / ws;
+}
 vec3 sceneAt( vec2 uv ) {
 	vec3 s = texture( tScene, uv ).rgb;
 	#ifdef USE_DOF
@@ -448,14 +473,16 @@ void main() {
 
 	// volumetric light shafts
 	#ifdef USE_VOL
-	{
+	if ( dot( uShaft.rgb, vec3( 1.0 ) ) > 0.0 ) {
 		vec2 ndc = uv * 2.0 - 1.0;
 		vec3 ray = normalize( evG[ 6 ].xyz + ndc.x * evG[ 4 ].xyz + ndc.y * evG[ 5 ].xyz );
 		float mu = dot( ray, evG[ 2 ].xyz );
 		float g = uShaft.a;
 		float hg = ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * mu, 1.5 );
-		float phase = 0.55 + 0.45 * hg;
-		col += uShaft.rgb * phase * texture( tVol, uv ).r;
+		float phase = 0.12 + 0.5 * min( hg, 2.2 );
+		vec2 vol = volAt( uv );
+		col *= mix( 1.0, vol.g, 0.55 ); // the medium also dims what is behind it, so shafts add contrast, not a wash
+		col += uShaft.rgb * phase * vol.r;
 	}
 	#endif
 

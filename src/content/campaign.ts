@@ -18,6 +18,10 @@ import type { MissionDraft, MissionScript } from './types';
 /** Available from the first mission. */
 export const STARTING_TOWERS: readonly TowerKind[] = ['sentry', 'scorch'];
 export const STARTING_ABILITIES: readonly AbilityKind[] = [];
+/** Profile.codex of a new player. Everything else arrives through MissionDef.unlocks.codex. */
+export const STARTING_CODEX: readonly string[] = [
+  'tower.sentry', 'tower.scorch', 'lore.the_vigil', 'lore.the_warden', 'lore.the_chorus',
+];
 /** Bosses are only legal in missions that name them. */
 export const BOSS_KINDS: readonly EnemyKind[] = ['cantor', 'seraph'];
 
@@ -102,8 +106,8 @@ export const CAMPAIGN_META: Pick<CampaignDef, 'id' | 'name' | 'blurb' | 'origin'
  */
 export const CANTOR_SPEAKS_FROM_INDEX = 3;
 
-/** Combine a script with its authored map and waves into the contract type. */
+/** Combine a script with its authored map and waves into the contract type. The script's env wins over the map's. */
 export function missionFromScript(script: MissionScript, map: MapDef, waves: WavePlan[]): MissionDef {
-  const { mapBrief: _map, waveBrief: _waves, ...rest } = script;
-  return { ...rest, map, waves };
+  const { mapBrief: _map, waveBrief: _waves, env, ...rest } = script;
+  return { ...rest, map: { ...map, env: { ...map.env, ...env } }, waves };
 }

@@ -8,7 +8,7 @@
  *   grid=1                 show the build grid;  hover=cx,cz[,0|1]  highlight a cell (ok flag)
  *   towers=N               seat N stand-in towers on seeded buildable cells
  *   view=game|top|low|hearth|gate|field   camera preset;  yaw= pitch= dist= tx= tz= override
- *   night=1                dev-only dark lighting to judge the lamps
+ *   night=1                night sky preset, to judge the lamps
  *   proc=1                 ignore GLBs, procedural kit only
  *   hud=1                  stats overlay
  * Keys: G grid · [ ] power · click = seat/remove tower · H hud
@@ -100,15 +100,7 @@ const biome = (P.get('biome') ?? 'verdant') as BiomeId;
 const map = P.get('map') === 'big' ? bigMap() : P.get('map') && P.get('map') !== 'sample' ? SAMPLE_MAP_A : sampleMapForBiome(biome);
 const night = P.get('night') === '1';
 
-h.engine.setEnvironment({ ...map.env });
-if (night) {
-  // dev-only: knock the daylight down so lamp pools and emissives can be judged
-  h.engine.sun.intensity = 0.12;
-  h.engine.sun.color.set(0x8fa8ff);
-  h.engine.scene.traverse((o) => { if ((o as THREE.HemisphereLight).isHemisphereLight) (o as THREE.HemisphereLight).intensity = 0.1; });
-  h.engine.scene.fog = new THREE.FogExp2(0x05070c, 0.004);
-  h.engine.scene.background = new THREE.Color(0x05070c);
-}
+h.engine.setEnvironment(night ? { ...map.env, sky: 'night', timeOfDay: 23, fogDensity: 0.003 } : { ...map.env });
 if (!h.engine.scene.environment) devEnvironment(h.engine.renderer, h.engine.scene, h.engine.sun.position, night);
 
 // stand-in terrain far below the deck (the terrain module replaces this)

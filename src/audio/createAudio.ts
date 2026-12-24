@@ -5,6 +5,7 @@ import { SoundBank } from './bank';
 import { type Mixer, createMixer } from './mixer';
 import { MusicEngine, type MusicInfo } from './music/engine';
 import { SfxPlayer } from './player';
+import { SFX_DEFS } from './sfx/index';
 import { VoiceManager } from './voicefx';
 
 export interface AudioDebugInfo {
@@ -114,7 +115,7 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
       music.setSpeed(speed > 0 ? speed : 1);
     },
     async whenReady(ids) {
-      const list = ids ?? Object.keys((await import('./sfx/index')).SFX_DEFS);
+      const list = ids ?? Object.keys(SFX_DEFS);
       await Promise.all(list.map((id) => bank.whenReady(id)));
     },
     stopAllSfx(fadeSec) {

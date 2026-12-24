@@ -67,24 +67,24 @@ void main(){
     float n3 = texture2D(uNoise, vec2(u*0.035 - uTime*scroll*0.6, v*0.5 + seed*1.7)).a;
     float cw = style > 3.5 ? 0.16 : 0.095; float gw = style > 3.5 ? 0.5 : 0.36;
     float pulse = 0.88 + 0.12*sin(uTime*37.0 + seed*9.0);
-    float core = exp(-v*v/(cw*cw))*pulse;
+    float core = exp(-v*v/(cw*cw))*pulse*(style > 3.5 ? 0.45 + 0.75*n1 : 1.0);
     float glow = exp(-v*v/(gw*gw));
     float halo = exp(-v*v*3.2)*0.22;
     float fil = smoothstep(0.52, 0.95, n1*0.55 + n2*0.65)*exp(-v*v*10.0);
     float body = glow*(0.55 + 0.9*n1) + fil*1.6 + halo;
     if (style > 0.5 && style < 1.5){            // tow: travelling pulses along a thin tether
       float dash = smoothstep(0.35, 0.9, sin(u*2.2 - uTime*14.0)*0.5 + 0.5);
-      body = glow*(0.35 + 1.3*dash) + halo*0.6; core *= 0.45 + 0.75*dash;
+      body = glow*(0.5 + 0.9*dash) + halo*0.6; core *= 0.3 + 0.5*dash;
     } else if (style > 1.5 && style < 2.5){     // heal: soft braided strands
       float s1 = exp(-pow((v - sin(u*1.7 - uTime*4.0)*0.3)/0.14, 2.0));
       float s2 = exp(-pow((v + sin(u*1.7 - uTime*4.0)*0.3)/0.14, 2.0));
-      body = (s1 + s2)*0.9 + glow*0.35 + halo; core = (s1 + s2)*0.35*step(0.6, n1 + 0.35);
+      body = (s1 + s2)*0.42 + glow*0.1 + halo*0.5; core = (pow(s1, 6.0) + pow(s2, 6.0))*0.1;
     } else if (style > 2.5 && style < 3.5){     // shield link: faint beaded line
       float bead = smoothstep(0.7, 1.0, sin(u*5.0 - uTime*3.0)*0.5 + 0.5);
       body = glow*(0.3 + bead) + halo*0.4; core *= 0.25 + bead*0.6;
     } else if (style > 3.5){                    // orbital pillar: streaming plasma
       float streaks = smoothstep(0.35, 0.95, n3)*exp(-v*v*5.0);
-      body = glow*(0.7 + 0.8*n1) + streaks*1.3 + fil + exp(-v*v*1.6)*0.3;
+      body = glow*(0.7 + 0.8*n1) + streaks*1.3 + fil + exp(-v*v*3.0)*0.14*smoothstep(1.0, 0.6, abs(v));
     }
     float ends = smoothstep(0.0, 0.25, u)*smoothstep(0.0, 0.25, len - u);
     col = vCol.rgb*body*2.4*I + vec3(1.0, 0.97, 0.94)*core*9.0*I;
@@ -98,7 +98,7 @@ void main(){
     col = vCol.rgb*g*3.0*I + vec3(1.0)*exp(-r*r*60.0)*10.0*I;
     a = clamp(g, 0.0, 1.0)*min(I, 1.0);
   }
-  if (a < 0.003) discard;
+  if (!(a >= 0.003)) discard;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

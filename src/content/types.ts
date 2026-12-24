@@ -5,7 +5,7 @@
  * matching WavePlan.index. "Wave 1" on the HUD is wave 0 here.
  */
 import type {
-  DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, MissionDef, Speaker, TowerKind,
+  DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, EnvSettings, MissionDef, Speaker, TowerKind,
 } from '../core/types';
 
 export interface MapBrief {
@@ -33,6 +33,8 @@ export interface WaveBrief {
 
 /** A campaign mission minus the parts authored later (map, waves). */
 export type MissionScript = Omit<MissionDef, 'map' | 'waves'> & {
+  /** Opening environment. MissionDef has no slot for it: missionFromScript() writes it to `map.env`. */
+  env: EnvSettings;
   mapBrief: MapBrief;
   waveBrief: WaveBrief;
 };

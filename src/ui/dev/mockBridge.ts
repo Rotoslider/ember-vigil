@@ -301,7 +301,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const say: MockBridge['say'] = (speaker, text, kind = 'line') => {
     const h = state.hud.value;
     const entry: CommsEntry = { id: ++seq, speaker, text, kind, time: h.timeSec };
-    const voiced = speaker !== 'system' && kind !== 'system';
+    const voiced = speaker !== 'system' && speaker !== 'warden' && kind !== 'system';
     if (voiced) speakUntil = clock + Math.min(9, 1.2 + text.length * 0.055);
     patchHud({ comms: [...h.comms, entry].slice(-40), speaking: voiced ? speaker : h.speaking });
   };

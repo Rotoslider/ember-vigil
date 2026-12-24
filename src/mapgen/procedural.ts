@@ -76,6 +76,8 @@ export interface GenerateMapOptions {
   params?: Partial<GenParams>;
   /** Overrides on top of the biome mood (ATLAS uses this). */
   env?: Partial<EnvSettings>;
+  /** Pin one of the biome's moods by name (see moodNames). */
+  mood?: string;
   lore?: string;
   description?: string;
   author?: 'procedural' | 'atlas';
@@ -113,6 +115,8 @@ export interface FinishContext {
   airLanes?: number;
   name?: string;
   env?: Partial<EnvSettings>;
+  /** Pin one of the biome's moods by name (see moodNames). */
+  mood?: string;
   lore?: string;
   description?: string;
   author?: 'procedural' | 'atlas';
@@ -166,7 +170,7 @@ export function finishLayout(L: MacroLayout, c: FinishContext, rng: Rng): MapDef
   }
 
   const lanes = c.airLanes ?? (c.size === 'small' ? 1 : c.size === 'medium' ? rng.int(1, 2) : 2);
-  const env = { ...pickEnv(c.biome, rng) };
+  const env = { ...pickEnv(c.biome, rng, c.mood) };
   const mood = env.mood;
   const { mood: _drop, ...envSettings } = env;
   void _drop;
@@ -241,18 +245,21 @@ export function generateMapTraced(opts: GenerateMapOptions): { map: MapDef; trac
   const wanted = opts.archetype && (ARCHETYPES as readonly string[]).includes(opts.archetype) ? opts.archetype : undefined;
   let fallbackOk: { map: MapDef; trace: GenerationTrace } | null = null;
 
-  const MAX = 14;
+  // chosen once per seed, so archetypes that need more tries are not crowded out by the easy ones
+  const chosen: Archetype = wanted ?? weighted(new Rng((seed ^ hashString(`archetype:${biome}:${size}`)) >>> 0), ARCHETYPE_WEIGHT, ARCHETYPES);
+
+  const MAX = 40;
   for (let attempt = 0; attempt < MAX; attempt++) {
     const rng = new Rng((seed ^ Math.imul(attempt + 1, 0x9e3779b1) ^ hashString(`${biome}:${size}`)) >>> 0);
     // late attempts fall back to the most forgiving archetype and the simplest request
-    const desperate = attempt >= 10;
-    const archetype: Archetype = desperate ? 'serpentine' : wanted ?? weighted(rng, ARCHETYPE_WEIGHT, ARCHETYPES);
-    const entrances = (desperate && attempt >= 12 ? 1 : opts.entrances ?? pickEntrances(archetype, size, rng)) as 1 | 2 | 3;
-    const exits = (desperate && attempt >= 12 ? 1 : opts.exits ?? (size !== 'small' && rng.chance(0.2) ? 2 : 1)) as 1 | 2;
+    const desperate = attempt >= 34;
+    const archetype: Archetype = desperate ? 'serpentine' : chosen;
+    const entrances = (attempt >= 37 ? 1 : opts.entrances ?? pickEntrances(archetype, size, rng)) as 1 | 2 | 3;
+    const exits = (attempt >= 37 ? 1 : opts.exits ?? (size !== 'small' && rng.chance(0.2) ? 2 : 1)) as 1 | 2;
     let nx = rng.int(cfg.nx[0], cfg.nx[1]);
     let nz = rng.int(cfg.nz[0], cfg.nz[1]);
     if (archetype === 'islands') { nx = Math.max(nx, cfg.nx[0] + 1); }
-    const transpose = archetype !== 'islands' && rng.chance(archetype === 'serpentine' ? 0.3 : 0.25);
+    const transpose = archetype !== 'islands' && (nz >= 6 || archetype === 'serpentine' || archetype === 'spiral') && rng.chance(archetype === 'serpentine' ? 0.3 : 0.25);
     const meanGap = ((cfg.width - 5) / (nx - 1) + (cfg.height - 5) / (nz - 1)) / 2;
     let openField = params.openField;
     if (openField < 0) openField = archetype === 'open_field' ? rng.range(0.4, 1) : rng.chance(0.4) ? rng.range(0.35, 0.85) : 0;
@@ -286,9 +293,10 @@ export function generateMapTraced(opts: GenerateMapOptions): { map: MapDef; trac
     }
     const issues = qualityIssues(v, size, params.pathLength);
     const result = { map, trace: { attempts: attempt + 1, archetype, repaired, fallback: desperate, issues } };
-    if (!issues.length || attempt >= 7) return result;
+    if (!issues.length || (attempt >= 20 && !fallbackOk)) return result;
     // valid but not pretty: keep it in the back pocket and look for a better sub-seed
     if (!fallbackOk || issues.length < fallbackOk.trace.issues.length) fallbackOk = result;
+    if (attempt >= 20) break;
   }
   if (fallbackOk) return fallbackOk;
   const map = emergencyMap(seed, biome, size, opts.name);

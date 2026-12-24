@@ -275,8 +275,8 @@ export const FRAG_SURFACE_B = /* glsl */ `
   float evmC1 = 1.0 - evmI1.w, evmC2 = 1.0 - evmI2.w;
   float evmFrost = smoothstep(0.25, 0.6, evmB.z);
   float evmFr = pow(1.0 - evmNdV, 2.0);
-  vec3 evmBody = mix(evmTint2, evmAlbedo, clamp(0.3 + evmFrost * 0.7 + evmFr * 0.5 + (1.0 - evmCav) * 0.5, 0.0, 1.0));
-  evmBody += vec3(0.6, 0.85, 1.0) * (evmC1 * 0.16 + evmC2 * 0.09) * (1.0 - evmFrost);
+  vec3 evmBody = mix(evmTint2, evmAlbedo, clamp(0.08 + evmFrost * 0.6 + evmFr * 0.55 + (1.0 - evmCav) * 0.5, 0.0, 1.0));
+  evmBody += vec3(0.6, 0.85, 1.0) * (evmC1 * 0.3 + evmC2 * 0.16) * (1.0 - evmFrost);
   evmAlbedo = mix(evmBody, evmAlbedo, evmDirtM);
   evmEmis += evmEnv(refract(-evmViewDir, evmNv, 0.75), 0.25) * evmTint2 * 1.6 * (1.0 - evmFr) * (1.0 - evmFrost) * evmMisc.y;
   evmThick = 0.6 + 0.4 * evmFrost;
@@ -307,7 +307,7 @@ export const FRAG_SURFACE_B = /* glsl */ `
   vec3 evmCol = mix(evmTint2, emissive, smoothstep(0.18, 0.5, evmPw));
   float evmFlow = 0.86 + 0.14 * sin(dot(evmP, vec3(1.0, 0.0, 1.0)) * 1.4 - evmTime * 2.4);
   evmEmis += evmCol * evmLevel * evmDrop * evmBuzz * evmFlow * (0.75 + 0.25 * evmNdV);
-  evmAlbedo = mix(vec3(0.35), evmAlbedo, evmDirtM);
+  evmAlbedo = mix(vec3(0.05), evmAlbedo, evmDirtM);   // smoked diffuser: reads as dead when unpowered
   evmMetal = 0.0;
 }
 #elif EVM_FEATURE == 12

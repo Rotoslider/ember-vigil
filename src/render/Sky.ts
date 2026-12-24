@@ -64,9 +64,9 @@ export class Sky {
       evG: { value: evGlobals },
       uSunDir: v3(), uMoonDir: v3(), uKeyDir: v3(), uSunColor: v3(), uGlowColor: v3(), uZenith: v3(), uGround: v3(),
       uCloudLit: v3(), uCloudShade: v3(),
-      // a huge world filling most of the lower hemisphere: its limb arcs across the top of an RTS view
-      uPlanetDir: { value: new THREE.Vector3(0.34, -0.9, 0.27).normalize() },
-      uPlanetAng: { value: THREE.MathUtils.degToRad(68) },
+      // a huge world filling most of the lower hemisphere: its limb rises above the horizon behind the platform
+      uPlanetDir: { value: new THREE.Vector3(-0.3, -0.62, -0.42).normalize() },
+      uPlanetAng: { value: THREE.MathUtils.degToRad(63) },
       uSunDisc: { value: 1 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uMilky: { value: 0 }, uAurora: { value: 0 },
       uNebula: { value: 0 }, uPlanet: { value: 0 }, uAsh: { value: 0 }, uSpace: { value: 0 }, uHaze: { value: 1 },
       uLightning: { value: 0 }, uLightningPos: { value: new THREE.Vector2() }, uTime: { value: 0 }, uForEnv: { value: 0 },

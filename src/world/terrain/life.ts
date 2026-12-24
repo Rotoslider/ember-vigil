@@ -205,7 +205,9 @@ export function buildLife(
         const a = rng.range(0, 6.283), r = (fp.radius + 110) * Math.pow(rng.next(), 0.7);
         x = fp.cx + Math.cos(a) * r; z = fp.cz + Math.sin(a) * r;
         const g = Math.max(hf.heightAt(x, z), L);
-        if (mode === 0) {
+        if (mode === 3) {
+          y = fp.deckMin + rng.range(-35, 45);
+        } else if (mode === 0) {
           // fireflies gather over water, in hollows and under the deck
           const near = g < L + 1.2 || fp.occl(x, z) > 0.4;
           if (!near && rng.next() < 0.55) continue;

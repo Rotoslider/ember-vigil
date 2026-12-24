@@ -153,8 +153,16 @@ export function assemblePlatform(grid: PlatformGrid, kit: Kit, slabMaterial: THR
         const banned = new Set<number>([lastBlock]);
         if (cx > 0) banned.add(blockOf[i - 1]);
         if (cz > 0) banned.add(blockOf[i - w]);
-        const options = [0, 1, 2, 3, 4, 5].filter((k) => !banned.has(k));
-        const pick = rng.pick(options);
+        // prefer whichever kinds are rarest nearby, so clusters never look copy-pasted
+        const near = [0, 0, 0, 0, 0, 0];
+        for (let dz = -5; dz <= 0; dz++) for (let dx = -5; dx <= 5; dx++) {
+          if (!grid.inside(cx + dx, cz + dz)) continue;
+          const k = blockOf[(cz + dz) * w + cx + dx];
+          if (k >= 0) near[k]++;
+        }
+        const allowed = [0, 1, 2, 3, 4, 5].filter((k) => !banned.has(k));
+        const fewest = Math.min(...allowed.map((k) => near[k]));
+        const pick = rng.pick(allowed.filter((k) => near[k] === fewest));
         blockOf[i] = pick;
         lastBlock = pick;
         const rot = rng.int(0, 3) * (Math.PI / 2);

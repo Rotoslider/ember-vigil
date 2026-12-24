@@ -586,7 +586,10 @@ const GENERATORS: Record<string, Gen> = {
     b.add(new THREE.CylinderGeometry(0.35, 0.35, 44, 8), { color: frame, gloss: 0.6, m: T(0, 0, 0, Math.PI / 2) });
     for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
       const z = sgn * (4 + k * 5.2);
-      b.add(new THREE.BoxGeometry(15, 0.08, 4.8), { flat: true, gloss: 0.92, m: T(0, 0, z), color: (p) => (Math.abs(((p.x + 7.5) % 2.5) - 1.25) > 1.17 || Math.abs(((Math.abs(p.z) + 0.4) % 1.2) - 0.6) > 0.57 ? frame : (Math.floor(p.x / 2.5) + k) % 2 ? cell : cell2) });
+      b.add(new THREE.BoxGeometry(15, 0.05, 4.8), { flat: true, gloss: 0.6, m: T(0, 0, z), color: frame });
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) {
+        b.add(new THREE.BoxGeometry(2.36, 0.09, 1.1), { flat: true, gloss: 0.92, m: T(-6.25 + i * 2.5, 0, z - 1.8 + j * 1.2), color: (i + j + k) % 2 ? cell : cell2 });
+      }
       b.add(new THREE.BoxGeometry(15.4, 0.14, 0.14), { flat: true, color: frame, m: T(0, 0, z + 2.45) });
       b.add(new THREE.BoxGeometry(15.4, 0.14, 0.14), { flat: true, color: frame, m: T(0, 0, z - 2.45) });
     }
@@ -597,7 +600,8 @@ const GENERATORS: Record<string, Gen> = {
     const b = new Builder();
     const white = rgb('#c9ccd0'), grey = rgb('#5a6068'), dark = rgb('#22262c'), lamp = rgb('#ffb347'), win = rgb('#7fe9ff');
     const L = v === 0 ? 16 : 11, R = v === 0 ? 3 : 2.3;
-    b.add(new THREE.CylinderGeometry(R, R, L, 20, 6), { m: T(0, 0, 0, 0, 0, Math.PI / 2), gloss: 0.5, color: (p) => (Math.abs((p.x % 4) - 0) < 0.14 ? dark : n3(Math.floor(p.x / 2), Math.floor(Math.atan2(p.z, p.y) * 3), 0, 8 + v) > 0.3 ? grey : white) });
+    b.add(new THREE.CylinderGeometry(R, R, L, 20, 6), { m: T(0, 0, 0, 0, 0, Math.PI / 2), gloss: 0.5, color: white });
+    for (let i = 0; i < 5; i++) b.add(new THREE.CylinderGeometry(R + 0.07, R + 0.07, i % 2 ? 0.9 : 0.25, 20), { m: T(-L / 2 + (i + 0.5) * L / 5, 0, 0, 0, 0, Math.PI / 2), gloss: 0.5, color: i % 2 ? grey : dark });
     for (const sgn of [-1, 1]) {
       b.add(new THREE.CylinderGeometry(R * 0.6, R, 1.6, 20), { m: T(sgn * (L / 2 + 0.8), 0, 0, 0, 0, sgn * -Math.PI / 2), color: grey, gloss: 0.5 });
       b.add(new THREE.CylinderGeometry(R * 0.5, R * 0.5, 0.5, 14), { m: T(sgn * (L / 2 + 1.8), 0, 0, 0, 0, Math.PI / 2), color: dark });

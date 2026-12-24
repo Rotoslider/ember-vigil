@@ -17,30 +17,35 @@ export const COL = {
 // ───────────────────────────────────────────── fire
 export const FIRE: ParticleTypeDef = {
   sprite: 'flame', layer: 'front',
-  ramp: [[0, 0xfff1cc, 8, 0.95], [0.12, 0xffc866, 5.5, 1], [0.32, 0xff8424, 3.2, 0.95], [0.55, 0xcc360c, 1.5, 0.85], [0.78, 0x3a1a12, 0.5, 0.6], [1, 0x16110f, 0.3, 0]],
-  add: [[0, 1], [0.38, 0.92], [0.68, 0.25], [1, 0]],
+  ramp: [[0, 0xfff1cc, 6, 0.95], [0.1, 0xffcf70, 3.6, 1], [0.3, 0xff9a30, 2.1, 0.97], [0.52, 0xf06a18, 1.15, 0.9], [0.72, 0x7a3014, 0.6, 0.72], [0.86, 0x2c1a12, 0.5, 0.45], [1, 0x16110f, 0.3, 0]],
+  add: [[0, 0.85], [0.2, 0.42], [0.5, 0.22], [0.8, 0.05], [1, 0]],
   size: [[0, 0.4], [0.18, 0.95], [1, 1.55]],
   drag: 2.6, gravity: -2.6, turb: [0.5, 0.11, 0.6], hot: 1.3, detail: 0.9, body: 0.8, soft: 0.8, wind: 0.4,
 };
 /** Fast streamers thrown out of a blast. */
 export const FIRE_FAST: ParticleTypeDef = {
-  ...FIRE, ramp: [[0, 0xfff6dc, 10, 1], [0.2, 0xffbe55, 6, 1], [0.5, 0xff7018, 3, 0.9], [0.8, 0x8a1c08, 1, 0.6], [1, 0x200c08, 0.3, 0]],
-  add: [[0, 1], [0.7, 0.8], [1, 0.2]], drag: 4.5, gravity: -1, size: [[0, 0.5], [0.3, 1], [1, 1.25]],
+  ...FIRE, ramp: [[0, 0xfff6dc, 6, 1], [0.2, 0xffc560, 3.8, 1], [0.5, 0xff8a24, 2.1, 0.9], [0.8, 0xb04010, 0.9, 0.55], [1, 0x200c08, 0.3, 0]],
+  add: [[0, 0.9], [0.4, 0.55], [1, 0.2]], drag: 4.5, gravity: -1, size: [[0, 0.5], [0.3, 1], [1, 1.25]],
+};
+/** Burning trail behind flying chunks (dimmer than FIRE_FAST: particles stack densely along the path). */
+export const FIRE_TRAIL: ParticleTypeDef = {
+  ...FIRE_FAST, ramp: [[0, 0xffe0a0, 3.4, 0.9], [0.2, 0xffb048, 2.2, 0.8], [0.55, 0xff7a1c, 1.2, 0.6], [0.8, 0x8a3410, 0.6, 0.35], [1, 0x200c08, 0.3, 0]],
+  hot: 0.4, size: [[0, 0.8], [0.3, 1], [1, 0.9]],
 };
 /** Persistent small flames (burning ground / units), loops well. */
 export const FLAME_LICK: ParticleTypeDef = {
   sprite: 'flame', layer: 'front',
-  ramp: [[0, 0xfff0c8, 6, 0.0], [0.08, 0xffd070, 5.5, 1], [0.35, 0xff8a22, 3.4, 0.95], [0.65, 0xd0380c, 1.6, 0.7], [1, 0x3a140c, 0.4, 0]],
-  add: [[0, 1], [0.7, 0.9], [1, 0.5]], size: [[0, 0.5], [0.25, 1], [1, 0.75]],
+  ramp: [[0, 0xfff0c8, 4, 0.0], [0.1, 0xffd070, 2.6, 0.95], [0.35, 0xff9628, 1.9, 0.9], [0.65, 0xe85c14, 1.2, 0.7], [1, 0x5a2410, 0.4, 0]],
+  add: [[0, 0.8], [0.5, 0.6], [1, 0.4]], size: [[0, 0.5], [0.25, 1], [1, 0.9]], facing: 'upright', aspect: 1.75, start: 0.36,
   drag: 1.2, gravity: -5.5, turb: [0.25, 0.25, 1.2], hot: 1.3, detail: 0.9, body: 0.85, soft: 0.5, wind: 0.6,
 };
 /** Scorch tower plasma jet: blue-white at the nozzle → yellow → orange → red → soot. */
 export const FLAME_JET: ParticleTypeDef = {
   sprite: 'flame', layer: 'front',
-  ramp: [[0, 0xb8dcff, 9, 0.9], [0.06, 0xfff6e0, 9, 1], [0.2, 0xffcf66, 6, 1], [0.42, 0xff7e1c, 3.4, 0.95], [0.66, 0xc22c08, 1.5, 0.8], [0.86, 0x30140e, 0.45, 0.5], [1, 0x14100e, 0.3, 0]],
-  add: [[0, 1], [0.5, 0.95], [0.8, 0.3], [1, 0]],
+  ramp: [[0, 0xb8dcff, 7, 0.9], [0.06, 0xfff6e0, 6, 1], [0.2, 0xffd070, 3.6, 1], [0.42, 0xff9630, 2.0, 0.95], [0.66, 0xe25a14, 1.1, 0.8], [0.86, 0x40200f, 0.5, 0.5], [1, 0x14100e, 0.3, 0]],
+  add: [[0, 0.95], [0.3, 0.5], [0.7, 0.25], [1, 0]],
   size: [[0, 0.22], [0.25, 0.75], [0.6, 1.25], [1, 1.7]],
-  drag: 1.9, gravity: -2.2, turb: [0.55, 0.14, 0.9], hot: 1.4, detail: 0.88, body: 0.75, soft: 0.6, wind: 0.3,
+  drag: 1.9, gravity: -2.2, turb: [0.55, 0.14, 0.9], start: 0.14, hot: 1.0, detail: 0.88, body: 0.75, soft: 0.6, wind: 0.3,
 };
 export const JET_CORE: ParticleTypeDef = {
   sprite: 'glow', layer: 'front',
@@ -50,9 +55,9 @@ export const JET_CORE: ParticleTypeDef = {
 /** Tinted plasma fire (mortar teal, Chorus violet…). */
 export const FIRE_T: ParticleTypeDef = {
   sprite: 'flame', layer: 'front',
-  ramp: [[0, W, 7, 0.95], [0.15, W, 4.5, 1], [0.45, W, 2.2, 0.9], [0.75, W, 0.8, 0.6], [1, W, 0.2, 0]],
-  add: [[0, 1], [0.6, 0.95], [1, 0.6]], size: [[0, 0.4], [0.2, 0.95], [1, 1.4]],
-  drag: 2.6, gravity: -2, turb: [0.5, 0.12, 0.7], hot: 2.2, detail: 0.85, soft: 0.6, wind: 0.3,
+  ramp: [[0, W, 3.4, 0.95], [0.15, W, 2.1, 1], [0.45, W, 1.2, 0.9], [0.75, W, 0.8, 0.6], [1, W, 0.2, 0]],
+  add: [[0, 0.9], [0.4, 0.6], [1, 0.4]], size: [[0, 0.4], [0.2, 0.95], [1, 1.4]],
+  drag: 2.6, gravity: -2, turb: [0.5, 0.12, 0.7], hot: 0.8, start: 0.1, detail: 0.97, soft: 0.6, wind: 0.3,
 };
 
 // ───────────────────────────────────────────── smoke / dust
@@ -74,7 +79,7 @@ export const SMOKE_GREY: ParticleTypeDef = {
 };
 export const STEAM: ParticleTypeDef = {
   sprite: 'smoke', layer: 'back', add: 0.12, lit: 1, soft: 1.2, wind: 1,
-  ramp: [[0, 0xe8eef2, 1, 0], [0.1, 0xe8eef2, 1, 0.5], [0.5, 0xf2f5f7, 1, 0.3], [1, W, 1, 0]],
+  ramp: [[0, 0xe8eef2, 1, 0], [0.12, 0xe8eef2, 1, 0.34], [0.5, 0xf2f5f7, 1, 0.2], [1, W, 1, 0]],
   size: [[0, 0.3], [0.3, 1], [1, 2.4]], drag: 1.1, gravity: -1.4, turb: [1.0, 0.09, 0.3],
 };
 export const WISP: ParticleTypeDef = {
@@ -83,14 +88,14 @@ export const WISP: ParticleTypeDef = {
   size: [[0, 0.5], [1, 1.9]], drag: 1.3, gravity: -1.2, turb: [0.8, 0.12, 0.3],
 };
 export const DUST: ParticleTypeDef = {
-  sprite: 'dust', layer: 'back', add: 0, lit: 1, soft: 1.0, wind: 1,
-  ramp: [[0, 0x8f7c64, 1, 0], [0.1, 0x8f7c64, 1, 0.6], [0.5, 0x9c8a72, 1, 0.38], [1, 0xa8977f, 1, 0]],
+  sprite: 'smoke', layer: 'back', add: 0, lit: 1, soft: 1.0, wind: 1,
+  ramp: [[0, 0x8f7c64, 1, 0], [0.1, 0x8f8272, 1, 0.46], [0.5, 0x9c9080, 1, 0.27], [1, 0xa8977f, 1, 0]],
   size: [[0, 0.4], [0.3, 1], [1, 1.9]], drag: 2.4, gravity: -0.25, turb: [0.5, 0.1, 0.15],
 };
 /** Tinted lit haze (Chorus violet fog, spore fog…). */
 export const HAZE_T: ParticleTypeDef = {
   sprite: 'smoke', layer: 'back', add: 0.25, lit: 0.7, soft: 1.5, wind: 0.6,
-  ramp: [[0, W, 0.5, 0], [0.2, W, 0.5, 0.42], [0.7, W, 0.45, 0.3], [1, W, 0.4, 0]],
+  ramp: [[0, W, 0.5, 0], [0.2, W, 0.45, 0.3], [0.7, W, 0.4, 0.2], [1, W, 0.35, 0]],
   size: [[0, 0.5], [0.4, 1], [1, 1.6]], drag: 1.2, gravity: -0.2, turb: [0.9, 0.06, 0.15],
 };
 export const HEAT: ParticleTypeDef = {
@@ -137,19 +142,19 @@ export const DEBRIS_HOT: ParticleTypeDef = {
 };
 /** Chorus crystal shards (tinted, glowing facets). */
 export const SHARD_T: ParticleTypeDef = {
-  sprite: 'shard', layer: 'front', detail: 0.85, hot: 2.2, add: [[0, 0.75], [1, 0.45]],
-  ramp: [[0, W, 5.5, 1], [0.15, W, 3, 1], [0.8, W, 1.6, 1], [1, W, 0.6, 0]],
+  sprite: 'shard', layer: 'front', detail: 0.95, hot: 0.55, add: [[0, 0.6], [1, 0.25]],
+  ramp: [[0, W, 3, 1], [0.15, W, 1.7, 1], [0.8, W, 0.95, 1], [1, W, 0.4, 0]],
   gravity: 15, bounce: 0.38, friction: 0.5,
 };
 /** Chorus ichor droplets (tinted, stretched). */
 export const ICHOR_T: ParticleTypeDef = {
   sprite: 'drop', layer: 'front', facing: 'stretch', stretch: 0.03, aspect: 1.6, detail: 0.5, hot: 1.0,
   add: [[0, 0.55], [1, 0.3]],
-  ramp: [[0, W, 2.6, 1], [0.7, W, 1.5, 1], [1, W, 0.8, 0]], gravity: 14, bounce: 0.12, friction: 0.2,
+  ramp: [[0, W, 1.7, 1], [0.7, W, 0.8, 1], [1, W, 0.4, 0]], gravity: 14, bounce: 0.12, friction: 0.2,
 };
 export const SPLAT_T: ParticleTypeDef = {
-  sprite: 'splat', layer: 'back', facing: 'ground', detail: 0.7, hot: 0.8, add: 0.3,
-  ramp: [[0, W, 1.6, 0], [0.04, W, 1.6, 0.95], [0.6, W, 0.9, 0.85], [1, W, 0.5, 0]],
+  sprite: 'splat', layer: 'back', facing: 'ground', detail: 0.95, hot: 0.5, add: 0.08,
+  ramp: [[0, W, 1.2, 0], [0.04, W, 1.0, 0.95], [0.25, W, 0.3, 0.9], [0.7, W, 0.16, 0.85], [1, W, 0.1, 0]],
   size: [[0, 0.3], [0.08, 1], [1, 1.05]],
 };
 export const LAVA_DROP: ParticleTypeDef = {
@@ -159,17 +164,18 @@ export const LAVA_DROP: ParticleTypeDef = {
 
 // ───────────────────────────────────────────── flashes / glows (tinted)
 export const FLASH_T: ParticleTypeDef = {
-  sprite: 'glow', layer: 'front', hot: 0,
-  ramp: [[0, W, 7, 1], [0.25, W, 3.5, 0.8], [1, W, 0.5, 0]], size: [[0, 0.5], [0.2, 1], [1, 1.25]],
+  sprite: 'glow', layer: 'front', hot: 0, soft: -0.3,
+  ramp: [[0, W, 5, 0.9], [0.25, W, 2.4, 0.7], [1, W, 0.5, 0]], size: [[0, 0.5], [0.2, 1], [1, 1.25]],
 };
 /** Soft halo that fakes bloom on the baseline renderer. */
 export const HALO_T: ParticleTypeDef = {
   sprite: 'glow', layer: 'front',
-  ramp: [[0, W, 1.6, 0], [0.12, W, 1.6, 0.55], [1, W, 0.6, 0]], size: [[0, 0.7], [1, 1.2]],
+  soft: -0.3,
+  ramp: [[0, W, 1.1, 0], [0.12, W, 1.1, 0.45], [1, W, 0.5, 0]], size: [[0, 0.7], [1, 1.2]],
 };
 export const STAR_T: ParticleTypeDef = {
-  sprite: 'star', layer: 'front', hot: 1.5,
-  ramp: [[0, W, 9, 1], [0.35, W, 4, 0.85], [1, W, 0.5, 0]], size: [[0, 0.35], [0.12, 1], [1, 0.55]],
+  sprite: 'star', layer: 'front', hot: 1.2, soft: -0.25,
+  ramp: [[0, W, 5, 0.85], [0.35, W, 2.4, 0.7], [1, W, 0.5, 0]], size: [[0, 0.35], [0.12, 1], [1, 0.55]],
 };
 export const FLARE_T: ParticleTypeDef = {
   sprite: 'flare', layer: 'front', hot: 1.5,
@@ -182,7 +188,7 @@ export const STREAK_T: ParticleTypeDef = {
 /** Camera-facing expanding ring. */
 export const RING_T: ParticleTypeDef = {
   sprite: 'ring', layer: 'front',
-  ramp: [[0, W, 6, 1], [0.4, W, 3, 0.7], [1, W, 0.8, 0]], size: [[0, 0.12], [0.35, 0.72], [1, 1]],
+  ramp: [[0, W, 5, 0.9], [0.4, W, 2.2, 0.6], [1, W, 0.7, 0]], size: [[0, 0.12], [0.35, 0.72], [1, 1]],
 };
 /** Ground-hugging expanding ring. */
 export const GRING_T: ParticleTypeDef = { ...RING_T, facing: 'ground' };
@@ -201,8 +207,8 @@ export const GROUND_GLOW_T: ParticleTypeDef = {
   ramp: [[0, W, 2.4, 0], [0.06, W, 2.4, 0.9], [0.4, W, 1.2, 0.6], [1, W, 0.3, 0]], size: [[0, 0.6], [0.2, 1], [1, 1.15]],
 };
 export const ARC_T: ParticleTypeDef = {
-  sprite: 'arc', layer: 'front', hot: 2,
-  ramp: [[0, W, 9, 1], [0.5, W, 6, 1], [0.6, W, 2, 0.3], [0.75, W, 6, 0.9], [1, W, 1, 0]], size: [[0, 0.7], [1, 1.1]],
+  sprite: 'arc', layer: 'front', hot: 0.5,
+  ramp: [[0, W, 3.4, 1], [0.5, W, 2.4, 1], [0.6, W, 0.8, 0.3], [0.75, W, 2.4, 0.9], [1, W, 1, 0]], size: [[0, 0.7], [1, 1.1]],
 };
 export const HEX_T: ParticleTypeDef = {
   sprite: 'hex', layer: 'front', detail: 0.4, hot: 1.5,
@@ -216,10 +222,19 @@ export const SHAFT_T: ParticleTypeDef = {
 /** Slowly rotating ground swirl (portals). */
 export const SWIRL_T: ParticleTypeDef = {
   sprite: 'wisp', layer: 'front', facing: 'ground', add: 0.9,
-  ramp: [[0, W, 1.8, 0], [0.25, W, 1.8, 0.6], [0.75, W, 1.4, 0.5], [1, W, 1, 0]], size: [[0, 1.1], [1, 0.55]],
+  ramp: [[0, W, 1.2, 0], [0.25, W, 1.2, 0.42], [0.75, W, 0.9, 0.35], [1, W, 1, 0]], size: [[0, 1.1], [1, 0.55]],
 };
 /** Small upright streak rising (overclock, upgrade). */
 export const RISER_T: ParticleTypeDef = {
   sprite: 'spark', layer: 'front', facing: 'stretch', stretch: 0.12, aspect: 3,
   ramp: [[0, W, 5, 0], [0.15, W, 6, 1], [0.7, W, 3, 0.8], [1, W, 1, 0]], drag: 0.4,
 };
+
+// ───────────────────────────────────────────── Chorus secondary hue (fixed violet, not tinted)
+const violet = (d: ParticleTypeDef, hex: number, gain: number): ParticleTypeDef => ({ ...d, ramp: d.ramp.map(([t, , i, a]) => [t, hex, i * gain, a] as const) });
+export const FIRE_V = violet(FIRE_T, 0x8420ff, 0.75);
+export const HAZE_V = violet(HAZE_T, 0x6a2ad8, 1.0);
+export const SPLAT_V = violet(SPLAT_T, 0x7a1cb8, 1.0);
+export const SHARD_V = violet(SHARD_T, 0x9040ff, 1.2);
+/** Tinted upright flame licks (elite aura). */
+export const LICK_T: ParticleTypeDef = { ...FIRE_T, facing: 'upright', aspect: 1.9, start: 0.36, gravity: -4, hot: 0.4 };

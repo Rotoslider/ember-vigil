@@ -116,7 +116,7 @@ const SHAPES: Record<Exclude<BiomeId, 'orbital'>, Shape> = {
     const a = X * c.wx + Z * c.wz, cr = -X * c.wz + Z * c.wx;
     const bend = 0.7 * N.n(cr / 130 + o[0], a / 240);
     const big = N.ridged(a / 78 + bend + o[1], cr / 210, 3);
-    let h = Math.pow(big, 1.5) * mix(3.2, 24, far) - 1.2;
+    let h = Math.pow(big, 1.5) * mix(6.5, 26, far) - 1.8;
     const micro = N.ridged(a / 15 + o[2], cr / 58, 2) * 0.7 + Math.pow(big, 1.5) * 1.6;
     h += micro - Math.pow(big, 1.5) * 1.6;
     h += N.fbm(X / 420 + o[2], Z / 420 + o[3], 3) * 16 * far;
@@ -215,7 +215,7 @@ export function buildHeightField(map: MapDef, preset: BiomePreset, fp: Footprint
   } else if (biome === 'glacier') {
     ctx.channels.push(mk(riverA, rng.range(-20, 20), 30, 2.2, 16, 40, 0.08, 150, rng.range(-30, 30)));
   } else if (biome === 'caldera') {
-    ctx.channels.push(mk(riverA, rng.range(-14, 14), 6.5, 2.4, 30, 20, 0.22));
+    ctx.channels.push(mk(riverA, rng.range(-14, 14), 6.5, 2.4, 30, 34, 0.13, 330));
     ctx.channels.push(mk(riverA + rng.range(1.0, 1.9), rng.range(-70, 70), 4, 2.0, 26, 14, 0.25, 330, rng.range(-40, 40)));
     for (let i = 0; i < 4; i++) {
       const ang = rng.range(0, Math.PI * 2), d = fp.radius + rng.range(120, 230);

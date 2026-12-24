@@ -124,10 +124,10 @@ vec2 smokeField(vec2 p, float seed){
 float smokeH(vec2 p, float seed){ vec2 s = smokeField(p, seed); return sqrt(clamp(s.x*1.3, 0.0, 1.0))*(0.55+0.45*s.y) + s.y*0.25; }
 vec4 sprSmoke(vec2 p, float seed, float grit){
   vec2 s = smokeField(p, seed);
-  float e = 0.014;
+  float e = 0.045;
   float hx = smokeH(p+vec2(e,0.0), seed) - smokeH(p-vec2(e,0.0), seed);
   float hy = smokeH(p+vec2(0.0,e), seed) - smokeH(p-vec2(0.0,e), seed);
-  vec3 n = normalize(vec3(-hx, -hy, e*3.2));
+  vec3 n = normalize(vec3(-hx, -hy, e*4.0));
   float a = smoothstep(0.0, 0.5, s.x)*discMask(p);
   float ao = mix(0.45, 1.0, smoothstep(0.25, 0.85, s.y))*mix(0.7, 1.0, smoothstep(0.0, 0.6, s.x));
   if (grit > 0.0){

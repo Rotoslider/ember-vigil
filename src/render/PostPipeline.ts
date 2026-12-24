@@ -58,7 +58,7 @@ export class PostPipeline implements PostFxApi {
   readonly tune = {
     aoRadius: 1.7, aoPower: 1.55, aoStrength: 1.0,
     bloomThreshold: 1.0, bloomKnee: 0.65, bloomBase: 0.85,
-    chroma: 0.0022, grain: 0.024, shaftDensity: 0.35, shaftAniso: 0.45, shaftMaxDist: 420,
+    chroma: 0.0022, grain: 0.024, shaftDensity: 0.35, shaftAniso: 0.45, shaftMaxDist: 190,
     dofMaxRadius: 11,
   };
 
@@ -158,7 +158,7 @@ export class PostPipeline implements PostFxApi {
       uMaxRadius: { value: 10 }, uProj: proj,
     });
     this.pComposite = new FullscreenPass(COMPOSITE_FRAG, {
-      tScene: T(this.rtHdr.texture), tBloom: T(this.black), tVol: T(this.black), tDof: T(this.black), tDistort: T(this.rtDistort.texture), tDebug: T(this.rtAO.texture),
+      tScene: T(this.rtHdr.texture), tBloom: T(this.black), tVol: T(this.black), tDof: T(this.black), tDistort: T(this.rtDistort.texture), tDebug: T(this.rtAO.texture), tDepth: T(depth), uProj: proj, uVolMaxDist: { value: this.tune.shaftMaxDist },
       uInvRes: { value: new THREE.Vector2() }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1 }, uBloom: { value: 1 },
       uShaft: { value: new THREE.Vector4() }, uFx: { value: new THREE.Vector4() }, uFlash: { value: new THREE.Vector4() },
       uGradeA: { value: new THREE.Vector4(1, 1, 0, 0) }, uLift: { value: new THREE.Vector3() }, uGamma: { value: new THREE.Vector3(1, 1, 1) },

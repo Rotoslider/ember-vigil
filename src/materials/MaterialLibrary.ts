@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { MaterialLibraryApi } from '../core/engine';
 import { TextureForge } from './gen/textureForge';
 import { FALLBACK_NAME, PALETTE, PALETTE_NAMES, type MatSpec, type ProjectionSpace } from './palette';
+import { createShadowMaterial } from './shader/shadow';
 import { patchMaterial, type ShaderFlags, type UniformMap } from './shader/patch';
 
 export type SpaceOption = ProjectionSpace | 'auto';
@@ -51,6 +52,8 @@ export interface EvMaterialInfo {
   castShadow: boolean;
   /** Returns the FX-capable twin of this material (cached). */
   toFx(): THREE.Material;
+  /** Shadow-pass twin for `mesh.customDepthMaterial`; undefined when three's default is right. */
+  shadowMaterial(): THREE.Material | undefined;
 }
 
 export interface MaterialLibraryUniforms {
@@ -222,10 +225,12 @@ export class MaterialLibrary implements MaterialLibraryApi {
       fx,
     };
     patchMaterial(mat, flags, u);
+    let shadow: THREE.MeshDepthMaterial | undefined;
     const info: EvMaterialInfo = {
       name, space, fx, opts: { ...opts, space, fx },
       castShadow: s.castShadow ?? !s.transparent,
       toFx: () => (fx ? mat : this.resolve(name, { ...opts, space, fx: true })),
+      shadowMaterial: () => (flags.fx || flags.wind ? (shadow ??= createShadowMaterial(flags, u)) : undefined),
     };
     mat.userData.ev = info;
     mat.userData.evUniforms = u;
@@ -267,6 +272,7 @@ export class MaterialLibrary implements MaterialLibraryApi {
       const info = first?.userData.ev as EvMaterialInfo | undefined;
       mesh.castShadow = info ? info.castShadow : true;
       mesh.receiveShadow = true;
+      mesh.customDepthMaterial = info?.shadowMaterial();
     });
   }
 

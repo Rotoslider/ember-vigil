@@ -91,7 +91,8 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   glue.ratio.value = 2.5;
   glue.attack.value = 0.012;
   glue.release.value = 0.22;
-  const glueTrim = gain(Math.pow(10, -makeupDb(-16, 2.5) / 20));
+  // +1.77 dB: measured error of the hard-knee estimate over both stages (offline.ts masterCalibration)
+  const glueTrim = gain(Math.pow(10, (1.77 - makeupDb(-16, 2.5)) / 20));
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -3;
   limiter.knee.value = 0;
@@ -132,7 +133,16 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   const musicDuck = gain();
   const musicLp = lowpass();
   const musicVol = gain(0.55);
-  musicIn.connect(musicDuck).connect(musicLp).connect(musicVol).connect(master);
+  // tone: the pads/bass measure ~70–80 % below 250 Hz; tilt so arps and leads read on small speakers and sfx keep the lows
+  const musicLow = ctx.createBiquadFilter();
+  musicLow.type = 'lowshelf';
+  musicLow.frequency.value = 160;
+  musicLow.gain.value = -2.5;
+  const musicHigh = ctx.createBiquadFilter();
+  musicHigh.type = 'highshelf';
+  musicHigh.frequency.value = 1400;
+  musicHigh.gain.value = 3.5;
+  musicIn.connect(musicLow).connect(musicHigh).connect(musicDuck).connect(musicLp).connect(musicVol).connect(master);
   const musicVerb = gain();
   musicVerb.connect(conv('outdoor')).connect(gain(0.9)).connect(musicIn);
 

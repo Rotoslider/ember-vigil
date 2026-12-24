@@ -21,6 +21,8 @@ const preset = BIOME_PRESETS[biome];
 const base = sampleMapForBiome(biome);
 const map = { ...base, seed: P.has('seed') ? Number(P.get('seed')) : base.seed };
 const env = P.get('env') === 'map' ? { ...preset.env, ...map.env } : { ...preset.env };
+if (P.has('skyp')) env.sky = P.get('skyp') as typeof env.sky;
+if (P.has('exp')) env.exposure = Number(P.get('exp'));
 if (P.has('time')) env.timeOfDay = Number(P.get('time'));
 if (P.has('az')) env.sunAzimuthDeg = Number(P.get('az'));
 h.engine.setEnvironment(env);
@@ -79,6 +81,7 @@ const CAMS: Record<string, { distance: number; yawDeg: number; pitchDeg: number;
   top: { distance: 170, yawDeg: 0, pitchDeg: 88, y: 0 },
   wide: { distance: 260, yawDeg: 70, pitchDeg: 20, y: 0 },
 };
+if (biome === 'orbital') CAMS.hero = { distance: 105, yawDeg: 40, pitchDeg: 9, y: 4 };
 function cam(name: string): void {
   const c = CAMS[name] ?? CAMS.gameplay;
   const num = (k: string, d: number): number => (P.has(k) ? Number(P.get(k)) : d);

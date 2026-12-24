@@ -352,7 +352,8 @@ export function validateMap(map: MapDef): ValidationResult {
     if (locked.soft.length) warnings.push(`${locked.soft.length} open cells are the only way to one of the exits: ${listCells(g, locked.soft)}`);
     const onRoute = legs.reduce((n, l) => n + l.cells.filter((c) => g.cells[c] === CH.OPEN).length, 0);
     const legal = census.open - locked.hard.length;
-    if (onRoute > 0 && (legal < 4 || locked.hard.length * 2 > census.open)) {
+    // (a two-cell loop valve is a legitimate field of its own, so only the locked share matters)
+    if (onRoute > 0 && (legal === 0 || locked.hard.length * 2 > census.open)) {
       errors.push(`open floor leaves no legal build: ${locked.hard.length} of ${census.open} open cells are the only way through`);
     }
     let touching = 0;

@@ -60,7 +60,7 @@ void main() {
     float ring = lineMask(r - 1.34, 0.04, aa);
     float dash = smoothstep(-0.15, 0.15, sin(ang * 8.0 + uPlatTime * 0.5));
     float breathe = 0.6 + 0.4 * sin(uPlatTime * 1.7 + vWorld.x * 0.37 + vWorld.z * 0.23);
-    float idle = ring * mix(0.25, 1.0, dash) * breathe * (1.0 - occ) * 0.9;
+    float idle = ring * mix(0.25, 1.0, dash) * breathe * (1.0 - occ) * 0.55;
     float sq = max(ap.x, ap.y) - 1.5;
     float bracket = lineMask(sq, 0.028, aa) * smoothstep(1.02, 1.1, min(ap.x, ap.y));
     a = idle + bracket * mix(0.3 * breathe, 2.2, occ) + wave;

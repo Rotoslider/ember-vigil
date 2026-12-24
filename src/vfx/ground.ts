@@ -34,6 +34,7 @@ void main(){
   float ext = R*1.08 + 0.6;
   vec3 wp = iPos.xyz + vec3(position.x*ext, 0.06, position.z*ext);
   gl_Position = projectionMatrix*viewMatrix*vec4(wp, 1.0);
+  gl_Position.z -= 0.0004*gl_Position.w;
   vec4 cc = projectionMatrix*viewMatrix*vec4(iPos.xyz, 1.0);
   vDir = gl_Position.xy/gl_Position.w - cc.xy/cc.w;
   vCol = iCol; vP = vec4(position.xz*ext, R, age); vQ = vec3(iPar.w, iPar.z, iPar.x);
@@ -56,10 +57,10 @@ void main(){
   vec2 dir = normalize(vDir + 1e-5);
   gl_FragColor = vec4(dir*prof*0.035, 0.0, prof);
 #else
-  float I = (edge*(0.65 + 0.7*n2) + trail)*fade;
-  vec3 col = vCol.rgb*I*2.2 + vec3(1.0)*edge*edge*fade*1.6;
+  float I = (edge*(0.25 + 0.9*n2) + trail)*fade;
+  vec3 col = vCol.rgb*I*1.7 + vec3(1.0)*edge*edge*n2*fade*0.8;
   float a = clamp(I, 0.0, 1.0)*vCol.a;
-  if (a < 0.003) discard;
+  if (!(a >= 0.003)) discard;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -158,9 +159,9 @@ void main(){
     float streak = smoothstep(0.45, 0.9, angF)*smoothstep(1.0, 0.3, r)*0.5;
     a = clamp(m*(0.55 + 0.45*nf.g) + streak*smoothstep(0.98, 0.6, r), 0.0, 1.0)*0.86;
     col = mix(vec3(0.035, 0.03, 0.028), vec3(0.09, 0.075, 0.06), nf.r*0.7);
-    float heat = exp(-age/2.2);
-    float cracks = smoothstep(0.62, 0.95, n.a*0.6 + nf.a*0.5)*smoothstep(0.75, 0.1, r);
-    glow = vec3(4.0, 1.1, 0.18)*cracks*heat*2.2 + vec3(2.5, 0.5, 0.06)*m*smoothstep(0.6, 0.0, r)*heat*0.5;
+    float heat = exp(-age/1.3);
+    float cracks = smoothstep(0.86, 1.04, n.a*0.6 + nf.a*0.5)*smoothstep(0.7, 0.1, r);
+    glow = vec3(3.2, 0.95, 0.14)*cracks*heat*1.5 + vec3(1.2, 0.3, 0.04)*m*smoothstep(0.45, 0.0, r)*heat*0.2;
   } else if (kind < 1.5){     // crater: dark pit, bright rim, ejecta rays
     float pit = smoothstep(0.5, 0.12, r + (n.r - 0.5)*0.2);
     float rim = exp(-pow((r - 0.5 - (ang - 0.5)*0.12)/0.07, 2.0));
@@ -169,9 +170,9 @@ void main(){
     a = clamp(pit*0.92 + soot*(0.6 + 0.4*nf.g) + rays*0.55 + rim*0.5, 0.0, 1.0)*0.9;
     col = mix(vec3(0.03, 0.027, 0.025), vec3(0.2, 0.17, 0.14), rim*0.8*(0.5 + nf.r)) ;
     col = mix(col, vec3(0.012), pit*0.8);
-    float heat = exp(-age/3.0);
-    float cracks = smoothstep(0.6, 0.92, n.a*0.6 + nf.a*0.5)*smoothstep(0.6, 0.05, r);
-    glow = vec3(4.5, 1.3, 0.2)*(cracks*2.6 + pit*0.5)*heat;
+    float heat = exp(-age/1.6);
+    float cracks = smoothstep(0.86, 1.04, n.a*0.6 + nf.a*0.5)*smoothstep(0.55, 0.05, r);
+    glow = vec3(3.2, 0.95, 0.14)*(cracks*1.6 + pit*0.1*nf.r)*heat;
   } else if (kind < 2.5){     // creep: violet-black organic growth with pulsing veins
     float edge = 0.6 + ang*0.4;
     float m = smoothstep(edge, edge*0.45, r + (n.r - 0.5)*0.5);
@@ -193,7 +194,7 @@ void main(){
   float fade = vP.w*vCol.a;
   float gl = clamp(max(glow.r, max(glow.g, glow.b)), 0.0, 1.0);
   float cov = max(a, gl);
-  if (cov*fade < 0.003) discard;
+  if (!(cov*fade >= 0.003)) discard;
   gl_FragColor = vec4((col*a + glow)/cov, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

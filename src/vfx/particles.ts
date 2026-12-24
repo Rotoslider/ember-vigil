@@ -19,6 +19,8 @@ export interface ParticleTypeDef {
   /** life: play the flipbook once over life; random: one random frame; loop: cycle at fps. */
   frames?: 'life' | 'random' | 'loop';
   fps?: number;
+  /** frames 'life': skip this fraction of the flipbook at birth (flames that start already torn open). */
+  start?: number;
   facing?: 'billboard' | 'stretch' | 'ground' | 'upright';
   /** Colour (hex sRGB × HDR intensity) and alpha over life. */
   ramp: readonly ColorStop[];
@@ -45,7 +47,7 @@ export interface ParticleTypeDef {
   detail?: number;
   /** 0–1 black-body shaping by the heat channel (white-yellow core → orange → red edges). */
   body?: number;
-  /** Soft fade distance (m) against the ground plane / scene depth. */
+  /** Soft fade distance (m) against the ground plane / scene depth; negative = fraction of the particle's size. */
   soft?: number;
   /** 0–1 wind influence. */
   wind?: number;
@@ -134,6 +136,8 @@ export class ParticleTypes {
     d[p + 12] = def.lit ?? 0; d[p + 13] = def.hot ?? 0; d[p + 14] = def.soft ?? 0; d[p + 15] = def.wind ?? 0;
     // P4
     d[p + 16] = def.friction ?? 0.6; d[p + 17] = def.aspect ?? 1; d[p + 18] = def.detail ?? (def.sprite === 'flame' ? 1 : 0); d[p + 19] = def.body ?? 0;
+    // P5
+    d[p + 20] = def.start ?? 0;
     this.texture.needsUpdate = true;
     return row;
   }
@@ -245,7 +249,7 @@ void main(){
   } else if (facing == 2){
     ax = vec3(cs, 0.0, sn); ay = vec3(sn, 0.0, -cs);
   } else if (facing == 3){
-    ay = vec3(0.0, 1.0, 0.0); ax = normalize(cross(ay, cameraPosition - p));
+    ay = vec3(0.0, 1.0, 0.0); vec3 h = cross(ay, cameraPosition - p); float hl = length(h); ax = hl > 1e-3 ? h/hl : camR;
   } else {
     ax = camR*cs + camU*sn; ay = -camR*sn + camU*cs;
   }
@@ -256,7 +260,7 @@ void main(){
 
   float fc = P0.y; float fA, fB, bl;
   int mode = int(P0.z + 0.5);
-  if (mode == 0){ float f = age*(fc - 1.0); fA = floor(f); fB = min(fA + 1.0, fc - 1.0); bl = f - fA; }
+  if (mode == 0){ float f = mix(tfetch(133, row).x, 1.0, age)*(fc - 1.0); fA = floor(f); fB = min(fA + 1.0, fc - 1.0); bl = f - fA; }
   else if (mode == 1){ fA = floor(fract(seed*7.77)*fc); fB = fA; bl = 0.0; }
   else { float f = mod(t*P0.w + seed*fc, fc); fA = floor(f); fB = mod(fA + 1.0, fc); bl = f - fA; }
   vec2 uv = position.xy + 0.5;
@@ -279,6 +283,9 @@ void main(){
     }
   }
   vAmb = amb;
+  if (P3.z < 0.0) P3.z *= -size;
+  // ground sprites: bias toward the camera so large flat rings don't z-fight with the terrain
+  if (facing == 2) gl_Position.z -= 0.0004*gl_Position.w;
   float gfade = (P3.z > 0.0 && facing != 2) ? (wp.y - a4.x)/P3.z + 0.15 : 1.0;
   vLocal = vec4(c*2.0, gfade, flip);
   vDepth = vec3(-mv.z, P3.z, P4.w);
@@ -311,13 +318,13 @@ ${FRAG_COMMON}
 void main(){
   vec4 tex = mix(texture2D(uAtlas, vUvA), texture2D(uAtlas, vUvB), vMix.x);
   float a = tex.a*vColor.a*softFade();
-  if (a < 0.003) discard;
-  vec3 shape = mix(vec3(tex.r), pow(vec3(tex.r), vec3(0.5, 1.3, 2.7))*vec3(1.25, 1.0, 0.9), vDepth.z);
+  if (!(a >= 0.003)) discard;
+  vec3 shape = mix(vec3(tex.r), pow(vec3(tex.r), vec3(0.6, 1.05, 2.2))*vec3(1.1, 1.05, 0.8), vDepth.z);
   vec3 col = vColor.rgb*mix(vec3(1.0), shape, vLight.w);
-  col += mix(vColor.rgb, vec3(max(vColor.r, max(vColor.g, vColor.b))), 0.6)*vMix.w*tex.r*tex.r*tex.r;
+  col += mix(vColor.rgb, mix(vec3(1.0), vec3(1.0, 0.56, 0.13), vDepth.z)*max(vColor.r, max(vColor.g, vColor.b)), 0.6)*vMix.w*tex.r*tex.r*tex.r;
   if (vMix.z > 0.0){
     vec2 nxy = (tex.gb - 0.5)*2.0; nxy.x *= vLocal.w;
-    vec3 n = normalize(vec3(nxy*1.5 + vLocal.xy*0.55, 0.8));
+    vec3 n = normalize(vec3(nxy*0.9 + vLocal.xy*0.75, 0.9));
     float ndl = dot(n, vLight.xyz);
     float wrap = clamp(ndl*0.62 + 0.38, 0.0, 1.0);
     vec3 light = vAmb + uSunCol*wrap*wrap*mix(0.6, 1.0, tex.r);
@@ -325,7 +332,7 @@ void main(){
   }
   float fog = 1.0 - exp(-uFogDensity*uFogDensity*vDepth.x*vDepth.x);
   col = mix(col, uFogColor*(1.0 - vMix.y), fog);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(clamp(col, 0.0, 64.0), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb*a, a*(1.0 - vMix.y));
@@ -372,7 +379,9 @@ export class ParticleMesh {
   private buffer: THREE.InstancedInterleavedBuffer;
   private geometry: THREE.InstancedBufferGeometry;
   private cursor = 0;
-  private frameStart = 0;
+  /** Start / length of the span written since the GPU last received data (update() may run several times per render). */
+  private uploadStart = 0;
+  private pending = 0;
   private emitted = 0;
   private filled = 0;
   private r0 = { start: 0, count: 0 };
@@ -388,6 +397,7 @@ export class ParticleMesh {
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.buffer = new THREE.InstancedInterleavedBuffer(this.data, FLOATS, 1);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
+    this.buffer.onUpload(() => { this.uploadStart = this.cursor; this.pending = 0; });
     for (let i = 0; i < 5; i++) geo.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4));
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
@@ -432,26 +442,24 @@ export class ParticleMesh {
 
   /** Upload what was written this frame. */
   flush(): void {
-    const n = this.emitted;
-    if (n === 0) return;
-    this.emitted = 0;
+    if (this.emitted === 0) return;
     const cap = this.capacity;
-    this.filled = Math.min(cap, this.filled + n);
+    this.filled = Math.min(cap, this.filled + this.emitted);
+    this.pending = Math.min(cap, this.pending + this.emitted);
+    this.emitted = 0;
     this.geometry.instanceCount = this.filled;
     const ranges = this.buffer.updateRanges;
     ranges.length = 0;
+    const n = this.pending;
     if (n < cap) {
-      const s = this.frameStart;
-      if (s + n <= cap) {
-        this.r0.start = s * FLOATS; this.r0.count = n * FLOATS;
-        ranges.push(this.r0);
-      } else {
-        this.r0.start = s * FLOATS; this.r0.count = (cap - s) * FLOATS;
+      const s = this.uploadStart;
+      this.r0.start = s * FLOATS; this.r0.count = Math.min(n, cap - s) * FLOATS;
+      ranges.push(this.r0);
+      if (s + n > cap) {
         this.r1.start = 0; this.r1.count = (n - (cap - s)) * FLOATS;
-        ranges.push(this.r0, this.r1);
+        ranges.push(this.r1);
       }
     }
-    this.frameStart = this.cursor;
     this.buffer.needsUpdate = true;
   }
 

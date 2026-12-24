@@ -55,7 +55,7 @@ export async function buildTerrain(map: MapDef, ctx: WorldBuildContext, footprin
   let size = 1800;
 
   if (map.biome === 'orbital') {
-    const orb = await buildOrbital(map, ctx, preset, fp, shared, root);
+    const orb = await buildOrbital(map, ctx, preset, fp, shared, field, trail, root);
     parts.push(orb);
     heightAt = orb.heightAt;
     size = orb.size;

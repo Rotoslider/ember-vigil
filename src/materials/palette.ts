@@ -118,7 +118,7 @@ const TECH: Record<string, MatSpec> = {
     macroScale: 0.21, macroVar: [0.2, 0.2], edge: chipToSteel({ threshold: 0.27, scratch: 0.55 }), dirt: grime({ noise: 0.22 }),
   },
   metal_dark: {
-    set: 'gunmetal', color: 0x565b66, metalness: 1, roughness: 1.0, scale: 1.1, space: 'object',
+    set: 'gunmetal', color: 0x66635f, metalness: 1, roughness: 1.0, scale: 1.1, space: 'object',
     macroScale: 0.25, macroVar: [0.3, 0.25], edge: polishEdge(), dirt: grime({ color: 0x15120f, noise: 0.28 }),
   },
   metal_bare: {
@@ -207,7 +207,7 @@ const CHORUS: Record<string, MatSpec> = {
     edge: chitinEdge(0xe8c0d8, 1.7), dirt: { cavity: 1.1, noise: 0.3, dust: 0.0, streak: 0.3, color: 0x14080f, roughness: 0.45 },
   },
   flesh: {
-    set: 'flesh', color: 0x9a4468, metalness: 0, roughness: 1.0, scale: 1.6, space: 'object', clearcoat: 0.6, clearcoatRoughness: 0.18, sss: [0xff4a6a, 0.8],
+    set: 'flesh', color: 0x8c5a68, metalness: 0, roughness: 1.0, scale: 1.6, space: 'object', clearcoat: 0.6, clearcoatRoughness: 0.18, sss: [0xff5a6a, 0.45],
     macroScale: 0.4, macroVar: [0.3, 0.2], cavityAO: 0.8, microStrength: 0.15, normalScale: 1.2,
     dirt: { cavity: 1.0, noise: 0.25, dust: 0, streak: 0.2, color: 0x2a0a1e, roughness: 0.3 },
   },
@@ -242,12 +242,12 @@ const ENV: Record<string, MatSpec> = {
     dirt: stoneDirt({ streak: 0.9, color: 0x241f19 }),
   },
   plate_floor: {
-    set: 'deck', color: 0x8b919c, metalness: 0.9, roughness: 1.0, scale: 1.0, space: 'world', cellvar: true, cavityAO: 0.9, cavityMetal: 0.7,
+    set: 'deck', color: 0xb0a99c, metalness: 0.9, roughness: 1.0, scale: 1.0, space: 'world', cellvar: true, cavityAO: 0.9, cavityMetal: 0.7,
     macroScale: 0.031, macroVar: [0.4, 0.35], grungeScale: 0.17, microStrength: 0.3,
     edge: polishEdge({ colorGain: 1.7, threshold: 0.2, scratch: 0.5 }), dirt: grime({ color: 0x17130f, noise: 0.42, dust: 0.2, streak: 0.3 }),
   },
   plate_trim: {
-    set: 'gunmetal', color: 0x666c78, metalness: 1, roughness: 1.0, scale: 0.8, space: 'world', cellvar: true,
+    set: 'gunmetal', color: 0x7c786f, metalness: 1, roughness: 1.0, scale: 0.8, space: 'world', cellvar: true,
     macroScale: 0.04, macroVar: [0.35, 0.3], grungeScale: 0.21,
     edge: polishEdge({ colorGain: 1.9 }), dirt: grime({ color: 0x15120f, noise: 0.36, streak: 0.7 }),
   },
@@ -274,8 +274,8 @@ const ENV: Record<string, MatSpec> = {
     dirt: stoneDirt({ color: 0x100d0a, streak: 0.4 }),
   },
   ice: {
-    set: 'ice', color: 0xdff2ff, color2: 0x2f7fb8, metalness: 0, roughness: 1.0, scale: 0.35, space: 'world', antitile: true, feature: 'ice', cavityAO: 0,
-    misc: [0.35, 0.8, 0, 0], sss: [0x7ad0ff, 1.2], clearcoat: 0.8, clearcoatRoughness: 0.08, ior: 1.31,
+    set: 'ice', color: 0xdff2ff, color2: 0x1f6296, metalness: 0, roughness: 1.0, scale: 0.35, space: 'world', antitile: true, feature: 'ice', cavityAO: 0,
+    misc: [0.35, 0.8, 0, 0], sss: [0x7ad0ff, 0.7], clearcoat: 0.8, clearcoatRoughness: 0.08, ior: 1.31,
     macroScale: 0.04, macroVar: [0.15, 0.3], grungeScale: 0.2, microStrength: 0.15,
     dirt: { cavity: 0.5, noise: 0.12, dust: 0.0, streak: 0, color: 0xeef6ff, roughness: 0.85 },
   },

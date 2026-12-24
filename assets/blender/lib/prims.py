@@ -191,12 +191,9 @@ def helix_points(r, pitch, turns, n_per_turn=24, r_end=None, start=0.0):
 
 
 def fillet_path(points, radius=0.0, segs=4, closed=False):
-    """Round the corners of a 2D or 3D polyline.
-
-    Each point may carry its own corner radius as an extra last component
-    ((x, y, r) for 2D input when ``radius`` is None is ambiguous, so pass per-point radii as
-    a list via ``radius=[r0, r1, ...]``).  Radii are clamped to half the adjacent edges.
-    Returns a list of tuples of the same dimension."""
+    """Round the corners of a 2D or 3D polyline.  ``radius`` is one number for every corner
+    or a list with one radius per point (0 keeps a corner sharp).  Radii are clamped to half
+    the adjacent edges.  Returns a list of tuples of the same dimension."""
     pts = [np.array(p, dtype=float) for p in points]
     n = len(pts)
     if n < 3:

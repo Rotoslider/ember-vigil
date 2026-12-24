@@ -52,7 +52,7 @@ export interface VfxSystemApi extends VfxApi {
 const TWO_PI = Math.PI * 2;
 const MAX_INST = 512;
 const MAX_CARRIERS = 384;
-const MAX_RATE = 12;
+const MAX_RATE = 20;
 const SHAPE = { point: 0, sphere: 1, disc: 2, line: 3 } as const;
 
 interface CEmitter {

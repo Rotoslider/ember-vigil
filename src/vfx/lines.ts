@@ -69,7 +69,7 @@ void main(){
   col = vCol.rgb*(1.0 + corew*vAdd*1.5);
   a = prof*nz*vCol.a;
 #endif
-  if (a < 0.003) discard;
+  if (!(a >= 0.003)) discard;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -387,7 +387,7 @@ void main(){
   float I = streak + wake;
   vec3 col = vCol.rgb*glow*(streak*2.6 + wake*1.4) + vec3(1.0)*core*(streak*6.0 + wake*2.0);
   float a = clamp(glow*I, 0.0, 1.0)*vCol.a;
-  if (a < 0.003) discard;
+  if (!(a >= 0.003)) discard;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

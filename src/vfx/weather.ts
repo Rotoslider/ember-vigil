@@ -31,7 +31,7 @@ void main(){
   float s = (0.12 + age*0.5)*(0.7 + iRnd.z);
   vec3 wp = p + vec3(position.x, 0.0, position.y)*s;
   float edge = 1.0 - smoothstep(0.38, 0.5, max(abs(rel.x/uBox.x), abs(rel.z/uBox.z)));
-  vCol = vec4(0.8, 0.9, 1.0, (1.0 - age)*(1.0 - age)*0.5*uAlpha*edge);
+  vCol = vec4(0.8, 0.9, 1.0, (1.0 - age)*(1.0 - age)*0.28*uAlpha*edge);
   vUv = (vec2(4.0, 0.0) + position.xy + 0.5)/8.0;
   vHot = 0.0;
 #else
@@ -59,13 +59,14 @@ void main(){
     ax = camR*cs + camU*sn; ay = -camR*sn + camU*cs;
   }
   vec3 wp = p + ax*(position.x*size) + ay*(position.y*sy);
+  float vg = big > 0.5 ? clamp((wp.y - uGround)/3.0, 0.0, 1.0) : 1.0; // haze sheets fade out before they cut the ground
   vec3 e = abs(rel)/uBox;
   float edge = 1.0 - smoothstep(0.4, 0.5, max(e.x, max(e.y, e.z)));
   float nearFade = smoothstep(2.0, 8.0, dist);
   float gnd = smoothstep(uGround - 0.2, uGround + 0.6, p.y);
   float hot = step(fract(iRnd.w*23.1), uGlowFrac);
   float fl = 1.0 - uFlicker + uFlicker*(0.5 + 0.5*sin(uTime*(6.0 + 9.0*sr) + iRnd.w*60.0));
-  vCol = vec4(1.0, 1.0, 1.0, alpha*edge*nearFade*gnd*(big > 0.5 ? 1.0 : fl));
+  vCol = vec4(1.0, 1.0, 1.0, alpha*edge*nearFade*gnd*vg*(big > 0.5 ? 1.0 : fl));
   vHot = hot + big*2.0;
   float fr = big > 0.5 ? uSprite.z : uSprite.x + floor(fract(iRnd.w*3.3)*uSprite.y);
   vUv = (vec2(mod(fr, 8.0), floor(fr/8.0)) + position.xy + 0.5)/8.0;
@@ -88,7 +89,7 @@ void main(){
   if (hot > 0.5){ base = uGlowColor; add = 1.0; }
 #endif
   float a = t.a*vCol.a*base.a;
-  if (a < 0.003) discard;
+  if (!(a >= 0.003)) discard;
   gl_FragColor = vec4(base.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -109,8 +110,8 @@ const KINDS: Record<Exclude<WeatherKind, 'none'>, KindParams> = {
     color: [0.95, 0.97, 1.0, 0.9], bigColor: [0, 0, 0, 0], glowColor: [0, 0, 0, 0], add: 0.35, sprite: [1, 1, 0, 0], box: [110, 40, 110], splash: false },
   ash: { count: 14000, vel: [0, -1.2, 0], windK: 3.2, size: [0.07, 0.19, 0, 0], stretch: 0, turb: 1.0, bigFrac: 0, flicker: 0.5, glowFrac: 0.14,
     color: [0.16, 0.15, 0.15, 0.85], bigColor: [0, 0, 0, 0], glowColor: [5.0, 1.6, 0.3, 1.0], add: 0.0, sprite: [8, 4, 0, 3], box: [110, 40, 110], splash: false },
-  dust: { count: 9000, vel: [3, -0.2, 0], windK: 16, size: [0.04, 0.09, 4, 11], stretch: 0.035, turb: 0.5, bigFrac: 0.22, flicker: 0, glowFrac: 0,
-    color: [0.85, 0.7, 0.48, 0.5], bigColor: [0.72, 0.58, 0.4, 0.085], glowColor: [0, 0, 0, 0], add: 0.2, sprite: [6, 1, 24, 0.15], box: [120, 26, 120], splash: false },
+  dust: { count: 9000, vel: [3, -0.2, 0], windK: 16, size: [0.04, 0.09, 4, 11], stretch: 0.035, turb: 0.5, bigFrac: 0.1, flicker: 0, glowFrac: 0,
+    color: [0.85, 0.7, 0.48, 0.5], bigColor: [0.72, 0.6, 0.45, 0.038], glowColor: [0, 0, 0, 0], add: 0.2, sprite: [6, 1, 24, 0.15], box: [120, 26, 120], splash: false },
   embers: { count: 6000, vel: [0, 1.7, 0], windK: 3.5, size: [0.05, 0.12, 0, 0], stretch: 0, turb: 1.5, bigFrac: 0, flicker: 0.6, glowFrac: 1,
     color: [4, 1.2, 0.2, 1], bigColor: [0, 0, 0, 0], glowColor: [5.5, 1.7, 0.3, 1.0], add: 1, sprite: [1, 1, 0, 0], box: [110, 36, 110], splash: false },
   spores: { count: 9000, vel: [0, -0.22, 0], windK: 1.6, size: [0.08, 0.24, 0, 0], stretch: 0, turb: 1.3, bigFrac: 0, flicker: 0.55, glowFrac: 0.35,

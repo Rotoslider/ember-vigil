@@ -20,9 +20,9 @@ export const WORLD_SFX: SfxDef[] = [
   def('rain_loop', 'world', { loop: true, level: -30 }, (s) => {
     const L = 6, xf = 1, D = L + xf;
     const out = stereoOf(() => {
-      const hiss = s.hp(s.noise('white', D, 0.35), 2600);
+      const hiss = s.lp(s.hp(s.noise('white', D, 0.35), 1800), 6500);
       const mid = s.bp(s.noise('pink', D, 0.5), 900, 0.7);
-      return mkLoop(s, L, xf, s.mix(D, [hiss, 1], [mid, 0.8]));
+      return mkLoop(s, L, xf, s.mix(D, [hiss, 0.8], [mid, 1.1]));
     });
     for (let i = 0; i < 280; i++) {
       const f = s.r(1500, 5200);

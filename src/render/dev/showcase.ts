@@ -55,11 +55,11 @@ export function buildShowcase(engine: EngineApi, opts: ShowcaseOptions): Showcas
   const red = emit(0xff3050, 7);
   const gold = emit(0xffd27a, 4);
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.32, ior: 1.5, specularIntensity: 1, depthWrite: false });
-  const chitin = new THREE.MeshPhysicalMaterial({ color: 0x1a1024, metalness: 0.65, roughness: 0.3, iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [180, 520] });
+  const chitin = new THREE.MeshPhysicalMaterial({ color: 0x1a1024, metalness: 0.65, roughness: 0.3, iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 520 });
   const crystal = new THREE.MeshPhysicalMaterial({ color: 0x2a0a30, emissive: 0xe040fb, emissiveIntensity: 2.2, metalness: 0.1, roughness: 0.12, clearcoat: 1, flatShading: true });
 
   const plateMaps = makePlateMaps(512);
-  const plate = new THREE.MeshStandardMaterial({ ...plateMaps, metalnessMap: plateMaps.roughnessMap, metalness: 0.85, roughness: 1, color: 0xffffff });
+  const plate = new THREE.MeshStandardMaterial({ ...plateMaps, metalnessMap: plateMaps.roughnessMap, metalness: 0.4, roughness: 1, color: 0xf2e9dc });
   plate.normalScale.set(1.1, 1.1);
 
   // ── terrain / ground
@@ -119,7 +119,7 @@ export function buildShowcase(engine: EngineApi, opts: ShowcaseOptions): Showcas
   root.add(deck);
   {
     const geo = new THREE.BoxGeometry(CELL - 0.06, 0.3, CELL - 0.06);
-    const plates = new THREE.InstancedMesh(geo, [plate, plate, plate, plate, plate, plate], DECK_W * DECK_D);
+    const plates = new THREE.InstancedMesh(geo, plate, DECK_W * DECK_D);
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
     let i = 0;
@@ -134,7 +134,6 @@ export function buildShowcase(engine: EngineApi, opts: ShowcaseOptions): Showcas
         i++;
       }
     }
-    plates.material = plate;
     shadow(plates);
     deck.add(plates);
 

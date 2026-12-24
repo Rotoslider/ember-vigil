@@ -8,7 +8,7 @@ import type { SoundBank } from './bank';
 import type { Mixer } from './mixer';
 import { SFX_DEFS, type SfxDef } from './sfx/index';
 
-export const MAX_ONESHOT_VOICES = 48;
+export const MAX_ONESHOT_VOICES = 64;
 export const MAX_LOOP_VOICES = 24;
 const INAUDIBLE = 0.004;
 

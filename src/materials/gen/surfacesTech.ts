@@ -207,7 +207,7 @@ float loz(vec2 p, float sgn) {
   return smoothstep(1.0, 0.5, d);
 }
 S surf(vec2 uv) {
-  const float N = 16.0;
+  const float N = 10.0;
   vec2 p = uv * N;
   float tr = max(loz(p, 1.0), loz(p + 0.5, -1.0));
   float grain = vnoise(uv * 320.0, vec2(320.0), 1.0);
@@ -217,8 +217,8 @@ S surf(vec2 uv) {
   vec2 q = vec2(uv.x * 2.0 + uv.y, uv.y * 2.0 - uv.x);
   float scr = scratchLines(q, vec2(2.0, 70.0), 0.02, 9.0) * (0.4 + 0.6 * tr);
   vec3 col = vec3(0.47, 0.49, 0.52) * (0.78 + 0.3 * blot + (grain - 0.5) * 0.1);
-  col = mix(col, vec3(0.76, 0.77, 0.78), worn * 0.7 + scr * 0.35);
-  col = mix(col, vec3(0.11, 0.095, 0.08), lowm * 0.62);
+  col = mix(col, vec3(0.80, 0.80, 0.80), tr * 0.25 + worn * 0.6 + scr * 0.35);
+  col = mix(col, vec3(0.13, 0.115, 0.10), lowm * 0.38);
   float h = 0.1 + tr * 0.8 + (grain - 0.5) * 0.07 - scr * 0.08;
   float rough = mix(0.56, 0.27, worn) + lowm * 0.3 - scr * 0.1;
   float cav = (1.0 - lowm * 0.7) * mix(0.82, 1.0, tr);

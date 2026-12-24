@@ -23,7 +23,7 @@ export interface PlatformMaterials {
 export function createPlatformMaterials(lib: MaterialLibraryApi, power: PowerState): PlatformMaterials {
   const strip = createPowerMaterial(power, 'platform_strip', STRIP_COLOR, 2.6);
   const lamp = createPowerMaterial(power, 'platform_lamp', LAMP_COLOR, 6);
-  const hearth = createPowerMaterial(power, 'platform_hearth', HEARTH_COLOR, 7);
+  const hearth = createPowerMaterial(power, 'platform_hearth', HEARTH_COLOR, 5.5);
   return {
     strip, lamp, hearth,
     resolve(slot: string): THREE.Material {

@@ -65,6 +65,8 @@ export interface WaveRuntime {
   /** Speed multiplier applied to everything alive/spawning once Enrage has fired (1 = off). */
   enrageMult: number;
   lastCountdown: number;
+  /** Units promised by a pending telegraph (burrow strike) that have not surfaced yet. */
+  pendingSpawns: number;
 }
 
 /** Everything mutable that is not in SimState. Plain data (snapshotted with the state). */

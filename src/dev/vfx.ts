@@ -6,7 +6,7 @@
  *   /dev/vfx.html?demo=beams|lightning|tracers|decals|text|stress|battle
  *   /dev/vfx.html?atlas=a|r|n        inspect the procedural sprite atlas (alpha / detail / normals)
  * Common: &dist=40&yaw=35&pitch=38&period=2.6&scale=1&color=%23ff00ff&night=1&tod=19&speed=1&move=1&y=1
- * Automation: window.__dev.vfx (VfxSystemApi), window.__dev.fire(id) …
+ * Automation: window.__dev.vfx (VfxSystemApi), window.__dev.fire(id), .solo(id), .advance(sec) (steps time; page is paused afterwards)
  */
 import * as THREE from 'three';
 import { createHarness } from './harness';
@@ -38,7 +38,8 @@ engine.scene.add(grid);
 
 const vfx = createVfx(engine);
 const speed = num('speed', 1);
-engine.onUpdate((dt) => vfx.update(dt * speed));
+let held = false;
+engine.onUpdate((dt) => { if (!held) vfx.update(dt * speed); });
 
 // reference props: a tower-sized block, a crate, a pillar and a 1.8 m figure
 function addProps(cx: number, cz: number): void {
@@ -101,9 +102,7 @@ if (atlas) {
   const cols = 10, sp = 26;
   FX_IDS.forEach((id, i) => {
     const x = ((i % cols) - (cols - 1) / 2) * sp, z = (Math.floor(i / cols) - 2.5) * sp;
-    const k = Math.min(1, 7 / (FX_RADIUS[id] ?? 1));
     slots.push({ id, x, z, y: defaultY(id), handle: null, next: 0.2 + (i % 7) * 0.12, period: num('period', 3.2), dir: defaultDir(id) });
-    void k;
   });
   dist = 250; pitch = 52; yaw = 0; focusY = 0;
   let labelT = 0;
@@ -241,19 +240,36 @@ if (weather) {
 
 engine.cameraRig.focus(V(num('fx_x', 0), num('fy', focusY), 0), { distance: num('dist', dist), yawDeg: num('yaw', yaw), pitchDeg: num('pitch', pitch), immediate: true });
 
-engine.onUpdate((dt) => {
+const drive = (dt: number): void => {
   const d = dt * speed;
   elapsed += d;
   for (const s of slots) {
     if (elapsed >= s.next) { trigger(s); s.next = elapsed + s.period; }
   }
   tick?.(d, elapsed);
-});
+};
+engine.onUpdate((dt) => { if (!held) drive(dt); });
+
+/** Stop real time and step the effects deterministically (used for contact sheets). */
+function advance(sec: number): void {
+  held = true;
+  for (let t = sec; t > 1e-6; t -= 1 / 60) { const dt = Math.min(t, 1 / 60); drive(dt); vfx.update(dt); }
+}
+/** Clear everything and show a single effect at the origin with the page's default framing. */
+function solo(id: string): void {
+  held = true;
+  vfx.clear();
+  slots.length = 0; tick = null; elapsed = 0;
+  slots.push({ id, x: id === 'flame_scorch' ? -5 : 0, z: 0, y: defaultY(id), handle: null, next: 0, period: 1e9, dir: defaultDir(id) });
+  const R = FX_RADIUS[id] ?? 1;
+  engine.cameraRig.focus(V(0, R > 6 ? 4 : 1.2, 0), { distance: num('dist', Math.max(9, Math.min(95, R * 5 + 6))), yawDeg: num('yaw', 35), pitchDeg: num('pitch', 28), immediate: true });
+}
 
 window.__dev = {
   ...(window.__dev ?? {}), vfx, FX_IDS,
   fire: (id: string, x = 0, y = 0, z = 0, sc = 1) => vfx.burst(id, V(x, y, z), { scale: sc }),
   loop: (id: string, x = 0, y = 0, z = 0) => vfx.loop(id, V(x, y, z)),
   stats: () => vfx.stats(),
+  advance, solo,
 };
 h.ready();

@@ -102,9 +102,9 @@ vec3 starLayer( vec3 d, float sc, float seed, float gain, float twinkle ) {
 	vec3 h = hash33( ip + seed );
 	float dd = length( fp - ( h - 0.5 ) * 0.62 );
 	float px = length( fwidth( p ) ) * 0.6;
-	float r0 = 0.03 + 0.05 * h.z * h.z;
+	float r0 = 0.02 + 0.045 * h.z * h.z;
 	float r = max( r0, px );
-	float mag = pow( hash13( ip + seed + 3.7 ), 7.0 ) + 0.012;
+	float mag = pow( hash13( ip + seed + 3.7 ), 14.0 ) + 0.008;
 	float core = smoothstep( r, r * 0.2, dd ) * min( 1.0, ( r0 * r0 ) / ( r * r ) * 3.0 );
 	vec3 tint = mix( vec3( 1.0, 0.72, 0.5 ), vec3( 0.62, 0.78, 1.0 ), h.y );
 	tint = mix( tint, vec3( 1.0 ), 0.45 );
@@ -153,18 +153,20 @@ vec4 planet( vec3 d ) {
 	float D = 1.0 / sin( uPlanetAng );
 	vec3 C = uPlanetDir * D;
 	float b = dot( d, C );
-	if ( b <= 0.0 ) return vec4( 0.0 );
 	float c = D * D - 1.0;
 	float disc = b * b - c;
 	float closest = sqrt( max( D * D - b * b, 0.0 ) );
 	vec3 atmo = vec3( 0.22, 0.5, 1.0 );
 	vec3 sun = uSunDir;
 	float aa = fwidth( closest ) * 1.5 + 1e-4;
-	float cover = smoothstep( 1.0 + aa, 1.0 - aa, closest );
+	float cover = b > 0.0 ? 1.0 - smoothstep( 1.0 - aa, 1.0 + aa, closest ) : 0.0;
 	vec3 col = vec3( 0.0 );
-	if ( disc > 0.0 ) {
-		float t = b - sqrt( disc );
-		vec3 N = normalize( d * t - C );
+	if ( disc > 0.0 && b > 0.0 ) {
+		// shade it as a distant globe stretched over the disc: from true low orbit it would be all grazing haze
+		float rr = clamp( acos( clamp( dot( d, uPlanetDir ), -1.0, 1.0 ) ) / uPlanetAng, 0.0, 1.0 );
+		vec3 radial = normalize( d - uPlanetDir * dot( d, uPlanetDir ) + 1e-5 );
+		float nz = sqrt( max( 1.0 - rr * rr, 0.0 ) );
+		vec3 N = normalize( radial * rr - uPlanetDir * nz );
 		float spin = uTime * 0.0035;
 		vec3 sp = vec3( N.x * cos( spin ) - N.z * sin( spin ), N.y, N.x * sin( spin ) + N.z * cos( spin ) );
 		float ndl = dot( N, sun );
@@ -172,8 +174,8 @@ vec4 planet( vec3 d ) {
 		float h = fbm3( sp * 2.4 + 4.0, 7 );
 		h += ( fbm3( sp * 9.0 + 1.0, 4 ) - 0.5 ) * 0.12;
 		float land = smoothstep( 0.515, 0.55, h );
-		float lat = abs( sp.y );
-		vec3 ocean = mix( vec3( 0.008, 0.035, 0.11 ), vec3( 0.02, 0.15, 0.27 ), smoothstep( 0.36, 0.52, h ) );
+		float lat = abs( dot( sp, vec3( 0.9, -0.43, 0.05 ) ) ); // axis roughly across the line of sight: poles sit near the limb
+		vec3 ocean = mix( vec3( 0.01, 0.06, 0.2 ), vec3( 0.03, 0.24, 0.4 ), smoothstep( 0.36, 0.52, h ) );
 		vec3 landC = mix( vec3( 0.1, 0.15, 0.06 ), vec3( 0.34, 0.26, 0.15 ), smoothstep( 0.55, 0.7, h ) );
 		landC = mix( landC, vec3( 0.46, 0.4, 0.3 ), fbm3( sp * 14.0, 3 ) * 0.55 );
 		vec3 surf = mix( ocean, landC, land );
@@ -182,15 +184,15 @@ vec4 planet( vec3 d ) {
 		// cloud deck: warped fbm, drifting faster than the surface
 		vec3 cq = sp * 3.4 + vec3( uTime * 0.004, 0.0, uTime * 0.002 );
 		float cw = fbm3( cq + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 7 );
-		float cl = smoothstep( 0.47, 0.7, cw );
-		float clShadow = smoothstep( 0.47, 0.7, fbm3( cq + sun * 0.035 + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 5 ) );
-		vec3 V = - d;
+		float cl = smoothstep( 0.55, 0.8, cw );
+		float clShadow = smoothstep( 0.55, 0.8, fbm3( cq + sun * 0.035 + 1.6 * vec3( fbm3( cq * 1.6 + 2.0, 3 ), fbm3( cq * 1.6 - 5.0, 3 ), 0.0 ), 5 ) );
+		vec3 V = - uPlanetDir;
 		vec3 H = normalize( sun + V );
 		float diff = max( ndl, 0.0 );
 		float spec = pow( max( dot( N, H ), 0.0 ), 120.0 ) * ( 1.0 - land ) * ( 1.0 - cl ) * 3.0;
-		vec3 sunC = uSunColor * 1.9;
+		vec3 sunC = uSunColor * 0.8;
 		col = surf * sunC * diff * day * ( 1.0 - clShadow * 0.45 * ( 1.0 - cl ) ) + sunC * spec * day;
-		col = mix( col, sunC * ( 0.12 + 0.88 * diff ) * day * vec3( 0.95, 0.97, 1.0 ), cl * 0.93 );
+		col = mix( col, sunC * ( 0.12 + 0.88 * diff ) * day * vec3( 0.72, 0.76, 0.84 ) * ( 0.55 + 0.6 * cw ), cl * 0.9 );
 		// terminator: warm scattering band
 		col += vec3( 1.0, 0.32, 0.08 ) * smoothstep( 0.2, 0.0, abs( ndl - 0.02 ) ) * 0.05 * ( 0.4 + cl );
 		// night side: the Chorus spreading across the continents
@@ -199,17 +201,17 @@ vec4 planet( vec3 d ) {
 		float nodes = smoothstep( 0.72, 0.9, fbm3( sp * 22.0, 3 ) );
 		col += vec3( 1.0, 0.1, 0.8 ) * ( veins * 0.5 + nodes * 0.35 ) * land * nightSide * ( 1.0 - cl * 0.8 ) * 0.9;
 		// atmosphere over the disc
-		float fres = pow( 1.0 - max( dot( N, V ), 0.0 ), 3.2 );
+		float fres = pow( 1.0 - nz, 2.6 );
 		float lit = smoothstep( -0.3, 0.25, ndl );
-		col += atmo * fres * ( 0.03 + 1.5 * lit );
+		col += atmo * fres * ( 0.02 + 0.6 * lit );
 		col = mix( col, col + vec3( 0.2, 0.35, 0.6 ) * 0.06 * lit, 1.0 - fres );
 	}
 	// halo beyond the limb
 	vec3 limbN = normalize( d * b - C );
 	float sunF = smoothstep( -0.4, 0.3, dot( limbN, sun ) );
-	float hgt = max( closest - 1.0, 0.0 );
-	vec3 halo = atmo * ( exp( - hgt / 0.012 ) * 1.3 + exp( - hgt / 0.05 ) * 0.22 ) * ( 0.02 + sunF ) * ( 1.0 - cover );
-	return vec4( col * cover + halo, cover );
+	float hgt = max( acos( clamp( dot( d, uPlanetDir ), -1.0, 1.0 ) ) - uPlanetAng, 0.0 );
+	vec3 halo = atmo * ( exp( - hgt / 0.014 ) * 1.1 + exp( - hgt / 0.055 ) * 0.16 ) * ( 0.02 + sunF ) * ( 1.0 - cover );
+	return vec4( col * cover + halo, max( cover, clamp( dot( halo, vec3( 1.2 ) ), 0.0, 1.0 ) ) );
 }
 
 // ── aurora ──────────────────────────────────────────────────────────────
@@ -243,7 +245,7 @@ vec3 aurora( vec3 d ) {
 		c = mix( c, vec3( 0.62, 0.16, 0.95 ), smoothstep( 0.22, 0.85, hh ) );
 		acc += c * ( dens * V * dt * exp( - t * 0.045 ) );
 	}
-	return acc * 5.0 * smoothstep( 0.04, 0.16, d.y );
+	return acc * 3.4 * smoothstep( 0.04, 0.16, d.y );
 }
 
 // ── clouds ──────────────────────────────────────────────────────────────
@@ -338,7 +340,7 @@ void main() {
 		col = col * ( 1.0 - min( 1.0, dot( sky, vec3( 0.3, 0.6, 0.1 ) ) * 6.0 ) ) + sky * atm;
 	}
 
-	if ( uAurora > 0.001 ) col += aurora( d ) * uAurora;
+	if ( uAurora > 0.001 ) col += aurora( d ) * uAurora * ( env ? 0.25 : 1.0 );
 
 	// sun
 	float sunAng = acos( clamp( mu, -1.0, 1.0 ) );

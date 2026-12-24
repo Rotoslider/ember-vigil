@@ -1,73 +1,137 @@
 /**
- * BASELINE asset store — loads GLBs from /models, applies library materials, caches, and
- * returns clones. Missing files yield a labelled placeholder so the game always runs.
- * Keep `createAssetStore()` and the AssetStoreApi contract intact.
+ * Asset store — loads GLBs from /models once, swaps in library materials, and hands out clones that
+ * share geometry and materials. Missing or corrupt files yield a labelled placeholder: load() never rejects.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AssetStoreApi, MaterialLibraryApi } from '../core/engine';
+import { scanModels, type ModelManifest } from './manifest';
+import { createPlaceholder } from './placeholder';
 
-function placeholder(name: string): THREE.Object3D {
-  const g = new THREE.Group();
-  g.name = name;
-  const isEnemy = name.startsWith('enemy_');
-  const isTower = name.startsWith('tower_');
-  const color = isEnemy ? 0xb040d0 : isTower ? 0x40c0e0 : 0x808890;
-  const geo = isEnemy ? new THREE.CapsuleGeometry(0.6, 1.2, 4, 12) : isTower ? new THREE.CylinderGeometry(1.1, 1.5, 3, 16) : new THREE.BoxGeometry(2, 2, 2);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.2 }));
-  mesh.position.y = isEnemy ? 1.2 : isTower ? 1.5 : 1;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.name = 'placeholder';
-  g.add(mesh);
-  g.userData.placeholder = true;
-  return g;
+/** Models that move as a whole: their surface pattern must stick to the object, never to the world. */
+const MOBILE_MODEL = /^(tower_|enemy_|drone_|projectile_|ember_core)/;
+const CONCURRENCY = 8;
+const GLB_MAGIC = 0x46546c67; // "glTF"
+
+/** The engine reads COLOR_0 as vec4 (that is how a mesh says "I have baked masks"); widen vec3 exports. */
+function ensureVec4Colors(geo: THREE.BufferGeometry): void {
+  const c = geo.getAttribute('color');
+  if (!c || c.itemSize === 4) return;
+  const out = new Float32Array(c.count * 4);
+  for (let i = 0; i < c.count; i++) out.set([c.getX(i), c.getY(i), c.getZ(i), 1], i * 4);
+  geo.setAttribute('color', new THREE.BufferAttribute(out, 4));
 }
 
-class BasicAssetStore implements AssetStoreApi {
+/** Object3D.clone() that also carries custom shadow materials over (three drops them). */
+export function cloneModel(src: THREE.Object3D): THREE.Object3D {
+  const dst = src.clone(true);
+  const a: THREE.Object3D[] = [];
+  const b: THREE.Object3D[] = [];
+  src.traverse((o) => a.push(o));
+  dst.traverse((o) => b.push(o));
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].customDepthMaterial) b[i].customDepthMaterial = a[i].customDepthMaterial;
+  }
+  return dst;
+}
+
+export class AssetStore implements AssetStoreApi {
   private loader = new GLTFLoader();
   private cache = new Map<string, Promise<THREE.Object3D>>();
   private present = new Map<string, boolean>();
+  private active = 0;
+  private queue: (() => void)[] = [];
 
-  constructor(private materials: MaterialLibraryApi, private baseUrl = '/models/') {}
+  constructor(private materials: MaterialLibraryApi, readonly baseUrl = '/models/') {}
 
-  private fetchModel(name: string): Promise<THREE.Object3D> {
+  private async slot<T>(job: () => Promise<T>): Promise<T> {
+    if (this.active >= CONCURRENCY) await new Promise<void>((r) => this.queue.push(r));
+    else this.active++;
+    try {
+      return await job();
+    } finally {
+      const next = this.queue.shift();
+      if (next) next(); // hand our slot over
+      else this.active--;
+    }
+  }
+
+  /** Bytes of the GLB, or null when the file does not exist (404, or a dev server's HTML fallback). */
+  private async fetchBytes(url: string): Promise<ArrayBuffer | null> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await fetch(url);
+        if (r.status >= 500) throw new Error(`HTTP ${r.status}`);
+        if (!r.ok) return null;
+        const buf = await r.arrayBuffer();
+        if ((r.headers.get('content-type') ?? '').includes('text/html')) return null;
+        if (buf.byteLength < 20 || new DataView(buf).getUint32(0, true) !== GLB_MAGIC) throw new Error('not a GLB file');
+        return buf;
+      } catch (e) {
+        if (attempt >= 1) throw e; // one retry: covers a blip or a file caught mid-export
+        await new Promise((res) => setTimeout(res, 250));
+      }
+    }
+  }
+
+  private async build(name: string): Promise<THREE.Object3D> {
+    try {
+      const bytes = await this.fetchBytes(`${this.baseUrl}${name}.glb`);
+      if (bytes) {
+        const root: THREE.Object3D = (await this.loader.parseAsync(bytes, this.baseUrl)).scene;
+        // extras of the model's own root node are what callers expect at the top level
+        if (root.children.length === 1) root.userData = { ...root.children[0].userData, ...root.userData };
+        root.name = name;
+        if (MOBILE_MODEL.test(name)) root.userData.evSpace = 'object';
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) ensureVec4Colors(m.geometry);
+        });
+        this.materials.apply(root);
+        this.present.set(name, true);
+        return root;
+      }
+    } catch (e) {
+      console.warn(`[assets] ${name}.glb could not be loaded, using a placeholder:`, e);
+    }
+    this.present.set(name, false);
+    return createPlaceholder(name);
+  }
+
+  /** The cached original. Read-only: do not add it to a scene or change it (use load() for that). */
+  template(name: string): Promise<THREE.Object3D> {
     let p = this.cache.get(name);
     if (!p) {
-      p = this.loader.loadAsync(`${this.baseUrl}${name}.glb`).then(
-        (gltf) => {
-          const root = gltf.scene;
-          root.name = name;
-          this.materials.apply(root);
-          this.present.set(name, true);
-          return root as THREE.Object3D;
-        },
-        () => {
-          this.present.set(name, false);
-          return placeholder(name);
-        },
-      );
+      p = this.slot(() => this.build(name));
       this.cache.set(name, p);
     }
     return p;
   }
 
   async load(name: string): Promise<THREE.Object3D> {
-    const src = await this.fetchModel(name);
-    const clone = src.clone(true);
-    clone.userData = { ...src.userData };
-    return clone;
+    return cloneModel(await this.template(name));
   }
+
   async preload(names: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
+    const list = [...new Set(names)];
     let done = 0;
-    await Promise.all(names.map((n) => this.fetchModel(n).then(() => onProgress?.(++done, names.length))));
+    await Promise.all(list.map(async (n) => {
+      await this.template(n);
+      onProgress?.(++done, list.length);
+    }));
   }
+
   has(name: string): boolean {
     return this.present.get(name) === true;
+  }
+
+  /** Which expected models exist on the server (HEAD probes only; nothing is loaded). */
+  manifest(names?: readonly string[]): Promise<ModelManifest> {
+    return scanModels(names, this.baseUrl);
   }
 }
 
 /** Create the asset store. Keep this signature. */
-export function createAssetStore(materials: MaterialLibraryApi, baseUrl?: string): AssetStoreApi {
-  return new BasicAssetStore(materials, baseUrl);
+export function createAssetStore(materials: MaterialLibraryApi, baseUrl?: string): AssetStore {
+  return new AssetStore(materials, baseUrl);
 }

@@ -85,7 +85,8 @@ snow = max(snow, smoothstep(0.35, 0.0, depth));
 albedo = mix(albedo, uColCover * (0.86 + 0.2 * dA.r), snow);
 float rough = mix(0.07 + hair * 0.2, 0.8, snow);
 vec3 emis = uColAccent * (cracks * 0.1 + 0.035) * (1.0 - snow) * deepF;
-Nw = normalize(Nw + vec3(dFdx(dB.r), 0.0, dFdy(dB.r)) * 6.0 * snow);
+vec2 sn = (texture2D(uDetailN, P.xz * 0.12).rg * 2.0 - 1.0) * 0.3 + (texture2D(uDetailN, P.xz * 0.45).rg * 2.0 - 1.0) * 0.15;
+Nw = normalize(Nw + vec3(sn.x, 0.0, sn.y) * snow);
 ${REACTIVE_SURFACE_GLSL}
 float fres = pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
 emis += uFogColorLin * fres * 0.4 * (1.0 - snow);
@@ -111,7 +112,7 @@ vec4 f1 = texture2D(uDetail, q1 * 3.7), f2 = texture2D(uDetail, q2 * 3.7);
 vec4 ff = mix(f1, f2, wgt);
 float hotCore = smoothstep(0.15, 1.9, depth);
 float crustN = smoothstep(0.0, 0.34, cc.b) * 0.75 + smoothstep(0.05, 0.4, ff.b) * 0.25;
-float temp = (1.0 - crustN) * 1.25 + hotCore * 0.5 + (cc.r - 0.5) * 0.7 + wv.z * 0.8 - 0.3;
+float temp = (1.0 - crustN) * 1.25 + hotCore * 0.5 + (cc.r - 0.5) * 0.7 + (texture2D(uDetail, P.xz * 0.009 + 0.3).r - 0.5) * 1.1 + wv.z * 0.8 - 0.42;
 temp += 0.1 * sin(uTime * 0.7 + cc.g * 14.0);
 temp = clamp(temp, 0.0, 1.5);
 vec3 glow = mix(vec3(0.5, 0.02, 0.0), vec3(1.0, 0.2, 0.01), smoothstep(0.15, 0.55, temp));

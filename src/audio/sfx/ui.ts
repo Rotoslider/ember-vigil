@@ -38,8 +38,9 @@ export const UI_SFX: SfxDef[] = [
 
   def('ui_error', 'ui', { vars: 2, level: -25 }, (s) => {
     const out = s.buf(0.32);
+    const f = s.j(196, 0.015);
     for (let k = 0; k < 2; k++) {
-      const pulse = s.mix(0.1, [s.osc('square', 0.1, 196, ahr(0.004, 0.07, 0.025)), 0.5], [s.osc('square', 0.1, 207.65, ahr(0.004, 0.07, 0.025)), 0.5]);
+      const pulse = s.mix(0.1, [s.osc('square', 0.1, f, ahr(0.004, 0.07, 0.025)), 0.5], [s.osc('square', 0.1, f * 1.0595, ahr(0.004, 0.07, 0.025)), 0.5]);
       s.add(out, s.lp(pulse, 2800), k * 0.14);
     }
     return out;

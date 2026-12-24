@@ -38,6 +38,8 @@ export function toFxMaterial(material: THREE.Material): THREE.Material {
 
 function swapToFx(mesh: THREE.Mesh): void {
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(toFxMaterial) : toFxMaterial(mesh.material);
+  const first = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  mesh.customDepthMaterial = (first?.userData.ev as EvMaterialInfo | undefined)?.shadowMaterial();
 }
 
 /**
@@ -214,7 +216,7 @@ export function buildFxDemo(
   const glowers: ObjectFx[] = [];
   for (let i = 0; i < COUNT; i++) {
     const mesh = new THREE.Mesh(geometry, materials.glow);
-    mesh.position.set((i - (COUNT - 1) / 2) * 2.6, 0, 3.4);
+    mesh.position.set((i - (COUNT - 1) / 2) * 2.6, 0, 2.6);
     mesh.scale.setScalar(0.7);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);

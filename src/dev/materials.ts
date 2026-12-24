@@ -7,7 +7,7 @@
  *   ?view=floor                              20×20 repeated deck tiles: the anti-tiling test
  *   ?view=fx                                 per-instance / per-object FX demo (flash, dissolve, tint, cloak, glow)
  *   ?power=0.3  ?sig=%23ff5522  ?wind=0.8  ?t=12.5 (freeze time)  ?masks=0 (no synthetic vertex colours)
- *   ?dist= ?yaw= ?pitch= ?spin=1 ?labels=0
+ *   ?dist= ?zoom= ?yaw= ?pitch= ?spin=1 ?labels=0
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -220,6 +220,7 @@ if (view === 'tex') {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) inst.setMatrixAt(z * N + x, m4.makeTranslation((x + 0.5) * 4, 0, (z + 0.5) * 4));
   inst.receiveShadow = true;
   scene.add(inst);
+  ground('rubber', 400).position.set(0, -0.2, 0); // dark void under the 4 cm tile gaps
   const strip = new THREE.BoxGeometry(0.12, 0.03, 3.4);
   strip.deleteAttribute('uv');
   const strips = new THREE.InstancedMesh(strip, lib.get('light_strip'), N * N);
@@ -234,11 +235,11 @@ if (view === 'tex') {
   ground('plate_floor');
   const upd = buildFxDemo(scene, ballGeo, { body: lib.get('chitin_dark'), glow: lib.get('emissive_primary') });
   const row2 = new THREE.Group();
-  row2.position.z = -3.4;
+  row2.position.z = -5.6;
   scene.add(row2);
   const upd2 = buildFxDemo(row2, ballGeo, { body: lib.get('hull_primary'), glow: lib.get('crystal') });
   engine.onUpdate((_dt, t) => { upd(frozen ?? t); upd2((frozen ?? t) + 0.6); });
-  focus(new THREE.Vector3(0, 0.8, 0), 22, 0, 40);
+  focus(new THREE.Vector3(0, 0.8, -1.4), 21, 0, 44);
 } else {
   const onlyP = params.get('only');
   const group = params.get('group');
@@ -265,5 +266,7 @@ if (view === 'tex') {
   focus(new THREE.Vector3(0, 0.75, 0), names.length <= 4 ? 3.4 + names.length * 1.25 : Math.max(cols * spacing * 0.92, rows * rowSpacing * 1.5), names.length <= 4 ? 18 : 0, names.length <= 4 ? 22 : 50);
 }
 
+engine.camera.zoom = Number(params.get('zoom') ?? 1);
+engine.camera.updateProjectionMatrix();
 window.__dev = { ...(window.__dev ?? {}), lib, forgeMs: () => lib.forge.genMs };
 h.ready();

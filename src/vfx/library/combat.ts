@@ -31,7 +31,7 @@ export function explosion(R: number, opts: { carriers?: number; crater?: boolean
     carriers: opts.carriers ? [{
       n: opts.carriers, cone: [8, 68], speed: [R * 2.6, R * 5.2], up: [1, 3], life: [0.9, 1.7], gravity: 13, y: R * 0.3,
       trail: [
-        { p: T.FIRE_FAST, rate: 70, life: [0.22, 0.4], size: [R * 0.14, R * 0.26], speed: [0, 0.6] },
+        { p: T.FIRE_TRAIL, rate: 70, life: [0.22, 0.45], size: [R * 0.09, R * 0.18], speed: [0, 0.6] },
         { p: T.SMOKE_DARK, rate: 26, life: [0.9, 1.5], size: [R * 0.16, R * 0.3], speed: [0, 0.5], alpha: [0.4, 0.7] },
       ],
       death: 'ember_spark', deathScale: 1.4,
@@ -223,11 +223,11 @@ export const COMBAT: Record<string, EffectDef> = {
       { p: T.WISP, rate: 16, speed: [0, 0.4], life: [0.7, 1.2], size: [0.4, 0.7], alpha: 0.35 },
     ],
     ribbon: { width: 0.75, life: 0.5, color: 'tint', intensity: 3.2, add: 1, step: 0.5 },
-    lights: [{ color: 'tint', intensity: 90, radius: 9, life: 0, flicker: 0.25 }],
+    lights: [{ color: 'tint', intensity: 40, radius: 9, life: 0, flicker: 0.25 }],
   },
   // ───────────────────────────── javelin
   missile_launch: {
-    color: COL.yellow,
+    color: COL.amber,
     emitters: [
       { p: T.FLASH_T, tint: true, n: 1, life: 0.12, size: 2.0 },
       { p: T.STAR_T, tint: true, n: 1, life: 0.1, size: 2.4 },
@@ -238,7 +238,7 @@ export const COMBAT: Record<string, EffectDef> = {
     lights: [{ color: 'tint', intensity: 160, radius: 10, life: 0.15 }],
   },
   missile_trail: {
-    color: COL.yellow,
+    color: COL.amber,
     emitters: [
       { p: T.FLASH_T, tint: true, rate: 60, life: [0.05, 0.08], size: [0.6, 0.9] },
       { p: T.FIRE_FAST, rate: 80, speed: [0, 1], life: [0.1, 0.18], size: [0.3, 0.45] },
@@ -246,7 +246,7 @@ export const COMBAT: Record<string, EffectDef> = {
       { p: T.EMBER, rate: 12, cone: [0, 180], speed: [0.3, 1.5], life: [0.3, 0.7], size: [0.04, 0.06] },
     ],
     ribbon: { width: 0.5, life: 1.1, color: 0xd8d2ca, intensity: 1, alpha: 0.55, add: 0, step: 0.45 },
-    lights: [{ color: 'tint', intensity: 70, radius: 8, life: 0, flicker: 0.3 }],
+    lights: [{ color: 'tint', intensity: 32, radius: 8, life: 0, flicker: 0.3 }],
   },
   // ───────────────────────────── explosions
   explosion_small: explosion(1.3),

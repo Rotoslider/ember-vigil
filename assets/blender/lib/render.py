@@ -493,6 +493,12 @@ def render_contact_sheet(root, name=None, views=('hero', 'side', 'top', 'detail'
     for r in range(1, rows):
         sheet[r * th - 1:r * th + 1, :, :3] = 0.0
     path = os.path.join(out_dir, f'{name}.png')
+    foot = 60 if label else 0                   # caption strip below the tiles
+    if foot:
+        strip = np.zeros((foot, cols * tw, 4), dtype=np.float32)
+        strip[..., :3] = 0.035
+        strip[..., 3] = 1.0
+        sheet = np.concatenate([strip, sheet])  # row 0 is the bottom of the image
     _save(sheet, path)
     if label:
         size, rad = _dims(root)
@@ -500,9 +506,9 @@ def render_contact_sheet(root, name=None, views=('hero', 'side', 'top', 'detail'
         mats = sorted({s.material.name for o in ms for s in o.material_slots if s.material})
         head = f'{name}    {tri_count(ms):,} tris    {size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} m  (footprint \u2300 {2 * rad:.2f} m)'
         sub = f'{len(ms)} meshes, {len(descendants(root))} nodes    materials: ' + ', '.join(mats)
-        H = rows * th
-        labels.append((head, 16, H - 52, 20, (0.92, 0.95, 0.98, 1.0)))
-        labels.append((sub, 16, H - 26, 14, (0.55, 0.6, 0.66, 1.0)))
+        H = rows * th + foot
+        labels.append((head, 16, H - 53, 20, (0.92, 0.95, 0.98, 1.0)))
+        labels.append((sub, 16, H - 25, 14, (0.55, 0.6, 0.66, 1.0)))
         _draw_labels(path, labels)
     shutil.rmtree(tmp, ignore_errors=True)
     log(f'contact sheet {path}  ({time.time() - t0:.1f} s, {st.device})')

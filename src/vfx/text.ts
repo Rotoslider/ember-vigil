@@ -36,7 +36,7 @@ varying vec2 vUv; varying vec4 vCol;
 void main(){
   vec4 t = texture2D(uGlyphs, vUv);
   float a = t.a*vCol.a;
-  if (a < 0.01) discard;
+  if (!(a >= 0.01)) discard;
   vec3 col = mix(vec3(0.0), vCol.rgb, t.r);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

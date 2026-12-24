@@ -160,7 +160,7 @@ float nMixA = 1.0, nStr = 0.5;
   albedo *= 1.0 - ripM * 0.1 * ripH;
 #elif BIOME == 3
   // ───────────── CALDERA: basalt, ash, glowing cracks near lava
-  float heat = clamp((1.0 - smoothstep(0.2, 4.2, above + (dB.r - 0.5) * 1.4)) + special + smoothstep(0.7, 0.86, dD.g * 0.6 + dC.g * 0.5) * 0.6, 0.0, 1.0);
+  float heat = clamp((1.0 - smoothstep(0.0, 1.5, above + (dB.r - 0.5) * 1.2)) + special + smoothstep(0.7, 0.86, dD.g * 0.6 + dC.g * 0.5) * 0.6, 0.0, 1.0);
   float ashM = smoothstep(0.5, 0.75, macro + (cav - 0.5) * 0.4 + (dB.g - 0.5) * 0.4 + Ng.y * 0.25 - 0.2) * (1.0 - heat) * smoothstep(0.3, 0.1, slope);
   vec3 rockC = mix(uColRock, uColRockAlt, smoothstep(0.35, 0.75, dB.r + (dA.r - 0.5) * 0.4));
   rockC = mix(rockC, uColAccent * 0.6, smoothstep(0.66, 0.82, dC.r * 0.6 + dD.r * 0.5) * 0.6);

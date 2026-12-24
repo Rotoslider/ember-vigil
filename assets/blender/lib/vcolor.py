@@ -96,6 +96,33 @@ def _face_curvature(A):
     return K / (2.0 * np.maximum(A['pa'], 1e-10))
 
 
+def _hemisphere(n=32):
+    """Deterministic cosine-weighted directions around +Z."""
+    k = np.arange(n) + 0.5
+    r, a = np.sqrt(k / n), k * 2.399963
+    return np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1.0 - k / n)], axis=1)
+
+
+_HEMI = _hemisphere()
+
+
+def _center_ao(bvh, center, normal, dist, far, ground_z):
+    """Ray-cast AO at a face centre, or None when the centre is inside other geometry."""
+    n = Vector(normal)
+    p = Vector(center) + n * 1e-4
+    hit = bvh.ray_cast(p, n, far)
+    if hit[0] is not None and hit[1].dot(n) > 0.05:
+        return None
+    m = np.array(n.to_track_quat('Z', 'Y').to_matrix())
+    blocked = 0
+    for d in _HEMI @ m.T:
+        if ground_z is not None and d[2] < 0 and (p.z - ground_z) < -d[2] * dist:
+            blocked += 1
+        elif bvh.ray_cast(p, Vector(d), dist)[0] is not None:
+            blocked += 1
+    return 1.0 - blocked / len(_HEMI)
+
+
 def bake_vertex_colors(objs, ao_distance=None, samples=96, ground=True, ground_z=0.0, wear=(10.0, 70.0),
                        cavity=(6.0, 50.0), fix_buried=True):
     """Bake COLOR_0 = (AO, edge wear, cavity dirt, 1) on every mesh object in ``objs``.
@@ -196,7 +223,10 @@ def bake_vertex_colors(objs, ao_distance=None, samples=96, ground=True, ground_z
             for li in low:
                 f = lp[li]
                 n = A['pn'][f]
-                p = pos[li] * 0.85 + A['pc'][f] * 0.15 + n * 1e-4
+                # nudge off the corner towards the face centre - by millimetres only: 15 % of a long
+                # rod would already be outside the collar that buries its end
+                d = A['pc'][f] - pos[li]
+                p = pos[li] + d * min(0.15, 0.006 / max(np.linalg.norm(d), 1e-9)) + n * 1e-4
                 hit = bvh.ray_cast(Vector(p), Vector(n), span * 4)
                 if hit[0] is not None and hit[1].dot(Vector(n)) > 0.05:
                     buried[li] = True
@@ -207,6 +237,15 @@ def bake_vertex_colors(objs, ao_distance=None, samples=96, ground=True, ground_z
                 fix = buried & np.isfinite(vis_min[lp])
                 ao[fix] = vis_min[lp][fix]
                 n_fixed += int(fix.sum())
+            # faces that are dark at every corner but open in the middle (rods between two collars,
+            # antennas in their mounts): the corners know nothing, so sample AO at the centre
+            f_max = np.zeros(len(A['pa']))
+            np.maximum.at(f_max, lp, ao)
+            for f in np.nonzero(f_max < 0.12)[0]:
+                v = _center_ao(bvh, A['pc'][f], A['pn'][f], ao_distance, span * 4, ground_z if ground else None)
+                if v is not None and v > 0.25:
+                    ao[A['ls'][f]:A['ls'][f] + A['lt'][f]] = v
+                    n_fixed += int(A['lt'][f])
         K = _face_curvature(A)
         g_face = _smoothstep(wear[0], wear[1], K)
         b_face = _smoothstep(cavity[0], cavity[1], -K)

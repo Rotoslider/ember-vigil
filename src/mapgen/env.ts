@@ -55,16 +55,20 @@ const MOODS: Record<BiomeId, Mood[]> = {
   ],
 };
 
-const round = (v: number, step: number): number => Math.round(v / step) * step;
+const round = (v: number, step: number): number => Number((Math.round(v / step) * step).toFixed(4));
 
-/** A full EnvSettings for the biome, picked from its moods with the seed. */
-export function pickEnv(biome: BiomeId, rng: Rng): EnvSettings & { mood: string } {
+/** Names of the biome's moods (ATLAS picks one by name). */
+export const moodNames = (biome: BiomeId): string[] => (MOODS[biome] ?? MOODS.verdant).map((m) => m.label);
+
+/** A full EnvSettings for the biome, picked from its moods with the seed (or the named mood). */
+export function pickEnv(biome: BiomeId, rng: Rng, moodName?: string): EnvSettings & { mood: string } {
   const moods = MOODS[biome] ?? MOODS.verdant;
   let total = 0;
   for (const m of moods) total += m.weight;
   let r = rng.next() * total;
   let mood = moods[0];
   for (const m of moods) { r -= m.weight; if (r < 0) { mood = m; break; } }
+  mood = moods.find((m) => m.label === moodName) ?? mood;
   const weather = rng.pick(mood.weather);
   const windAng = rng.range(0, Math.PI * 2);
   return {

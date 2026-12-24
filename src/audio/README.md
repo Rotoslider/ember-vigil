@@ -1,0 +1,48 @@
+# src/audio: synthesized audio engine
+
+Everything is generated with code (no samples). `createAudio()` returns the `AudioApi` from `src/core/engine.ts`
+plus a few extras (`AudioApiEx`).
+
+```ts
+const audio = createAudio();
+button.onclick = () => audio.resume();            // user gesture (any click/key also unlocks it)
+audio.setVolumes(settings.volumes);
+audio.setListener(camPos, camForward, camUp);     // every frame is fine
+audio.sfx('rail_fire', { pos });                  // one-shots; ids in SFX_IDS
+const h = audio.loop('lance_loop', { pos });      // ids in SFX_LOOP_IDS; h.setPosition/setGain/setPitch/stop(fade)
+audio.music.setBiome('glacier'); audio.music.setState('combat'); audio.music.setIntensity(0.6);
+audio.music.setThreat(0.5);                       // extra: Chorus motif creeps in as cores are threatened
+audio.voice.play(wavBytes, 'cantor', { interrupt: true }).done.then(...);
+audio.setGameSpeed(0);                            // 0 = pause (low-pass + duck), 1/2/4
+```
+
+Things to know:
+- `sfx()` on a loop id, `loop()` on a one-shot id and unknown ids warn once and do nothing.
+- `sfx()` is silently dropped until the context runs. Loops, music state and voice lines wait for `resume()`.
+- UI-category ids (including `build_place`, `sell`, `orbital_strike`) are never panned, ducked or pause-filtered.
+- `music.setState('victory' | 'defeat')` already plays a composed stinger. Use `victory_sting` / `defeat_sting` only when
+  music is not driving that moment, or both will sound.
+- One loop per enemy is fine: loops are virtualised (24 real voices, per-id caps, loudest and most important win).
+- The listener is the point on the ground the camera looks at, not the camera itself; zooming out widens and lowers the field.
+- `await audio.whenReady()` waits for the whole bank. It renders in a Worker, takes seconds, and UI sounds come first.
+
+| File | Role |
+| --- | --- |
+| `dsp.ts` | `Synth`: oscillators, noise, envelopes, filters, FM, saturation, loop crossfades (pure JS) |
+| `sfx/*.ts`, `sfx/ids.ts` | One `def(id, category, options, recipe)` per sound; music drum kit in `sfx/drums.ts` |
+| `bank.ts`, `bank.worker.ts` | Renders all variations off-thread, loudness-normalised to each def's `level` |
+| `player.ts` | Positional model, 64-voice budget, priority stealing, repeat guards, loop virtualisation |
+| `mixer.ts`, `impulses.ts` | Buses, generated reverbs, ducking, pause filter, compressor, limiter, soft clip |
+| `music/data.ts` | The score as data: progressions, themes, grooves, bass lines, arps, state arrangements, stingers |
+| `music/engine.ts`, `music/band.ts` | 16th-note sequencer and the synth voices |
+| `voicefx.ts`, `voicedsp.ts` | Voice queue, level analyser, per-speaker chains, Cantor layering |
+| `analysis.ts`, `offline.ts` | Metrics and OfflineAudioContext harnesses for mixer, music, voice and a 300-enemy stress test |
+
+Verify: `npx vitest run src/audio` measures every sound; `/dev/audio.html` auditions everything.
+In that page's console, `__dev.audio` has `measureAll()`, `stressOffline()`, `renderMusicOffline({seconds, script})`,
+`renderVoiceOffline(wav, speaker)` and `masterCalibration()`. The TTS bridge sends no CORS headers, so the page goes
+through the game server (`/api/tts`) and falls back to a synthetic babble signal when that is not running.
+
+Add a sound: add the id to `sfx/ids.ts` (and `SFX_LOOP_IDS` if it loops), then a `def()` in the matching recipe file.
+
+Not stubbed: nothing. Not checked: how it sounds to a person; levels and tone are tuned from measurements only.

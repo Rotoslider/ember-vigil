@@ -176,7 +176,7 @@ def build_turret(mk, c):
     S, G, SPIN = [], [], []
     info = {}
     # ---- turntable, deck bolts, neck, accent collar
-    S.append(lathe([(0.30, YAW_Z), (0.745, YAW_Z), (0.745, 0.905, 0.012), (0.69, 0.94, 0.008), (0.30, 0.94)], 48, cap=False,
+    S.append(lathe([(0.30, YAW_Z), (0.745, YAW_Z), (0.745, 0.905, 0.012), (0.69, 0.94, 0.008), (0.58, 0.94), (0.44, 0.94), (0.30, 0.94)], 48, cap=False,
                    mat='metal_dark'))
     S.append(bolt_circle(0.655, 20, r=0.013, loc=(0, 0, 0.94)))
     S.append(tapered_box((0.60, 0.94, 0.23), top=(0.86, 0.90), bevel=0.016, loc=(0, 0.02, 1.05), mat='hull_secondary'))
@@ -331,7 +331,6 @@ def build_turret(mk, c):
         a0, a1 = (20, 125) if mk == 2 else (-15, 150)
         sh = arc_plate(r + 0.02, th, a0, a1, L * 0.62, z=-L * 0.31, bevel=0.01)
         xform(sh, rot=(0, 90, 0))                       # lathe axis Z -> X, angle 90 deg = straight up
-        xform(sh, rot=(90, 0, 0)) if False else None
         xform(sh, loc=(0, yd, zd))
         S.append(sh)
     for sx in (-1, 1):                                  # coolant hoses up the neck
@@ -415,7 +414,15 @@ def build_pod(mk, c):
     S.append(tube(0.20, 0.15, 0.03, segs=12, arc=(200, 340), axis=(1, 0, 0), loc=(xi - 0.012, 0, tz), mat='metal_bare'))
     if mk >= 2:                                         # status strip on the brow, corner guard rail along the roof edge
         st = strip_light(min(pw - 0.13, 0.26), 0.03, 0.012)
-        xform(st, axis=bn, loc=(px, POD_FRONT + 0.085, tz + ht - 0.0425 + th))
+        if mk == 2:
+            xform(st, axis=bn, loc=(px, POD_FRONT + 0.085, tz + ht - 0.0425 + th))
+        else:                                           # Mk III: the hood hides the brow, so the strip rides on the hood
+            hn = (0.0, -0.4985, 0.8669)
+            hp = (px, POD_FRONT - 0.115, tz + th + ht - 0.0896)
+            S.append(armor_plate(cut_rect_points(pw - 0.05, 0.115, 0.025), 0.014, 0.006, loc=hp, axis=hn, mat='hull_accent'))
+            xform(st, axis=hn, loc=off(hp, hn, 0.012))
+            S.append(bolts([(sx * (pw / 2 - 0.035), sy * 0.082, 0) for sx in (-1, 1) for sy in (-1, 1)], r=0.011,
+                           normal=(0, 0, 1), loc=off(hp, hn, 0.001), axis=hn))
         S.append(st)
         guard = extrude_polygon([(-0.11, 0.0), (-0.11, 0.03), (0.01, 0.03), (0.035, 0.005), (0.035, -0.11), (0.0, -0.11), (0.0, 0.0)],
                                 0.50, plane='XZ', bevel=0.006, loc=(xo + th - 0.004, 0.02, tz + ht + th - 0.004), mat='hull_primary')
