@@ -24,6 +24,9 @@ export default defineConfig(({ command }) => ({
     strictPort: false,
     host: '127.0.0.1',
     proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } },
+    // The dev server serves the repository root. Saves, saved API keys (data/services.json) and the owner's
+    // addresses (config/ai.local.json) are the game server's business and never a web page's. The first four are Vite's defaults.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', `${root}/data/**`, `${root}/config/**`] },
     // `data` is the game server's cache at the repository root; a bare '**/data/**' would also hide src/data from the watcher.
     watch: { ignored: ['**/.tools/**', `${root}/data/**`, '**/assets/previews/**', '**/assets/blender/**', '**/docs/**', '**/*.md'] },
     // EV_NO_HMR=1: files are still watched (a fresh page load gets current code) but open pages are never
