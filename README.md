@@ -69,17 +69,43 @@ npm start -- --port 8900
 
 and open http://127.0.0.1:8900. The environment variable `EV_PORT` does the same. `npm start -- --dev` runs with hot reload instead.
 
-On Windows (not tried yet) use the Command Prompt for these lines. PowerShell may refuse to run `npm`; there, type `npm.cmd` instead.
+On Windows the same lines work in PowerShell and in the Command Prompt. Should PowerShell refuse to run `npm` with a message about scripts
+being disabled, type `npm.cmd` instead.
+
+`npm install` ends with a few lines of its own. None of them needs anything from you:
+
+- **"6 vulnerabilities"**: all six are in a tool that takes part in `npm run build` and reads only this project's own files. None of it is
+  in the game you play. Do not run the `npm audit fix --force` it suggests: that swaps the tool for an older one that does not work here.
+- **Install scripts**: newer versions of npm ask before a package may run a script of its own during the install. One package here has such
+  a script (esbuild) and the game does not need it, so `package.json` says not to run it (`allowScripts`). There is nothing to approve.
+- **"looking for funding"** and **"new version of npm available"** are notices.
 
 ## What you need
 
 | | |
 |---|---|
-| Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux only; Windows, macOS and other browsers have not been tried. |
+| Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. On Windows it has been installed and started on one computer; macOS and other browsers have not been tried. |
 | Graphics card | A discrete one. Frame rates were measured on a single, very fast card (NVIDIA RTX PRO 6000 Max-Q): on Ultra it holds 60 frames a second at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. How the game runs on ordinary cards has not been measured: the game starts on Ultra, so go down to High or Medium if it stutters. |
 | Disk | About 550 MB: the game with its models 210, `npm install` 190, `npm run build` 150. |
 
 What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
+
+### If the game runs slowly
+
+`F3` in a battle shows the frame rate. If it is far below what the computer's graphics card should manage, first find out whether the
+browser is using that card at all. Laptops and some desktop computers have two: a small one built into the processor and a separate, fast
+one. The game asks for the fast one, but on Windows, Chrome and Edge decide for themselves and often take the small one.
+
+Open `chrome://gpu` (in Edge `edge://gpu`) and look for the line marked `*ACTIVE*`, or the line `GL_RENDERER`.
+
+- **It names Intel, or "AMD Radeon(TM) Graphics", and the computer has an NVIDIA or Radeon card**: in Windows open **Settings**, **System**,
+  **Display**, **Graphics**. Add the browser to the list of apps (`chrome.exe` or `msedge.exe`), open its **Options** and choose
+  **High performance**. Then close every window of the browser and start it again. On a desktop computer, also see that the monitor's cable
+  goes into the graphics card and not into the socket on the motherboard.
+- **It names SwiftShader or "Microsoft Basic Render Driver"**: the browser is drawing without a graphics card. In the browser's settings,
+  under **System**, switch on **Use graphics acceleration when available** and restart the browser.
+- **It names the right card**: go down in the game's **Settings** under **Graphics**: **Quality** first, then **Resolution scale**. The game
+  starts on Ultra.
 
 ## How a battle goes
 
