@@ -97,10 +97,11 @@ What a new player would notice
    Longer sittings were not tried.
 5. A real microphone was not tried: push to talk was tested with Chrome's artificial one.
 6. Voices, music and effects were checked by measurement and by a speech recogniser; there was no systematic listening test.
-7. macOS and browsers other than Chrome were not tried. On Windows the game was installed and started on one computer (NVIDIA RTX 4000 Ada,
-   3440×1440). It ran at 11 to 16 frames a second there on Low, far below what that card should manage. The cause is not found yet; the first
-   thing to rule out is the browser drawing with the processor's built-in graphics (README, "If the game runs slowly"). How the game runs on
-   ordinary cards is still not known.
+7. macOS and browsers other than Chrome were not tried. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
+   3440×1440), by its owner and not by a scripted journey. At first it ran at 11 to 16 frames a second on Low: the browser was drawing with
+   the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
+   gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game does not yet say which graphics
+   device it is drawing with, and it starts on Ultra on every computer. How it runs on cards slower than these is not known.
 
 Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
 changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.

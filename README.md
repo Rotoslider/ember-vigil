@@ -84,8 +84,8 @@ being disabled, type `npm.cmd` instead.
 
 | | |
 |---|---|
-| Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. On Windows it has been installed and started on one computer; macOS and other browsers have not been tried. |
-| Graphics card | A discrete one. Frame rates were measured on a single, very fast card (NVIDIA RTX PRO 6000 Max-Q): on Ultra it holds 60 frames a second at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. How the game runs on ordinary cards has not been measured: the game starts on Ultra, so go down to High or Medium if it stutters. |
+| Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. On Windows it has been installed and played on one computer; macOS and other browsers have not been tried. |
+| Graphics card | A discrete one, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. The same computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. |
 | Disk | About 550 MB: the game with its models 210, `npm install` 190, `npm run build` 150. |
 
 What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
