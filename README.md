@@ -33,11 +33,11 @@ More tables (every mark of every tower, every wave of the campaign, kill times):
 
 You need [Node.js](https://nodejs.org) 22.12 or newer, [Git](https://git-scm.com/downloads), and Chrome or Edge.
 
-Get a copy and go into its folder. `<address>` is the address of this repository. Without Git: press **Code**, **Download ZIP** at the top
-of this page, unpack it, and open a terminal in the unpacked folder.
+Get a copy and go into its folder. Without Git: press **Code**, **Download ZIP** at the top of this page, unpack it, and open a terminal
+in the unpacked folder.
 
 ```bash
-git clone <address> ember-vigil
+git clone https://github.com/Rotoslider/ember-vigil.git
 ```
 
 ```bash
