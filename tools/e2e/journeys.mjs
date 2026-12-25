@@ -2,7 +2,26 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, sleep } from './harness.mjs';
+import { extractJson } from '../../src/ai/client.ts';
 import { FAKE_KEY, HELLO, UNDERSTOOD, browserSpeech, startProviders } from './providers.mjs';
+
+/** For the steps that need a real model's wits. How to have them run, in one line. */
+const needsModel = (srv) => (srv.llm ? null : 'no language model is configured: name one in config/ai.local.json or EV_LLM_URL, see server/README.md, and run without --clone');
+
+/**
+ * What the model was asked under `tag` since request number `from`, and what came of it. The game has an answer of its own when the model
+ * fails, so what is on the screen does not show that a model answered. `text`: its reply, or null; `why`: how it failed, in words;
+ * `late`: it was given the full time and did not make it.
+ */
+const toModel = (t, from, tag, has = '') => Promise.all(t.requests.slice(from)
+  .filter((r) => r.url.endsWith('/api/chat'))
+  .map((r) => ({ r, asked: JSON.parse(r.body ?? '{}') }))
+  .filter(({ asked }) => asked.tag === tag && asked.messages.at(-1).content.includes(has))
+  .map(async ({ r, asked }) => {
+    const text = r.status === 200 ? (await r.answer)?.text ?? null : null;
+    const late = (r.status === 504 || (r.status === undefined && /ABORTED/.test(r.failed ?? ''))) && r.took >= asked.timeoutMs - 1000;
+    return { text, late, why: `${r.status ? `status ${r.status}` : r.failed || 'no answer yet'}${r.took === undefined ? '' : ` after ${(r.took / 1000).toFixed(1)} s`}` };
+  }));
 
 const CLOSE_TO = (a, b, tol) => Math.abs(a - b) <= tol;
 
@@ -23,7 +42,7 @@ async function titleToMission(t, url, { difficulty } = {}) {
 
 // ═════════════════════════════════════════════════════════════ 1. first run
 async function firstRun(t) {
-  const srv = await t.server({ tts: true });
+  const srv = await t.server({ voices: true });
   await t.browser();
   await t.step('boot screen', async () => {
     await t.goto(`${srv.url}/`);
@@ -61,6 +80,7 @@ async function firstRun(t) {
     const text = t.view.locator('.ev-brief__text');
     await t.until('text in the briefing', async () => ((await text.innerText()).trim().length > 5), { timeout: 12_000 });
     t.check(t.requests.some((r) => r.url.endsWith('/api/tts')), 'no speech was requested');
+    await t.until('sound from the voice chain', () => t.page.evaluate(() => window.__app.services.audio.voice.level() > 0.05), { every: 40 });
     await sleep(1500);
   });
   await t.step('Space skips through the lines', async () => {
@@ -129,7 +149,7 @@ async function impatient(t) {
 
 // ═════════════════════════════════════════════════════════════ 2. a mission by hand
 async function byHand(t) {
-  const srv = await t.server({ tts: true });
+  const srv = await t.server({ voices: true });
   await t.browser();
   await t.step('from the title into the first mission', async () => {
     await titleToMission(t, `${srv.url}/?seed=11`, { difficulty: /Warden/ });
@@ -561,7 +581,7 @@ async function skirmish(t) {
   const setups = [
     { name: 'a small glacier from a seed', source: 'Roll a seed', seed: 4242, biome: 'Glacier', size: 'Small', mutators: ['Iron Chorus', 'Rich Veins'] },
     { name: 'large caldera, unbound', source: 'Roll a seed', seed: 90210, biome: 'Caldera', size: 'Large', mutators: ['Night Raid', 'Swift Tide', 'Tower Tax'], unbound: true },
-    { name: 'dunes drawn by ATLAS', source: 'Ask ATLAS', wish: 'Wide open ground to maze, two gates', biome: 'Dunes', size: 'Medium', mutators: ['No Refunds'] },
+    { name: 'dunes from a wish to ATLAS', source: 'Ask ATLAS', wish: 'Wide open ground to maze, two gates', biome: 'Dunes', size: 'Medium', mutators: ['No Refunds'] },
   ];
   await t.step('title', async () => { await t.goto(`${srv.url}/`); await t.key('k'); await t.onScreen('title'); }, { must: true });
   const maps = [];
@@ -581,17 +601,29 @@ async function skirmish(t) {
       await t.press(s.unbound ? /Chorus Unbound/ : /^Adaptive/);
       await sleep(300);
     }, { must: true });
+    let before = t.requests.length;
+    let author = '';
     await t.step(`launch: ${s.name}`, async () => {
+      before = t.requests.length;
       await t.press(/^Launch/);
       await t.inMission();
       await sleep(3000);
-      const m = await t.sim((sim) => ({ biome: sim.options.map.biome, w: sim.options.map.width, h: sim.options.map.height, gates: sim.options.map.entrances.length, name: sim.options.map.name, mut: sim.options.mutators, cells: sim.options.map.cells.join('') }));
+      const m = await t.sim((sim) => ({ author: sim.options.map.meta?.author, biome: sim.options.map.biome, w: sim.options.map.width, h: sim.options.map.height, gates: sim.options.map.entrances.length, name: sim.options.map.name, mut: sim.options.mutators, cells: sim.options.map.cells.join('') }));
       t.check(m.biome === { Glacier: 'glacier', Caldera: 'caldera', Dunes: 'dunes' }[s.biome], `the biome is ${m.biome}`);
       t.check(m.mut.length === s.mutators.length, `mutators ${m.mut}`);
       t.check(!maps.includes(m.cells), 'the same map as before');
       maps.push(m.cells);
+      author = m.author;
       return `${m.name}, ${m.w} × ${m.h}, ${m.gates} gates`;
     }, { must: true });
+    if (s.wish) await t.step('the language model was asked to draw it', async () => {
+      const [asked] = await toModel(t, before, 'atlas', s.wish);
+      t.check(asked, 'ATLAS did not pass the wish on');
+      if (asked.late) return `no answer in time (${asked.why}): ATLAS went by keywords`; // a slow model is not a broken one
+      t.check(asked.text !== null, `the language model did not answer: ${asked.why}`);
+      t.check(author === 'atlas', `the language model answered, but with nothing to draw a map from: ${asked.text.slice(0, 120)}`);
+      return 'and the map is its own';
+    }, { shot: false, skip: needsModel(srv) });
     await t.step(`three waves: ${s.name}`, async () => {
       await t.key(']'); await t.key(']');
       await t.bot();
@@ -765,16 +797,19 @@ async function arsenal(t) {
 async function expansions(t) {
   const srv = await t.server({ llm: true });
   await t.browser();
+  const skip = needsModel(srv);
   const desk = async () => { await t.key('k'); await t.onScreen('title'); await t.press(/Expansions/, t.view.getByRole('navigation')); await t.onScreen('expansions'); };
+  let before = 0;
   await t.step('commission a campaign', async () => {
     await t.goto(`${srv.url}/`);
     await desk();
     await t.until('ATLAS to be there', () => t.page.evaluate(() => window.__app.state.ai.peek().llm), { timeout: 20_000 });
     await t.view.getByRole('textbox', { name: 'Campaign idea' }).fill('Two short missions: a dead Hearth under the ice that starts answering. Small maps, few waves.');
+    before = t.requests.length;
     await t.press(/^Commission/);
     await t.sees('Writing');
     await sleep(6000);
-  }, { must: true });
+  }, { must: true, skip });
   await t.step('it is written', async () => {
     const t0 = Date.now();
     await t.until('the campaign', async () => {
@@ -782,11 +817,16 @@ async function expansions(t) {
       if (e.e.status === 'failed') return `failed: ${e.e.error}`;
       return e.n > 1 ? 'done' : false;
     }, { timeout: 900_000, every: 1000 }).then((r) => t.check(r === 'done', r));
-    const c = await t.page.evaluate(() => { const k = window.__app.state.campaigns.peek().at(-1); return { name: k.name, missions: k.missions.map((m) => `${m.name} (${m.waves.length})`) }; });
+    const c = await t.page.evaluate(() => { const k = window.__app.state.campaigns.peek().at(-1); return { name: k.name, names: k.missions.map((m) => m.name), missions: k.missions.map((m) => `${m.name} (${m.waves.length})`) }; });
+    // Without a usable reply ATLAS hands in a campaign from its templates.
+    const calls = await toModel(t, before, 'atlas');
+    const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const written = calls.map((k) => plain(k.text ?? '')).join(' ');
+    t.check(c.names.some((name) => written.includes(plain(name))), `the campaign is a template, not the language model's: ${calls.map((k) => (k.text === null ? k.why : `"${k.text.slice(0, 60)}"`)).join(', ') || 'it was not asked'}`);
     await t.sees(c.name);
     await sleep(1000);
     return `${c.name}: ${c.missions.join(', ')}, ${((Date.now() - t0) / 1000).toFixed(0)} s`;
-  }, { must: true });
+  }, { must: true, skip });
   await t.step('open its first mission', async () => {
     await t.view.locator('.ev-exp__mission').first().click();
     await t.onScreen('briefing');
@@ -794,18 +834,18 @@ async function expansions(t) {
     await t.press(/Launch mission/);
     await t.inMission();
     await sleep(2500);
-  }, { must: true });
+  }, { must: true, skip });
   await t.step('play two waves', async () => {
     await t.key(']'); await t.key(']');
     await t.bot();
     await t.until('two waves', async () => (await t.page.evaluate(() => window.__app.state.screen.peek())) === 'debrief' || (await t.hud()).wave.index > 2, { timeout: 300_000, every: 500 });
-  });
+  }, { skip });
   await t.step('it is still there after a reload', async () => {
     const name = await t.page.evaluate(() => window.__app.state.campaigns.peek().at(-1).name);
     await t.goto(`${srv.url}/`);
     await desk();
     await t.sees(name);
-  });
+  }, { skip });
 
   const off = await t.server({ llm: false });
   await t.step('without a language model the desk says so', async () => {
@@ -828,7 +868,7 @@ async function expansions(t) {
 
 // ═════════════════════════════════════════════════════════════ 8. talking to VESTA
 async function vesta(t) {
-  const srv = await t.server({ ai: true });
+  const srv = await t.server({ llm: true, voices: true });
   await t.browser();
   const say = async (text) => {
     await t.key('Enter');
@@ -844,6 +884,16 @@ async function vesta(t) {
     return !busy && said.length ? said.map((l) => `${l.speaker}: ${l.text}`).join(' | ') : false;
   }, { timeout });
   const ask = async (text, timeout = 40_000) => { await say(text); const r = await reply(text, timeout); await sleep(700); return r; };
+  /** The answer has to be the model's: with none that can be used, a prepared line answers. */
+  const askModel = async (text) => {
+    const before = t.requests.length;
+    const said = await ask(text);
+    const [asked] = await toModel(t, before, 'advisor', `WARDEN: ${text}`);
+    t.check(asked, `the language model was not asked. A prepared line answered: ${said}`);
+    t.check(asked.text !== null, `the language model did not answer: ${asked.why}. A prepared line did: ${said}`);
+    t.check(/[a-z]{2}/i.test(extractJson(asked.text)?.text ?? ''), `the language model's reply cannot be used: ${asked.text.slice(0, 120)}. A prepared line answered: ${said}`);
+    return said;
+  };
   await t.step('into the mission', async () => { await titleToMission(t, `${srv.url}/?seed=3`); await sleep(1500); }, { must: true });
   await t.step('typing does not trigger hotkeys', async () => {
     await t.key('Enter');
@@ -857,14 +907,14 @@ async function vesta(t) {
     await field.fill('');
     await t.page.evaluate(() => document.activeElement.blur());
   });
-  await t.step('a question gets an answer', () => ask('What should I build first, and why?'));
+  await t.step('a question gets an answer', () => askModel('What should I build first, and why?'), { skip: needsModel(srv) });
   await t.step('a build order is carried out', async () => {
     const n = await t.sim((s) => s.state.towers.length);
-    const said = await ask('Put a sentry near the gate');
+    const said = await askModel('Put a sentry near the gate');
     const now = await t.sim((s) => s.state.towers.length);
     t.check(now > n || /could not|cannot|not done/i.test(said), `nothing was built, and she said: ${said}`);
     return `${now - n} built. ${said}`;
-  });
+  }, { skip: needsModel(srv) });
   await t.step('an impossible order is refused politely', async () => {
     const n = await t.sim((s) => s.state.towers.length);
     const said = await ask('Build a rail tower at the Hearth');
@@ -878,6 +928,7 @@ async function vesta(t) {
     await t.page.screenshot({ path: `${t.dir}/recording.jpg`, type: 'jpeg', quality: 82, timeout: 90_000 });
     await t.page.keyboard.up('v');
     await t.until('the recording to end', async () => !(await t.hud()).listening, { timeout: 3000 });
+    await t.until('what was understood, as the player\'s line', async () => (await t.hud()).comms.some((l) => l.kind === 'player' && l.text === UNDERSTOOD));
     await sleep(4000);
   });
   const off = await t.server();
@@ -966,7 +1017,7 @@ async function allMissions(t) {
 
 // ═════════════════════════════════════════════════════════════ 10. settings and resilience
 async function settings(t) {
-  const srv = await t.server({ tts: true });
+  const srv = await t.server({ voices: true });
   await t.browser();
   const S = () => t.page.evaluate(() => window.__app.state.settings.peek());
   const eng = () => t.page.evaluate(() => { const e = window.__app.services.engine; return { quality: e.quality, w: e.renderer.domElement.width, shake: e.rig.shakeScale, lights: e.scene.children.length }; });
@@ -1479,11 +1530,11 @@ export const JOURNEYS = {
   defeat: { about: 'lose everything, try again, abandon', run: defeat },
   rewind: { about: 'lose a core, rewind to the checkpoint', run: rewind },
   tech: { about: 'research, see it on the build card, reload', run: tech },
-  skirmish: { about: 'three maps, biomes and sets of mutators, one drawn by ATLAS', run: skirmish },
+  skirmish: { about: 'three maps, biomes and sets of mutators, one drawn by ATLAS', run: skirmish, model: true },
   arsenal: { about: 'all eleven towers, walls, and the three abilities', run: arsenal },
   endless: { about: 'an endless run at 8× past wave 24, with frame times', run: endless },
-  expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions },
-  vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta },
+  expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions, model: true },
+  vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },

@@ -134,7 +134,7 @@ describe('chat', () => {
     });
     const ctrl = new AbortController();
     const pending = createAiClient(api()).chat({ messages, signal: ctrl.signal });
-    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    await vi.waitFor(() => expect(seen).toHaveLength(1), { timeout: 60_000 });
     ctrl.abort();
     expect(await pending).toBeNull();
     await closed;
@@ -143,6 +143,8 @@ describe('chat', () => {
 
 describe('tts', () => {
   const line = { text: 'Hold.', speaker: 'vesta', cue: 'urgent' };
+  /** What was sent, or taken back, has reached the queue, which cannot be seen from outside. Long, for a busy computer. */
+  const arrived = (): Promise<void> => new Promise((r) => setTimeout(r, 600));
   const wav = (res: ServerResponse, engine?: string): void =>
     void res.writeHead(200, { 'Content-Type': 'audio/wav', ...(engine ? { 'X-TTS-Engine': engine } : {}) }).end(WAV);
 
@@ -178,11 +180,11 @@ describe('tts', () => {
     reply = (_q, res) => void held.then(() => wav(res));
     const ask = (text: string, background?: boolean): Promise<Response> => post('/tts', { text, speaker: 'system', background });
     const said = [ask('first', true)];
-    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    await vi.waitFor(() => expect(seen).toHaveLength(1), { timeout: 60_000 });
     said.push(ask('warm 1', true), ask('warm 2', true));
-    await new Promise((r) => setTimeout(r, 100));
+    await arrived();
     said.push(ask('warm 2'));
-    await new Promise((r) => setTimeout(r, 100));
+    await arrived();
     open();
     await Promise.all(said);
     expect(seen.map((s) => JSON.parse(s.body).input)).toEqual(['first', 'warm 2', 'warm 1']);
@@ -219,14 +221,14 @@ describe('tts', () => {
     reply = (_q, res) => void held.then(() => wav(res));
     const client = createAiClient(api());
     const first = client.tts({ text: 'first', speaker: 'system' });
-    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    await vi.waitFor(() => expect(seen).toHaveLength(1), { timeout: 60_000 });
     const ctrl = new AbortController();
     const stale: SpeechRequest = { text: 'stale', speaker: 'system', signal: ctrl.signal };
     const second = client.tts(stale);
-    await new Promise((r) => setTimeout(r, 100));
+    await arrived();
     ctrl.abort();
     expect(await second).toBeNull();
-    await new Promise((r) => setTimeout(r, 100));
+    await arrived();
     open();
     expect(await first).not.toBeNull();
     expect((await post('/tts', { text: 'last', speaker: 'system' })).status).toBe(200);

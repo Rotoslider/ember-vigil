@@ -8,17 +8,35 @@ and failed requests, and takes a screenshot per step.
 npm run e2e                                # everything
 npm run e2e -- --only by-hand,vesta        # some journeys; --list names them
 npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
+npm run e2e -- --clone                     # as in a fresh clone
 ```
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
-  `data/store` is never read or written. Only the cache of spoken lines is shared.
+  `data/store` is never read or written, nor is the rest of `data/`.
 - The build under test is private to the run: editing code meanwhile changes nothing.
-- `skirmish`, `expansions` and `vesta` use the language model set in `config/ai.local.json`; the others run without one.
+- No AI service is needed. Speech and hearing are a stand-in on 127.0.0.1 (`tools/e2e/providers.mjs`) in every journey that uses them, so the
+  same is checked on every computer: that lines are requested and sound, and that what was understood reaches VESTA.
+- **Skipped** steps are those that need a real language model: VESTA answering a question and building on an order (`vesta`), the campaign
+  written by ATLAS (`expansions`), and the wish that ATLAS hands to the model (`skirmish`). They run when a model is configured in
+  `config/ai.local.json` or `EV_LLM_URL` ([server/README.md](../server/README.md)); what was chosen on the AI services screen does not count.
+  Otherwise the step is reported as skipped, with the reason, and listed again at the end. It has neither passed nor failed, and does not
+  change the exit code.
+- A model that is configured has to work. The game has an answer of its own when the model fails, so these steps look at what the model sent:
+  no answer, an error, or a reply the game cannot use is a failure. One exception: a wish for a skirmish map may run out of time (25 s), and
+  the step then says so. If `config/ai.local.json` is damaged or its `llm` section gives no address, the run stops at once with exit code 2.
+- `--clone` runs every journey as in a fresh clone: nothing of this computer's `config/ai.local.json`, environment or voice cache is used.
+  It shows what a stranger sees, so the steps above are skipped.
 - The page gives the script eyes (`window.__app.state`, `window.__game.sim`), not hands. Where it cheats, it is one of these:
   the bot takes over a long battle (`__game.autoplay(true)`), towers are sold at once to let a core be stolen, `endless`
   and `arsenal` get flux for free (and `endless` its lost cores back).
 - Code: `tools/e2e.mjs` (runner), `tools/e2e/harness.mjs` (server, browser, steps), `tools/e2e/journeys.mjs`.
+
+## Unit tests and speed
+
+`npm test` passes on a slow or busy computer: its time limits only end a test that hangs, and speeds are printed, not judged.
+`EV_PERF=1 npm test` also asserts them (the simulation above 3000 ticks a second with 300 enemies and 60 towers, and four limits on how long
+the game server may take). Use it on an idle computer; under load it may fail although nothing is wrong.
 
 ## Journeys
 
@@ -34,7 +52,7 @@ npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 | `arsenal` | all eleven towers by key, walls that may not seal the road, the three abilities | 1.5 |
 | `endless` | past wave 24 at 8×, frame time every five waves | 3.0 |
 | `expansions` | a campaign written live, its first mission, reload; the desk and ATLAS skirmishes without a model | 2.3 |
-| `vesta` | question, build order, impossible order, push to talk; the same without a model | 1.0 |
+| `vesta` | question, build order, impossible order, push to talk; prepared lines without a model | 1.0 |
 | `settings` | every option acts, survives a reload and is restored to its default | 1.1 |
 | `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.8 |
 | `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 1.9 |
@@ -103,6 +121,6 @@ at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/ba
 
 ## What the full run did not cover
 
-`skirmish`, `expansions` and `vesta` used a local language model; no journey uses an online provider. `services` runs against a
-stand-in on localhost with a made-up key. Sound is never listened to: journeys check that a voice was requested and that the voice chain
+`skirmish`, `expansions` and `vesta` used a local language model; no journey calls an online provider by itself. Speech and hearing, and all
+of `services`, run against a stand-in on localhost with a made-up key, so no real voice or recogniser is tried. Sound is never listened to: journeys check that a voice was requested and that the voice chain
 carries a signal.

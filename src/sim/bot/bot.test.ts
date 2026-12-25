@@ -30,12 +30,12 @@ describe('bot', () => {
       expect(a.sim.state.stats.fluxSpent).toBeGreaterThan(0);
       expect(b.hash).toBe(a.hash);
       expect(b.bot.stats).toEqual(a.bot.stats);
-    }, 60_000);
+    });
   }
 
   it('different seeds play different games', () => {
     expect(playOut('competent', 4).hash).not.toBe(playOut('competent', 5).hash);
-  }, 60_000);
+  });
 
   it('uses only what the mission allows and respects the tower limit', () => {
     const sim = mkSim({ waveCount: 5, allowedTowers: ['sentry', 'scorch'], allowedAbilities: [], mutators: ['skeleton_crew'], startFlux: 3000 });
@@ -51,7 +51,7 @@ describe('bot', () => {
     expect(sim.state.towers.every((t) => t.kind === 'sentry' || t.kind === 'scorch')).toBe(true);
     expect(most).toBeLessThanOrEqual(12);
     expect(bot.stats.upgrades).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it('survives fog of war (no preview) and a map without towers to buy', () => {
     const fog = mkSim({ waveCount: 3, mutators: ['fog_of_war'] });
@@ -62,7 +62,7 @@ describe('bot', () => {
     }
     expect(fog.state.towers.length).toBeGreaterThan(2);
     expect(none.state.towers.length).toBe(0);
-  }, 60_000);
+  });
 });
 
 describe('path sketch', () => {

@@ -90,7 +90,7 @@ describe('mission contract', () => {
         if (!flyersSent) expect(flyers(plan), why).toBeLessThanOrEqual(FIRST_FLIGHT_CAP[difficulty]);
       }
     }
-  }, 60_000);
+  });
 
   it('uses what a sensible reply asks for, and says when it could not', () => {
     const ctx = missionContext(report(WAVES, 13), ADAPTIVE, 'llm');
@@ -115,7 +115,7 @@ describe('mission contract', () => {
       expect(broken(p, ctx, ADAPTIVE), `wave ${i} ${difficulty}`).toEqual([]);
       expect(baselinePlan(ctx, { ...ADAPTIVE, directorMode: 'unbound' })).toEqual(p);
     }
-  }, 60_000);
+  });
 
   it('gives the LLM the whole wave only in unbound missions, around the authored bosses', () => {
     const ctx = report(WAVES, 15);
@@ -187,7 +187,7 @@ describe('mission contract', () => {
         for (const [name, raw] of Object.entries(HOSTILE)) expect(broken(validateAdaptation(raw, missionContext(ctx, { ...rules, directorMode: 'adaptive' }, 'llm')).plan, ctx, rules), `${why}, ${name}`).toEqual([]);
       }
     }
-  }, 60_000);
+  });
 });
 
 describe('authoredWave', () => {

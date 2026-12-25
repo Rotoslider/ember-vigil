@@ -118,7 +118,7 @@ describe('generateMap', () => {
       expect(errs(map), `seed ${s * 7919}`).toBe('');
       expect(trace.fallback, `seed ${s * 7919}`).toBe(false);
     }
-  }, 60000);
+  });
 
   it('leaves caldera fog to the biome preset and keeps every other sky thin enough to see through', () => {
     for (const biome of BIOMES) for (let s = 0; s < 60; s++) {
@@ -172,7 +172,7 @@ describe('ATLAS', () => {
       const s = { hearth: [rnd(9), rnd(6)], entrances: Array.from({ length: 1 + rnd(3) }, walk), exits: Array.from({ length: rnd(3) }, walk), fields: [[[rnd(9), rnd(6)], [rnd(9), rnd(6)]]] };
       expect(errs(await atlasGenerateMap(says({ archetype: 'ring', sketch: s }), { ...cfg, seed: k, size: MAP_SIZE_NAMES[k % 3] }))).toBe('');
     }
-  }, 30000);
+  });
 
   it('explicit counts in the wish beat the model; keywords steer the offline fallback', async () => {
     const r = await atlasGenerateMap(says({ archetype: 'spiral', entrances: 1, exits: 1 }), { ...cfg, prompt: 'three entrances please, no flyers' });

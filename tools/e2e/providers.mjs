@@ -1,6 +1,7 @@
 /**
  * A stand-in for the three kinds of AI service, on localhost, in the format most of them speak (OpenAI's). It wants a key, answers a
- * wrong one the way providers do, and remembers what it was sent. Nothing here ever leaves this computer.
+ * wrong one the way providers do, and remembers what it was sent. Nothing here ever leaves this computer. The journeys use it for speech and
+ * hearing, so that they pass on a computer without such services.
  */
 import { createServer } from 'node:http';
 
@@ -19,7 +20,8 @@ export function tone(seconds = 0.9, hz = 330, rate = 24000) {
   return b;
 }
 
-export async function startProviders({ port = 0, key = FAKE_KEY, delay = 120 } = {}) {
+/** `pace`: letters a second, so that a line lasts about as long as a voice needs for it; without it every line is a short tone. */
+export async function startProviders({ port = 0, key = FAKE_KEY, delay = 120, pace = 0 } = {}) {
   const seen = [];
   const server = createServer((req, res) => {
     const chunks = [];
@@ -34,7 +36,7 @@ export async function startProviders({ port = 0, key = FAKE_KEY, delay = 120 } =
       if (path === '/v1/models') return json(200, { object: 'list', data: ['stand-in-mini', 'stand-in-large', 'stand-in-tts', 'whisper-stand-in'].map((id) => ({ id, object: 'model' })) });
       if (path === '/v1/chat/completions') return json(200, { id: 'x', object: 'chat.completion', model: 'stand-in-mini', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: HELLO } }], usage: { prompt_tokens: 40, completion_tokens: 11, total_tokens: 51 } });
       if (path === '/v1/audio/voices') return json(200, { voices: ['amber', 'birch', 'cedar', 'dune', 'elm', 'fir'] });
-      if (path === '/v1/audio/speech') { res.writeHead(200, { 'Content-Type': 'audio/wav' }); return res.end(tone()); }
+      if (path === '/v1/audio/speech') { res.writeHead(200, { 'Content-Type': 'audio/wav' }); return res.end(tone(pace ? Math.max(0.9, (JSON.parse(body.toString('utf8')).input ?? '').length / pace) : undefined)); }
       if (path === '/v1/audio/transcriptions') return json(200, { text: UNDERSTOOD });
       return json(404, { error: { message: 'no such route' } });
     }, delay));

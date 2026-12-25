@@ -7,12 +7,14 @@
  *
  *   --out <dir>      where screenshots, stores and report.json go (default: <system temp>/ember-vigil-e2e)
  *   --no-build       use the build of the last run again
+ *   --clone          as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache
  *   --headed         watch it
  *   --missions c1m1,c4m3   limit the journey "all-missions"
  *   --verbose        print console output as it happens
  *
  * It builds the game into <out>/dist and starts its own game servers on free ports with empty stores, so a real
- * profile is never touched and nothing else has to run. Exit code 1 when a step failed. See docs/QA.md.
+ * profile is never touched and nothing else has to run. Steps that need a language model are skipped where none is
+ * configured. Exit code 1 when a step failed, 2 when the run cannot start. See docs/QA.md.
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +22,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { register } from 'tsx/esm/api';
 
 register(); // the game server is TypeScript
-const { Journey, StepFailed, buildGame, launchChrome } = await import('./e2e/harness.mjs');
+const { Journey, StepFailed, buildGame, launchChrome, modelFault } = await import('./e2e/harness.mjs');
 const { JOURNEYS } = await import('./e2e/journeys.mjs');
 
 const argv = process.argv.slice(2);
@@ -36,6 +38,10 @@ const unknown = only?.filter((n) => !JOURNEYS[n]);
 if (unknown?.length) { console.error(`no such journey: ${unknown.join(', ')}. Try --list`); process.exit(2); }
 const names = only ?? Object.keys(JOURNEYS);
 
+// A model that is configured wrongly is a fault to mend, not a reason to skip.
+const fault = !flag('clone') && names.some((n) => JOURNEYS[n].model) ? await modelFault() : null;
+if (fault) { console.error(`The language model is not configured rightly: ${fault}. See server/README.md. With --clone the run goes without it.`); process.exit(2); }
+
 const out = path.resolve(value('out') ?? path.join(os.tmpdir(), 'ember-vigil-e2e'));
 const dist = path.join(out, 'dist');
 mkdirSync(out, { recursive: true });
@@ -50,7 +56,7 @@ const report = [];
 for (const name of names) {
   // One browser per journey: a crash in one cannot take the next one down.
   const browser = await launchChrome(flag('headed'));
-  const j = new Journey(name, { browser, dist, out, verbose: flag('verbose'), missions: value('missions')?.split(',') });
+  const j = new Journey(name, { browser, dist, out, verbose: flag('verbose'), clone: flag('clone'), missions: value('missions')?.split(',') });
   const t0 = Date.now();
   console.log(`\n${name}: ${JOURNEYS[name].about}`);
   let aborted = null;
@@ -67,11 +73,22 @@ for (const name of names) {
 
 console.log('\n──────────────────────────────────────────────');
 let failed = 0;
+const skipped = [];
 for (const r of report) {
-  const bad = r.steps.filter((s) => !s.ok);
+  const bad = r.steps.filter((s) => s.ok === false);
+  const good = r.steps.filter((s) => s.ok).length;
+  const left = r.steps.filter((s) => s.skipped);
+  skipped.push(...left.map((s) => ({ journey: r.name, ...s })));
   failed += bad.length + (r.aborted && !bad.length ? 1 : 0);
-  console.log(`${bad.length || r.aborted ? 'FAIL' : ' ok '} ${r.name.padEnd(14)} ${String(r.steps.length - bad.length).padStart(3)} passed ${String(bad.length).padStart(3)} failed  ${(r.sec / 60).toFixed(1)} min${r.aborted ? '  (did not reach the end)' : ''}`);
+  console.log(`${bad.length || r.aborted ? 'FAIL' : ' ok '} ${r.name.padEnd(14)} ${String(good).padStart(3)} passed ${String(bad.length).padStart(3)} failed ${String(left.length).padStart(3)} skipped  ${(r.sec / 60).toFixed(1)} min${r.aborted ? '  (did not reach the end)' : ''}`);
   for (const s of bad) console.log(`       ${s.n} ${s.name}: ${s.error}`);
+}
+if (skipped.length) {
+  console.log(`Skipped, neither passed nor failed: ${skipped.length}`);
+  for (const why of new Set(skipped.map((s) => s.skipped))) {
+    console.log(`  ${why}`);
+    for (const s of skipped.filter((k) => k.skipped === why)) console.log(`    ${s.journey} ${s.n} ${s.name}`);
+  }
 }
 console.log(`${((Date.now() - started) / 60000).toFixed(1)} min in all. Screenshots and report.json in ${out}`);
 process.exit(failed ? 1 : 0);

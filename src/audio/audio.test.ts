@@ -35,7 +35,7 @@ describe('sfx bank', () => {
           expect(diff).toBeGreaterThan(0.1); // variations really differ
         }
       }
-    }, 30000);
+    });
   }
 
   it('is deterministic', () => {
@@ -57,7 +57,7 @@ describe('mix balance of the bank', () => {
       expect(m.bands[3], id).toBeLessThan(0.5);
       expect(m.harshShare > 0.3 && m.harshProminence > 12, id).toBe(false);
     }
-  }, 60000);
+  });
 });
 
 describe('loudness meters', () => {

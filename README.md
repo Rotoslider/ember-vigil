@@ -670,6 +670,7 @@ What is sent to whom, step-by-step setups and how much a mission uses:
   measured. [docs/STORY.md](docs/STORY.md): the story, **with the whole plot**.
 - `npm run typecheck`, `npm test`. `npm run e2e` plays the whole game in Chrome with a real mouse and keyboard
   ([docs/QA.md](docs/QA.md)); `npm run e2e -- --only by-hand` runs one journey.
+- `EV_PERF=1 npm test` also asserts speeds, which otherwise are only printed; for an idle computer.
 - `npm run readme` writes the tables of this page and of the guide from the game's data. A test fails when they are out of date.
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5: set the environment variable `BLENDER` to the path of the program).
 - `npx tsx tools/balance/run.ts` plays the game headless with bots and prints win rates.

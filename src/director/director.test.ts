@@ -120,7 +120,7 @@ describe('validateWavePlan', () => {
         expect(violations(r.plan, c), JSON.stringify(raw)?.slice(0, 400)).toEqual([]);
       }
     }
-  }, 60000);
+  });
 
   it('survives hostile objects', () => {
     const c = ctx();
@@ -132,7 +132,7 @@ describe('validateWavePlan', () => {
       expect(r.ok).toBe(false);
       expect(violations(r.plan, c)).toEqual([]);
     }
-  }, 60_000);
+  });
 
   it('never throws on broken contexts', () => {
     for (const over of [{ budget: NaN }, { budget: -5 }, { budget: 0 }, { entrances: [] }, { entrances: [], airLanes: [] }, { allowedEnemies: [] }, { allowedEnemies: ['seraph'] as EnemyKind[], budget: 5 }, { seed: NaN }]) {
@@ -349,7 +349,7 @@ describe('first flight', () => {
       }
     }
     expect(capped).toBeGreaterThan(200);
-  }, 60000);
+  });
 
   it('lets them come in force once flyers have been seen, however long ago', () => {
     const c = ctx({ towers: blind });

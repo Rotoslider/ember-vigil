@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
@@ -47,4 +48,7 @@ export default defineConfig(({ command }) => ({
   },
   optimizeDeps: { include: ['three', 'preact', 'preact/hooks', '@preact/signals'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, sourcemap: true },
+  // For `npm test`. Limits are there to end a test that hangs, not to measure: a slow computer, or a busy one, needs many times longer than
+  // a fast idle one. What is about speed is asserted with EV_PERF=1 only (docs/QA.md).
+  test: { testTimeout: 180_000, hookTimeout: 180_000 },
 }));

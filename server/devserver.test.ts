@@ -35,7 +35,7 @@ beforeAll(async () => {
   await symlink(path.join(here, 'node_modules'), path.join(root, 'node_modules'), 'junction');
   vite = await createServer({ root, configFile: path.join(root, 'vite.config.ts'), logLevel: 'silent', cacheDir: path.join(dir, 'cache'), optimizeDeps: { noDiscovery: true, include: [] }, server: { port: 0, hmr: false, ws: false } });
   await vite.listen();
-}, 60_000);
+});
 afterAll(async () => {
   await vite?.close();
   await rm(dir, { recursive: true, force: true });

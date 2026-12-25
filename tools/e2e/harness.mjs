@@ -3,10 +3,11 @@
  * object that runs named steps, takes a screenshot after each, and collects everything the browser complains about.
  */
 import { chromium } from 'playwright';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FAKE_KEY, startProviders } from './providers.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,13 +27,15 @@ export async function buildGame(outDir) {
 /**
  * A game server of our own on a free port with an empty store. `ai: false` = language model, speech and hearing off.
  * `clone: true` = as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache.
+ * `standIn` = address of a stand-in (providers.mjs) that speaks and hears, whatever this computer has.
+ * The server's `llm` says whether it has a language model.
  */
-export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai, clone = false }) {
+export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai, clone = false, standIn = null }) {
   const { createGameServer, loadConfig } = await import('../../server/index.ts');
   const neutral = path.join(dataDir, 'config');
   if (clone) {
     mkdirSync(neutral, { recursive: true });
-    copyFileSync(path.join(ROOT, 'config', 'ai.config.json'), path.join(neutral, 'ai.config.json'));
+    for (const f of ['ai.config.json', 'voice-takes.json']) copyFileSync(path.join(ROOT, 'config', f), path.join(neutral, f)); // what git has
   }
   const cfg = clone ? loadConfig({ EV_DATA_DIR: dataDir }, neutral) : loadConfig({ ...process.env, EV_DATA_DIR: dataDir });
   cfg.server = { host: '127.0.0.1', port };
@@ -40,12 +43,40 @@ export async function startServer({ dist, dataDir, ai = false, port = 0, llm = a
   if (!llm) cfg.llm.baseUrl = '';
   if (!tts) cfg.tts.baseUrl = '';
   if (!stt) cfg.stt.url = '';
+  if (standIn) {
+    const { DEFAULT_CONFIG } = await import('../../server/config.ts');
+    const cast = Object.fromEntries(Object.entries({ vesta: 'amber', rook: 'birch', atlas: 'cedar', cantor: 'dune', system: 'elm' }).map(([who, voice]) => [who, { voice, engine: 'plain' }]));
+    cfg.tts = { ...DEFAULT_CONFIG.tts, provider: 'custom', baseUrl: `${standIn}/v1`, model: 'stand-in-tts', apiKey: FAKE_KEY, voices: cast };
+    cfg.stt = { ...DEFAULT_CONFIG.stt, provider: 'custom', url: `${standIn}/v1`, model: 'whisper-stand-in', apiKey: FAKE_KEY };
+    cfg.locked = cfg.locked.filter((l) => l.field.startsWith('llm.'));
+  }
   mkdirSync(dataDir, { recursive: true });
-  // Voice lines are a pure cache: share them, or every run would have the speech service say everything again.
-  const cache = path.join(ROOT, 'data', 'cache');
-  const link = path.join(dataDir, 'cache');
-  if (!clone && existsSync(cache) && !existsSync(link)) symlinkSync(cache, link);
-  return createGameServer(cfg);
+  return Object.assign(await createGameServer(cfg), { llm: cfg.llm.baseUrl !== '' && cfg.llm.provider !== 'off' });
+}
+
+/**
+ * A language model that somebody meant to configure and that comes to nothing: what is wrong, or null. Without this a typing error in the
+ * file would look like a computer without a model, and the steps that need one would be skipped instead of failing.
+ */
+export async function modelFault({ env = process.env, configDir = path.join(ROOT, 'config') } = {}) {
+  const { DEFAULT_CONFIG, loadConfig } = await import('../../server/config.ts');
+  if (loadConfig(env, configDir).llm.baseUrl || env.EV_LLM_URL !== undefined) return null; // there is one, or it is switched off by name
+  const unused = ['EV_LLM_KEY', 'EV_LLM_MODEL'].find((name) => env[name]?.trim());
+  if (unused) return `${unused} is set, but no address: set EV_LLM_URL too, or name a provider in config/ai.local.json`;
+  const file = 'config/ai.local.json';
+  let text;
+  try { text = readFileSync(path.join(configDir, 'ai.local.json'), 'utf8'); } catch (e) { return e.code === 'ENOENT' ? null : `${file} cannot be read (${e.code})`; }
+  let own;
+  try { own = JSON.parse(text); } catch { return `${file} is not valid JSON`; } // the parser would quote the text, which may hold a key
+  const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!isObject(own)) return `${file} does not hold a JSON object`;
+  const strange = Object.keys(own).find((k) => !k.startsWith('_') && !(k in DEFAULT_CONFIG));
+  if (strange) return `${file} has a section "${strange}", which the game does not know`;
+  if (own.llm === undefined) return null;
+  if (!isObject(own.llm)) return `"llm" in ${file} is not a JSON object`;
+  if (own.llm.provider === 'off') return null;
+  const said = Object.keys(own.llm).filter((k) => !k.startsWith('_') && own.llm[k] !== DEFAULT_CONFIG.llm[k]);
+  return said.length ? `"llm" in ${file} (${said.join(', ')}) gives no address: check the spelling of "provider" and "baseUrl", or say "provider": "off"` : null;
 }
 
 export function launchChrome(headed = false) {
@@ -97,6 +128,7 @@ function pageHelpers() {
     },
     frames: [],
   };
+  addEventListener('click', (e) => { if (e.detail) window.__e2e.click = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
   // Listen to whatever goes to the speakers.
   let ear = null;
   const connect = AudioNode.prototype.connect;
@@ -131,7 +163,7 @@ export class StepFailed extends Error {}
 export class Journey {
   constructor(name, env) {
     this.name = name;
-    this.env = env; // { browser, dist, out, verbose }
+    this.env = env; // { browser, dist, out, verbose, clone, missions }
     this.dir = path.join(env.out, name);
     rmSync(this.dir, { recursive: true, force: true });
     mkdirSync(this.dir, { recursive: true });
@@ -144,15 +176,21 @@ export class Journey {
       /50[234].*\/api\/(chat|tts|stt)/, // a mind that is slow or away: the game has an answer of its own
     ];
     this.servers = [];
+    this.provider = null;
     this.contexts = [];
     this.notes = [];
     this.n = 0;
   }
 
   // ─────────────────────────────────────────────── set-up
-  async server(opts = {}) {
+  /**
+   * A game server without AI services. `llm: true` adds the language model that this computer has configured, if any (see `llm` of the
+   * result); `voices: true` adds speech and hearing by a stand-in on localhost, the same on every computer.
+   */
+  async server({ voices = false, ...opts } = {}) {
     const dataDir = opts.dataDir ?? await mkdtemp(path.join(this.dir, 'store-'));
-    const s = await startServer({ dist: this.env.dist, dataDir, ...opts });
+    if (voices) this.provider ??= await startProviders({ pace: 15 });
+    const s = await startServer({ dist: this.env.dist, dataDir, clone: this.env.clone, standIn: voices ? this.provider.address : null, ...opts });
     s.dataDir = dataDir;
     this.servers.push(s);
     return s;
@@ -177,9 +215,23 @@ export class Journey {
     });
     page.on('pageerror', (e) => problem('page error', String(e.stack ?? e)));
     page.on('crash', () => problem('crash', 'the page crashed'));
-    page.on('request', (r) => this.requests.push({ url: r.url(), method: r.method(), t: Date.now(), body: r.url().includes('/api/') ? r.postData()?.slice(0, 2000) : undefined }));
+    const sent = new WeakMap();
+    page.on('request', (r) => {
+      const entry = { url: r.url(), method: r.method(), t: Date.now(), body: r.url().includes('/api/') ? r.postData()?.slice(0, r.url().endsWith('/api/chat') ? undefined : 2000) : undefined };
+      sent.set(r, entry);
+      this.requests.push(entry);
+    });
+    page.on('response', (r) => {
+      const entry = sent.get(r.request());
+      if (!entry) return;
+      entry.status = r.status();
+      entry.took = Date.now() - entry.t;
+      if (entry.url.endsWith('/api/chat')) entry.answer = r.json().catch(() => null);
+    });
     page.on('requestfailed', (r) => {
       const why = r.failure()?.errorText ?? '';
+      const entry = sent.get(r);
+      if (entry) { entry.failed = why; entry.took = Date.now() - entry.t; }
       if (why.includes('ERR_ABORTED')) return; // the game cancels calls it no longer needs
       problem('request', `${r.method()} ${r.url()} ${why}`);
     });
@@ -205,10 +257,18 @@ export class Journey {
   }
 
   // ─────────────────────────────────────────────── steps
-  /** Run one step. A failed step ends the journey when `must` is set (the rest would make no sense). */
-  async step(name, fn, { must = false, shot = true } = {}) {
+  /**
+   * Run one step. A failed step ends the journey when `must` is set (the rest would make no sense). `skip`: why it cannot be checked
+   * here, if so; it is then listed as skipped, neither passed nor failed, and the journey goes on.
+   */
+  async step(name, fn, { must = false, shot = true, skip = null } = {}) {
     this.current = name;
     const n = String(++this.n).padStart(2, '0');
+    if (skip) {
+      this.steps.push({ n, name, ok: null, skipped: skip, error: null, detail: '', sec: 0 });
+      console.log(` skip  ${n} ${name}  (${skip})`);
+      return;
+    }
     const t0 = Date.now();
     let error = null;
     let detail = '';
@@ -255,9 +315,19 @@ export class Journey {
     const where = root ?? this.page.locator('.ev-root');
     return where.getByText(text).filter({ visible: true }).first().waitFor({ state: 'visible', timeout }).catch(() => { throw new Error(`"${text}" is not on the screen`); });
   }
-  /** Click a button of the current screen by its label. */
+  /**
+   * Click a button of the current screen by its label. The game drops the second half of a double click when the first half opened the
+   * screen (isStrayPress in src/ui/lib/nav.ts: 500 ms, 24 px), and "Launch mission" sits where "Open briefing" was. On an idle computer
+   * this script is that fast, so a second press on the same spot waits as long as a hand would.
+   */
   async press(name, root) {
-    await this.button(name, root).click();
+    const button = this.button(name, root);
+    const last = await this.page.evaluate(() => { const c = window.__e2e?.click; return c ? { ...c, ago: performance.now() - c.t } : null; });
+    if (last && last.ago < 600) {
+      const b = await button.boundingBox();
+      if (b && last.x > b.x - 30 && last.x < b.x + b.width + 30 && last.y > b.y - 30 && last.y < b.y + b.height + 30) await sleep(600 - last.ago);
+    }
+    await button.click();
   }
   /** Wait until the battle is on the screen (loading, compiling and the intro glide included). */
   async inMission(timeout = 200_000) {
@@ -349,5 +419,6 @@ export class Journey {
     }
     for (const c of this.contexts) await c.close().catch(() => undefined);
     for (const s of this.servers) await s.close().catch(() => undefined);
+    await this.provider?.close();
   }
 }

@@ -310,7 +310,7 @@ describe('changing services while the game runs', () => {
     await save({ llm: custom(one) });
     expect(await ai.status()).toMatchObject({ llm: true, model: 'm' });
     const early = chat();
-    await vi.waitFor(() => expect(one.seen.some((s) => s.method === 'POST')).toBe(true));
+    await vi.waitFor(() => expect(one.seen.some((s) => s.method === 'POST')).toBe(true), { timeout: 60_000 });
     await save({ llm: { ...custom(two), model: 'm2' } });
     expect(await ai.status()).toMatchObject({ llm: true, model: 'm2' });
     expect(await (await chat()).json()).toMatchObject({ text: 'from two' });
@@ -736,7 +736,7 @@ describe('voices', () => {
     };
     await save({ tts: { provider: 'kokoro', address: one.base } });
     const first = [post('/tts', line), post('/tts', { ...line, text: 'Two.' })];
-    await vi.waitFor(() => expect(one.seen.length).toBeGreaterThan(0), { interval: 5 });
+    await vi.waitFor(() => expect(one.seen.length).toBeGreaterThan(0), { interval: 5, timeout: 60_000 });
     await save({ tts: { cast: { rook: 'other' } } });
     await Promise.all([...first, post('/tts', line), post('/tts', { ...line, text: 'Three.' })]);
     expect([one.seen.length, peak]).toEqual([4, 1]);

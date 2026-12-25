@@ -58,7 +58,7 @@ beforeEach(() => {
       if (mute) { setTimeout(() => u.onerror?.({ error: 'not-allowed' }), 5); return; }
       now = u;
       said.push({ text: u.text, voice: u.voice?.name ?? '' });
-      setTimeout(() => { if (now === u) { u.onstart?.(); setTimeout(() => { if (now === u) u.onend?.(); }, 150); } }, 5);
+      setTimeout(() => { if (now === u) { u.onstart?.(); setTimeout(() => { if (now === u) u.onend?.(); }, 400); } }, 5);
     },
     cancel() { const u = now; now = null; u?.onerror?.({ error: 'interrupted' }); },
   });
@@ -85,7 +85,7 @@ describe("the browser's own voices", () => {
     const v = new VoiceDirector({ client: client(services('browser', null)), audio, gapMs: 0, onSubtitle: (s) => shown.push(s) });
     const first = v.speak({ speaker: 'vesta', text: 'The lights are all on tonight.' });
     const second = v.speak({ speaker: 'rook', text: 'All bolts are tight again.' });
-    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    await vi.waitFor(() => expect(shown).toHaveLength(1), { timeout: 60_000 });
     expect(v.speaking()).toBe('vesta');
     expect(builtinSpeech.level()).toBeGreaterThan(0);
     expect(await Promise.all([first, second])).toEqual(['voiced', 'voiced']);
@@ -97,7 +97,7 @@ describe("the browser's own voices", () => {
   it('an urgent line cuts off a lesser one', async () => {
     const v = new VoiceDirector({ client: client(services('browser', null)), audio, gapMs: 0 });
     const low = v.speak({ speaker: 'rook', text: 'A long remark about bolts and brackets.' }, { priority: 0 });
-    await vi.waitFor(() => expect(builtinSpeech.level()).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(builtinSpeech.level()).toBeGreaterThan(0), { timeout: 60_000 });
     const high = v.speak({ speaker: 'vesta', text: 'They have taken a core.' }, { priority: 5, interrupt: true });
     expect([await low, await high]).toEqual(['cut', 'voiced']);
   });
