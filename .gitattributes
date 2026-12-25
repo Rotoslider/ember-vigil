@@ -1,0 +1,10 @@
+# Text keeps Unix line endings on every system. Git for Windows would otherwise check files out with Windows
+# endings, and what compares generated text with a file (npm run readme -- --check, some tests) would then differ.
+* text=auto eol=lf
+*.glb binary
+*.jpg binary
+*.png binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.woff2 binary
