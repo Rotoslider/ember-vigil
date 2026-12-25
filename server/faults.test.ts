@@ -263,7 +263,7 @@ describe('keys in the wrong place', () => {
       [{ llm: { ...custom(one), model: SHAPELESS, key: SHAPELESS } }, 'llm.model'], // no known shape, but the same as the key
     ] as const) expect(await ai.services.save(change), JSON.stringify(field)).toMatchObject({ ok: false, field, message: 'That looks like a key. It goes into the key field.' });
     await expect(stat(file())).rejects.toThrow();
-    for (const fine of ['sk-SK-LukasNeural', 'gpt-6-luna', 'qwen/qwen4-35b-a3b', 'WQP7cQUF5aAS6Axh5yaa', 'http://desk-top-computer-of-anna-2:1234', 'task-model-2026-10-01-preview']) expect(isKeyShaped(fine), fine).toBe(false);
+    for (const fine of ['sk-SK-LukasNeural', 'gpt-6-luna', 'vendor/model-35b-a3b', 'WQP7cQUF5aAS6Axh5yaa', 'http://desk-top-computer-of-anna-2:1234', 'task-model-2026-10-01-preview']) expect(isKeyShaped(fine), fine).toBe(false);
   });
 
   it('in ai.local.json are made private', async () => {

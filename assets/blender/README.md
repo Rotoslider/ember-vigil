@@ -1,8 +1,8 @@
 # Blender asset library — how to make EMBER VIGIL models
 
 Every model is a Python script: `assets/blender/{towers,enemies,kit,props,misc}/<name>.py` → `public/models/*.glb` +
-`assets/previews/*.png`. The contract (names, pivots, materials, budgets) is [docs/ASSET_SPEC.md](../../docs/ASSET_SPEC.md).
-Reference script: [towers/sentry.py](towers/sentry.py); the bar: `assets/previews/tower_sentry_mk3.png`.
+`assets/previews/*.png` (pictures for you to look at; git ignores that folder). The contract (names, pivots, materials, budgets) is [docs/ASSET_SPEC.md](../../docs/ASSET_SPEC.md).
+Reference script: [towers/sentry.py](towers/sentry.py).
 
 ```bash
 B=.tools/blender/blender

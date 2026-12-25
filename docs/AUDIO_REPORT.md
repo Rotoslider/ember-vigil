@@ -5,7 +5,7 @@ Written by `node tools/audio-report.mjs`; only the part between the `hand` marke
 <!-- hand -->
 ## What to listen for first
 
-Nobody has heard this yet. The numbers below meet their targets; these are the five places where numbers say least.
+The sound was tuned by measurement, not in a listening test. The numbers below meet their targets; these are the five places where numbers say least.
 
 1. **Music in a long fight.** It is synthesized, dense and nearly constant in level (its loudness moves by about 1 LU inside a state). It now sits a few LU under the effects, but ten minutes of it may tire you. Try the Music slider first; `level` per state is in `src/audio/music/data.ts`.
 2. **Creature voices** (`boss_roar`, `death_small`, `death_medium`, `spawn`). They are saws through formant filters. They may read as "synth" instead of "animal". Loudness cannot show that.

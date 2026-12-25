@@ -1,11 +1,11 @@
 # sim — working notes (resume log)
 
-Brief: docs/briefs/sim.md. Status: **all must-haves done, 50 tests green, README written.**
+Status: **done, 50 tests green, README written.**
 
 ## History
-- Engineer 1 (cut off): types.ts, ctx.ts, rules.ts, grid.ts, combat.ts, cores.ts, enemies.ts — all kept.
-- Engineer 2 (this log): towers.ts, projectiles.ts, drones.ts, zones.ts, waves.ts, sim.ts, index.ts,
-  testkit.ts, bench.ts, sim.test.ts, combat.test.ts, README.md. Small edits to the inherited files:
+- First: types.ts, ctx.ts, rules.ts, grid.ts, combat.ts, cores.ts, enemies.ts.
+- Then: towers.ts, projectiles.ts, drones.ts, zones.ts, waves.ts, sim.ts, index.ts,
+  testkit.ts, bench.ts, sim.test.ts, combat.test.ts, README.md. Small edits to the first files:
   `WaveRuntime.pendingSpawns`, `EnemyState.sepX/sepZ`, `hyp2/hyp3` helpers, staggered separation and
   enemy auras (perf), local aliases for imported tables.
 

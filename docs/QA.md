@@ -14,7 +14,7 @@ npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
   `data/store` is never read or written. Only the cache of spoken lines is shared.
 - The build under test is private to the run: editing code meanwhile changes nothing.
-- `skirmish`, `expansions` and `vesta` use the language model set in `config/ai.local.json` (the owner's own); the others run without one.
+- `skirmish`, `expansions` and `vesta` use the language model set in `config/ai.local.json`; the others run without one.
 - The page gives the script eyes (`window.__app.state`, `window.__game.sim`), not hands. Where it cheats, it is one of these:
   the bot takes over a long battle (`__game.autoplay(true)`), towers are sold at once to let a core be stolen, `endless`
   and `arsenal` get flux for free (and `endless` its lost cores back).
@@ -71,15 +71,15 @@ What a new player would notice
 1. **No online AI provider was ever called.** There were no keys. What the game sends them follows their documentation and was tried
    against stand-ins; each provider needs one press of **Test** with a real key. The browser's own voices and recognition were tried with
    stand-ins only, because headless Chrome has neither.
-2. **4K on ultra is not a steady 60 frames a second**: 49 to 59 in live play, against 39 to 43 before the performance pass, measured while
+2. **4K on ultra is not a steady 60 frames a second** on the one card that was measured (NVIDIA RTX PRO 6000 Max-Q, a very fast one): 49 to 59 in live play, against 39 to 43 before the performance pass, measured while
    other programs used the card. At 2560×1440 it holds 60 in a heavy battle. The graphics driver's adaptive power mode lowers the card's
-   clock under partial load; "Prefer maximum performance" should help and is the owner's setting to change. Tables: `src/render/NOTES.md`.
+   clock under partial load; "Prefer maximum performance" in the driver's settings should help. Tables: `src/render/NOTES.md`.
 3. **ATLAS writes three to five missions.** Whoever asks for two gets three.
 4. The `all-missions` page grows by about 150 MB of JavaScript heap from the first mission to the thirteenth (920 MB to at most 1,080 MB).
    Longer sittings were not tried.
 5. A real microphone was not tried: push to talk was tested with Chrome's artificial one.
-6. Nobody has listened: voices, music and effects were checked by measurement and by a speech recogniser, not by ear.
-7. Windows, macOS and browsers other than Chrome were not tried.
+6. Voices, music and effects were checked by measurement and by a speech recogniser; there was no systematic listening test.
+7. Windows, macOS and browsers other than Chrome were not tried, nor any other graphics card. How the game runs on ordinary cards is not known.
 
 Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
 changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.
@@ -87,15 +87,15 @@ changes the state colours in battle and menus and adds second cues; eight times 
 In the final run the bot won all thirteen missions on Warden. Loading a mission took 3 to 5 s, the first boot 10 s, and battles at 8× ran
 at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/balance`.
 
-## The first hour: a checklist for the owner
+## Trying it by hand: a checklist
 
-1. `npm run build`, `npm start`, open http://127.0.0.1:8787. The badges at the top right of the title should show your three services as ready
-   (they come from `config/ai.local.json`). **Settings, Minds, AI services** shows where each comes from and lets you test them.
-2. Press a key, **Begin the vigil**. Do you hear VESTA, and does the text keep pace with her?
+1. `npm run build`, `npm start`, open http://127.0.0.1:8787. If you use AI services, set them up first under **Settings, Minds, AI services** and test them there;
+   the badges at the top right of the title then show them as ready.
+2. Press a key, **Begin the vigil**. With voices: do you hear VESTA, and does the text keep pace with her?
 3. In the battle follow the hints: `1`, click a lit pad, two or three more, `N`. Look around with `W A S D`, `Q E`, the wheel and a right-drag.
 4. Point at a Skitter. Click a Sentry, press `U`, then `T`.
 5. Let one core be carried off on purpose. Watch the lights and listen; click its pip; press `R` twice.
-6. `Enter`: "What should I build next?" Then: "Put a sentry near the gate." Then hold `V` and say it.
+6. With a language model: `Enter`: "What should I build next?" Then: "Put a sentry near the gate." Then hold `V` and say it.
 7. Win, read what the Chorus was thinking, go on to **The Long Grass**. Spend the Insight under Tech.
 8. Skirmish: **Ask ATLAS** for something odd, **Chorus Unbound**, Night Raid.
 9. Expansions: commission a campaign and play on; a notice says when it is ready (about one to two minutes).
@@ -103,6 +103,6 @@ at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/ba
 
 ## What the full run did not cover
 
-`skirmish`, `expansions` and `vesta` used the owner's local language model; no journey uses an online provider. `services` runs against a
+`skirmish`, `expansions` and `vesta` used a local language model; no journey uses an online provider. `services` runs against a
 stand-in on localhost with a made-up key. Sound is never listened to: journeys check that a voice was requested and that the voice chain
 carries a signal.

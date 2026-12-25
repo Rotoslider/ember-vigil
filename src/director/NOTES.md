@@ -1,6 +1,6 @@
-# src/director: running log
+# src/director notes
 
-## 2026-12-23, director-campaign (docs/briefs/director-campaign.md): the authored wave is the contract
+## 2026-12-23, director-campaign: the authored wave is the contract
 Done
 - `contract.ts` (who may do what, by `directorMode`), `respend.ts` (the only code that changes an authored wave), `contract.test.ts`.
   The planner of the game, the LLM and `tools/balance` go through them. Rules in README.md, "The mission contract".

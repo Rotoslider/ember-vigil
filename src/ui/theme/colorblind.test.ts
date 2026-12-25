@@ -15,7 +15,7 @@ const CORE_STEP = 13;
 
 type V3 = [number, number, number];
 type M3 = readonly [V3, V3, V3];
-/** Applied to sRGB values: the approximations the screenshots are checked with (docs/briefs/accessibility.md). */
+/** Applied to sRGB values: the approximations the screenshots are checked with. */
 const FILTER: Record<string, M3> = {
   deuteranopia: [[0.625, 0.375, 0], [0.7, 0.3, 0], [0, 0.3, 0.7]],
   protanopia: [[0.567, 0.433, 0], [0.558, 0.442, 0], [0, 0.242, 0.758]],

@@ -7,7 +7,7 @@
  *   npm run voices -- --retake 6        ...and try up to 6 other readings of each imperfect line; better ones go to
  *                                       config/voice-takes.json (restart the game server afterwards)
  *   npm run voices -- --dry             list the script, touch nothing
- *   npm run voices -- --audition          casting: candidate voices on one line per character
+ *   npm run voices -- --audition --voices a,b   casting: these voices, after the current one, on the same lines (--only vesta: one character)
  *   npm run voices -- --only rook       one speaker, one mission (c2m1), or barks | taunts | advisor
  *   npm run voices -- --server http://127.0.0.1:8790 --jobs 2 --worst 30
  *   npm run voices -- --paid             needed when the voices come from an online provider: the script is about 82,000 letters
@@ -247,24 +247,26 @@ async function judge(server: string, l: DialogueLine, wav: Buffer): Promise<Omit
 
 const badness = (v: Pick<Verdict, 'wer' | 'problems'>): number => v.wer + v.problems.filter((p) => !p.startsWith('misheard')).length * 0.5;
 
-/** One characteristic line per character and the voices worth hearing on it; the current one comes first. */
-const AUDITION: readonly { line: DialogueLine; voices: readonly string[] }[] = [
-  { line: { speaker: 'vesta', cue: 'warm', text: 'Good morning, Warden. The lights are on. That is what a VESTA says when a Hearth has someone in it again.' }, voices: ['sophie', 'summer', 'Eve'] },
-  { line: { speaker: 'rook', cue: 'dry', text: 'One road in, one road out. If that turns out to be complicated, I can paint arrows.' }, voices: ['SarcasticAndNihilistic', 'Useful', 'edyta'] },
-  { line: { speaker: 'atlas', cue: 'curious', text: 'The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year.' }, voices: ['Useful', 'summer', 'outdoor_sophie1'] },
-  { line: { speaker: 'cantor', text: 'Good evening, Warden. We heard your fire from very far away. May we come in?' }, voices: ['Romantic', 'Eve', 'SarcasticAndNihilistic'] },
+/** One characteristic line per character. The voices to hear on it come from `--voices a,b,c`; the current one always comes first. */
+const AUDITION: readonly DialogueLine[] = [
+  { speaker: 'vesta', cue: 'warm', text: 'Good morning, Warden. The lights are on. That is what a VESTA says when a Hearth has someone in it again.' },
+  { speaker: 'rook', cue: 'dry', text: 'One road in, one road out. If that turns out to be complicated, I can paint arrows.' },
+  { speaker: 'atlas', cue: 'curious', text: 'The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year.' },
+  { speaker: 'cantor', text: 'Good evening, Warden. We heard your fire from very far away. May we come in?' },
 ];
 /** Clip 1 is the line above; the others are spread over the speaker's script, for a fairer error rate. */
 const AUDITION_LINES = 8;
 
 /** Straight to the bridge, because the server only knows the cast voices. Clips go to data/voices/audition. */
-async function audition(server: string, only: string | undefined): Promise<void> {
+async function audition(server: string, only: string | undefined, candidates: readonly string[]): Promise<void> {
   const dir = path.join(cfg.dataDir, 'voices', 'audition');
   await mkdir(dir, { recursive: true });
   const script = await collectScript();
-  for (const { line, voices } of AUDITION) {
+  for (const line of AUDITION) {
     const { speaker } = line;
     if (only && speaker !== only) continue;
+    const voices = [...new Set([cfg.tts.voices[speaker]?.voice, ...candidates])].filter((v): v is string => Boolean(v));
+    if (!voices.length) throw new Error(`no voice to hear for ${speaker}: name some with --voices a,b,c`);
     const own = script.filter((l) => l.speaker === speaker && l.text.split(' ').length > 6);
     const lines = [line, ...Array.from({ length: AUDITION_LINES - 1 }, (_, i) => own[Math.floor(((i + 0.5) * own.length) / (AUDITION_LINES - 1))])];
     console.log(`\n${speaker}: ${line.cue ? `[${line.cue}] ` : ''}${line.text}`);
@@ -321,7 +323,7 @@ async function main(): Promise<void> {
   if (!status) throw new Error(`no game server at ${server}; start it with npm run dev:server`);
 
   if (!bridged && (retakes > 0 || flag('audition'))) throw new Error(`--retake and --audition need the voice bridge; the voices come from ${setup.preset.label}. Try voices with "Hear" on the AI services screen.`);
-  if (flag('audition')) return audition(server, only);
+  if (flag('audition')) return audition(server, only, (value('voices') ?? '').split(',').map((v) => v.trim()).filter(Boolean));
 
   if (setup.address && reachOf(setup.address) === 'internet' && !flag('paid')) {
     let letters = 0;

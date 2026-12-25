@@ -71,7 +71,7 @@ Each mission file's header holds its designer's own table (16 to 32 seeds on see
 Measured before the second tuning pass (2026-12-23). During the pass each designer played two or three Veteran games per mission with
 the live director: every one was won, and the waves kept each mission's shape. See the NOTES files for the per-mission numbers.
 
-qwen/qwen4-35b-a3b through the real server, competent bot, two runs at a time. The offline column uses the same seeds (1 to 3).
+A local language model with 35 billion parameters through the real server, competent bot, two runs at a time. The offline column uses the same seeds (1 to 3).
 
 | mission | difficulty | LLM: wins, cores per seed | offline: wins, cores per seed | waves the LLM wrote |
 |---|---|---|---|---|

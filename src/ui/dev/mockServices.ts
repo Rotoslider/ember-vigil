@@ -40,7 +40,7 @@ const status = (s: ServiceSettings): ServiceStatus => ({ provider: s.provider, l
 export function mockAi(variant: string): AiStatus {
   const c = initial(variant);
   const on = c.llm.where !== null;
-  return { server: true, llm: on, tts: on, stt: on, ...(on ? { model: c.llm.model || 'qwen4-35b', voices: ['a', 'b'] } : {}), services: { llm: status(c.llm), tts: status(c.tts), stt: status(c.stt) } };
+  return { server: true, llm: on, tts: on, stt: on, ...(on ? { model: c.llm.model || 'vendor/medium', voices: ['a', 'b'] } : {}), services: { llm: status(c.llm), tts: status(c.tts), stt: status(c.stt) } };
 }
 
 export function createMockServices(variant: string, onSaved: (c: ServicesConfig) => void): ServicesDesk {
@@ -53,7 +53,7 @@ export function createMockServices(variant: string, onSaved: (c: ServicesConfig)
   const test = async (service: 'llm' | 'tts' | 'stt'): Promise<ServiceTestResult> => {
     await wait(700);
     if (variant === 'refused') return refused;
-    if (service === 'llm') return { ...good('LM Studio answered in 1.4 seconds.', 1400), reply: 'Good evening, Warden. The lamps are lit and I am listening.', model: 'qwen4-35b' };
+    if (service === 'llm') return { ...good('LM Studio answered in 1.4 seconds.', 1400), reply: 'Good evening, Warden. The lamps are lit and I am listening.', model: 'vendor/medium' };
     if (service === 'tts') return good('Kokoro spoke in 0.6 seconds.', 600);
     return { ...good('Your browser understood you.', 420), transcript: 'Build a mortar by the north gate.' };
   };
@@ -85,7 +85,7 @@ export function createMockServices(variant: string, onSaved: (c: ServicesConfig)
     async sample() { return test('tts'); },
     async models() {
       await wait(500);
-      return variant === 'refused' ? { ...refused, models: [] } : { ...good('3 models.', 300), models: ['vendor/quick-mini', 'vendor/large', 'qwen4-35b'].map((id) => ({ id, label: id })), suggested: 'vendor/quick-mini' };
+      return variant === 'refused' ? { ...refused, models: [] } : { ...good('3 models.', 300), models: ['vendor/quick-mini', 'vendor/large', 'vendor/medium'].map((id) => ({ id, label: id })), suggested: 'vendor/quick-mini' };
     },
     async voices() {
       await wait(500);

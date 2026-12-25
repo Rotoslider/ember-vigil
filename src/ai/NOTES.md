@@ -1,7 +1,7 @@
 # src/ai working log
 
-State: all must-haves of docs/briefs/ai-brains.md are done, tested (ai.test.ts) and measured (README.md, "Measured").
-client.ts belongs to the server engineer.
+State: done, tested (ai.test.ts) and measured (README.md, "Measured").
+client.ts is documented with the server (`server/README.md`).
 
 Findings
 - The model multiplies badly: director groups use `share` (percent of budget), counts are computed in chorus.ts.

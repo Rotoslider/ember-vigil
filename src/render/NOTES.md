@@ -1,7 +1,7 @@
-# render — running log
-- done: all brief must-haves; dev page; 6 look rounds; functional checks (rig input, transitions, tiers, postfx, resize); 4K bench; tests; README.
+# render notes
+- done: engine, post chain, sky, camera, quality levels; dev page; 6 look rounds; functional checks (rig input, transitions, tiers, postfx, resize); 4K bench; tests; README.
 - in progress: nothing.
-- optional next: TAA; retune presets against the real world/terrain art once it lands (`SKY_LOOKS` in atmosphere.ts).
+- optional next: TAA.
 
 ## Look-dev pass (atmosphere, terrain palettes, platform, effects, framing)
 - done: distance fog starts behind the focus distance (`FOG_CLEAR` in Engine.ts, `MISC.y` in globals.ts) and saturates (`FOG_SOFT` in
@@ -72,8 +72,8 @@
 - next: verdant still peaks at the 6 M line; its terrain (154 calls, 2.6 M triangles) is the place to look.
 
 ## 4K pass (24 Dec: globals.ts, drawOrder.ts, governor.ts, quality.ts `finePixels`, sky.glsl.ts, post.glsl.ts, materials/shader, composite.ts)
-Ultra, 3840x2160, `node tools/perf.mjs --size 3840x2160 --passes`, before = 3f91cae, both trees in turns on the idle machine.
-GPU ms (scene pass), runs with the card at 1.9-2.1 GHz; picture comparison in `docs/progress/perf4k.jpg`:
+Ultra, 3840x2160, `node tools/perf.mjs --size 3840x2160 --passes`, before = the tree without this pass, both trees in turns on the idle machine.
+GPU ms (scene pass), runs with the card at 1.9-2.1 GHz; picture comparison in `docs/media/perf4k.jpg`:
 
 | biome | 134-144 enemies / 31 towers: before | after | 279 / 61: before | after |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ GPU ms (scene pass), runs with the card at 1.9-2.1 GHz; picture comparison in `d
 
 2560x1440: verdant 9.6 -> 6.9 ms, caldera 8.9 -> 6.6 ms, 60 fps everywhere. JavaScript per frame at 4K: about 6 ms.
 
-- **The clock of the card decides the rest.** The driver's PowerMizer mode here is adaptive (`nvidia-settings -q GPUPowerMizerMode` = 0).
+- **The clock of the card decides the rest.** The driver's PowerMizer mode was adaptive (`nvidia-settings -q GPUPowerMizerMode` = 0).
   Once the load is not 100% it may drop from 2.0-2.1 GHz to 1.25 GHz (at 125 of 300 W, no throttle reason) and stay there while frames
   are being missed: the same frame then takes 13-16 ms (144 / 31) or 15-21 ms (300 / 60), and live play is 40-50 fps instead of 55-60. The old
   tree kept the card at 100% and so at 2 GHz. Nothing in the page can hold the clock; "Prefer maximum performance" for the browser should.
@@ -104,15 +104,15 @@ GPU ms (scene pass), runs with the card at 1.9-2.1 GHz; picture comparison in `d
 - tried and dropped: MSAA x2 at 4K (-1.4 ms, but dotted railings and grating slits that x4 does not have); coarser LOD for everything
   (`lodPixels` 1.25-1.5, -1 ms: grooves of deck plates and spokes of towers go missing); lights in a float texture (+0.5 ms against the
   uniform buffer).
-- governor: new render targets take 300-400 ms, so the scene is drawn into a corner of the full-size target. On this machine a smaller
+- governor: new render targets take 300-400 ms, so the scene is drawn into a corner of the full-size target. On the machine it was measured on, a smaller
   picture often buys nothing, because the clock follows the load; the governor notices (four steps, less than 7%) and gives it back.
 - the app turns the governor on (`holdFrameRate`, default on) and freezes it while paused; the F3 badge shows the scale.
-- waiting for the terrain owner: `terrain/shared.ts` (`triSample`, `triNormal`) can skip weightless projections the same way: -0.2 to -0.4 ms.
+- not done yet: `terrain/shared.ts` (`triSample`, `triNormal`) can skip weightless projections the same way: -0.2 to -0.4 ms.
 - next: per-fragment cost is spread evenly now (`kit:pad_build` 0.6, `terrain_tile` 0.6, `cover_blade` 1.0 in verdant); the blades are
   1.35 M triangles, most of them smaller than a pixel.
 
 ## Independent check of the 4K pass (24 Dec)
-Pictures: `docs/progress/perf4k_check.jpg` (before / as delivered / after this check, 300%). Method: seeded frames at 3840x2160 with particles
+Pictures: `docs/media/perf4k-check.jpg` (columns: before / as delivered / after this check, 300%). Method: seeded frames at 3840x2160 with particles
 and creatures hidden and the environment capture forced. Two runs of the old tree are then the same to the last bit, so any difference is
 real. Seven cameras and moods on five biomes, plus 16 frames of a moving camera with explosions and muzzle flashes at night.
 
@@ -129,7 +129,7 @@ Found and fixed:
 Same as before: lamp pools, light of explosions and flashes, tile edges, flicker in motion, thin geometry, sky, shafts, liquids, creatures.
 The yellow stripe on the lamp posts lies half inside the post and resolves a little differently; it was broken before too.
 
-GPU ms at 4K ultra, mean of two runs, three trees in turns (B E F F E B), 1.96-2.17 GHz. The desktop was busy (gnome-shell and a hologram app took
+GPU ms at 4K ultra, mean of two runs, three trees in turns (B E F F E B), 1.96-2.17 GHz. The desktop was busy (other programs took
 12% of the card and more), which made all trees about 20% slower than in the morning: compare columns, not with the table above.
 
 | biome | 144/31 before | delivered | now | 300/60 before | delivered | now |

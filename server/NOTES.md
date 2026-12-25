@@ -1,12 +1,12 @@
 # Working notes: player-chosen services (server side)
 
-Brief: docs/briefs/services-server.md. State: finished 2026-12-24.
+State: finished 2026-12-24.
 
 Done
 - Catalogue, key rules, adapters, hot swap, usage counters, endpoints, contract (`src/core/ai.ts`), client (`ai.services`)
-- `config/ai.config.json` neutral; the owner's values in `config/ai.local.json` (git-ignored)
+- `config/ai.config.json` neutral; this machine's own values in `config/ai.local.json` (git-ignored)
 - Tests: `server/services.test.ts` (each key rule was also broken on purpose once: a test failed every time)
-- Checked on the owner's services: status, chat, sample, transcript, 3 baked lines hit, `npm run voices -- --dry` = 1229 baked
+- Checked on local services (LM Studio, a local voice server, a local transcriber): status, chat, sample, transcript, 3 baked lines hit, `npm run voices -- --dry` = 1229 baked
 - Measured one mission (c2m1) and one ATLAS campaign; numbers in docs/AI_SERVICES.md
 
 After three reviews (keys, documentation, robustness; 2026-12-24)

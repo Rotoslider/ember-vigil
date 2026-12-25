@@ -1,7 +1,7 @@
-# game-mission: running log
-Done: everything in the brief; see README.md. Verified by synthetic pointer/key events (place, shift-place, refuse, select,
+# game-mission notes
+What it does: see README.md. Verified by synthetic pointer/key events (place, shift-place, refuse, select,
 cancel, aim-drag, pause, rewind), bot victory → debrief, defeat, settings freeze, dispose.
-Not measured: 4K / 300 enemies frame time (the machine was shared with heavy jobs).
+Not measured: 4K / 300 enemies frame time.
 
 ## Integration fixes
 - **Build cards**: `hud.ts` fills `description` and `stats` from `sim.towerPreview(kind)` (new: Mk I numbers of a tower not built yet, tech and

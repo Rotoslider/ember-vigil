@@ -138,7 +138,7 @@ export interface TerrainHandle {
   update(dt: number, elapsed: number): void;
   dispose(): void;
   readonly field: ReactiveField;
-  /** Extras (not in the task contract, handy for the world builder). */
+  /** Extras (not in the contract of src/core, handy for the world builder). */
   readonly preset: BiomePreset;
   /** Liquid surface height, or null when the biome has none (orbital). */
   readonly liquidLevel: number | null;

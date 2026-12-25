@@ -5,6 +5,8 @@ Lines a model writes during play are generated live.
 
 ## Baking
 
+This is a tool for whoever runs a voice server; a player does not need it.
+
 ```bash
 npm run dev:server                  # the tool talks to a running game server
 npm run voices                      # bake what is missing; a finished script is all hits and takes seconds
@@ -12,10 +14,10 @@ npm run voices -- --check           # also transcribe and measure every clip, an
 npm run voices -- --retake 6        # also try up to 6 other readings of each imperfect line
 npm run voices -- --dry             # list the script and what is missing, touch nothing
 npm run voices -- --only rook       # a speaker, a mission (c2m1), or barks | taunts | advisor
-npm run voices -- --audition        # the casting comparison below
+npm run voices -- --audition --voices a,b   # let the voices a and b read the same lines, after the current voice (--only vesta: one character)
 ```
 
-More options: `--server URL`, `--jobs N` (default 2; the server sends the bridge one request at a time anyway), `--worst N`,
+More options: `--server URL`, `--jobs N` (default 2; the server passes on one request at a time to a local voice server anyway), `--worst N`,
 `--recheck`. Run it again after editing dialogue: only new or changed lines are generated. A full bake takes about 65 minutes.
 
 The set is what the game asks for: briefings, debriefs and beats of all 13 missions, authored and stock Cantor taunts (sent
@@ -23,8 +25,8 @@ without a cue, as the game does), all barks, and the Advisor's fixed replies. Co
 Not baked, because they hold names and numbers known only in play: intel read-outs, order confirmations, `weakLane` and
 `towerIdle` remarks, ATLAS map narration, expansions.
 
-**The clips are in `data/cache/tts` and stay there.** `data/` is git-ignored, and some bridge voices are cloned from real people:
-never commit or publish the audio. The cache budget is 4 GB (`tts.maxCacheMb`); the baked script needs about 0.6 GB.
+**The clips are in `data/cache/tts` and stay there.** `data/` is git-ignored. A voice may belong to somebody:
+do not commit or publish the audio unless you have the right to. The cache budget is 4 GB (`tts.maxCacheMb`); the baked script needs about 0.6 GB.
 
 ## Fixing a line
 
@@ -35,7 +37,9 @@ respell a word. The text on screen never changes. The server reads the file at s
 
 Editing a line in `src/content` orphans its entry there; the leftover is harmless.
 
-## State of the script (23 December 2026)
+## One full bake, measured (23 December 2026)
+
+With a local voice server that takes delivery cues. The audio is not part of the repository; the numbers show what to expect.
 
 1229 lines, 98.9 minutes of audio, no failures, none in the fallback engine.
 
@@ -78,34 +82,22 @@ afterwards, to -23) with a standard deviation of 0.1 to 0.3 dB. So the cache kee
 
 ## Casting
 
-The cast for the owner's voice bridge is in his git-ignored `config/ai.local.json`; players choose their own on the AI services screen (`docs/AI_SERVICES.md`). Each candidate read the line below plus seven lines from that character's script. The clips are
-`data/voices/audition/<character>-<voice>-<engine>-<1..8>.wav`; number 1 is the line shown.
+What to look for when you choose voices on the AI services screen ([AI_SERVICES.md](AI_SERVICES.md)) or for a server of your own (`config/ai.local.json`,
+which git ignores):
 
-| Character | Voice | Engine | Word errors | Words/s | Raw level | Notes |
-|---|---|---|---|---|---|---|
-| **VESTA** | **sophie** (cast) | expressive | 0.0% | 2.63 | -21.9 | clean |
-| | summer | expressive | 0.0% | 2.54 | -31.0 | very quiet source |
-| | Eve | expressive | 0.0% | 2.59 | -18.5 | clean, the strongest alternative |
-| | sophie | plain | 4.5% | 3.73 | -25.7 | one line badly misheard, hurried |
-| **ROOK** | **SarcasticAndNihilistic** (cast) | expressive | 0.0% | 2.75 | -21.5 | clean |
-| | Useful | expressive | 0.0% | 3.23 | -23.0 | clean, but it is ATLAS's voice |
-| | edyta | expressive | 0.0% | 2.67 | -25.2 | one clip cut off at the end |
-| | SarcasticAndNihilistic | plain | 1.6% | 3.36 | -25.2 | |
-| **ATLAS** | **Useful** (cast) | expressive | 0.0% | 3.28 | -23.3 | clean |
-| | summer | expressive | 0.4% | 2.75 | -33.1 | very quiet source |
-| | outdoor_sophie1 | expressive | 0.7% | 2.19 | -18.1 | slow, one clip cut off at the end |
-| | Useful | plain | 4.1% | 4.13 | -25.4 | hurried |
-| **Cantor** | **Romantic** (cast) | expressive | 0.0% | 3.35 | -25.0 | clean |
-| | Eve | expressive | 0.0% | 3.21 | -18.5 | clean |
-| | SarcasticAndNihilistic | expressive | 0.0% | 3.14 | -21.1 | clean, but it is ROOK's voice |
-| | Romantic | plain | 2.3% | 4.05 | -25.9 |  |
+| Character | Role | Kind of voice | A line to try it with |
+|---|---|---|---|
+| **VESTA** | tactical advisor | A woman's voice, calm and warm, exact, never hurried. The player hears her most, so she must not tire the ear | "Good morning, Warden. The lights are on. That is what a VESTA says when a Hearth has someone in it again." |
+| **ROOK** | engineer | Dry, tired, deadpan. The jokes work only if the voice does not know that they are jokes | "One road in, one road out. If that turns out to be complicated, I can paint arrows." |
+| **ATLAS** | surveyor | Curious and light, a little quicker than the others, always slightly somewhere else | "The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year." |
+| **The Cantor** | voice of the Chorus | Soft, patient and courteous, without menace. The game layers it into many voices, so the source should be clean and dry | "Good evening, Warden. We heard your fire from very far away. May we come in?" |
+| system | alerts | Plain. It has no scripted lines | |
 
-No candidate is cleaner than the current voice, so the cast is unchanged. The lines: VESTA "Good morning, Warden. The lights are on. That is
-what a VESTA says when a Hearth has someone in it again." ROOK "One road in, one road out. If that turns out to be complicated, I can
-paint arrows." ATLAS "The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year." Cantor "Good
-evening, Warden. We heard your fire from very far away. May we come in?"
+British accents suit the writing. All four should be easy to tell apart with the eyes closed.
 
-`system` (summer, plain) has no scripted lines. Voices that carry a real person's full name were left out on purpose.
+What the comparison of candidates for the baked script showed (eight lines each, checked by speech recognition): with delivery cues ("dry", "warm") nearly every voice
+was understood without an error, and spoke 2.2 to 3.4 words a second. The same voices without cues hurried (3.4 to 4.1 words a second) and lost up to 4.5% of the words. Listen
+for the ends of lines: some voices cut the last sound off.
 
 ## Lines that are not baked
 

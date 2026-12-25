@@ -3,7 +3,8 @@
 A single-player 3D tower defense game. Original IP. Inspired by the *genre mechanics* of
 classic core-defense TD games (cores that are carried off and float home when the carrier
 dies, mazing on open ground, three-tier towers) but with its own fiction, roster, maps, art
-and one big new idea: **the enemy and your allies are real AIs** (a local LLM + local TTS/STT).
+and one big new idea: **the enemy and your allies are real AIs** (a language model, voices and hearing that the player
+chooses: on the player's own computer or from a provider).
 
 Do NOT copy names, characters, levels, art or lines from any existing game.
 
@@ -51,7 +52,7 @@ resonant crystal organs. Ember cores = small blazing **amber-gold suns** in a ca
 All have a signature emissive color and a silhouette readable from the top-down camera.
 Mk II/III must be visibly bigger/meaner (extra barrels, armor, coils, glow) — not recolors.
 
-| id | Name | Role | Attack | Dmg type | Targets | Visual brief |
+| id | Name | Role | Attack | Dmg type | Targets | Look |
 |----|------|------|--------|----------|---------|--------------|
 | `sentry` | Sentry | Cheap rapid-fire all-rounder | twin autocannon, tracers | kinetic | ground+air | Compact armored turret on a swivel ring; twin (Mk III: quad) barrels with recoil sleeves, ammo drum, shell-eject port. Cyan sight glow. |
 | `scorch` | Scorch | Short-range crowd burner | plasma flame cone, burn DoT | thermal | ground | Squat tank-bodied thrower; twin fuel bottles, pilot-light nozzle with heat shroud and cooling fins. Orange glow. |
@@ -115,8 +116,8 @@ and a deterministic fallback, and the whole game is fully playable with AI offli
    repaired, procedural fallback) and writes **expansions**: multi-mission mini-campaigns saved
    to disk.
 
-Voices come from the local TTS bridge (expressive engine with delivery cues, cached to disk),
-with radio/alien processing in WebAudio. No TTS → subtitles only (optionally browser speech).
+Voices come from the service the player chose (with delivery cues where it takes them, cached to disk),
+with radio/alien processing in WebAudio. No voices → subtitles only (the browser's own voices can be chosen).
 
 ## 6. Modes & replayability
 

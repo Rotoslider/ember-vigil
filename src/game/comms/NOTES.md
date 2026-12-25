@@ -1,3 +1,3 @@
-# game-comms: running log
-Done: everything in the brief, see README.md. Live runs done (numbers there).
+# game-comms notes
+What it does and the numbers of the live runs: see README.md.
 Not tested: a real microphone.

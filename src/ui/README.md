@@ -87,7 +87,7 @@ Colour never carries a meaning alone. `Settings.colorblind` swaps the palette (`
 `src/view/shared/palette.ts` for the battlefield; `App` toggles `ev-cvd` on `<html>`, the view reads `ctx.settings` every frame): danger orange,
 success white, warnings yellow, Warden blue, the Chorus dark violet, with a lightness step between any two that is pinned by
 `theme/colorblind.test.ts`. The shapes below are there in both modes. Give a new state a shape, icon, word or position too,
-use tones instead of literal colours, and check it through a deuteranopia filter (`docs/progress/colourblind.jpg`).
+use tones instead of literal colours, and check it through a deuteranopia filter (`docs/media/colourblind-sheet.jpg`).
 
 | State | Cue besides colour |
 |---|---|

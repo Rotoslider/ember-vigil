@@ -11,7 +11,7 @@ Rebuild one: `.tools/blender/blender -b --python assets/blender/props/orbital.py
 | prop_orbital_clamp | 6,786 | faces -Y; U-brackets at x = +-2.25 fit the keel columns at the game's 0.8 scale |
 | prop_orbital_asteroid_a / _b / _c | 2,200 / 1,900 / 1,500 | centred on the origin because they tumble; ~260 instances |
 
-- The brief says `prop_orbital_module_a/_b`; the game (biomes.ts, manifest.ts) looks for `prop_orbital_hull_module*`, so that name is used.
+- The hull modules are named `prop_orbital_hull_module*`, as biomes.ts and manifest.ts expect.
 - Origins follow src/world/terrain/orbital.ts, so all but the clamp warn "lowest point is not z = 0". That is intended.
 - Asteroids export `evSpace: object`; without it the world-space rock texture swims while they tumble.
 - Lib traps: `lathe` caps an open profile with a disc (use `ring()` in the kit), `tapered_box` is centred on `loc`,

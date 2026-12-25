@@ -12,7 +12,7 @@ Only Veteran was off target: the Seraph always left with two cores (25% hull at 
 |---|---|
 | `air2` leaves over the North Stair and the north-west rim instead of the north-east corner | The Seraph's exit went from 76 to about 118 s, most of the added part over the towers at the stair. Veteran kills it in 25 games of 32 (was 1 of 16) |
 | Wave 13 `lockStratagems` | An added Air Raid beside the first Seraph buried the few anti-air guns there are by then. The wave has one idea |
-| Second Seraph in wave 20, `minDifficulty: 'veteran'` | The original brief. It flies ahead of the Cantor and costs Veteran 0.4 cores a game; Nightmare feels it more |
+| Second Seraph in wave 20, `minDifficulty: 'veteran'` | Planned from the start. It flies ahead of the Cantor and costs Veteran 0.4 cores a game; Nightmare feels it more |
 | Wave 10 Wisps 16 -> 12 | Two of 16 Veteran games broke here |
 | Wave 17: Crushers 5 -> 4, Mantas 8 -> 6, Burrowers 6 -> 4 and 4 s later | The largest leak outside the boss waves. The director puts what it may re-spend into more Burrowers, so a smaller total helps twice |
 | Wave 20: Husks 10 -> 8, Burrowers 6 -> 4, Skitters 36 -> 30 | Pays for the second Seraph; same reason for the Burrowers |

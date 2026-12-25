@@ -563,16 +563,16 @@ describe('voices', () => {
     const tts: ServerConfig['tts'] = {
       ...DEFAULT_CONFIG.tts,
       voices: {
-        vesta: { voice: 'sophie', engine: 'expressive' }, rook: { voice: 'SarcasticAndNihilistic', engine: 'expressive' }, cantor: { voice: 'Romantic', engine: 'expressive' }, system: { voice: 'summer', engine: 'plain' },
+        vesta: { voice: 'alder', engine: 'expressive' }, rook: { voice: 'Flint', engine: 'expressive' }, cantor: { voice: 'Hollow Choir', engine: 'expressive' }, system: { voice: 'linnet', engine: 'plain' },
       },
       takes: { 'vesta||Here they come, Warden. Steady.': '[calm] Here they come, Warden. Steady.' },
     };
-    // sha1 of "engine\nvoice\ninput", worked out apart from this code; these files exist in the author's cache.
+    // sha1 of "engine\nvoice\ninput", worked out apart from this code.
     const golden: [string, string, string | undefined, string][] = [
-      ['vesta', 'Here they come, Warden. Steady.', undefined, '3de02d21d7bdcbff91be0d6e53f7377a553ba646'],
-      ['rook', 'One road in, one road out. If that turns out to be complicated, I can paint arrows.', 'dry', '4dcdda09b553f5b55d5cf124454031946b5f72b1'],
-      ['cantor', 'Good evening, Warden. We heard your fire from very far away. May we come in?', undefined, '5e771edb4ecdd9a75f6e454b18cec5f9dc4bacb1'],
-      ['system', '[flat] Core lost.', 'urgent', 'a0a2e400edbf816c8c3a8e278f4350af34993e67'],
+      ['vesta', 'Here they come, Warden. Steady.', undefined, 'a1ef07712be07d9e03ef2706b8a6293d0d5c721d'],
+      ['rook', 'One road in, one road out. If that turns out to be complicated, I can paint arrows.', 'dry', '90cdb3f9792953a964f61ca69cac8b539cdccaa5'],
+      ['cantor', 'Good evening, Warden. We heard your fire from very far away. May we come in?', undefined, 'a192c559ae013ce5c65e8dbeaa283cef92eb6837'],
+      ['system', '[flat] Core lost.', 'urgent', '6033908ebfa814404da93aa58ab1bb99ffd73990'],
     ];
     for (const [speaker, text, cue, key] of golden) expect(ttsInput(tts, speaker, text, cue)?.key).toBe(key);
     // The same through the server, from a file and after the screen has saved something about the bridge.
@@ -582,10 +582,10 @@ describe('voices', () => {
     const keys = async (): Promise<(string | null)[]> => Promise.all(golden.map(async ([speaker, text, cue]) => (await post('/tts', { speaker, text, cue })).headers.get('x-tts-key')));
     const want = golden.map((g) => g[3]);
     expect(await keys()).toEqual(want);
-    expect(JSON.parse(one.seen[0].body)).toEqual({ input: '[calm] Here they come, Warden. Steady.', voice: 'sophie' });
+    expect(JSON.parse(one.seen[0].body)).toEqual({ input: '[calm] Here they come, Warden. Steady.', voice: 'alder' });
     await save({ tts: { prepareAhead: true } });
     expect(await keys()).toEqual(want);
-    await save({ tts: { address: `${two.base}`, cast: { atlas: 'Useful' } } });
+    await save({ tts: { address: `${two.base}`, cast: { atlas: 'Sable' } } });
     expect(await keys()).toEqual(want);
     // Switched off, the baked lines still play.
     await save({ tts: { provider: 'off' } });

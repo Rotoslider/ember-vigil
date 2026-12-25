@@ -6,7 +6,7 @@ No downloaded models/textures. Shape comes from Blender; **surface detail comes 
 engine's material library** (triplanar procedural PBR keyed by material name), so no UVs or
 image textures are required.
 
-Blender: `.tools/blender/blender` (4.5 LTS, Cycles OptiX on the RTX GPU works headless).
+Blender 4.5 LTS, headless, at `.tools/blender/blender` (git-ignored: put your own copy or a link there).
 
 ```bash
 .tools/blender/blender -b --python assets/blender/towers/sentry.py          # builds, exports, renders previews
@@ -145,8 +145,7 @@ shared: crashed dropship landmark, comms dish landmark, cargo crate ×2, barrel 
 ## Preview / QA (every model)
 
 Each script ends by exporting the GLB **and** rendering a contact sheet
-`assets/previews/<name>.png` (front-3/4, side, top-down gameplay angle ~55°, detail close-up)
-with the shared studio lighting, so the author (and the art director) can *look at it*.
-Iterate until it clears the bar: strong silhouette from the gameplay angle, clear function,
+`assets/previews/<name>.png`, which git ignores (front-3/4, side, top-down gameplay angle ~55°, detail close-up)
+with the shared studio lighting, to check the model by eye: strong silhouette from the gameplay angle, clear function,
 layered detail, clean bevels, correct pivots, materials from the palette, no z-fighting, no
 inverted normals, no floating parts.

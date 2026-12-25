@@ -66,7 +66,7 @@ The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards 
 
 ## Measured
 
-2026-12-23, qwen/qwen4-35b-a3b, `dev/live.html` in Chrome on the RTX 6000, load average 35-45 from other jobs at the time.
+2026-12-23, a local language model with 35 billion parameters, `dev/live.html` in Chrome, on a machine busy with other jobs.
 Three runs (four waves and most of the fifth at 1x with the bot building, two waves at 4x, and a short question-and-order run).
 
 | Call | Trials | Result |

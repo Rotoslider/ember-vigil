@@ -103,7 +103,7 @@ with commands, so on a loaded machine "GPU ms" is mostly CPU time: compare trian
 run from a quiet moment.
 
 
-Measured at 3840x2160, ultra, showcase scene (~1450 draws, RTX PRO 6000 Max-Q, GPU shared with other jobs):
+Measured at 3840x2160, ultra, showcase scene (~1450 draws, NVIDIA RTX PRO 6000 Max-Q, shared with other jobs):
 clear 12.2 ms, storm 11.1 ms, aurora 11.4 ms, space 13.7 ms.
 
 ## Known limits

@@ -38,7 +38,7 @@ Players choose services on the AI services screen (player's guide: [docs/AI_SERV
 
 `off` or an empty value in a URL variable disables that service. In the files, `llm.provider`, `tts.provider` and `stt.provider` name a
 preset of `presets.ts` (`lmstudio`, `kokoro`, `groq`...); the address may then be left out if the preset has one. Without a provider, an
-address means: a generic OpenAI-style server for `llm` and `stt`, the author's voice bridge (`choom`) for `tts`. Further optional keys, with
+address means: a generic OpenAI-style server for `llm` and `stt`, a voice bridge that takes delivery cues (`choom`) for `tts`. Further optional keys, with
 defaults in `config.ts`: `tts.concurrency` (1), `tts.maxCacheMb` (4096; the baked script needs about 700), `tts.prepareAhead`, timeouts.
 
 What the screen saves goes over the files, field by field: an address or a model that is the same as in the files is not stored, so it goes on

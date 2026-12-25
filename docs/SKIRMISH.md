@@ -1,7 +1,7 @@
 # Skirmish, generated maps and ATLAS: what they are worth
 
 Measured on the night of 2026-12-23/24 with the balance bot (`tools/balance`, LLM off, no tech), in the real game for the pictures, and through
-the running game server for ATLAS. The machine was shared; the sims are deterministic, so only the timings suffered.
+a running game server for ATLAS. The sims are deterministic; the timings come from a busy machine.
 
 ## In short
 
@@ -54,8 +54,9 @@ that evens the ground out, against the usual ground.
 
 ### Looked at in the game
 
-16 maps at the opening camera, all five biomes, all eight shapes:
-`scratch/skirmish-quality/contact_sheet.jpg`, single pictures in `shots2/` beside it, the first round in `shots/`. (A scratch folder: copy it if it should stay.)
+16 maps at the opening camera (without the HUD), all five biomes, all eight shapes:
+
+![Sixteen generated maps](media/skirmish-maps.jpg)
 
 They read as places: the route is clear at a glance, decks are dressed after the readability change (low crates beside the road, tall machines
 behind the first row), terraces and ramps look right, portals face open ground. What was wrong, and is fixed:
@@ -129,7 +130,7 @@ Repeat: `npx tsx tools/balance/run.ts --mission skir:any:medium:11,skir0:any:med
 
 ## 3. ATLAS
 
-Four commissions through `createExpansion` and the game server (qwen/qwen4-35b-a3b, thinking off), before, and twice after the change:
+Four commissions through `createExpansion` and the game server (a local language model with 35 billion parameters, thinking off), before, and twice after the change:
 
 | wish | before | after, last run (first run) |
 |---|---|---|
