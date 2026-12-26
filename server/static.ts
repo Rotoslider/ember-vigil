@@ -37,17 +37,33 @@ const MIME: Record<string, string> = {
 
 export const mimeType = (file: string): string => MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 
-/** Absolute path inside `root` for a URL path, or null if it is malformed or escapes. */
-export function resolveStatic(root: string, urlPath: string): string | null {
+/**
+ * Names that Windows does not read as the file they spell: a device (CON, NUL, COM1, also "nul.txt"), and any name that ends in a dot
+ * or a space, which Windows cuts off. `.` and `..` are not names; the check below deals with them.
+ */
+const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\..*)?$/i;
+const notPlain = (name: string): boolean => (/[. ]$/.test(name) && name !== '.' && name !== '..') || DEVICE.test(name);
+
+/**
+ * Absolute path inside `root` for a URL path, or null if it is malformed or escapes. `flavour` is the path rules of one system
+ * (`path.posix`, `path.win32`); the tests give both, the server uses those of the system it runs on.
+ *
+ * Refused on every system, so that there is one behaviour to test: a backslash (a separator on Windows), a colon (a drive, or another
+ * stream of a file: "index.html::$DATA"), device names and names that end in a dot or a space. On Windows each of them means another
+ * file than the one it spells, or no file at all, and no file of the game has such a name: Windows could not hold it.
+ */
+export function resolveStatic(root: string, urlPath: string, flavour: typeof path = path): string | null {
   let decoded: string;
   try {
     decoded = decodeURIComponent(urlPath);
   } catch {
     return null;
   }
-  if (decoded.includes('\0')) return null;
-  const file = path.resolve(root, `.${path.sep}${decoded}`);
-  return file === root || file.startsWith(root + path.sep) ? file : null;
+  if (/[\0\\:]/.test(decoded) || decoded.split('/').some(notPlain)) return null;
+  // The root as the system writes it: with its own separators and none at the end, except for the top of a drive and "/".
+  const base = flavour.resolve(root);
+  const file = flavour.resolve(base, `.${flavour.sep}${decoded}`);
+  return file === base || file.startsWith(base.endsWith(flavour.sep) ? base : base + flavour.sep) ? file : null;
 }
 
 /** Vite's hashed bundles never change under one name; models and HTML do, so those revalidate. */
@@ -59,7 +75,7 @@ const OWN_FRAME = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Fram
 
 const NOT_BUILT =
   '<!doctype html><title>EMBER VIGIL</title><p>The game server is running, but there is no build yet.' +
-  '<p>Run <code>npm run build</code> and reload, or start with <code>npm start -- --dev</code>.';
+  '<p>Run <code>npm run build</code> and reload, or start with <code>npm start dev</code>.';
 
 const fileInfo = async (file: string) => {
   const s = await stat(file).catch(() => null);

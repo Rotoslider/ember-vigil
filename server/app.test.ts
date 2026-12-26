@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiClient, type SpeechRequest } from '../src/ai/client';
 import { createGameServer, type GameServer } from './app';
 import { DEFAULT_CONFIG, type ServerConfig } from './config';
+import { GONE } from './testkit';
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(100)]);
 interface Seen {
@@ -58,7 +59,7 @@ afterEach(async () => {
   await game.close();
   upstream.closeAllConnections();
   await new Promise((r) => upstream.close(r));
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, GONE);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -396,6 +397,13 @@ describe('hosting', () => {
     expect((await fetch(`${game.url}/models/a.glb`, { headers: { 'If-None-Match': glb.headers.get('etag')! } })).status).toBe(304);
     expect((await fetch(`${game.url}/models/missing.glb`)).status).toBe(404);
     expect((await fetch(`${game.url}/%2e%2e%2fsecret.txt`)).status).toBe(400);
+    // Sent as written: fetch would tidy a backslash and dots away. What Windows reads as another file is refused before the disk is asked.
+    const status = (url: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        request({ host: '127.0.0.1', port: game.port, path: url }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+      });
+    expect(await status('/models/a.glb')).toBe(200);
+    for (const url of ['/../secret.txt', '/..%5csecret.txt', '/..\\secret.txt', '/models\\a.glb', '/index.html.', '/index.html%20', '/index.html::$DATA', '/models/a.glb:x', '/nul', '/models/CON.glb']) expect(await status(url), url).toBe(400);
   });
 
   it('refuses foreign origins and rebound host names', async () => {
