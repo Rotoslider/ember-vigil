@@ -34,7 +34,7 @@ export async function cardClip(kind, o, sec, [W, H]) {
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-', '-c:v', 'qtrle', '-pix_fmt', 'argb', '-f', 'mov', `${file}.part`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const closed = once(ff, 'close');
   // Between coming and going nothing moves (a title still grows a little), so those pictures are not drawn again.
-  const still = kind === 'title' ? null : [Math.ceil(0.9 * FPS), frames - Math.ceil(0.36 * FPS)];
+  const still = kind === 'title' ? null : [kind === 'chapter' ? Math.ceil(((o.askAt ?? 1) + 0.6) * FPS) : Math.ceil(0.9 * FPS), frames - Math.ceil(0.36 * FPS)];
   let png = null;
   for (let i = 0; i < frames; i++) {
     if (!(still && png && i > still[0] && i < still[1])) {

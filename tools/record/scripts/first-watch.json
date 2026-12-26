@@ -1,0 +1,64 @@
+{
+ "lines": [
+  {
+   "id": "fw-01",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "It runs in a browser. One command starts it."
+  },
+  {
+   "id": "fw-02",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "Four quality levels, and a switch that holds the frame rate when the graphics card falls behind."
+  },
+  {
+   "id": "fw-03",
+   "speaker": "vesta",
+   "cue": "calm",
+   "text": "Thirteen missions in five chapters. We begin at Hearth One, on Warden. That is the intended difficulty."
+  },
+  {
+   "id": "fw-09",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "That is a great many of them. I would like the Scorch to have a good day."
+  },
+  {
+   "id": "fw-04",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "Insight buys small, permanent things. Prefab Mounts. I stage the hardware early, and every build and upgrade takes a fifth less time."
+  },
+  {
+   "id": "fw-05",
+   "speaker": "vesta",
+   "cue": "calm",
+   "text": "Five missions on, the ground is ice and the road is wider. Something large is coming down it."
+  },
+  {
+   "id": "fw-10",
+   "speaker": "vesta",
+   "cue": "grave",
+   "text": "The Cantor is on the road. Three phases, a shield for each, and room for three cores."
+  },
+  {
+   "id": "fw-06",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "Every number is a world. The same number gives the same world. I checked."
+  },
+  {
+   "id": "fw-07",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "There is also one for today. Tomorrow it will be a different one."
+  },
+  {
+   "id": "fw-08",
+   "speaker": "vesta",
+   "cue": "warm",
+   "text": "It is free, and the source is open. The link is in the description."
+  }
+ ]
+}

@@ -1,0 +1,256 @@
+{
+ "lines": [
+  {
+   "id": "v01",
+   "speaker": "vesta",
+   "cue": "warm",
+   "text": "Good morning, Warden. The lights are on."
+  },
+  {
+   "id": "v02",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "That is what a VESTA says when a Hearth has someone in it again."
+  },
+  {
+   "id": "v03",
+   "speaker": "vesta",
+   "cue": "warm",
+   "text": "I have been waiting eleven days to say it."
+  },
+  {
+   "id": "v04",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "This is Hearth One. The cage below you holds our Ember cores."
+  },
+  {
+   "id": "v05",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "There are thirteen Hearths, built on worlds that nobody would otherwise visit."
+  },
+  {
+   "id": "v06",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "Together, the Embers hold up a shield over nineteen colonies. That is all that the Vigil does."
+  },
+  {
+   "id": "v08",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "Something comes to the gate for the Embers. A very large number of bodies that behave as one thing."
+  },
+  {
+   "id": "v11",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "Your orientation leaflet asks you not to feed anything that comes to the gate."
+  },
+  {
+   "id": "r01",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "It does not want food."
+  },
+  {
+   "id": "v12",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "The standing assessment is that it is an animal, and that it eats light."
+  },
+  {
+   "id": "v09",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "We call it the Chorus, for the sound. It carries through rock, and through vacuum, where there ought not to be any sound at all."
+  },
+  {
+   "id": "r02",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "ROOK, engineering. This is what it comes for."
+  },
+  {
+   "id": "r03",
+   "speaker": "rook",
+   "cue": "",
+   "text": "An Ember is a thread of stellar plasma, folded in on itself until it stops trying to leave."
+  },
+  {
+   "id": "r04",
+   "speaker": "rook",
+   "cue": "",
+   "text": "It is about as big as a melon. On the outside, it is about as warm as a cat."
+  },
+  {
+   "id": "r05",
+   "speaker": "rook",
+   "cue": "",
+   "text": "They are not batteries. A battery does not brighten when you come into the room."
+  },
+  {
+   "id": "r07",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "You build, they walk. I have two turret designs for you this morning, and eleven in all. Put them beside the road."
+  },
+  {
+   "id": "v13",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "They want the Ember cores, and they will walk straight past you to reach them."
+  },
+  {
+   "id": "v14",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "If one of them takes an Ember core, bring down the carrier before it reaches the exit. The core will drift home by itself, unless another one reaches it first. It knows the way."
+  },
+  {
+   "id": "r08",
+   "speaker": "rook",
+   "cue": "",
+   "text": "If it does reach the exit, that one is gone. They do not send those back. I have checked."
+  },
+  {
+   "id": "v15",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "A Hearth could, in principle, be left to run itself. This was tried."
+  },
+  {
+   "id": "v16",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "The towers fired, the lights stayed on, and within a season the Embers had begun to gutter."
+  },
+  {
+   "id": "v17",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "Nobody could find a fault. When a person was posted there again, they recovered in a week."
+  },
+  {
+   "id": "v18",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "The reason has never been established. In the budget, your post is described as occupancy."
+  },
+  {
+   "id": "a01",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "Hello, Warden. ATLAS, survey. I map things. Hills, mostly."
+  },
+  {
+   "id": "a02",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "I have been timing your visitors at the treeline. Before each group sets off, there is a pause."
+  },
+  {
+   "id": "a03",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "It is always the same pause, to the hundredth of a second."
+  },
+  {
+   "id": "r09",
+   "speaker": "rook",
+   "cue": "dry",
+   "text": "Perhaps they are catching their breath."
+  },
+  {
+   "id": "a04",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "They do not breathe. I looked it up."
+  },
+  {
+   "id": "a05",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "I keep a list of the things we do not know. It has five lines."
+  },
+  {
+   "id": "a06",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "Verdant Reach. Hills and long grass. Why are the raids so regular?"
+  },
+  {
+   "id": "a07",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "Glacier Line. Three Hearths strung across the ice. Who is choosing?"
+  },
+  {
+   "id": "a08",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "Dune Sea. Two Hearths in the sand, and a third that has been dark for nine years. What happened at Hearth Nine?"
+  },
+  {
+   "id": "r10",
+   "speaker": "rook",
+   "cue": "tired",
+   "text": "We do not have to talk about Hearth, Nine."
+  },
+  {
+   "id": "v19",
+   "speaker": "vesta",
+   "cue": "quiet",
+   "text": "No. Not today."
+  },
+  {
+   "id": "a09",
+   "speaker": "atlas",
+   "cue": "",
+   "text": "Caldera Forge. Basalt, ash, and lava under the floor. What becomes of the Embers?"
+  },
+  {
+   "id": "a10",
+   "speaker": "atlas",
+   "cue": "quiet",
+   "text": "Orbital Hearth. The thirteenth, with no ground under it. What is the song for?"
+  },
+  {
+   "id": "v20",
+   "speaker": "vesta",
+   "cue": "",
+   "text": "Wait. There is a voice on the maintenance channel."
+  },
+  {
+   "id": "c01",
+   "speaker": "cantor",
+   "cue": "quiet",
+   "text": "Good evening, Warden."
+  },
+  {
+   "id": "c02",
+   "speaker": "cantor",
+   "cue": "",
+   "text": "We hope that this is not a bad time."
+  },
+  {
+   "id": "c03",
+   "speaker": "cantor",
+   "cue": "",
+   "text": "You have the lamps lit. How thoughtful. We found the way easily."
+  },
+  {
+   "id": "a11",
+   "speaker": "atlas",
+   "cue": "curious",
+   "text": "It was polite. Did anyone else notice? Of everything it could have said to us, it started with good evening."
+  },
+  {
+   "id": "c04",
+   "speaker": "cantor",
+   "cue": "quiet",
+   "text": "Please carry on with what you were doing. We will let ourselves in."
+  }
+ ]
+}

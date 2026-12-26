@@ -1,0 +1,386 @@
+[
+ {
+  "id": "r01",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "ROOK, engineering. This is the first station on Low. This is the same view on Ultra."
+ },
+ {
+  "id": "r02",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Settings is on the main menu, and behind Escape in a battle. What you change is kept."
+ },
+ {
+  "id": "r36",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Every switch on this page changes something you can see or hear."
+ },
+ {
+  "id": "r03",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Quality. Four levels. A new copy starts on Ultra."
+ },
+ {
+  "id": "r04",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Low draws the battlefield at four fifths of the resolution, without ambient occlusion or light shafts, and with a quarter of the undergrowth."
+ },
+ {
+  "id": "r06",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Ultra has shadow maps four times as fine as Low, and every fern."
+ },
+ {
+  "id": "r07",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "On Ultra, a very fast card held sixty frames a second. A smaller one gave thirty-five to sixty."
+ },
+ {
+  "id": "r08",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Yours is probably slower. Start on Medium and go up until the badge complains."
+ },
+ {
+  "id": "r09",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Change it in a battle and the picture stops while the shaders are rebuilt. Terrain and undergrowth follow at the next mission."
+ },
+ {
+  "id": "r10",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Resolution scale. Fifty to two hundred per cent."
+ },
+ {
+  "id": "r11",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Above a hundred, it draws more than your screen can show and scales it down. Sharper, and your card will let you know about it."
+ },
+ {
+  "id": "r12",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Hold frame rate. It is on unless you turn it off."
+ },
+ {
+  "id": "r14",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Press F3. The badge shows the frame rate, and the resolution while the hold is working."
+ },
+ {
+  "id": "r13",
+  "speaker": "rook",
+  "cue": "",
+  "text": "When the graphics card falls behind, the battlefield is drawn smaller. Four per cent at a time, never below seventy."
+ },
+ {
+  "id": "r15",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "If a smaller picture buys nothing, it gives the resolution back."
+ },
+ {
+  "id": "r16",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Colour-blind mode. Danger turns orange. Safe turns blue and white."
+ },
+ {
+  "id": "r17",
+  "speaker": "rook",
+  "cue": "",
+  "text": "A carried core goes from red to orange. A loose one goes white."
+ },
+ {
+  "id": "r18",
+  "speaker": "rook",
+  "cue": "",
+  "text": "The shapes stay in both modes. A claw on a core that has been taken."
+ },
+ {
+  "id": "r19",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Camera shake starts at sixty per cent. If it bothers you, take it down to nothing."
+ },
+ {
+  "id": "r20",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Pan at screen edges moves the view when the pointer reaches the edge."
+ },
+ {
+  "id": "r21",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Damage numbers put a figure on the hits. White for most, larger and amber for a heavy one."
+ },
+ {
+  "id": "r22",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Performance readout is the same badge as F3."
+ },
+ {
+  "id": "r23",
+  "speaker": "rook",
+  "cue": "",
+  "text": "On the keys: W, A, S, D move the camera. Q and E turn it. The wheel zooms."
+ },
+ {
+  "id": "r24",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Space pauses, and you can still build. The square brackets change the speed. One, two, or four times."
+ },
+ {
+  "id": "r25",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Difficulty is on the campaign map, chosen for each mission."
+ },
+ {
+  "id": "r26",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Recruit gives you a softer Chorus and a spare core. Nightmare takes one away."
+ },
+ {
+  "id": "r27",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Sound. Four faders: master, effects, music and voices."
+ },
+ {
+  "id": "r28",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "Pull music to nothing, and the effects carry on without it."
+ },
+ {
+  "id": "r29",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Subtitles type each line beside the speaker."
+ },
+ {
+  "id": "r30",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Without them, the panel only says that a transmission is live."
+ },
+ {
+  "id": "r31",
+  "speaker": "rook",
+  "cue": "",
+  "text": "The log keeps every line either way."
+ },
+ {
+  "id": "r32",
+  "speaker": "rook",
+  "cue": "",
+  "text": "Restore defaults puts this screen back."
+ },
+ {
+  "id": "r33",
+  "speaker": "rook",
+  "cue": "flat",
+  "text": "Reset profile erases medals, research, and what the Chorus remembers about you. Settings stay. It cannot be undone."
+ },
+ {
+  "id": "r34",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "The third panel is not mine. VESTA."
+ },
+ {
+  "id": "v01",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Thank you, ROOK. This panel is called Minds. It decides who may answer in their own words, and where that is worked out."
+ },
+ {
+  "id": "v02",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "On a new copy, nothing is set up, and nothing is contacted."
+ },
+ {
+  "id": "v03",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "The Chorus attacks by instinct, and ROOK and I keep to our written lines."
+ },
+ {
+  "id": "v04",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "There are three services, and each stands alone. A language model, voices, and hearing."
+ },
+ {
+  "id": "v05",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A language model lets the Chorus plan against you, and lets ROOK and me answer in our own words."
+ },
+ {
+  "id": "v06",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "It can be a free program on your own computer. Pick it. The usual address is already filled in."
+ },
+ {
+  "id": "v08",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Read this box first. It says what is sent, and to whom. Here, nothing leaves this computer."
+ },
+ {
+  "id": "v07",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Now press Test. If I greet you, it works. Then Save."
+ },
+ {
+  "id": "v09",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Or it can be an online provider. Then the battle, and what you say to me, go over the internet."
+ },
+ {
+  "id": "v11",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A provider wants a key. That is a long password for your own account. Set a spending limit there first."
+ },
+ {
+  "id": "v12",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A mission is about fifty requests. With a small model, that costs a few cents."
+ },
+ {
+  "id": "v29",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Several of these services are for adults only. The panel says which."
+ },
+ {
+  "id": "v31",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "If you like, the Chorus, ATLAS, and ROOK and I can each think with a different model."
+ },
+ {
+  "id": "v13",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Paste the key, and it turns to dots. It is sent only to the provider it was entered for."
+ },
+ {
+  "id": "v14",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Once saved, it lives in one file on the computer that runs the game. The screen never shows it again."
+ },
+ {
+  "id": "v15",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "You see its last four characters, and a button to remove it."
+ },
+ {
+  "id": "v16",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Voices are what we speak with. Edge, Safari, and Chrome on Windows or a Mac have some built in."
+ },
+ {
+  "id": "v30",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "This browser has none, so a program does it here."
+ },
+ {
+  "id": "v17",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Each of us gets a voice. Press Hear beside a name, and change any you do not like."
+ },
+ {
+  "id": "v18",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "What is sent is the line itself."
+ },
+ {
+  "id": "v26",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Prepare lines ahead speaks a mission before it is needed. Here that is free."
+ },
+ {
+  "id": "v28",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Online, it starts switched off. Switched on, every line is paid for, also those you never hear."
+ },
+ {
+  "id": "v19",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Hearing lets you hold V in a battle and talk to me instead of typing."
+ },
+ {
+  "id": "v20",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "If your browser does the listening, the screen says whether your words leave this computer, and who receives them."
+ },
+ {
+  "id": "v21",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "What is sent is the recording made while you hold the key. The microphone is closed at all other times."
+ },
+ {
+  "id": "v22",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "At the bottom, the screen counts what has really been sent. Requests, tokens, lines and letters."
+ },
+ {
+  "id": "v23",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Back on Settings, three lamps say what is running, and where."
+ },
+ {
+  "id": "v27",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Three switches undo it. Instinct for the Chorus, written lines for us, text for the voices."
+ },
+ {
+  "id": "v24",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "And if you set up none of it, the game is still whole. Thirteen missions, every line in text, and an enemy that finds the Hearth without help."
+ },
+ {
+  "id": "r35",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "That is the lot. If it rattles, turn something down."
+ }
+]

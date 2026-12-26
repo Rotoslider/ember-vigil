@@ -189,6 +189,7 @@
     Math.random = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
 
+  let owed = 0;
   window.__clock = {
     real,
     get now() { return now; },
@@ -200,9 +201,20 @@
       now = to;
       await renderAudio(to);
     },
+    /**
+     * How long the page may believe that one of its own pictures took, as a function that gives milliseconds: a slower graphics card, for showing
+     * what the game does on one (scene.slowCard). Null: every picture of the video is a new picture of the page.
+     */
+    frameTime: null,
     /** Second half, in one task, so that the browser cannot show a half-finished frame. */
     draw(dt) {
       stepAnimations(dt);
+      if (this.frameTime) {
+        const need = this.frameTime();
+        owed += dt;
+        if (owed < need - 0.01) return;
+        owed = Math.min(owed - need, need);
+      }
       const due = frames;
       frames = new Map();
       for (const fn of due.values()) call(fn, [now]);

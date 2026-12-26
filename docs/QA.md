@@ -133,8 +133,8 @@ What a new player would notice
    macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
    Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. The tests have since passed on GitHub's
    Windows and macOS computers, and on that PC (944 passed, 7 skipped). On 26 December its owner also played the journeys
-   `first-run` and `services` there as in a fresh clone, and both passed. Still untried at a Windows PC: the other journeys,
-   `Ctrl-C` and a closed window, and the journeys started through `npm run e2e` with plain words.
+   `first-run` and `services` there as in a fresh clone, and both passed: started without npm, and then with the plain words
+   (`npm run e2e first-run services clone`). Still untried at a Windows PC: the other journeys, and `Ctrl-C` and a closed window.
    - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
      where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
      right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
@@ -170,16 +170,18 @@ What a new player would notice
      So whatever narrows a run down is a plain word now, which every shell and npm pass on: `npm start 8900`, `npm start dev`,
      `npm run e2e by-hand`, `npm run voices rook`. Since 26 December an option without a value is a plain word as well
      (`npm run e2e first-run services clone`, `npm run e2e list`, `npm run readme check`): on the owner's PC `--clone` was refused
-     once more after the first repair. An option with a value keeps ` -- ` and needs `npm.cmd` in PowerShell. `npm run e2e`,
+     once more after the first repair. On GitHub's Windows computers npm 12.2.3 kept the two dashes in both PowerShells, also
+     when the line was typed with `npm`: which launcher a PC runs decides it, and the words do not depend on that. An option with
+     a value keeps ` -- ` and needs `npm.cmd` in PowerShell. `npm run e2e`,
      `npm run voices` and `npm run readme` stop at a word or an option they do not know, and when npm 11 has kept one of their
      options. A test reads every such line of the documents the way each shell and npm hand it on, and fails if one of them starts
      another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
      leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
      and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
    - *Waiting to be tried.* The check on GitHub has passed (see "Unit tests and speed"), and on the owner's PC `npm test` has
-     given 944 passed and 7 skipped, as on GitHub's Windows computers. What is left waits for a Windows PC, in PowerShell: which
-     `npm` it is that runs (`Get-Command npm -All`); `npm start 8900`, also in the Command Prompt; `npm run e2e list`; and
-     `npm run e2e first-run services clone`.
+     given 944 passed and 7 skipped, as on GitHub's Windows computers, and `npm run e2e first-run services clone` has passed.
+     What is left waits for a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`), and
+     `npm start 8900`, also in the Command Prompt.
      `Ctrl-C` in the window of the game, and closing that window: a free port afterwards shows nothing, because the server was gone
      after both before the repairs as well. What shows the repair is that the calls of its last two seconds are in
      `data/usage.json`. No AI service is needed for that: with `EV_LLM_URL` set to `http://127.0.0.1:9/v1` and `EV_LLM_MODEL` to
@@ -191,8 +193,8 @@ What a new player would notice
      prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
      place means that it does not. `icacls` with the game's folder, with the user folder and with a second drive shows who may read
      them. On Windows two journeys have run, on one PC: `first-run` and `services` passed there, started without npm
-     (`node tools/e2e.mjs first-run services --clone`), so the build with hard links, a browser without a window and the stand-in
-     services work there. The other journeys have not run on Windows, and none has run on macOS.
+     (`node tools/e2e.mjs first-run services --clone`) and with the words (`npm run e2e first-run services clone`), so the build
+     with hard links, a browser without a window and the stand-in services work there. The other journeys have not run on Windows, and none has run on macOS.
    - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
      [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
    - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux

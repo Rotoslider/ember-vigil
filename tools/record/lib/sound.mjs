@@ -72,17 +72,22 @@ export async function mixSound(tl, file, tmp) {
   duck(game, spans, tl.duck.game);
   const mix = bus();
   for (let i = 0; i < mix.length; i++) mix[i] = game[i] + music[i] + voice[i];
+  // the whole mix comes and goes with the picture: silent on the last sample, not cut off there
+  const swell = (sec, from) => { const n = Math.min(total, Math.round((sec ?? 0) * RATE)); for (let i = 0; i < n; i++) { const g = Math.sin((i / n) * (Math.PI / 2)) ** 2, k = from ? total - 1 - i : i; mix[k * 2] *= g; mix[k * 2 + 1] *= g; } };
+  swell(tl.fadeIn, false);
+  swell(tl.fadeOut, true);
   const raw = path.join(tmp, 'mix.wav');
   writeWav(raw, mix);
 
   const before = await loudness(raw);
   if (!Number.isFinite(before.lufs) || before.lufs < -65) { writeWav(file, mix); return { before, after: before, gain: 0, silent: true }; }
   // One gain for the whole piece, then a limiter that looks between the samples; a second round corrects what the limiter took away.
-  let gain = tl.loudness - before.lufs, after, limit = -1.8;
+  const peak = tl.peak ?? -1.5; // before AAC, which adds up to 1.3 dB of its own
+  let gain = tl.loudness - before.lufs, after, limit = peak - 0.3;
   for (let round = 0; round < 5; round++) {
     await ffmpeg(['-v', 'error', '-i', raw, '-af', `volume=${gain.toFixed(3)}dB:precision=float,aresample=192000:resampler=soxr,alimiter=limit=${db(limit).toFixed(5)}:attack=4:release=60:level=0:latency=1,aresample=48000:resampler=soxr`, '-c:a', 'pcm_f32le', file]);
     after = await loudness(file);
-    const miss = tl.loudness - after.lufs, over = after.truePeak + 1.5;
+    const miss = tl.loudness - after.lufs, over = after.truePeak - peak;
     if (Math.abs(miss) <= 0.15 && over <= 0) break;
     gain += miss;
     if (over > 0) limit -= over;

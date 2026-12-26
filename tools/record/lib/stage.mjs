@@ -12,11 +12,11 @@ import { createReceiver } from './receiver.mjs';
 import { FPS, HERE, ROOT, WORK, ensure, sleep } from './util.mjs';
 
 const pageScript = (name) => readFileSync(path.join(HERE, 'page', name), 'utf8');
-const FONTS = [['chakra-petch', 'Chakra Petch', [500, 600, 700]], ['barlow', 'Barlow', [400, 500, 600]], ['barlow-semi-condensed', 'Barlow Semi Condensed', [500, 600]], ['jetbrains-mono', 'JetBrains Mono', [500, 700]]];
+const FONTS = [['chakra-petch', 'Chakra Petch', [500, 600, 700]], ['barlow', 'Barlow', [400, 500, 600]], ['barlow', 'Barlow', [400], 'italic'], ['barlow-semi-condensed', 'Barlow Semi Condensed', [500, 600]], ['jetbrains-mono', 'JetBrains Mono', [500, 700]]];
 /** The game's own typefaces as a style sheet that needs no server. */
-export const fontCss = () => FONTS.flatMap(([dir, name, weights]) => weights.map((w) => {
-  const data = readFileSync(path.join(ROOT, 'node_modules/@fontsource', dir, 'files', `${dir}-latin-${w}-normal.woff2`)).toString('base64');
-  return `@font-face{font-family:'${name}';font-weight:${w};src:url(data:font/woff2;base64,${data}) format('woff2')}`;
+export const fontCss = () => FONTS.flatMap(([dir, name, weights, style = 'normal']) => weights.map((w) => {
+  const data = readFileSync(path.join(ROOT, 'node_modules/@fontsource', dir, 'files', `${dir}-latin-${w}-${style}.woff2`)).toString('base64');
+  return `@font-face{font-family:'${name}';font-weight:${w};font-style:${style};src:url(data:font/woff2;base64,${data}) format('woff2')}`;
 })).join('\n');
 
 /**
@@ -28,7 +28,7 @@ export const fontCss = () => FONTS.flatMap(([dir, name, weights]) => weights.map
 export async function startGame({ ai = 'voices', build = true, port = Number(process.env.EV_PORT ?? 8811), dataDir = process.env.EV_DATA_DIR, fresh = true } = {}) {
   register(); // the game server is TypeScript
   const { buildGame, startServer } = await import('../../e2e/harness.mjs');
-  const dist = path.join(WORK, 'dist');
+  const dist = path.resolve(process.env.EV_DIST ?? path.join(WORK, 'dist')); // a private build, when several productions run
   if (build || !existsSync(path.join(dist, 'index.html'))) await buildGame(dist);
   const data = path.resolve(dataDir ?? path.join(WORK, `server-${ai}`));
   if (path.resolve(ROOT, 'data') === data) throw new Error('EV_DATA_DIR must not be the project\'s own data folder');

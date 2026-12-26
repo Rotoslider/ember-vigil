@@ -185,7 +185,13 @@
       const r = readable();
       courier.postMessage({ readable: r, live: false }, [r]);
     },
-    open(url) { child = null; game.src = url; },
+    /** The page that leaves must be gone before the clock turns again: its sound never answers any more, and the step would wait for ever. */
+    async open(url) {
+      child = null;
+      const old = childClock();
+      game.src = url;
+      for (let i = 0; old && childClock() === old && i < 1200; i++) await new Promise((r) => real.setTimeout(r, 25));
+    },
     /** Frame-exact: move everything on by `dt` ms, draw, and if `file` is a number, keep the picture as frame `file`. */
     async step(n, dt, file, pointer) {
       const c = childClock();
