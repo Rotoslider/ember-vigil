@@ -1,4 +1,5 @@
 /** The dev server (vite.config.ts): what it hands out besides the game. It also runs behind a plain `npm start` in a fresh copy without a build. */
+import { realpathSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GONE } from './testkit';
 
 const SECRET = ['canary', '0123456789'].join('-'); // made up for the tests; written in parts so that secret scanners do not take it for a real key
 const HIDDEN = ['data/services.json', 'data/services.json.1.tmp', 'data/store/profile.json', 'config/ai.local.json', 'mydata/services.json', 'mydata/services.v9.json', 'mydata/store/profile.json', '.env'];
@@ -25,7 +27,8 @@ const get = (url: string, headers: Record<string, string> = {}): Promise<{ statu
   });
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), 'ev-vite-'));
+  // Under its one real name: the temporary folder of macOS is a link, and Windows may give it in its short form.
+  dir = realpathSync.native(await mkdtemp(path.join(tmpdir(), 'ev-vite-')));
   root = path.join(dir, 'a (1) [b]');
   for (const f of [...HIDDEN, 'src/main.ts', 'index.html']) {
     await mkdir(path.dirname(path.join(root, f)), { recursive: true });
@@ -38,7 +41,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await vite?.close();
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, GONE);
 });
 
 describe('the dev server', () => {
@@ -48,7 +51,10 @@ describe('the dev server', () => {
   });
 
   it('keeps saves, keys and addresses to itself, whatever the folder is called', async () => {
-    const base = root.split('/').map(encodeURIComponent).join('/');
+    // The folder as /@fs/ wants it on either system: forward slashes, and a drive letter with its colon ("/@fs/C:/Users/...").
+    const base = root.split(path.sep).map((part) => encodeURI(part)).join('/').replace(/^(?!\/)/, '/');
+    // That this way of asking reaches the folder at all: otherwise every request below would find nothing, and prove nothing.
+    expect((await get(`/@fs${base}/src/main.ts`)).body).toContain('game = 1');
     for (const f of HIDDEN) {
       for (const url of [`/${f}`, `/${f}?raw`, `/${f}?import`, `/${f}?url`, `/${f}?import&raw`, `/${f}?inline`, `/${f}?worker`, `/@fs${base}/${f}`, `/@fs${base}/${f}?raw`, `/src/../${f}`, `/src/%2e%2e/${f}`, `/public/../${f}`, `/${f.toUpperCase()}`]) {
         const { status, body } = await get(url);
