@@ -85,8 +85,10 @@ export async function removeFile(file: string, forMs = busy.waitMs): Promise<voi
 export async function writeAtomic(file: string, data: string | Uint8Array, mode = 0o666): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${randomUUID()}.tmp`;
+  // A temporary file that could not be made is not there to be removed: the fault goes to the caller as it is. Removing it all the
+  // same would fail for the same reason in a folder that is closed, and the log would name a leftover that never was.
+  const handle = await open(tmp, 'wx', mode);
   try {
-    const handle = await open(tmp, 'wx', mode);
     try {
       await handle.writeFile(data);
       await handle.sync();

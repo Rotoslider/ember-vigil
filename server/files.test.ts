@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busy, isProgram, removeFile, writeAtomic } from './files';
-import { GONE } from './testkit';
+import { GONE, MODES_BIND } from './testkit';
 
 let dir: string;
 let file: string;
@@ -187,6 +187,41 @@ describe('writeAtomic', () => {
       expect(removed).toHaveBeenCalledTimes(1);
       expect(said).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('a temporary file that could not be made is not removed, not waited for and not named as a leftover', async () => {
+    // A name that no system can make: the temporary name beside it is longer than the 255 characters a name may have.
+    const long = path.join(dir, `${'n'.repeat(250)}.json`);
+    for (const waitMs of [0, 2000]) {
+      busy.waitMs = waitMs;
+      const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const removed = vi.spyOn(busy, 'rm');
+      const renamed = vi.spyOn(busy, 'rename');
+      const start = Date.now();
+      await expect(writeAtomic(long, 'x'), String(waitMs)).rejects.toMatchObject({ code: expect.stringMatching(/^[A-Z]+$/) as string });
+      expect(Date.now() - start, String(waitMs)).toBeLessThan(400); // the removal alone was tried for half a second
+      expect(renamed, String(waitMs)).not.toHaveBeenCalled();
+      expect(removed, String(waitMs)).not.toHaveBeenCalled();
+      expect(said, String(waitMs)).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    }
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it.skipIf(!MODES_BIND)('nor in a folder that is closed, where its removal fails for the same reason (not run on Windows, where chmod does nothing to a folder, nor as root, who may write anywhere)', async () => {
+    const closed = path.join(dir, 'closed');
+    await mkdir(closed);
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      for (const mode of [0o500, 0o000]) {
+        await chmod(closed, mode);
+        await expect(writeAtomic(path.join(closed, 'save.json'), 'x'), mode.toString(8)).rejects.toMatchObject({ code: 'EACCES' });
+        expect(said, mode.toString(8)).not.toHaveBeenCalled();
+      }
+    } finally {
+      await chmod(closed, 0o700);
+    }
+    expect(await readdir(closed)).toEqual([]);
   });
 
   it('a folder in the way of the file is a fault on every system, and the folder is left alone', async () => {
