@@ -3,13 +3,15 @@
  *
  *   npm run readme               rewrite the tables in place
  *   npm run readme -- --check    change nothing; exit code 1 when a table does not match the data
+ *                                (in PowerShell: npm.cmd run readme -- --check; see "For developers" in README.md)
  *
  * A table stands between two comments, `<!-- table:NAME -->` and `<!-- /table:NAME -->`; BLOCKS below has one entry per name.
  * Text outside the comments is written by hand. tools/readme.test.ts runs the check with the other tests.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isProgram } from '../server/files';
 import { COUNTERS } from '../src/ai/advisor';
 import { CHAPTERS, MISSION_SCRIPTS } from '../src/content/campaign';
 import {
@@ -341,4 +343,4 @@ async function main(): Promise<void> {
   }
   if (check && bad) { console.error('Run "npm run readme" and look at the difference.'); process.exitCode = 1; }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await main();
+if (isProgram(import.meta.url)) await main();

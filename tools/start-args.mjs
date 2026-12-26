@@ -1,0 +1,22 @@
+/**
+ * What `npm start` was given. Plain words come through npm in every shell: "npm start 8900", "npm start dev". The forms with dashes
+ * ("npm start -- --port 8900") still work where the shell and npm let them through; PowerShell and npm 12 do not always (README).
+ */
+export const USAGE = 'Use: npm start (the game), npm start 8900 (on another port), npm start dev (with hot reload).';
+
+/** `{ dev, port }`, or `{ error }` with a sentence for the person who typed it. */
+export function readArgs(args) {
+  let dev = false;
+  let port;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') continue; // left over where the separator had to be typed twice
+    if (a === 'dev' || a === '--dev') dev = true;
+    else if (a === '--port') port = args[++i] ?? '';
+    else if (a.startsWith('--port=')) port = a.slice('--port='.length);
+    else if (/^\d+$/.test(a)) port = a;
+    else return { error: `"${a}" is not something npm start knows. ${USAGE}` };
+  }
+  if (port !== undefined && !(/^\d+$/.test(port) && Number(port) < 65536)) return { error: `The port has to be a number below 65536. ${USAGE}` };
+  return { dev, port };
+}

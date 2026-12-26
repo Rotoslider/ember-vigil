@@ -14,11 +14,13 @@
  *
  * The voices are the ones chosen on the AI services screen. --retake and --audition work with the bridge only.
  * Clips and reports stay under data/ (git-ignored). See docs/VOICES.md.
+ * In PowerShell: npm.cmd in place of npm for the lines with " -- " (see "For developers" in README.md).
  */
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, PROJECT_ROOT, type TtsEngine } from '../server/config';
+import { isProgram } from '../server/files';
 import { reachOf } from '../server/net';
 import { readSaved, resolveSetup } from '../server/setup';
 import { castingOf, utterance, type Utterance } from '../server/speech';
@@ -418,7 +420,7 @@ function summarise(lines: readonly ScriptLine[], report: Map<string, Verdict>, w
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isProgram(import.meta.url)) {
   main().catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
