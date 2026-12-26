@@ -60,9 +60,10 @@ jobs:
         run: npm run readme -- --check
 
       # The steps above run in bash on every system, which says nothing about the shells that Windows users type in. These three
-      # type lines of the documents there. A word after "npm start" has arrived when a port that cannot be is refused with exit
-      # code 2. The two dashes and the comma have arrived when a journey that does not exist is refused with exit code 2; had they
-      # been lost, the journeys would start, and the step would run into its time limit.
+      # type lines of the documents there, in forms that play nothing. A word after "npm start" or "npm run e2e" has arrived when
+      # a port that cannot be, and a journey that does not exist, are refused with exit code 2. The two dashes and the comma have
+      # arrived when the journeys are listed: without the dashes npm keeps the options for itself, and a list that was split leaves
+      # a word that is no journey, and the tool refuses both with exit code 2.
       - name: Documented lines in PowerShell 7
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' }}
         shell: pwsh
@@ -70,10 +71,10 @@ jobs:
         run: |
           npm start 70000
           if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
-          npm.cmd run e2e -- --only first-run,no-such-journey
-          if ($LASTEXITCODE -ne 2) { Write-Host "npm.cmd run e2e -- --only first-run,no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
-          $names = npm.cmd run e2e -- --list | Out-String
-          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e -- --list did not name the journeys: $names"; exit 1 }
+          npm run e2e first-run no-such-journey
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm run e2e first-run no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           exit 0
 
       - name: Documented lines in Windows PowerShell 5.1
@@ -83,10 +84,10 @@ jobs:
         run: |
           npm start 70000
           if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
-          npm.cmd run e2e -- --only first-run,no-such-journey
-          if ($LASTEXITCODE -ne 2) { Write-Host "npm.cmd run e2e -- --only first-run,no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
-          $names = npm.cmd run e2e -- --list | Out-String
-          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e -- --list did not name the journeys: $names"; exit 1 }
+          npm run e2e first-run no-such-journey
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm run e2e first-run no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           exit 0
 
       - name: Documented lines in the Command Prompt
@@ -96,9 +97,9 @@ jobs:
         run: |
           call npm start 70000
           if not "%ERRORLEVEL%"=="2" exit /b 1
-          call npm run e2e -- --only first-run,no-such-journey
+          call npm run e2e first-run no-such-journey
           if not "%ERRORLEVEL%"=="2" exit /b 1
-          call npm run e2e -- --list > "%RUNNER_TEMP%\journeys.txt"
+          call npm run e2e all-missions -- --missions c2m3,c5m1 --list > "%RUNNER_TEMP%\journeys.txt"
           if not "%ERRORLEVEL%"=="0" exit /b 1
           findstr /c:"first-run" "%RUNNER_TEMP%\journeys.txt"
           if not "%ERRORLEVEL%"=="0" exit /b 1
