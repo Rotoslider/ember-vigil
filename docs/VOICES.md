@@ -10,16 +10,17 @@ This is a tool for whoever runs a voice server; a player does not need it.
 ```bash
 npm run dev:server                  # the tool talks to a running game server
 npm run voices                      # bake what is missing; a finished script is all hits and takes seconds
-npm run voices -- --check           # also transcribe and measure every clip, and list the worst
+npm run voices check                # also transcribe and measure every clip, and list the worst
 npm run voices -- --retake 6        # also try up to 6 other readings of each imperfect line
-npm run voices -- --dry             # list the script and what is missing, touch nothing
+npm run voices dry                  # list the script and what is missing, touch nothing
 npm run voices rook                 # only a speaker, a mission (c2m1), or one of barks, taunts, advisor
 npm run voices -- --audition --voices a,b   # let the voices a and b read the same lines, after the current voice
 npm run voices vesta -- --audition --voices a,b   # the same for one character
 ```
 
-In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `. The name of a speaker needs nothing: it is a plain word,
-which every shell and npm pass on. In the Command Prompt type a line only up to its `#` (README, "For developers").
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `. The name of a speaker and an option without a value
+(`check`, `dry`, `audition`, `paid`, `recheck`) need nothing: they are plain words, which every shell and npm pass on, and with
+dashes they are still read. In the Command Prompt type a line only up to its `#` (README, "For developers").
 
 More options: `--server URL`, `--jobs N` (default 2; the server passes on one request at a time to a local voice server anyway), `--worst N`,
 `--recheck`. Run it again after editing dialogue: only new or changed lines are generated. A full bake takes about 65 minutes.

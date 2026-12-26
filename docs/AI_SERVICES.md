@@ -183,7 +183,7 @@ How to read this:
   written new each time. A few providers also count the hints ("dry", "urgent"); the game's own counter includes them.
 - Longer missions, more questions and higher speed change the numbers. This was one mission, not an average.
 - Preparing the **whole script** at once (`npm run voices`, a tool for the command line) is 1,229 lines, about 82,000 letters. With an online
-  provider it refuses until you add `--paid`.
+  provider it refuses until you add the word `paid` (`npm run voices paid`).
 
 The screen counts what was really sent, for this session and in total.
 

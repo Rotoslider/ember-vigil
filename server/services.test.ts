@@ -592,7 +592,8 @@ describe('voices', () => {
     const keys = async (): Promise<(string | null)[]> => Promise.all(golden.map(async ([speaker, text, cue]) => (await post('/tts', { speaker, text, cue })).headers.get('x-tts-key')));
     const want = golden.map((g) => g[3]);
     expect(await keys()).toEqual(want);
-    expect(JSON.parse(one.seen[0].body)).toEqual({ input: '[calm] Here they come, Warden. Steady.', voice: 'alder' });
+    // The four requests are under way at once, and the bridge may see any of them first: on GitHub's Windows it once saw ROOK's.
+    expect(one.seen.filter((s) => s.body.startsWith('{')).map((s) => JSON.parse(s.body))).toContainEqual({ input: '[calm] Here they come, Warden. Steady.', voice: 'alder' });
     await save({ tts: { prepareAhead: true } });
     expect(await keys()).toEqual(want);
     await save({ tts: { address: `${two.base}`, cast: { atlas: 'Sable' } } });

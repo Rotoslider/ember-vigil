@@ -2,8 +2,8 @@
  * Writes the number tables of README.md and docs/GUIDE.md from the game's data.
  *
  *   npm run readme               rewrite the tables in place
- *   npm run readme -- --check    change nothing; exit code 1 when a table does not match the data
- *                                (in PowerShell: npm.cmd run readme -- --check; see "For developers" in README.md)
+ *   npm run readme check         change nothing; exit code 1 when a table does not match the data
+ *                                ("npm run readme -- --check" is still read; see "For developers" in README.md)
  *
  * A table stands between two comments, `<!-- table:NAME -->` and `<!-- /table:NAME -->`; BLOCKS below has one entry per name.
  * Text outside the comments is written by hand. tools/readme.test.ts runs the check with the other tests.

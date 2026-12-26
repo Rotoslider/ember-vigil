@@ -7,14 +7,17 @@ and failed requests, and takes a screenshot per step.
 ```bash
 npm run e2e                                # everything
 npm run e2e by-hand vesta                  # some of the journeys, by name
-npm run e2e -- --list                      # the names of the journeys
+npm run e2e list                           # the names of the journeys
+npm run e2e clone                          # everything, as in a fresh clone
+npm run e2e first-run services clone       # two journeys, as in a fresh clone
 npm run e2e all-missions -- --missions c2m3,c5m1 --no-build
-npm run e2e -- --clone                     # as in a fresh clone
 ```
 
-In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone`. The names of journeys need
-nothing: they are plain words, which every shell and npm pass on. In the Command Prompt type a line only up to its `#` (README, "For
-developers"). A word or an option that the tool does not know stops it before anything is built.
+The names of journeys and the options without a value (`list`, `clone`, `no-build`, `headed`, `verbose`) need nothing: they are plain
+words, which every shell and npm pass on. With dashes they are still read (`npm run e2e -- --clone`). Only an option with a value
+needs ` -- `, and in PowerShell such a line needs `npm.cmd` in place of `npm`: `npm.cmd run e2e all-missions -- --missions c2m3,c5m1`.
+In the Command Prompt type a line only up to its `#` (README, "For developers"). A word or an option that the tool does not know
+stops it before anything is built.
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
@@ -125,12 +128,13 @@ What a new player would notice
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game now says which graphics device
    it is drawing with and starts on Low with built-in graphics, but none of that has been seen on such a computer: see "The graphics device
    and slow frames" below. How the game runs on cards slower than these is not known.
-8. **On Windows and macOS the tests pass in the check on GitHub; the journeys have never run there.** On the owner's Windows PC
+8. **On Windows and macOS the tests pass in the check on GitHub; of the journeys, two have run on Windows and none on macOS.** On the owner's Windows PC
    (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
    macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
    Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. The tests have since passed on GitHub's
-   Windows and macOS computers. What only a person at a Windows PC can try is still untried: the journeys, `Ctrl-C` and a closed
-   window, and the lines with ` -- ` under npm 12.
+   Windows and macOS computers, and on that PC (944 passed, 7 skipped). On 26 December its owner also played the journeys
+   `first-run` and `services` there as in a fresh clone, and both passed. Still untried at a Windows PC: the other journeys,
+   `Ctrl-C` and a closed window, and the journeys started through `npm run e2e` with plain words.
    - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
      where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
      right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
@@ -164,15 +168,18 @@ What a new player would notice
      that it does not know stops npm 12. npm 11 warns and starts the tool without it. One that npm has itself, `--only` and
      `--verbose` among them, is kept by both, and the tool runs without it: asked for one journey with `--only`, it played all.
      So whatever narrows a run down is a plain word now, which every shell and npm pass on: `npm start 8900`, `npm start dev`,
-     `npm run e2e by-hand`, `npm run voices rook`. The other options keep ` -- ` and need `npm.cmd` in PowerShell. `npm run e2e`,
+     `npm run e2e by-hand`, `npm run voices rook`. Since 26 December an option without a value is a plain word as well
+     (`npm run e2e first-run services clone`, `npm run e2e list`, `npm run readme check`): on the owner's PC `--clone` was refused
+     once more after the first repair. An option with a value keeps ` -- ` and needs `npm.cmd` in PowerShell. `npm run e2e`,
      `npm run voices` and `npm run readme` stop at a word or an option they do not know, and when npm 11 has kept one of their
      options. A test reads every such line of the documents the way each shell and npm hand it on, and fails if one of them starts
      another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
      leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
      and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
-   - *Waiting to be tried.* The check on GitHub has passed (see "Unit tests and speed"). What it cannot do waits for a Windows PC,
-     in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
-     `npm start 8900`, also in the Command Prompt; `npm.cmd run e2e -- --list`; and `npm.cmd run e2e first-run services -- --clone`.
+   - *Waiting to be tried.* The check on GitHub has passed (see "Unit tests and speed"), and on the owner's PC `npm test` has
+     given 944 passed and 7 skipped, as on GitHub's Windows computers. What is left waits for a Windows PC, in PowerShell: which
+     `npm` it is that runs (`Get-Command npm -All`); `npm start 8900`, also in the Command Prompt; `npm run e2e list`; and
+     `npm run e2e first-run services clone`.
      `Ctrl-C` in the window of the game, and closing that window: a free port afterwards shows nothing, because the server was gone
      after both before the repairs as well. What shows the repair is that the calls of its last two seconds are in
      `data/usage.json`. No AI service is needed for that: with `EV_LLM_URL` set to `http://127.0.0.1:9/v1` and `EV_LLM_MODEL` to
@@ -183,8 +190,9 @@ What a new player would notice
      `node -e "const fs=require('fs');console.log(fs.existsSync('package.json'),fs.existsSync('package.json.'),fs.existsSync('nul'))"`
      prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
      place means that it does not. `icacls` with the game's folder, with the user folder and with a second drive shows who may read
-     them. No journey has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in
-     services are all untried there.
+     them. On Windows two journeys have run, on one PC: `first-run` and `services` passed there, started without npm
+     (`node tools/e2e.mjs first-run services --clone`), so the build with hard links, a browser without a window and the stand-in
+     services work there. The other journeys have not run on Windows, and none has run on macOS.
    - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
      [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
    - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux

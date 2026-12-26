@@ -11,10 +11,14 @@
  *   it. Nothing here can see that. So what narrows a run down is a plain word, which every shell and npm pass on:
  *   `npm run e2e by-hand`, `npm run voices rook`. `--only` is still read, for those who have it in their fingers.
  *
+ * An option without a value can be typed as a plain word too: `npm run e2e first-run clone` is `npm run e2e first-run -- --clone`.
+ * On the owner's Windows PC (PowerShell, npm 12.2.3) `--clone` was refused a second time after the first repair ("Unknown cli
+ * flag"), so the documents now have the words. Only an option with a value still needs the dashes.
+ *
  * A word that the tool does not know is refused: nothing is left out without a word, and a list that was split shows up.
  */
 export interface Spec {
-  /** Options without a value: `--clone`. */
+  /** Options without a value: `--clone`, or the plain word `clone`. Nothing else that the tool is told by a word may have such a name. */
   flags: readonly string[];
   /** Options with one: `--out dir` or `--out=dir`. */
   values: readonly string[];
@@ -22,12 +26,12 @@ export interface Spec {
 export interface Read {
   flags: ReadonlySet<string>;
   values: ReadonlyMap<string, string>;
-  /** What was typed without dashes, in its order. */
+  /** What was typed without dashes, in its order, without the words that are options. */
   words: readonly string[];
 }
 export interface Refused { error: string }
 
-export const HOW = 'Type the line with " -- " before its options. In PowerShell that also needs npm.cmd in place of npm (README, "For developers").';
+export const HOW = 'Type an option without a value as a plain word, which nothing takes away: "clone" for "--clone". One with a value needs " -- " before it, and in PowerShell npm.cmd in place of npm (README, "For developers").';
 
 /**
  * How npm, up to version 11, leaves an option that it kept for itself in the environment of the tool: `--clone` as
@@ -50,7 +54,9 @@ export function readOptions(argv: readonly string[], spec: Spec, env: Record<str
     if (a.startsWith('#')) break;
     if (a === '--') continue; // left over where the separator had to be typed twice
     if (!a.startsWith('-')) {
-      words.push(a);
+      // "clone" for "--clone": a plain word reaches the tool through every shell and npm, the dashes do not.
+      if (spec.flags.includes(a)) flags.add(a);
+      else words.push(a);
       continue;
     }
     const [name, given] = a.startsWith('--') ? a.slice(2).split(/=(.*)/s) : [''];
@@ -84,7 +90,7 @@ export interface E2eRun {
   missions?: string[];
 }
 
-/** `npm run e2e first-run services -- --clone`: journeys as plain words (or after `--only`, with commas), options after " -- ". */
+/** `npm run e2e first-run services clone`: journeys as plain words (or after `--only`, with commas), options as plain words or after " -- ". */
 export function readE2e(argv: readonly string[], journeys: readonly string[], env?: Record<string, string | undefined>): E2eRun | Refused {
   const read = readOptions(argv, E2E, env);
   if ('error' in read) return read;
@@ -93,7 +99,7 @@ export function readE2e(argv: readonly string[], journeys: readonly string[], en
   if (unknown.length) {
     // "--missions c2m3 c5m1": a shell that splits a list leaves its second half as a word of its own.
     const split = read.values.has('missions') ? ' A list after --missions is written with commas and without spaces; PowerShell splits it unless npm.cmd is typed in place of npm.' : '';
-    return { error: `no such journey: ${unknown.join(', ')}. "npm run e2e -- --list" names them.${split}` };
+    return { error: `no such journey: ${unknown.join(', ')}. "npm run e2e list" names them.${split}` };
   }
   const missions = read.values.get('missions');
   return {
@@ -116,7 +122,7 @@ export interface VoicesRun extends Read {
   only?: string;
 }
 
-/** `npm run voices rook -- --check`: what narrows the script down as a plain word (or after `--only`), options after " -- ". */
+/** `npm run voices rook check`: what narrows the script down as a plain word (or after `--only`), options as plain words or after " -- ". */
 export function readVoices(argv: readonly string[], env?: Record<string, string | undefined>): VoicesRun | Refused {
   const read = readOptions(argv, VOICES, env);
   if ('error' in read) return read;
@@ -133,10 +139,10 @@ export function readVoices(argv: readonly string[], env?: Record<string, string 
 // ─────────────────────────────────────────────────────────────── npm run readme
 export const README: Spec = { flags: ['check'], values: [] };
 
-/** `npm run readme` writes the tables, `npm run readme -- --check` only compares them. */
+/** `npm run readme` writes the tables, `npm run readme check` (or `-- --check`) only compares them. */
 export function readReadme(argv: readonly string[], env?: Record<string, string | undefined>): { check: boolean } | Refused {
   const read = readOptions(argv, README, env);
   if ('error' in read) return read;
-  if (read.words.length) return { error: `"${read.words[0]}" is not something npm run readme knows. Use: npm run readme (write the tables), npm run readme -- --check (only compare them).` };
+  if (read.words.length) return { error: `"${read.words[0]}" is not something npm run readme knows. Use: npm run readme (write the tables), npm run readme check (only compare them).` };
   return { check: read.flags.has('check') };
 }

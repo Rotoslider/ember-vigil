@@ -4,18 +4,20 @@
  * Chrome).
  *
  *   npm run e2e                         every journey
- *   npm run e2e first-run services      some of them, by name; "npm run e2e -- --list" names them
+ *   npm run e2e first-run services      some of them, by name; "npm run e2e list" names them
+ *   npm run e2e first-run clone         with an option: one without a value is a plain word as well
  *
- * Options stand after " -- ": npm run e2e first-run -- --clone. In PowerShell that needs npm.cmd in place of npm (README.md, "For
- * developers"); the names need nothing, which is why they are plain words. tools/args.ts reads the line and says what npm does to it.
+ * Plain words need nothing: every shell and npm pass them on. An option with a value stands after " -- ":
+ * npm run e2e all-missions -- --missions c2m3,c5m1. In PowerShell that needs npm.cmd in place of npm (README.md, "For developers").
+ * The words are also read with dashes, after " -- ": --clone. tools/args.ts reads the line and says what npm does to it.
  *
- *   --list           the names of the journeys
+ *   list             the names of the journeys
  *   --out <dir>      where screenshots, stores and report.json go (default: <system temp>/ember-vigil-e2e)
- *   --no-build       use the build of the last run again
- *   --clone          as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache
- *   --headed         watch it
+ *   no-build         use the build of the last run again
+ *   clone            as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache
+ *   headed           watch it
  *   --missions c1m1,c4m3   limit the journey "all-missions"
- *   --verbose        print console output as it happens
+ *   verbose          print console output as it happens
  *   --only a,b       the journeys a and b, as the plain words do. Better not: npm has an option of this name, and where the two
  *                    dashes are lost it keeps "--only a,b" for itself, so that every journey would be played
  *
@@ -46,7 +48,7 @@ if (!asked.names) console.log(`Every journey: ${names.length} of them. For some:
 
 // A model that is configured wrongly is a fault to mend, not a reason to skip.
 const fault = !asked.clone && names.some((n) => JOURNEYS[n].model) ? await modelFault() : null;
-if (fault) { console.error(`The language model is not configured rightly: ${fault}. See server/README.md. With --clone the run goes without it.`); process.exit(2); }
+if (fault) { console.error(`The language model is not configured rightly: ${fault}. See server/README.md. With the word clone after it (npm run e2e clone) the run goes without it.`); process.exit(2); }
 
 const out = path.resolve(asked.out ?? path.join(os.tmpdir(), 'ember-vigil-e2e'));
 const dist = path.join(out, 'dist');
