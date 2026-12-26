@@ -87,7 +87,7 @@ being disabled, type `npm.cmd` instead.
 | | |
 |---|---|
 | Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. On Windows it has been installed and played on one computer; macOS and other browsers have not been tried. |
-| Graphics card | A discrete one, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. The same computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. Where the browser draws with built-in graphics or without a graphics card, it starts on Low and says so. |
+| Graphics card | A discrete one, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. The same computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. Where the browser draws with built-in graphics or without a graphics card, it starts on Low instead and says so in the first battle. |
 | Disk | About 550 MB: the game with its models 210, `npm install` 190, `npm run build` 150. |
 
 What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
@@ -103,8 +103,12 @@ The game shows which one it got:
 - **Settings**, **Graphics and controls** begins with the line **Graphics device**. Under built-in graphics, and where there is no graphics
   card at all, it says what to do.
 - `F3` shows the same name under the frame rate.
-- When frames stay slow in a battle, a notice at the top says why, once: no graphics card, built-in graphics, a Quality that is too much
-  for the card, or the resolution.
+- In a battle, a notice at the top says once that the browser is drawing with built-in graphics or without a graphics card: when the
+  game runs slowly on them, and also when it runs well but has chosen Low because of them. After you have opened **Settings** in that
+  browser, where the same stands at length, that notice does not come again.
+- When the game runs slowly for another reason that it can tell, the notice names it: a Quality that is too much for the card, or the
+  resolution. It does not take the 30 frames a second that a display or television at 30 Hz, or a browser saving energy, hands out
+  for a slow computer.
 - **Copy performance report**, also under **Graphics and controls**, puts a short text on the clipboard: graphics device, browser, settings
   and the frame rate of the last battle. Paste it where you ask for help. The game sends it nowhere.
 
@@ -113,12 +117,16 @@ line `GL_RENDERER`.
 
 - **It names Intel, or "AMD Radeon(TM) Graphics", and the computer has an NVIDIA or Radeon card**: in Windows open **Settings**, **System**,
   **Display**, **Graphics**. Add the browser to the list of apps (`chrome.exe` or `msedge.exe`), open its **Options** and choose
-  **High performance**. Then close every window of the browser and start it again. On a desktop computer, also see that the monitor's cable
-  goes into the graphics card and not into the socket on the motherboard.
+  **High performance**. Windows names the graphics it will use beside that choice: if it names the same built-in graphics again, the
+  computer has no other. Then close every window of the browser and start it again. On a desktop computer, also see that the monitor's
+  cable goes into the graphics card and not into the socket on the motherboard. On a laptop with Linux, many desktops offer
+  **Launch using Discrete Graphics Card** when you right-click the browser's icon; nobody has tried that with this game yet.
 - **It names SwiftShader or "Microsoft Basic Render Driver"**: the browser is drawing without a graphics card. In the browser's settings,
   under **System**, switch on **Use graphics acceleration when available** and restart the browser.
 - **It names the right card**: go down in the game's **Settings** under **Graphics and controls**: **Quality** first, then
-  **Resolution scale**. The game starts on Ultra. With built-in graphics, or none, it starts on Low until you choose a Quality yourself.
+  **Resolution scale**. The game starts on Ultra; with built-in graphics, or none, on Low. That holds while no Quality is saved. A Quality
+  you chose stays on any graphics device, and so does the Ultra that earlier versions of the game saved along with every other setting,
+  chosen or not: under built-in graphics **Settings** then says that Low is much faster.
 
 ## How a battle goes
 
@@ -678,7 +686,8 @@ What is sent to whom, step-by-step setups and how much a mission uses:
 
 ![The settings screen](docs/media/settings.jpg)
 
-- **Graphics device**: the chip the browser is drawing with, by name; under built-in graphics, and where there is no graphics card, it says what to do.
+- **Graphics device**: the chip the browser is drawing with, by name; under built-in graphics, and where there is no graphics card, it says what to do, and
+  that Low is much faster while the Quality is above it.
 - **Quality**: Low, Medium, High, Ultra. They change shadows, ambient occlusion, light shafts, anti-aliasing and the detail of models. Low also draws at 80% of the
   resolution. **Resolution scale** goes from 50% to 200%.
 - **Hold frame rate** (on by default): when the graphics card falls behind, the battlefield is drawn at a lower resolution, down to 70%, until it keeps up. The

@@ -1533,6 +1533,15 @@ const pretendDevice = (renderer, userAgent) => `(() => {
   }
   Object.defineProperty(Navigator.prototype, 'userAgent', { configurable: true, get: () => ${JSON.stringify(userAgent)} });
 })();`;
+/**
+ * For addInitScript: the page is told that frames come `ms` apart, whatever this computer manages. The engine and the watch on slow
+ * frames go by the time that requestAnimationFrame hands to its callback, so they see a display that the computer keeps up with.
+ */
+const framesEvery = (ms) => `(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  let t = 0, last = -1;
+  window.requestAnimationFrame = (fn) => raf((real) => { if (real !== last) { last = real; t = t === 0 ? real : t + ${ms}; } fn(t); });
+})();`;
 /** What Chrome reports on a Windows computer whose browser draws with the processor's own graphics. */
 const UHD_770 = 'ANGLE (Intel, Intel(R) UHD Graphics 770 (0x0000A780) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 const CHROME_ON_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -1585,26 +1594,79 @@ async function graphics(t) {
   });
 
   // ── a computer whose browser took the processor's own graphics
+  const about = (a) => /The browser is drawing|The game is on Low|The game is running slowly/.test(a);
+  const BUILT_IN = 'the browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, press Esc, then Settings: Graphics says what to do';
+  /** Every frame costs the processor 45 ms more: 22 frames a second at most, whatever this computer can do. */
+  const slowDown = () => t.page.evaluate(() => window.__app.services.engine.onUpdate(() => { const end = performance.now() + 45; while (performance.now() < end); }));
+  const onScreen = () => t.view.locator('.ev-h-alerts').innerText();
   await t.page.context().close();
   await t.browser({ scripts: [pretendDevice(UHD_770, CHROME_ON_WINDOWS)] });
   await withClipboard();
-  await t.step('built-in graphics: the game starts on Low and says what to do', async () => {
+  await t.step('built-in graphics: the game starts on Low, and slow frames in the first battle bring a notice that names them', async () => {
+    await t.goto(`${srv.url}/?mission=c1m1&nointro=1&seed=11`);
+    await t.inMission();
+    const start = await G();
+    t.check(start.device.name === 'Intel UHD Graphics 770' && start.device.kind === 'integrated' && start.device.api === 'Direct3D 11', JSON.stringify(start.device));
+    t.check(start.quality === 'low' && start.setting === 'low', `starts on ${start.quality}`);
+    t.check((await saved()) === null, 'settings were saved although nothing was chosen');
+    await t.key('F3'); // this is a setting, and saves the others with it: all but the Quality, which came with the device
+    t.check((await t.view.locator('.ev-hud__device').innerText()) === 'Intel UHD Graphics 770', 'F3 does not name the device');
+    await slowDown();
+    const text = `The ${BUILT_IN.slice(4)}`;
+    const g = await t.until('the notice', async () => { const now = await G(); return now.alerts.includes(text) ? now : null; }, { timeout: 120_000, every: 200 });
+    t.check(g.frames.steady && g.frames.seconds > 9.9 && g.frames.fps < 27, `it came with ${JSON.stringify(g.frames)}`);
+    await t.sees(/built into the processor/, { root: t.view.locator('.ev-h-alerts') });
+    return `at ${g.frames.fps.toFixed(0)} frames a second`;
+  }, { must: true });
+  await t.step('newer alerts do not push it off the screen', async () => {
+    await t.page.evaluate(() => { const h = window.__app.session.runtime.hud; h.pushAlert('Sentry jammed', 'warn'); h.pushAlert('Wave 1 incoming', 'info'); });
+    for (let i = 0; i < 6; i++) {
+      await sleep(300);
+      const shown = await onScreen();
+      t.check(/built into the processor/i.test(shown) && /wave 1 incoming/i.test(shown), `${i * 0.3} s after two newer alerts the screen showed: ${shown.replace(/\s+/g, ' ')}`);
+    }
+  });
+  await t.step('once, and not again', async () => {
+    await t.until('the notice to leave', async () => !(await G()).alerts.some(about), { timeout: 40_000 });
+    for (let i = 0; i < 18; i++) {
+      await sleep(1000);
+      const again = (await G()).alerts.filter(about);
+      t.check(!again.length, `again: ${again}`);
+    }
+    const g = await G();
+    t.check(g.frames.steady && g.frames.fps < 27 && g.frames.noticed, `frames were ${JSON.stringify(g.frames)}`);
+  });
+  await t.step('Settings, reached from the battle, says what to do, and the report tells of the battle', async () => {
+    await t.key('Escape');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Settings/ }).click();
+    await t.onScreen('settings');
+    await t.sees('Intel UHD Graphics 770 · Direct3D 11');
+    await t.sees(/the graphics built into the processor/);
+    await t.sees(/In the Settings of Windows, open System, then Display, then Graphics, add Chrome there and choose High performance/);
+    await t.sees(/The README says more under "If the game runs slowly"/);
+    t.check((await G()).frames.seen, 'the game does not know that Settings has been seen');
+    const kept = await t.until('the settings that F3 saved', saved);
+    t.check(kept.showFps === true && kept.quality === undefined, `saved: ${JSON.stringify(kept)}`);
+    t.check(!JSON.stringify(kept).includes('Intel'), 'the device is in the saved settings');
+    const text = await copyReport();
+    t.check(text.split('\n').length === 15, text);
+    t.check(text.includes('Graphics device: Intel UHD Graphics 770 (built into the processor)') && text.includes('Drawing interface: Direct3D 11'), text);
+    t.check(text.includes('Browser and system: Chrome 131 on Windows') && text.includes('Quality: Low, which the game chose for this graphics device'), text);
+    const fps = Number(/Frames a second: ([\d.]+) on average, slowest frame \d+ ms, over the last 10 s of battle/.exec(text)?.[1]);
+    t.check(fps > 0 && fps < 27, text);
+    t.check(/\nBattle: (wave \d+|before wave 1) of \d+, at normal speed\n/.test(text), text);
+    t.check(!personal(text).length, `it holds ${personal(text)}`);
+    return text.split('\n').slice(9, 11).join(' | ');
+  });
+  await t.step('a Quality the player chose is kept, and the one that came with the device is not saved', async () => {
     await t.goto(`${srv.url}/`);
     await t.key('k');
     await t.onScreen('title');
     await openSettings();
-    const g = await G();
-    t.check(g.device.name === 'Intel UHD Graphics 770' && g.device.kind === 'integrated' && g.device.api === 'Direct3D 11', JSON.stringify(g.device));
-    t.check(g.quality === 'low' && g.setting === 'low', `starts on ${g.quality}`);
-    await t.sees('Intel UHD Graphics 770 · Direct3D 11');
-    await t.sees(/the graphics built into the processor/);
-    await t.sees(/Settings, System, Display, Graphics, add the browser, choose High performance/);
-    t.check((await saved()) === null, 'settings were saved although nothing was chosen');
-  }, { must: true });
-  await t.step('a Quality the player chose is kept, and the one that came with the device is not saved', async () => {
     await t.view.getByRole('radio', { name: 'High' }).click();
     await t.until('High', async () => (await G()).quality === 'high', { timeout: 120_000 });
     await t.until('the choice to be saved', async () => (await saved())?.quality === 'high');
+    await t.sees('Quality is on High now. Low is much faster on this graphics device.');
     await t.goto(`${srv.url}/`);
     t.check((await G()).quality === 'high', `after a reload it is ${(await G()).quality}`);
     await t.key('k');
@@ -1613,46 +1675,39 @@ async function graphics(t) {
     await t.press(/Restore defaults/);
     await t.until('Low', async () => (await G()).quality === 'low', { timeout: 120_000 });
     await t.until('the settings to be saved without a Quality', async () => { const s = await saved(); return s !== null && s.quality === undefined; });
+    t.check(!(await t.view.locator('.ev-set__device').innerText()).includes('Quality is on'), 'the box still speaks of the Quality');
     await t.goto(`${srv.url}/`);
     t.check((await G()).quality === 'low', `after a reload it is ${(await G()).quality}`);
   });
-  await t.step('slow frames in a battle bring a notice', async () => {
+  await t.step('after Settings has been seen, the next visit brings no notice about the device', async () => {
     await t.goto(`${srv.url}/?mission=c1m1&nointro=1&seed=11`);
     await t.inMission();
-    await t.key('F3');
-    t.check((await t.view.locator('.ev-hud__device').innerText()) === 'Intel UHD Graphics 770', 'F3 does not name the device');
-    // Every frame costs the processor 45 ms more: 22 frames a second at most, whatever this computer can do.
-    await t.page.evaluate(() => window.__app.services.engine.onUpdate(() => { const end = performance.now() + 45; while (performance.now() < end); }));
-    const text = 'The browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, see Settings, Graphics';
-    const g = await t.until('the notice', async () => { const now = await G(); return now.alerts.includes(text) ? now : null; }, { timeout: 120_000, every: 200 });
-    t.check(g.frames.steady && g.frames.seconds > 9.9 && g.frames.fps < 30, `it came with ${JSON.stringify(g.frames)}`);
-    await t.sees(/built into the processor/, { root: t.view.locator('.ev-h-alerts') });
-    return `at ${g.frames.fps.toFixed(0)} frames a second`;
-  });
-  await t.step('once, and not again', async () => {
-    await t.until('the notice to leave', async () => !(await G()).alerts.some((a) => /built into the processor/.test(a)), { timeout: 40_000 });
-    for (let i = 0; i < 18; i++) {
+    await slowDown();
+    const g = await t.until('ten seconds of battle', async () => { const now = await G(); return now.frames.steady ? now : null; }, { timeout: 120_000, every: 200 });
+    t.check(g.frames.seen && g.quality === 'low', JSON.stringify(g.frames));
+    for (let i = 0; i < 15; i++) {
       await sleep(1000);
-      const again = (await G()).alerts.filter((a) => /The browser is drawing|Frames are slow/.test(a));
-      t.check(!again.length, `again: ${again}`);
+      const now = await G();
+      t.check(!now.alerts.some(about) && !now.frames.noticed, `a notice: ${now.alerts}`);
+      t.check(now.frames.fps < 27, `frames were not slow: ${JSON.stringify(now.frames)}`);
     }
-    const g = await G();
-    t.check(g.frames.steady && g.frames.fps < 30 && g.frames.noticed, `frames were ${JSON.stringify(g.frames)}`);
   });
-  await t.step('the report tells of the battle', async () => {
-    await t.key('Escape');
-    await t.page.getByRole('dialog').getByRole('button', { name: /Settings/ }).click();
-    await t.onScreen('settings');
-    const text = await copyReport();
-    t.check(text.includes('Graphics device: Intel UHD Graphics 770 (built into the processor)') && text.includes('Drawing interface: Direct3D 11'), text);
-    t.check(text.includes('Browser and system: Chrome 131 on Windows') && text.includes('Quality: Low'), text);
-    const fps = Number(/Frames a second: ([\d.]+) on average, slowest frame \d+ ms, over the last 10 s of battle/.exec(text)?.[1]);
-    t.check(fps > 0 && fps < 30, text);
-    t.check(!personal(text).length, `it holds ${personal(text)}`);
-    return text.split('\n')[9];
+
+  // ── the same chip in another browser, with frames that the page is told are fine
+  await t.page.context().close();
+  await t.browser({ scripts: [pretendDevice(UHD_770, CHROME_ON_WINDOWS), framesEvery(20)] });
+  await t.step('with frames that are fine, the first battle still says that the game chose Low, and why', async () => {
+    await t.goto(`${srv.url}/?mission=c1m1&nointro=1&seed=11`);
+    await t.inMission();
+    const text = `The game is on Low because ${BUILT_IN}`;
+    const g = await t.until('the notice', async () => { const now = await G(); return now.alerts.some(about) ? now : null; }, { timeout: 180_000, every: 200 });
+    t.check(g.alerts.includes(text), `it said: ${g.alerts.filter(about)}`);
+    t.check(g.frames.steady && g.frames.fps > 45 && g.quality === 'low', `it came with ${JSON.stringify(g.frames)} on ${g.quality}`);
+    await t.sees(/the game is on low because/i, { root: t.view.locator('.ev-h-alerts') });
+    return `at ${g.frames.fps.toFixed(0)} frames a second, as the page was told`;
   });
   await t.step('the device is told to nobody', async () => {
-    const words = [real.device.name, 'UHD Graphics', 'Intel', 'ANGLE', 'performance report'];
+    const words = [real.device.name, 'UHD Graphics', 'Intel', 'ANGLE', 'performance report', 'graphics-noted'];
     const told = t.requests.filter((r) => words.some((w) => decodeURIComponent(r.url).includes(w) || (r.body ?? '').includes(w)));
     t.check(!told.length, `sent with ${told.map((r) => `${r.method} ${r.url}`).slice(0, 5)}`);
     const api = t.requests.filter((r) => r.url.includes('/api/'));
@@ -1676,6 +1731,6 @@ export const JOURNEYS = {
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },
-  graphics: { about: 'the graphics device by name, the performance report, built-in graphics: Low, advice, one notice', run: graphics },
+  graphics: { about: 'the graphics device by name, the performance report, built-in graphics: Low, one notice that stays on the screen, advice, no notice once Settings was seen', run: graphics },
   'all-missions': { about: 'all 13 missions to their end, then the ending', run: allMissions },
 };
