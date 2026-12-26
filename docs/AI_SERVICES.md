@@ -133,11 +133,15 @@ Ollama, and the screen says so.
 
 - In one file on the computer that runs the game: `data/services.json` in the game's folder. On Linux and Mac, only your user account
   can read it.
-- On Windows the game cannot lock the file in that way. There, whoever may read the folder may read the file. If you are the only
-  one with an account on the PC, that is you. If others have accounts on it, keep the game's folder inside your own user folder
-  (`C:\Users\<your name>`, in Documents for example): Windows normally lets nobody else in there. A folder made elsewhere on the disk, such as
-  `C:\Games` or `C:\Projects`, can normally be read by every account on the PC. If the game is already in such a place, copy the whole
-  folder into your user folder and delete the old one: a copy takes on the rights of its new place.
+- On Windows the game does not lock the file in that way. There, whoever may read the folder may read the file. If you are the only
+  one with an account on the PC, that is you. If others have accounts on it, keep the game's folder inside your own user folder, for
+  example in `C:\Users\<your name>\Games`: Windows normally lets nobody else in there. A folder made elsewhere on the disk, such as
+  `C:\Games` or `C:\Projects`, can normally be read by every account on the PC, and often changed as well. If the game is already in
+  such a place, copy the whole folder into your user folder and delete the old one: a copy takes on the rights of its new place, a
+  folder that is moved may keep its old ones.
+- Do not keep the game in a folder that is copied to the internet. Where OneDrive backs up Documents, Desktop or Pictures, a game
+  kept in one of them is uploaded with the key in it, and appears on your other devices.
+- A USB stick or a drive formatted as FAT32 or exFAT has no such rights at all: whoever has the drive can read the file.
 - An administrator of the computer can read any file on it, on every system.
 - The game never shows it again. You see the last four characters at most.
 - It is sent only to the provider it was entered for, over a secure connection. If you change the address, it is deleted and you

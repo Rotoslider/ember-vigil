@@ -698,11 +698,16 @@ What is sent to whom, step-by-step setups and how much a mission uses:
 - `npm run typecheck`, `npm test`. `npm run e2e` plays the whole game in Chrome with a real mouse and keyboard
   ([docs/QA.md](docs/QA.md)); `npm run e2e -- --only by-hand` runs one journey.
 - `EV_PERF=1 npm test` also asserts speeds, which otherwise are only printed; for an idle computer.
-- **On Windows**, lines with ` -- ` in them, here and in the other documents, work as written in the Command Prompt. In PowerShell type
+- **On Windows**, lines with ` -- ` in them, here and in the other documents, work in the Command Prompt. In PowerShell type
   `npm.cmd` in place of `npm` for them: `npm.cmd run e2e -- --only by-hand`. On many computers `npm` is a PowerShell script there, and
   PowerShell then keeps the two dashes for itself and splits `a,b` in two. npm 12 stops at the flag it sees next ("Unknown cli flag");
-  npm 11 only warned. A variable in front of a line is bash. In PowerShell it is `$env:EV_PERF = "1"` and then `npm test`, in the
-  Command Prompt `set EV_PERF=1` and then `npm test`; both hold until the window is closed.
+  npm 11 only warned. For the same reason type `npx.cmd` in place of `npx` when a line has a comma in it.
+- Many lines in the documents end in a note after a `#`. bash and PowerShell leave the note out. The Command Prompt has no such notes
+  and passes them on as words: type a line only up to its `#` there. `npm start` leaves the note out by itself.
+- Some lines are bash and need another form on Windows. A variable in front of a line: in PowerShell it is `$env:EV_PERF = "1"` and
+  then `npm test`, in the Command Prompt `set EV_PERF=1` and then `npm test`; both hold until the window is closed. `&&` between two
+  commands: the Command Prompt and PowerShell 7 know it, in Windows PowerShell 5.1 type the two commands one after the other. `grep`
+  is not part of Windows: `findstr` does its work in the Command Prompt, `Select-String` in PowerShell.
 - The tests and tools were written and run on Linux. A check on GitHub runs the types, the tests and the build on Linux, Windows and
   macOS at every push. Before the last repairs five tests failed on Windows and one on macOS. They were mended without a Windows or Mac
   computer and wait for the next run of the check. The journeys have run on Linux only. [docs/QA.md](docs/QA.md) has the list.

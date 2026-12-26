@@ -6,12 +6,14 @@ and failed requests, and takes a screenshot per step.
 
 ```bash
 npm run e2e                                # everything
-npm run e2e -- --only by-hand,vesta        # some journeys; --list names them
+npm run e2e -- --list                      # the names of the journeys
+npm run e2e -- --only by-hand,vesta        # some of them
 npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 npm run e2e -- --clone                     # as in a fresh clone
 ```
 
-In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone` (README, "For developers").
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone`. In the Command Prompt type a
+line only up to its `#` (README, "For developers").
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
@@ -44,11 +46,14 @@ The tests were written and run on Linux. A check on GitHub (`.github/workflows/t
 README comparison on Linux, Windows and macOS at every push, with Node 22.12 and 24. Its first run was on the game as it was before the
 repairs of item 8 below. Linux passed. Windows had 867 tests passed and 5 failed, the same five as on the owner's PC. macOS had 871 passed
 and 1 failed: a test that used a file which macOS does not have. The repairs have not been pushed yet, so they have run on Linux only.
+All of that runs in bash. On its Windows computers the check now also types a few of the documented lines in PowerShell 7, in Windows
+PowerShell 5.1 and in the Command Prompt. Those steps were written without a Windows computer and have not run yet either.
 
 Where a system cannot show what a test is about, the test says so in its title, or asserts there what does hold. File modes are the main
 case: Linux and macOS have them, Windows does not. There the same tests assert that the file with the keys is written, can be written
 again, leaves no temporary file behind, and cannot be reached by the store or by a page. What Windows does differently is stood in for,
-so that it is tested on every system: its path rules, a rename that is refused while a file is busy, a drive that has no modes.
+so that it is tested on every system: its path rules, a rename that is refused while a file is busy or for good, a drive that has no
+modes. A stand-in shows what the game does when Windows answers in that way. It does not show that Windows answers in that way.
 
 ## Journeys
 
@@ -121,22 +126,41 @@ What a new player would notice
    - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
      where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
      right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
+   - *Tried on Linux and macOS only.* Two cases have tests of their own that say so in their titles and are skipped on Windows: a
+     `services.json` that its owner may not read, and a data folder that may not be written. What the game says when Windows itself
+     closes a file or a folder, through its access rights or a read-only mark, is shown by stand-ins only: a folder in the place of
+     the file, and a rename that is refused. Neither case has been tried with a file that Windows really closes.
    - *Faults found on the way, and mended.* The static server refused every file when its folder was written with a separator at the
-     end, or on Windows with forward slashes. It now also refuses, on every system, a path with a backslash, a colon, the name of a
-     Windows device or a name that ends in a dot or a space. A store key such as `nul` would have gone to a Windows device and not to a
-     file. A save is tried again for up to two seconds when Windows says that the file is busy. At `Ctrl-C`, `npm start` ended the game
-     server on Windows at once, so that what it had counted in its last seconds could be lost; it now asks the server to stop. The
-     journeys linked the models with a symbolic link, which Windows allows to administrators only; there they now use hard links, and
-     Edge where there is no Chrome.
+     end, or on Windows with forward slashes. It now also refuses, on every system, a path with a backslash or a colon: on Windows
+     those lead to another file than the one they spell. A save is tried again for up to two seconds when Windows says that the file
+     is busy. A file that is marked read-only, or a folder in its place, is not waited for. A temporary file that a failed save could
+     not remove is tried again for half a second, and named in the log if it stays. At `Ctrl-C`, `npm start` ended the game server on
+     Windows at once, so that what it had counted in its last seconds could be lost; it now asks the server to stop. The server also
+     writes its counts and leaves when its window is closed; before, it was gone at once on every system. The journeys linked the
+     models with a symbolic link, which Windows allows to administrators, and to others once Developer Mode is switched on; there
+     they now use hard links, and Edge where there is no Chrome.
+   - *A precaution, not a fault.* The static server also refuses the name of a Windows device (`nul`, `con.txt`) and a name that ends
+     in a dot or a space, and the store gives no file the name of a device. Programs that go by the name rules of Windows take such a
+     name for the device, or cut it short. Node does not: by its source it hands every path to Windows in the form that switches
+     those rules off, so the game server would have written an ordinary file `nul.json`. Other Windows programs could then not copy
+     or delete that file, which is why such names are kept out. Nothing went wrong here, and none of it was seen on Windows.
    - *Tests that passed on Windows without proving anything.* A test of the dev server asked for the folder in a form that Windows
-     does not have, so nothing could be found and nothing was. The test of the links in the README could not see a wrong letter case
-     where the file system does not tell cases apart.
+     does not have, so nothing could be found and nothing was. It now also asks with backslashes, which only Windows reads as
+     separators. The test of the links in the README could not see a wrong letter case where the file system does not tell cases apart.
    - *Command lines.* `npm start 8900` and `npm start dev` take the place of the lines with ` -- `, which PowerShell and npm 12 do
-     not always pass on. Developers' lines keep ` -- ` and need `npm.cmd` in PowerShell (README, "For developers").
-   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed (910 tests pass on Linux). On a Windows PC, in
-     PowerShell: `npm test`; `npm start 8900`, also in the Command Prompt; `Ctrl-C` in that window; `npm.cmd run readme -- --check`;
-     and `npm.cmd run e2e -- --clone --only first-run,services`. No journey has ever run on Windows or macOS: the build with hard
-     links, Chrome or Edge without a window and the stand-in services are all untried there.
+     not always pass on. Developers' lines keep ` -- ` and need `npm.cmd` in PowerShell. The Command Prompt has no notes after a `#`
+     and passes them on as words. `npm start` leaves them out. A test keeps options, and signs that the Command Prompt acts on, out
+     of the notes in the README, in `docs/` and in `server/README.md`, so that a line typed with its note does not do something else
+     (README, "For developers").
+   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed. 927 tests pass on Linux; on Windows six of them are
+     skipped and say why. On a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
+     `npm start 8900`, also in the Command Prompt; `Ctrl-C` in that window, and closing the window; `npm.cmd run e2e -- --list`; and
+     `npm.cmd run e2e -- --clone --only first-run,services`. In the game's folder,
+     `node -e "const fs=require('fs');console.log(fs.existsSync('package.json'),fs.existsSync('package.json.'),fs.existsSync('nul'))"`
+     prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
+     place means that it does not. `icacls` with the game's folder, and with the user folder, shows who may read them. No journey
+     has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in services are all
+     untried there.
    - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
      [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
    - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux

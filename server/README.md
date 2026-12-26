@@ -12,8 +12,9 @@ npx vitest run server   # tests, against fake services
 npx tsx server/smoke.ts # every endpoint against the real services, on port 8799
 ```
 
-These are the same in bash, the Command Prompt and PowerShell. Lines with ` -- ` in them are not: see "For developers" in the
-[README](../README.md).
+Up to the `#`, these are the same in bash, the Command Prompt and PowerShell. The Command Prompt has no notes after a `#` and passes them
+on as words: `npm start` leaves them out, other tools may not, so type a line only up to its `#` there. Lines with ` -- ` in them
+differ between the shells: see "For developers" in the [README](../README.md).
 
 ## Playing without the AI services
 
@@ -106,9 +107,9 @@ sentence for the player, `detail` the provider's own words.
 | `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain\|service` (`service`: any provider but the bridge) and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line; 503 `not-ahead` when lines are not prepared ahead and it is not cached). |
 | `/api/services`, `/api/services/test`, `sample`, `models`, `voices` | Choosing the services. Drafts are tried without being stored. |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
-| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`; no key can name a file outside it or a Windows device (`text.ts` `keyToFile()`). An unreadable file answers 422 and is copied to `<file>.damaged`. |
+| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`; no key can name a file outside it, and none gives a file the name of a Windows device (`text.ts` `keyToFile()`). An unreadable file answers 422 and is copied to `<file>.damaged`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
-| anything else | `dist/`, with `index.html` for extensionless paths. Refused with 400 on every system: a path that leaves `dist/`, and one with a backslash, a colon, a Windows device name (`nul`, `con.txt`) or a name that ends in a dot or a space. On Windows those mean another file than they spell, and the game has no such file (`static.ts` `resolveStatic()`). |
+| anything else | `dist/`, with `index.html` for extensionless paths. Refused with 400 on every system: a path that leaves `dist/`, and one with a backslash, a colon, a Windows device name (`nul`, `con.txt`) or a name that ends in a dot or a space. On Windows a backslash and a colon lead to another file than the one they spell. The device names and the names that end in a dot or a space are a precaution: see below. The game has no such file (`static.ts` `resolveStatic()`). |
 
 ### Behaviour worth knowing
 
@@ -125,9 +126,19 @@ sentence for the player, `detail` the provider's own words.
 - **Usage** counts what really left. One data directory is for one server: two overwrite each other's totals.
 - **Writes.** Saves, keys, counters and cached voices are written to a temporary file beside the target and renamed over it (`files.ts`), so a
   reader sees the old file or the new one. On Windows the rename fails while another program has one of the two files open, a virus
-  scanner for instance. It is tried again there for up to two seconds, with 10 to 100 ms between two tries. Elsewhere nothing is tried twice.
-- **Stopping.** `npm start` ends the server with a signal. Windows has none, so there it closes the channel to the server, and the server
-  stops by itself when that happens (`index.ts`); either way it writes its counters first.
+  scanner for instance. It is tried again there for up to two seconds, with 10 to 100 ms between two tries. A file that is marked
+  read-only, or a folder in its place, is not waited for: that does not pass. Removing a file is tried again in the same way. A
+  temporary file that cannot be removed after a write failed is named in the log; one of `services.json` goes at the next start.
+  Elsewhere nothing is tried twice.
+- **Names that Windows keeps for itself.** `nul`, `con`, `com1` and the like are devices there, also with an extension, and a name
+  that ends in a dot or a space is cut short. That holds for programs that go by the name rules of Windows. Node does not: it hands
+  every path to Windows in the form that switches those rules off (`\\?\C:\...`), so this server would write an ordinary file
+  `nul.json` and look for an ordinary file `index.html.`. Such names are kept out all the same, in requests and in the store, because
+  other Windows programs could not copy or delete a file of that name. It is a precaution; no fault was seen.
+- **Stopping.** At `Ctrl-C`, when it is asked to end and when its window is closed, the server closes, writes its counters and leaves
+  (`index.ts`). `npm start` asks it with a signal. On Windows one program cannot send another a signal, so there `npm start` closes
+  the channel to the server, and the server stops in the same way when that happens. After a window is closed, Windows ends a program
+  about ten seconds later whatever it is doing.
 - **Prepare ahead** off: warm-ups that are not cached are declined at once, and the game stops asking after three. One measured mission
   (c2m1): 75 lines and 4,268 letters without it, 128 lines and 8,641 letters with it.
 
