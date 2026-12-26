@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
 import { ABILITY_KINDS, TOWER_KINDS } from '../../core/types';
@@ -139,6 +139,21 @@ describe('hud', () => {
     t.hud.setSpeaking(null);
     push('vesta', 'And a Beacon.'); // nobody speaks: read it while its voice is on the way
     expect(shown()).toBe('And a Beacon.');
+  });
+
+  it('shows the frame rate the clock gives, also below ten frames a second', () => {
+    let t = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => t);
+    try {
+      const h = mkHud();
+      const frames = (n: number, ms: number): number => { for (let i = 0; i < n; i++) { t += ms; h.hud.update(Math.min(0.1, ms / 1000), idle); } return h.signal.value.fps; };
+      expect(frames(300, 1000 / 60)).toBe(60);
+      expect(frames(40, 250)).toBe(4); // the engine hands out 0.1 s for such a frame: that would read as 10
+      expect(frames(12, 5000)).toBe(0.2); // software drawing on a busy computer
+      expect(frames(300, 1000 / 144)).toBe(144);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('keeps an alert that has a time of its own through a crowd and a rewind', () => {

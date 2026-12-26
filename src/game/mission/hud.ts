@@ -101,6 +101,8 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   let clock = 0;
   let sinceSync = Infinity;
   let fps = 60;
+  /** When the frame before this one was drawn, by the page's clock. */
+  let frameAt = 0;
   let dirty = true;
 
   function refreshSimPreview(): void {
@@ -204,7 +206,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       wave: wave(prev.wave), speed: input.speed, paused: input.paused, score: s.score, timeSec: s.time,
       buildMenu: buildMenu(prev.buildMenu), placing: input.placing, selection: selection(input), abilities: abilities(prev.abilities),
       aiming: input.aiming, hover: hover(prev.hover ?? null, input), comms, speaking, featured, alerts, advisorBusy, listening, boss: boss(), checkpointAvailable: input.checkpointAvailable,
-      missionName: launch.mission.name, fps: Math.round(fps),
+      missionName: launch.mission.name, fps: fps < 9.95 ? Math.round(fps * 10) / 10 : Math.round(fps),
     };
   }
 
@@ -258,7 +260,11 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       sinceSync += dt;
       sinceWave += dt;
       previewAge += dt;
-      if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3);
+      // By the clock, not by `dt`: the engine never hands out more than 0.1 s, so three frames a second would read as ten.
+      const now = performance.now();
+      const took = frameAt > 0 ? Math.min(10, (now - frameAt) / 1000) : dt;
+      frameAt = now;
+      if (took > 0) fps += (1 / took - fps) * Math.min(1, took * 3);
       if (previewAge > 1) refreshSimPreview();
       if (alerts.length && alerts.some((a) => (alertExpiry.get(a.id) ?? 0) <= clock)) {
         alerts = alerts.filter((a) => (alertExpiry.get(a.id) ?? 0) > clock);
