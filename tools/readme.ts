@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProgram } from '../server/files';
+import { readReadme } from './args';
 import { COUNTERS } from '../src/ai/advisor';
 import { CHAPTERS, MISSION_SCRIPTS } from '../src/content/campaign';
 import {
@@ -331,7 +332,13 @@ export async function refresh(text: string): Promise<{ text: string; stale: stri
 }
 
 async function main(): Promise<void> {
-  const check = process.argv.includes('--check');
+  const asked = readReadme(process.argv.slice(2));
+  if ('error' in asked) {
+    console.error(`[readme] ${asked.error}`);
+    process.exitCode = 2;
+    return;
+  }
+  const { check } = asked;
   let bad = 0;
   for (const name of FILES) {
     const file = path.join(ROOT, name);

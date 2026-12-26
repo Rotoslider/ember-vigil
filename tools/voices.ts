@@ -3,18 +3,21 @@
  * game later gets cache hits, and checks each clip by ear of machine (speech-to-text and levels).
  *
  *   npm run voices                      bake what is missing
+ *   npm run voices rook                 ...of one speaker, one mission (c2m1), or one of barks, taunts, advisor
  *   npm run voices -- --check           ...then transcribe every clip and list the worst lines
  *   npm run voices -- --retake 6        ...and try up to 6 other readings of each imperfect line; better ones go to
  *                                       config/voice-takes.json (restart the game server afterwards)
  *   npm run voices -- --dry             list the script, touch nothing
- *   npm run voices -- --audition --voices a,b   casting: these voices, after the current one, on the same lines (--only vesta: one character)
- *   npm run voices -- --only rook       one speaker, one mission (c2m1), or barks | taunts | advisor
+ *   npm run voices -- --audition --voices a,b   casting: these voices, after the current one, on the same lines
+ *   npm run voices vesta -- --audition --voices a,b   the same for one character
  *   npm run voices -- --server http://127.0.0.1:8790 --jobs 2 --worst 30
  *   npm run voices -- --paid             needed when the voices come from an online provider: the script is about 82,000 letters
  *
  * The voices are the ones chosen on the AI services screen. --retake and --audition work with the bridge only.
  * Clips and reports stay under data/ (git-ignored). See docs/VOICES.md.
- * In PowerShell: npm.cmd in place of npm for the lines with " -- " (see "For developers" in README.md).
+ * In PowerShell: npm.cmd in place of npm for the lines with " -- " (see "For developers" in README.md). The name needs nothing, which
+ * is why it is a plain word: "--only rook" is still read, but npm has an option of that name and keeps it where the two dashes are
+ * lost, and then the whole script would be baked (tools/args.ts).
  */
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -29,6 +32,7 @@ import { BARK_SPEAKERS, BARKS, MISSION_SCRIPTS } from '../src/content';
 import type { BarkSituation } from '../src/content';
 import type { DialogueLine, Speaker, WavePlan } from '../src/core/types';
 import { TAUNTS } from '../src/director/taunts';
+import { readVoices } from './args';
 import { joinWav, measure, readWav, wordErrors, type Clip, type ClipStats } from './voiceCheck';
 
 const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
@@ -296,18 +300,23 @@ async function audition(server: string, only: string | undefined, candidates: re
 const imperfect = (v: Pick<Verdict, 'wer' | 'problems'>): boolean => v.wer > 0 || v.problems.length > 0;
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const flag = (n: string): boolean => args.includes(`--${n}`);
-  const value = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i < 0 ? undefined : args[i + 1]; };
+  const asked = readVoices(process.argv.slice(2));
+  if ('error' in asked) {
+    console.error(`[voices] ${asked.error}`);
+    process.exitCode = 2;
+    return;
+  }
+  const flag = (n: string): boolean => asked.flags.has(n);
+  const value = (n: string): string | undefined => asked.values.get(n);
   const server = (value('server') ?? `http://127.0.0.1:${cfg.server.port}`).replace(/\/$/, '');
-  const only = value('only')?.toLowerCase();
+  const { only } = asked;
   const retakes = Number(value('retake') ?? 0);
   const check = flag('check') || retakes > 0;
   const jobs = Number(value('jobs') ?? 2);
 
   let lines = await collectScript();
   if (only) lines = lines.filter((l) => l.speaker === only || l.group === only);
-  if (!lines.length) throw new Error(`nothing matches --only ${only}; use a speaker (${SPEAKERS.join(', ')}), a mission id, barks, taunts or advisor`);
+  if (!lines.length) throw new Error(`nothing matches "${only}"; name a speaker (${SPEAKERS.join(', ')}), a mission id, barks, taunts or advisor`);
 
   if (flag('dry')) {
     let cached = 0;

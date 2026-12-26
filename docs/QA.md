@@ -6,14 +6,15 @@ and failed requests, and takes a screenshot per step.
 
 ```bash
 npm run e2e                                # everything
+npm run e2e by-hand vesta                  # some of the journeys, by name
 npm run e2e -- --list                      # the names of the journeys
-npm run e2e -- --only by-hand,vesta        # some of them
-npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
+npm run e2e all-missions -- --missions c2m3,c5m1 --no-build
 npm run e2e -- --clone                     # as in a fresh clone
 ```
 
-In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone`. In the Command Prompt type a
-line only up to its `#` (README, "For developers").
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone`. The names of journeys need
+nothing: they are plain words, which every shell and npm pass on. In the Command Prompt type a line only up to its `#` (README, "For
+developers"). A word or an option that the tool does not know stops it before anything is built.
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
@@ -147,11 +148,16 @@ What a new player would notice
    - *Tests that passed on Windows without proving anything.* A test of the dev server asked for the folder in a form that Windows
      does not have, so nothing could be found and nothing was. It now also asks with backslashes, which only Windows reads as
      separators. The test of the links in the README could not see a wrong letter case where the file system does not tell cases apart.
-   - *Command lines.* `npm start 8900` and `npm start dev` take the place of the lines with ` -- `, which PowerShell and npm 12 do
-     not always pass on. Developers' lines keep ` -- ` and need `npm.cmd` in PowerShell. The Command Prompt has no notes after a `#`
-     and passes them on as words. `npm start` leaves them out. A test keeps options, and signs that the Command Prompt acts on, out
-     of the notes in the README, in `docs/` and in `server/README.md`, so that a line typed with its note does not do something else
-     (README, "For developers").
+   - *Command lines.* Where `npm` is a PowerShell script that loses the ` -- `, npm takes the options that follow for its own. One
+     that it does not know stops npm 12. npm 11 warns and starts the tool without it. One that npm has itself, `--only` and
+     `--verbose` among them, is kept by both, and the tool runs without it: asked for one journey with `--only`, it played all.
+     So whatever narrows a run down is a plain word now, which every shell and npm pass on: `npm start 8900`, `npm start dev`,
+     `npm run e2e by-hand`, `npm run voices rook`. The other options keep ` -- ` and need `npm.cmd` in PowerShell. `npm run e2e`,
+     `npm run voices` and `npm run readme` stop at a word or an option they do not know, and when npm 11 has kept one of their
+     options. A test reads every such line of the documents the way each shell and npm hand it on, and fails if one of them starts
+     another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
+     leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
+     and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
    - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed. 927 tests pass on Linux; on Windows six of them are
      skipped and say why. On a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
      `npm start 8900`, also in the Command Prompt; `Ctrl-C` in that window, and closing the window; `npm.cmd run e2e -- --list`; and

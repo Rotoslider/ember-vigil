@@ -696,14 +696,19 @@ What is sent to whom, step-by-step setups and how much a mission uses:
   modules and how to verify work. [docs/ASSET_SPEC.md](docs/ASSET_SPEC.md): the model contract. [docs/SKIRMISH.md](docs/SKIRMISH.md): how generated maps are made and
   measured. [docs/STORY.md](docs/STORY.md): the story, **with the whole plot**.
 - `npm run typecheck`, `npm test`. `npm run e2e` plays the whole game in Chrome with a real mouse and keyboard
-  ([docs/QA.md](docs/QA.md)); `npm run e2e -- --only by-hand` runs one journey.
+  ([docs/QA.md](docs/QA.md)); `npm run e2e by-hand` runs one journey.
 - `EV_PERF=1 npm test` also asserts speeds, which otherwise are only printed; for an idle computer.
 - **On Windows**, lines with ` -- ` in them, here and in the other documents, work in the Command Prompt. In PowerShell type
-  `npm.cmd` in place of `npm` for them: `npm.cmd run e2e -- --only by-hand`. On many computers `npm` is a PowerShell script there, and
-  PowerShell then keeps the two dashes for itself and splits `a,b` in two. npm 12 stops at the flag it sees next ("Unknown cli flag");
-  npm 11 only warned. For the same reason type `npx.cmd` in place of `npx` when a line has a comma in it.
+  `npm.cmd` in place of `npm` for them: `npm.cmd run e2e -- --clone`. On many computers `npm` is a PowerShell script there, and
+  PowerShell then keeps the two dashes for itself and splits `a,b` in two. npm then takes the options that follow for its own. One
+  that it does not know stops npm 12 ("Unknown cli flag"). npm 11 warns and starts the tool without it; `npm run e2e`,
+  `npm run voices` and `npm run readme` notice that and stop. An option that npm has itself is kept by both, and the tool runs
+  without it: `--only` is one (npm warns that its value is invalid), `--verbose` another. That is why a journey or a speaker is
+  named as a plain word, which every shell and npm pass on: `npm run e2e by-hand vesta`, `npm run voices rook`. `npx` is such a
+  script too: type `npx.cmd` in place of `npx` when a line has a comma in it.
 - Many lines in the documents end in a note after a `#`. bash and PowerShell leave the note out. The Command Prompt has no such notes
-  and passes them on as words: type a line only up to its `#` there. `npm start` leaves the note out by itself.
+  and passes them on as words: type a line only up to its `#` there. `npm start`, `npm run e2e`, `npm run voices` and
+  `npm run readme` leave the note out by themselves.
 - Some lines are bash and need another form on Windows. A variable in front of a line: in PowerShell it is `$env:EV_PERF = "1"` and
   then `npm test`, in the Command Prompt `set EV_PERF=1` and then `npm test`; both hold until the window is closed. `&&` between two
   commands: the Command Prompt and PowerShell 7 know it, in Windows PowerShell 5.1 type the two commands one after the other. `grep`

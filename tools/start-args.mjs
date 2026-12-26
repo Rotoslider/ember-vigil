@@ -1,6 +1,8 @@
 /**
  * What `npm start` was given. Plain words come through npm in every shell: "npm start 8900", "npm start dev". The forms with dashes
- * ("npm start -- --port 8900") still work where the shell and npm let them through; PowerShell and npm 12 do not always (README).
+ * ("npm start -- --port 8900") still work where the two dashes reach npm. Where PowerShell loses them, npm takes the options for its
+ * own: npm 12 stops at "--port", which it does not know, and every npm keeps "--dev", which it has itself, and starts the game
+ * without it (README, "For developers"; tools/args.ts).
  */
 export const USAGE = 'Use: npm start (the game), npm start 8900 (on another port), npm start dev (with hot reload).';
 
