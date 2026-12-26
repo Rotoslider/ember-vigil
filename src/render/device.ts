@@ -13,6 +13,10 @@
  *                  vs_5_0 ps_5_0), or similar" on Windows, "NVIDIA GeForce GTX 980, or similar" elsewhere. Every Radeon reads as one of
  *                  three Radeons, an RTX 4000 Ada as "GeForce 8800 GTX". The name is shown as given, with "or similar".
  *   Safari         "Apple GPU".
+ *
+ * Intel under Mesa (Linux): the name is followed by Mesa's code name for the chip in brackets, "Mesa Intel(R) UHD Graphics 620 (KBL GT2)".
+ * Mesa calls many devices just "Intel(R) Graphics", cards of the Arc series among them, and names the graphics built into the
+ * processors of 2026 "Arc(tm) B390" beside the card "Arc(tm) B580": there the code name decides, not the name.
  */
 import type { GraphicsDevice, GraphicsKind } from '../core/types';
 
@@ -29,6 +33,14 @@ const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|software rasterizer|sof
 const AMD_BUILT_IN = /\b(kaveri|kabini|mullins|carrizo|stoney|raven2?|picasso|renoir|lucienne|cezanne|barcelo|rembrandt|yellow_carp|raphael|mendocino|raphael_mendocino|vangogh|phoenix2?|hawk_point\d?|strix\d?|strix_halo|krackan\d?)\b/i;
 /** The text comes from a Mesa driver (Linux). */
 const MESA = /\b(mesa|radeonsi|radv|llvm|drm)\b/i;
+/**
+ * Mesa's code names for Intel devices (include/pci_ids in its source), as they stand in brackets after the name. Cards of their own:
+ * DG2 is the Arc A series, BMG the B series. DG1 and SG1 are the Iris Xe MAX and its kin, ATS-M the cards for data centres.
+ */
+const INTEL_CARD = /\b(DG2|BMG)\b/;
+const INTEL_ODD_CARD = /\b(DG1|SG1|ATS-M)\b/;
+/** Processors with graphics built in, Ironlake of 2010 to Nova Lake. "ADL-S GT1", "RPL-P" and "AML-KBL" begin with one of these. */
+const INTEL_BUILT_IN = /\b(ILK|SNB|IVB|HSW|BYT|CHV|BSW|BDW|SKL|BXT|APL|KBL|GLK|CFL|WHL|AML|CML|CNL|ICL|EHL|JSL|TGL|RKL|ADL|RPL|MTL|ARL|LNL|PTL|WCL|NVL)\b/;
 
 /** Split at commas that are not inside brackets. */
 function parts(text: string): string[] {
@@ -64,32 +76,59 @@ function tidy(device: string): string {
   return words.filter((w, i) => i === 0 || w.toLowerCase() !== words[i - 1].toLowerCase()).join(' ');
 }
 
-function kindOf(vendor: string, device: string, name: string, rounded: boolean): GraphicsKind {
-  const all = `${vendor} ${device}`;
+/** What is known about the text besides the device's name. */
+interface Reading {
+  vendor: string;
+  /** The device part as the browser gave it, brackets and all. */
+  device: string;
+  /** The driver's version, where the browser tells it: under Vulkan this is where Mesa is named. */
+  version: string;
+  /** Firefox rounded the name. */
+  rounded: boolean;
+  /** Inside "ANGLE (...)": Chrome and Edge everywhere, Firefox on Windows. */
+  wrapped: boolean;
+}
+
+function intelKind(name: string, r: Reading): GraphicsKind {
+  // Mesa's code name settles it, whatever the name says: "Intel(R) Graphics (BMG G21)" and "Iris(R) Xe Graphics (DG1)" are cards,
+  // "Arc(tm) B390 (PTL)" is built into a processor.
+  const codes = [...r.device.matchAll(/\(([^()]*)\)/g)].map((m) => m[1]).join(' ');
+  if (INTEL_CARD.test(codes)) return 'separate';
+  if (INTEL_ODD_CARD.test(codes)) return 'unknown';
+  if (INTEL_BUILT_IN.test(codes)) return 'integrated';
+  if (/\barc\b/i.test(name)) {
+    if (r.rounded) return 'unknown'; // Firefox calls every Arc an A750, the ones built into a processor too
+    if (/\b1\d0[VT]\b/.test(name) || /\bArc (?:Pro )?Graphics$/i.test(name)) return 'integrated'; // 140V, 130T; "Arc Graphics" with no model
+    if (/\bB3[79]0\b/.test(name)) return 'integrated'; // B390 and B370 are in the processors of 2026 (Panther Lake); B570 and B580 are cards
+    if (/\bB3\d0\b/.test(name)) return 'unknown';
+    if (/\b[AB]\d{2,3}[ME]?\b/.test(name)) return 'separate'; // A380, A770M, A310E, B580, Pro A60M
+    return 'unknown';
+  }
+  if (/xe max|data ?center|\bflex\b/i.test(name)) return 'unknown';
+  if (/^Intel Graphics$/i.test(name) && MESA.test(`${r.device} ${r.version}`)) return 'unknown'; // Mesa's name for cards and chips alike, and no code name that is known
+  // Firefox outside Windows: Mesa writes "Arc(tm)", Firefox looks for "Arc(TM)", so an Arc card reads as "Intel(R) HD Graphics" like
+  // every chip whose name has no number
+  if (r.rounded && !r.wrapped && /^Intel HD Graphics$/i.test(name)) return 'unknown';
+  return /graphics|\biris\b|\bu?hd\b|\bxe\b|\bgma\b|945gm/i.test(name) ? 'integrated' : 'unknown';
+}
+
+function kindOf(name: string, r: Reading): GraphicsKind {
+  const all = `${r.vendor} ${r.device}`;
   if (SOFTWARE.test(all)) return 'software';
   if (/tegra/i.test(all)) return 'unknown';
   if (/nvidia|geforce|quadro|\btitan\b|nouveau/i.test(all)) return 'separate';
   if (/apple/i.test(all)) return 'unknown';
-  if (/intel/i.test(all)) {
-    if (/\barc\b/i.test(name)) {
-      if (rounded) return 'unknown'; // Firefox calls every Arc an A750, the ones built into a processor too
-      if (/\b[AB]\d{2,3}M?\b/.test(name)) return 'separate'; // A380, A770M, B580, Pro A60M
-      if (/\b1\d0[VT]\b/.test(name) || /\bArc Graphics$/i.test(name)) return 'integrated'; // 140V, 130T; "Arc Graphics" with no model
-      return 'unknown';
-    }
-    if (/xe max|\bdg1\b|data ?center|\bflex\b/i.test(name)) return 'unknown';
-    return /graphics|\biris\b|\bu?hd\b|\bxe\b|\bgma\b|945gm/i.test(name) ? 'integrated' : 'unknown';
-  }
+  if (/intel/i.test(all)) return intelKind(name, r);
   if (/\bamd\b|\bati\b|radeon|firepro/i.test(all)) {
-    if (rounded) return 'unknown'; // one of three Radeons stands for all of them
+    if (r.rounded) return 'unknown'; // one of three Radeons stands for all of them
     const vega = /\bvega\s*(\d+)\b/i.exec(name);
     if (/\bpro\s+vega\b/i.test(name)) return 'separate';
     if (vega) return Number(vega[1]) <= 11 ? 'integrated' : 'separate'; // Vega 3 to 11 are in processors, Vega 56 and 64 are cards
     if (/\bradeon\s+(?:pro|rx|vii)\b|firepro/i.test(name)) return 'separate';
-    if (/\b\d{3}M\b|\b80[456]0S\b/.test(name)) return 'integrated'; // 680M, 780M, 890M, 8060S
+    if (/\b[6-9]\d0M\b|\b80[456]0S\b/.test(name)) return 'integrated'; // 610M to 890M, 8060S
     if (/\bradeon\s+r[2-7]\s+graphics\b/i.test(name)) return 'integrated';
-    if (AMD_BUILT_IN.test(device)) return 'integrated';
-    if (/^(?:AMD\s+)?Radeon\s+Graphics$/i.test(name)) return MESA.test(device) ? 'unknown' : 'integrated';
+    if (AMD_BUILT_IN.test(r.device)) return 'integrated';
+    if (/^(?:AMD\s+)?Radeon\s+Graphics$/i.test(name)) return MESA.test(r.device) ? 'unknown' : 'integrated';
     return 'unknown';
   }
   return 'unknown';
@@ -126,14 +165,12 @@ export function describeDevice(text: string | null | undefined): GraphicsDevice 
   } else if (/ANGLE Metal Renderer/i.test(device)) api = 'Metal';
   else if (/^OpenGL/i.test(version) || /OpenGL Engine$/i.test(device)) api = 'OpenGL';
 
-  const kind = kindOf(vendor, device, tidy(device), rounded);
   let name = tidy(device);
-  if (kind === 'software') {
-    // names nobody knows: say what they are
-    const known = /swiftshader/i.test(name) ? 'SwiftShader' : /llvmpipe|lavapipe|softpipe/i.exec(name)?.[0].toLowerCase();
-    name = `${known ?? name} (software)`;
-  }
+  const kind = kindOf(name, { vendor, device, version, rounded, wrapped: angle !== null });
+  // software drawing has names nobody knows: the short one, and what it is
+  if (kind === 'software') name = (/swiftshader/i.test(name) ? 'SwiftShader' : /llvmpipe|lavapipe|softpipe/i.exec(name)?.[0].toLowerCase()) ?? name;
   if (rounded && name) name += ' or similar';
+  if (kind === 'software') name += ' (software)';
   return { name, api, kind };
 }
 

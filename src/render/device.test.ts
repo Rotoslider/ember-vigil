@@ -21,6 +21,15 @@ const CHROME_WINDOWS: Row[] = [
   ['ANGLE (Intel, Intel(R) Iris(R) Plus Graphics 655 (0x00003EA5) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Iris Plus Graphics 655', 'Direct3D 11', 'integrated'],
   ['ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Graphics', 'Direct3D 11', 'integrated'],
   ['ANGLE (Intel, Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc 140V GPU', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) 130T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc 130T GPU', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) Pro Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Pro Graphics', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Graphics', 'Direct3D 11', 'integrated'],
+  // Panther Lake, the laptop processors of 2026: their built-in graphics are called Arc B390 and B370, beside the cards B570 and B580.
+  // The names are Intel's product names in the form its drivers use; none was read from such a computer.
+  ['ANGLE (Intel, Intel(R) Arc(TM) B390 GPU (0x0000B080) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B390 GPU', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) B370 GPU (0x0000B082) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B370 GPU', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) Pro B390 GPU (0x0000B081) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Pro B390 GPU', 'Direct3D 11', 'integrated'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) B390 Graphics (0x0000B080) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B390 Graphics', 'Direct3D 11', 'integrated'],
   ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon Graphics', 'Direct3D 11', 'integrated'],
   ['ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon Vega 8 Graphics', 'Direct3D 11', 'integrated'],
   ['ANGLE (AMD, AMD Radeon(TM) RX Vega 11 Graphics (0x000015DD) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon RX Vega 11 Graphics', 'Direct3D 11', 'integrated'],
@@ -40,6 +49,9 @@ const CHROME_WINDOWS: Row[] = [
   ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc A770 Graphics', 'Direct3D 11', 'separate'],
   ['ANGLE (Intel, Intel(R) Arc(TM) B580 Graphics (0x0000E20B) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B580 Graphics', 'Direct3D 11', 'separate'],
   ['ANGLE (Intel, Intel(R) Arc(TM) Pro A60M Graphics (0x000056B2) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Pro A60M Graphics', 'Direct3D 11', 'separate'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) B570 Graphics (0x0000E20C) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B570 Graphics', 'Direct3D 11', 'separate'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) Pro B50 Graphics (0x0000E212) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Pro B50 Graphics', 'Direct3D 11', 'separate'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) A380 Graphics (0x000056A5) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc A380 Graphics', 'Direct3D 11', 'separate'],
   // no graphics card at work
   ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'SwiftShader (software)', 'Vulkan', 'software'],
   ['ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Microsoft Basic Render Driver (software)', 'Direct3D 11', 'software'],
@@ -49,6 +61,10 @@ const CHROME_WINDOWS: Row[] = [
   ['ANGLE (AMD, AMD Radeon HD 7700 Series (0x0000683D) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon HD 7700 Series', 'Direct3D 11', 'unknown'],
   ['ANGLE (Intel, Intel(R) Iris(R) Xe MAX Graphics (0x00004905) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Iris Xe MAX Graphics', 'Direct3D 11', 'unknown'],
   ['ANGLE (Intel, Intel(R) Arc(TM) Something New (0x00001234) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc Something New', 'Direct3D 11', 'unknown'],
+  // a made-up number between the built-in B370 and B390 and the cards: nothing says which it would be
+  ['ANGLE (Intel, Intel(R) Arc(TM) B350 Graphics (0x00001234) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc B350 Graphics', 'Direct3D 11', 'unknown'],
+  // a made-up Radeon with an M and no RX: the built-in ones are 610M to 890M
+  ['ANGLE (AMD, AMD Radeon 550M (0x00001234) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon 550M', 'Direct3D 11', 'unknown'],
   ['ANGLE (Parallels, Parallels Display Adapter (WDDM) (0x00004005) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Parallels Display Adapter', 'Direct3D 11', 'unknown'],
   // older versions of Chrome: the driver's version at the end, or no vendor at all
   ['ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 6GB Direct3D11 vs_5_0 ps_5_0, D3D11-27.21.14.5671)', 'NVIDIA GeForce GTX 1060 6GB', 'Direct3D 11', 'separate'],
@@ -67,6 +83,27 @@ const CHROME_LINUX: Row[] = [
   ['ANGLE (Intel Open Source Technology Center, Mesa DRI Intel(R) HD Graphics 620 (KBL GT2), OpenGL 4.6 (Core Profile) Mesa 20.0.8)', 'Intel HD Graphics 620', 'OpenGL', 'integrated'],
   ['ANGLE (Intel, Mesa Intel(R) Arc(tm) Graphics (MTL), OpenGL 4.6 (Core Profile) Mesa 24.0.5)', 'Intel Arc Graphics', 'OpenGL', 'integrated'],
   ['ANGLE (Intel, Mesa Intel(R) Arc(tm) A750 Graphics (DG2), OpenGL 4.6 (Core Profile) Mesa 23.2.1)', 'Intel Arc A750 Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) UHD Graphics 770 (ADL-S GT1), OpenGL 4.6 (Core Profile) Mesa 24.0.9)', 'Intel UHD Graphics 770', 'OpenGL', 'integrated'],
+  ['ANGLE (Intel, Mesa Intel(R) Iris(R) Plus Graphics 640 (Kaby Lake GT3e) (KBL GT3), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'Intel Iris Plus Graphics 640', 'OpenGL', 'integrated'],
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (LNL), OpenGL 4.6 (Core Profile) Mesa 25.0.7)', 'Intel Graphics', 'OpenGL', 'integrated'],
+  // Mesa has no product name for many Arc cards and calls them "Intel(R) Graphics" like the chips above: its code name tells them apart
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (BMG G21), OpenGL 4.6 (Core Profile) Mesa 24.2.8)', 'Intel Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (BMG G31), OpenGL 4.6 (Core Profile) Mesa 25.2.0)', 'Intel Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (DG2), OpenGL 4.6 (Core Profile) Mesa 22.0.5)', 'Intel Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) Arc(tm) B580 Graphics (BMG G21), OpenGL 4.6 (Core Profile) Mesa 25.0.7)', 'Intel Arc B580 Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) Arc(tm) Pro A40/A50 Graphics (DG2), OpenGL 4.6 (Core Profile) Mesa 25.0.7)', 'Intel Arc Pro A40/A50 Graphics', 'OpenGL', 'separate'],
+  ['ANGLE (Intel, Mesa Intel(R) Arc(tm) A310E Graphics (DG2), OpenGL 4.6 (Core Profile) Mesa 25.0.7)', 'Intel Arc A310E Graphics', 'OpenGL', 'separate'],
+  // the small cards of 2021 and the ones for data centres: cards, but no faster than built-in graphics
+  ['ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (DG1), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'Intel Iris Xe Graphics', 'OpenGL', 'unknown'],
+  ['ANGLE (Intel, Mesa Intel(R) Iris(R) Xe MAX Graphics (DG1), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'Intel Iris Xe MAX Graphics', 'OpenGL', 'unknown'],
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (DG1), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'Intel Graphics', 'OpenGL', 'unknown'],
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (SG1), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'Intel Graphics', 'OpenGL', 'unknown'],
+  ['ANGLE (Intel, Mesa Intel(R) Data Center GPU Flex 170 (ATS-M), OpenGL 4.6 (Core Profile) Mesa 25.0.7)', 'Intel Data Center GPU Flex 170', 'OpenGL', 'unknown'],
+  // the other way round: "Arc B390" with a number like a card's, built into the processors of 2026
+  ['ANGLE (Intel, Mesa Intel(R) Arc(tm) B390 (PTL), OpenGL 4.6 (Core Profile) Mesa 26.0.1)', 'Intel Arc B390', 'OpenGL', 'integrated'],
+  ['ANGLE (Intel, Mesa Intel(R) Arc(tm) Pro B370 (PTL), OpenGL 4.6 (Core Profile) Mesa 26.0.1)', 'Intel Arc Pro B370', 'OpenGL', 'integrated'],
+  // a code name this game has not heard of: Mesa's "Intel(R) Graphics" alone settles nothing
+  ['ANGLE (Intel, Mesa Intel(R) Graphics (XYZ), OpenGL 4.6 (Core Profile) Mesa 27.0.0)', 'Intel Graphics', 'OpenGL', 'unknown'],
   ['ANGLE (AMD, AMD Radeon RX 6600 XT (radeonsi, navi23, LLVM 15.0.7, DRM 3.54, 6.5.0-17-generic), OpenGL 4.6 (Core Profile) Mesa 23.2.1)', 'AMD Radeon RX 6600 XT', 'OpenGL', 'separate'],
   ['ANGLE (AMD, AMD Radeon Graphics (radeonsi, renoir, LLVM 15.0.7, DRM 3.49, 6.2.0-39-generic), OpenGL 4.6 (Core Profile) Mesa 23.0.4)', 'AMD Radeon Graphics', 'OpenGL', 'integrated'],
   ['ANGLE (AMD, AMD Radeon Graphics (radeonsi, raphael_mendocino, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic), OpenGL 4.6 (Core Profile) Mesa 24.0.9)', 'AMD Radeon Graphics', 'OpenGL', 'integrated'],
@@ -79,6 +116,9 @@ const CHROME_LINUX: Row[] = [
   // with Chrome drawing through Vulkan: the vendor twice, the device number inside
   ['ANGLE (NVIDIA, Vulkan 1.3.277 (NVIDIA NVIDIA GeForce RTX 3070 (0x00002484)), NVIDIA-550.54.14.0)', 'NVIDIA GeForce RTX 3070', 'Vulkan', 'separate'],
   ['ANGLE (Intel, Vulkan 1.3.274 (Intel(R) UHD Graphics 630 (CFL GT2) (0x00003E9B)), Intel open-source Mesa driver-24.0.5)', 'Intel UHD Graphics 630', 'Vulkan', 'integrated'],
+  ['ANGLE (Intel, Vulkan 1.3.289 (Intel(R) Graphics (BMG G21) (0x0000E20B)), Intel open-source Mesa driver-24.2.8)', 'Intel Graphics', 'Vulkan', 'separate'],
+  ['ANGLE (Intel, Vulkan 1.3.289 (Intel(R) Graphics (RPL-P) (0x0000A7A0)), Intel open-source Mesa driver-24.2.8)', 'Intel Graphics', 'Vulkan', 'integrated'],
+  ['ANGLE (Intel, Vulkan 1.4.305 (Intel(R) Graphics (XYZ) (0x00001234)), Intel open-source Mesa driver-27.0.0)', 'Intel Graphics', 'Vulkan', 'unknown'],
   ['ANGLE (AMD, Vulkan 1.3.274 (AMD Radeon RX 6600 XT (RADV NAVI23) (0x000073FF)), RADV-24.0.5)', 'AMD Radeon RX 6600 XT', 'Vulkan', 'separate'],
   ['ANGLE (AMD, Vulkan 1.3.274 (AMD Radeon Graphics (RADV RENOIR) (0x00001636)), RADV-24.0.5)', 'AMD Radeon Graphics', 'Vulkan', 'integrated'],
   ['ANGLE (Mesa, Vulkan 1.3.274 (llvmpipe (LLVM 17.0.6, 256 bits) (0x00000000)), llvmpipe-24.0.5)', 'llvmpipe (software)', 'Vulkan', 'software'],
@@ -99,8 +139,9 @@ const MAC: Row[] = [
 
 /**
  * Firefox rounds the device to one of a few (dom/canvas/SanitizeRenderer.cpp in its source): the left column is what the page gets for
- * the device named in the comment. A GeForce stays a GeForce and Intel's built-in graphics stay that, so those kinds hold. One Radeon
- * stands for cards and for built-in graphics alike, and "Arc A750" for every Arc: unknown.
+ * the device named in the comment. A GeForce stays a GeForce. One Radeon stands for cards and for built-in graphics alike, and
+ * "Arc A750" for every Arc on Windows: unknown. Intel's built-in graphics stay Intel's on Windows. Outside Windows they do not: Mesa
+ * writes "Arc(tm)", Firefox looks for "Arc(TM)", misses, and gives every Arc card the name it gives a chip without a number.
  */
 const FIREFOX: Row[] = [
   // Windows
@@ -111,18 +152,31 @@ const FIREFOX: Row[] = [
   ['ANGLE (Intel, Intel(R) Arc(TM) A750 Graphics Direct3D11 vs_5_0 ps_5_0), or similar', 'Intel Arc A750 Graphics or similar', 'Direct3D 11', 'unknown'], // an A770, or the Arc Graphics in a processor
   ['ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0), or similar', 'Radeon R9 200 Series or similar', 'Direct3D 11', 'unknown'], // an RX 6600 XT, or a 780M in a processor
   ['ANGLE (AMD, Radeon HD 3200 Graphics Direct3D11 vs_5_0 ps_5_0), or similar', 'Radeon HD 3200 Graphics or similar', 'Direct3D 11', 'unknown'], // "AMD Radeon(TM) Graphics"
-  ['ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0), or similar', 'Microsoft Basic Render Driver (software) or similar', 'Direct3D 11', 'software'],
+  ['ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0), or similar', 'Microsoft Basic Render Driver or similar (software)', 'Direct3D 11', 'software'],
   // Linux and macOS: no wrapper, and the interface is not told
   ['NVIDIA GeForce GTX 980, or similar', 'NVIDIA GeForce GTX 980 or similar', '', 'separate'],
   ['GeForce GTX 980, or similar', 'GeForce GTX 980 or similar', '', 'separate'],
-  ['Intel(R) HD Graphics 400, or similar', 'Intel HD Graphics 400 or similar', '', 'integrated'],
+  ['Intel(R) HD Graphics 400, or similar', 'Intel HD Graphics 400 or similar', '', 'integrated'], // "Mesa Intel(R) UHD Graphics 620 (KBL GT2)": a number after "Graphics", which no card has
+  // "Mesa Intel(R) Xe Graphics (TGL GT2)", a chip, and "Mesa Intel(R) Arc(tm) A770 Graphics (DG2)" and "Mesa Intel(R) Graphics (BMG G21)", cards
+  ['Intel(R) HD Graphics, or similar', 'Intel HD Graphics or similar', '', 'unknown'],
+  ['Intel 945GM, or similar', 'Intel 945GM or similar', '', 'integrated'], // a name without "Graphics": old chips, and "Mesa Intel(R) Arc(tm) B390 (PTL)"
   ['Radeon R9 200 Series, or similar', 'Radeon R9 200 Series or similar', '', 'unknown'],
-  ['llvmpipe, or similar', 'llvmpipe (software) or similar', '', 'software'],
+  ['llvmpipe, or similar', 'llvmpipe or similar (software)', '', 'software'],
   ['Apple M1, or similar', 'Apple M1 or similar', '', 'unknown'],
   // nothing to go by
   ['Generic Renderer', '', '', 'unknown'],
   ['Mozilla', '', '', 'unknown'], // with "resist fingerprinting"
 ];
+
+/**
+ * Every code name in Mesa's tables of Intel devices (include/pci_ids/iris_pci_ids.h and crocus_pci_ids.h, read on 26 December 2026)
+ * for a device that can run this game. Mesa gives the name "Intel(R) Graphics" to devices of both kinds.
+ */
+const MESA_INTEL_BUILT_IN = ['ADL GT2', 'ADL-N', 'ADL-S GT0.5', 'ADL-S GT1', 'AML-CFL', 'AML-KBL', 'APL 2', 'APL 3', 'ARL', 'BDW GT1', 'BDW GT2', 'BDW GT3', 'BSW', 'BXT 2', 'BXT 3', 'BYT',
+  'CFL GT1', 'CFL GT2', 'CFL GT3', 'CHV', 'CML GT1', 'CML GT2', 'EHL', 'GLK 2', 'GLK 3', 'HSW GT1', 'HSW GT2', 'HSW GT3', 'ICL GT0.5', 'ICL GT1', 'ICL GT1.5', 'ICL GT2', 'ILK', 'IVB GT1', 'IVB GT2',
+  'JSL', 'KBL GT1', 'KBL GT1.5', 'KBL GT2', 'KBL GT2F', 'KBL GT3', 'KBL GT4', 'LNL', 'MTL', 'NVL-H', 'NVL-HX', 'NVL-P', 'NVL-S', 'NVL-U', 'PTL', 'RKL GT0.5', 'RKL GT1', 'RPL-P', 'RPL-S', 'RPL-U',
+  'SKL GT1', 'SKL GT2', 'SKL GT2F', 'SKL GT3', 'SKL GT4', 'SNB GT1', 'SNB GT2', 'TGL GT1', 'TGL GT2', 'WCL', 'WHL GT1', 'WHL GT2', 'WHL GT3'];
+const MESA_INTEL_CARDS = ['ATS-M', 'BMG', 'BMG G21', 'BMG G31', 'DG1', 'DG2', 'SG1'];
 
 describe('the graphics device, named', () => {
   for (const [title, rows] of [['Chrome and Edge on Windows', CHROME_WINDOWS], ['Chrome on Linux', CHROME_LINUX], ['Chrome and Safari on macOS', MAC], ['Firefox', FIREFOX]] as const) {
@@ -130,6 +184,22 @@ describe('the graphics device, named', () => {
       for (const [text, name, api, kind] of rows) expect({ text, ...describeDevice(text) }).toEqual({ text, name, api, kind });
     });
   }
+
+  it('tells Intel\'s cards from Intel\'s built-in graphics under Mesa by the code name, in OpenGL and in Vulkan', () => {
+    const forms = (code: string, name = 'Intel(R) Graphics'): string[] => [
+      `ANGLE (Intel, Mesa ${name} (${code}), OpenGL 4.6 (Core Profile) Mesa 25.0.7)`,
+      `ANGLE (Intel, Vulkan 1.4.305 (${name} (${code}) (0x00001234)), Intel open-source Mesa driver-25.0.7)`,
+    ];
+    for (const code of MESA_INTEL_BUILT_IN) for (const text of forms(code)) expect({ text, kind: describeDevice(text).kind }).toEqual({ text, kind: 'integrated' });
+    // a card is never called built-in, whatever name stands before the code name: that would warn of a wrong chip that is the right one
+    for (const code of MESA_INTEL_CARDS) for (const name of ['Intel(R) Graphics', 'Intel(R) Iris(R) Xe Graphics', 'Intel(R) UHD Graphics', 'Intel(R) Arc(tm) Graphics']) for (const text of forms(code, name)) {
+      expect({ text, kind: describeDevice(text).kind }).toEqual({ text, kind: /^(DG2|BMG)/.test(code) ? 'separate' : 'unknown' });
+    }
+    // and built-in graphics are never called a card, whatever number the name carries
+    for (const name of ['Intel(R) Arc(tm) B390', 'Intel(R) Arc(tm) Pro B370', 'Intel(R) Arc(tm) Graphics', 'Intel(R) Arc(tm) B580 Graphics']) for (const text of forms('PTL', name)) {
+      expect({ text, kind: describeDevice(text).kind }).toEqual({ text, kind: 'integrated' });
+    }
+  });
 
   it('gives no name and no kind where the browser hides the device', () => {
     for (const text of ['WebKit WebGL', '', '   ', null, undefined]) expect(describeDevice(text)).toEqual({ name: '', api: '', kind: 'unknown' });

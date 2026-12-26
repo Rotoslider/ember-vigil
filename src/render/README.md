@@ -37,7 +37,9 @@ sharpen, grain, dither.
 ## The graphics device (`device.ts`)
 `engine.device` is `{ name, api, kind }` (`GraphicsDevice` in src/core/types.ts): what `WEBGL_debug_renderer_info` (or `gl.RENDERER`, in Firefox) says, as a
 short name ("Intel UHD Graphics 770"), the drawing interface where the text tells it, and `software | integrated | separate | unknown`.
-`describeDevice(text)` is text handling only; every form it reads is a row in `device.test.ts`. **When the name does not settle the kind, it is
+`describeDevice(text)` is text handling only; every form it reads is a row in `device.test.ts`. Intel under Mesa (Linux) is told by Mesa's code name in
+brackets, not by the name: Mesa calls cards and chips alike "Intel(R) Graphics" (`(BMG G21)` is a card, `(RPL-P)` a processor), and the built-in graphics of
+2026 "Arc B390" (`(PTL)`). **When the name does not settle the kind, it is
 `unknown`**: the kind decides whether the player is told that the browser draws with the wrong chip, and a wrong warning is worse than none.
 The name is for the screen and the performance report. It is not in `UiState` and must not go to the game server or a language model.
 
