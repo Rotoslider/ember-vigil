@@ -6,9 +6,10 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, loadConfig, type ServerConfig } from './config';
 import { classify, readError } from './errors';
+import { modes } from './files';
 import { hostReach, ipReach, scrub, tidyAddress, Upstream } from './net';
 import { isAtTheMachine } from './services';
-import { ai, api, asked, cfg, chat, custom, dir, file, game, json, KEY, logs, one, parse, PCM, post, raw, restart, save, say, send, two, useConfig, useGame, WAV, wav } from './testkit';
+import { ai, api, asked, asWritten, cfg, chat, custom, dir, file, game, json, KEY, logs, modeHere, one, parse, PCM, post, raw, restart, save, say, send, two, useConfig, useGame, WAV, wav } from './testkit';
 import { ttsInput } from './text';
 import { audioSeconds, repairWav, toWav } from './wav';
 
@@ -42,21 +43,30 @@ describe('a fresh clone', () => {
 // ================================================================================================ keys
 
 describe('keys', () => {
-  it('are kept in one file that only its owner can read, out of reach of the store', async () => {
+  it('are kept in one file, out of reach of the store and of the pages; where files have modes, only its owner can read it', async () => {
     const left = async (): Promise<string[]> => (await readdir(cfg.dataDir)).filter((n) => n.startsWith('services'));
+    const tightened = vi.spyOn(modes, 'chmod');
     await save({ llm: custom(one, KEY) });
-    expect((await stat(file())).mode & 0o777).toBe(0o600);
+    expect((await stat(file())).mode & 0o777).toBe(modeHere(0o600));
     expect(await left()).toEqual(['services.json']); // no temporary file is left behind
-    for (const key of ['services', '../services', '../services.json', 'services.json']) expect((await api(`/store/${encodeURIComponent(key)}`)).status).toBe(404);
+    for (const key of ['services', '../services', '../services.json', 'services.json', '..\\services', '..\\services.json', '..\\..\\data\\services.json', 'store/../../services.json']) expect((await api(`/store/${encodeURIComponent(key)}`)).status, key).toBe(404);
     expect((await (await api('/store')).json()) as unknown).toEqual({ keys: [] });
     expect((await fetch(`${game.url}/../data/services.json`)).status).not.toBe(200);
+    // The same as it is written, with the separators of both systems: fetch would have tidied them away.
+    for (const url of ['/../data/services.json', '/%2e%2e/data/services.json', '/..%2fdata%2fservices.json', '/..\\data\\services.json', '/..%5cdata%5cservices.json', '/..%5Cdata/services.json']) expect(await asWritten(url), url).toBe(400);
     // Loosened by hand or by a backup program: tightened again when it is read. A leftover of a crash goes.
     await chmod(file(), 0o644);
+    expect((await stat(file())).mode & 0o777).toBe(modeHere(0o644));
     await writeFile(`${file()}.x.tmp`, KEY);
     await restart();
-    expect((await stat(file())).mode & 0o777).toBe(0o600);
+    expect((await stat(file())).mode & 0o777).toBe(modeHere(0o600));
+    expect(tightened.mock.calls).toEqual(process.platform === 'win32' ? [] : [[file(), 0o600]]); // Windows has no modes: nothing is tried there
     expect(await left()).toEqual(['services.json']);
     expect((await ai.services.read())).toMatchObject({ ok: true, config: { llm: { keySet: true } } });
+    // And it can be written again: a file that Windows holds as read-only could not be replaced.
+    expect((await save({ llm: { model: 'other' } })).llm).toMatchObject({ model: 'other', keySet: true });
+    expect((await stat(file())).mode & 0o777).toBe(modeHere(0o600));
+    expect(await left()).toEqual(['services.json']);
   });
 
   it('never come back: not from any endpoint, not in a log, also when the provider repeats them', async () => {
