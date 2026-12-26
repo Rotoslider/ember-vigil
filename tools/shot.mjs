@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Screenshot a page of the game with real GPU rendering (headless Chrome on the local GPU).
+ * Screenshot a page of the game with real GPU rendering (headless Chrome on the local GPU; Edge where there is no Chrome).
  *
  *   node tools/shot.mjs <path-or-url> <out.png> [options]
  *
@@ -16,11 +16,11 @@
  * Uses a running Vite dev server on the port if there is one, otherwise starts a temporary one.
  * Prints page errors / console errors so you can catch runtime failures. Exit code 1 on page crash.
  */
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchBrowser } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -69,8 +69,7 @@ if (!/^https?:/.test(target)) {
 }
 const url = /^https?:/.test(target) ? target : base + (target.startsWith('/') ? target : '/' + target);
 
-const browser = await chromium.launch({
-  channel: 'chrome',
+const browser = await launchBrowser({
   headless: true,
   args: [
     '--ignore-gpu-blocklist', '--enable-gpu',

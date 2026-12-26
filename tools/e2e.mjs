@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Plays the game from the first click to the credits, with a real mouse and keyboard, in Chrome on the real GPU.
+ * Plays the game from the first click to the credits, with a real mouse and keyboard, in Chrome on the real GPU (Edge where there is no
+ * Chrome).
  *
  *   npm run e2e                         every journey
  *   npm run e2e -- --only first-run     one journey (or several, comma-separated); --list names them
+ *                                       (in PowerShell: npm.cmd run e2e -- --only first-run; see "For developers" in README.md)
  *
  *   --out <dir>      where screenshots, stores and report.json go (default: <system temp>/ember-vigil-e2e)
  *   --no-build       use the build of the last run again
@@ -53,9 +55,12 @@ if (!flag('no-build') || !existsSync(path.join(dist, 'index.html'))) {
 }
 
 const report = [];
+let told = false;
 for (const name of names) {
   // One browser per journey: a crash in one cannot take the next one down.
   const browser = await launchChrome(flag('headed'));
+  if (browser.channel !== 'chrome' && !told) console.log('Chrome is not installed here: the journeys run in Edge.');
+  told = true;
   const j = new Journey(name, { browser, dist, out, verbose: flag('verbose'), clone: flag('clone'), missions: value('missions')?.split(',') });
   const t0 = Date.now();
   console.log(`\n${name}: ${JOURNEYS[name].about}`);

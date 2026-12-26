@@ -2,11 +2,11 @@
  * What the end-to-end journeys stand on: a private build and game server, Chrome on the real GPU, and a `Journey`
  * object that runs named steps, takes a screenshot after each, and collects everything the browser complains about.
  */
-import { chromium } from 'playwright';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchBrowser } from '../browser.mjs';
 import { FAKE_KEY, startProviders } from './providers.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -15,13 +15,36 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
 /** A DHCP renewal on the host aborts every in-flight request, even to localhost: not the game's fault (see shot.mjs). */
 const isNetworkChange = (text) => text.includes('ERR_NETWORK_CHANGED') || text.includes('ERR_NETWORK_IO_SUSPENDED');
 
+/**
+ * Puts what is in `pub` into the build without copying it: the models are 130 MB and do not change. Elsewhere than on Windows each entry is a
+ * symbolic link. On Windows that needs administrator rights or Developer Mode, so there the folders are made anew and every file is a
+ * hard link, which needs no rights; a file that cannot be linked (another drive, a drive without links) is copied. The build then holds
+ * nothing that points at a folder of the project, so whatever empties it, in whatever way, cannot reach the originals.
+ * `platform` and `link` are for the tests.
+ */
+export function placePublic(pub, outDir, platform = process.platform, link = linkSync) {
+  const mirror = (from, to) => {
+    if (statSync(from).isDirectory()) {
+      mkdirSync(to, { recursive: true });
+      for (const name of readdirSync(from)) mirror(path.join(from, name), path.join(to, name));
+    } else if (!existsSync(to)) {
+      try { link(from, to); } catch { copyFileSync(from, to); }
+    }
+  };
+  for (const name of readdirSync(pub)) {
+    const to = path.join(outDir, name);
+    if (platform === 'win32') mirror(path.join(pub, name), to);
+    else if (!existsSync(to)) symlinkSync(path.join(pub, name), to);
+  }
+}
+
 /** The production build, somewhere private, so that edits made during a run cannot change the game under test. */
 export async function buildGame(outDir) {
   const { build } = await import('vite');
+  // Links of an earlier run go first, as links: the build empties the folder, and must not be led through one of them.
+  if (existsSync(outDir)) for (const name of readdirSync(outDir)) if (lstatSync(path.join(outDir, name)).isSymbolicLink()) unlinkSync(path.join(outDir, name));
   await build({ root: ROOT, logLevel: 'error', build: { outDir, emptyOutDir: true, copyPublicDir: false, reportCompressedSize: false } });
-  // The models are 130 MB and do not change: link instead of copy.
-  const pub = path.join(ROOT, 'public');
-  for (const name of readdirSync(pub)) if (!existsSync(path.join(outDir, name))) symlinkSync(path.join(pub, name), path.join(outDir, name));
+  placePublic(path.join(ROOT, 'public'), outDir);
 }
 
 /**
@@ -79,9 +102,9 @@ export async function modelFault({ env = process.env, configDir = path.join(ROOT
   return said.length ? `"llm" in ${file} (${said.join(', ')}) gives no address: check the spelling of "provider" and "baseUrl", or say "provider": "off"` : null;
 }
 
+/** Chrome, or Edge where there is no Chrome (tools/browser.mjs). */
 export function launchChrome(headed = false) {
-  return chromium.launch({
-    channel: 'chrome',
+  return launchBrowser({
     headless: !headed,
     args: [
       '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required',
@@ -165,7 +188,7 @@ export class Journey {
     this.name = name;
     this.env = env; // { browser, dist, out, verbose, clone, missions }
     this.dir = path.join(env.out, name);
-    rmSync(this.dir, { recursive: true, force: true });
+    rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // on Windows a scanner may hold a file of the last run for a moment
     mkdirSync(this.dir, { recursive: true });
     this.steps = [];
     this.problems = [];
