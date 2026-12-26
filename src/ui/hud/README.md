@@ -7,7 +7,7 @@
 | File | What |
 |---|---|
 | `Hud.tsx` | layout, the single key listener |
-| `TopBar.tsx` | flux (ticker, floating gains/costs, interest), core pips, score/time; speed controls, rewind, FPS |
+| `TopBar.tsx` | flux (ticker, floating gains/costs, interest), core pips, score/time; speed controls, rewind, FPS with the graphics device under it (`bridge.graphics`; the name takes the width of the controls and is cut short beyond it) |
 | `Wave.tsx` | wave tracker + timeline, next-wave panel (countdown, composition, intel, call early), boss bar |
 | `BuildBar.tsx` | tower cards, abilities, placing/aiming ribbon |
 | `Selection.tsx`, `place.ts` | tower panel beside its tower; placement is a pure function |
@@ -22,7 +22,7 @@
 ## Keys
 `1–9 0 -` towers and ability letters come from the hotkeys in HudState. `Esc` cancel → deselect → pause menu ·
 `Space` pause · `+` `=` `]` faster · `[` `Shift+-` `Numpad -` slower · `U` upgrade · `X` or `Del` sell (twice for Mk III) · `T` targeting ·
-`N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS (`Settings.showFps`).
+`N` call wave · `R` rewind (twice) · `H` Hearth · `Enter` message VESTA · hold `V` talk · `F3` FPS and graphics device (`Settings.showFps`).
 `Enter` and `Space` press a HUD button instead when the player tabbed to it.
 
 - The speed selector offers 1, 2 and 4×. A mission started with `speed=8` also shows 8× until another speed is chosen (`speedChoices`).

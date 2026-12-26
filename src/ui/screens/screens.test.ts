@@ -7,8 +7,42 @@ import { buildCampaign, buildProfile } from '../dev/mockData';
 import { bestMedal, chooseDifficulty, codexSet, currentDifficulty, medalCounts, missionBiome, missionStatus, nextMissionOf, openingOf } from './parts/meta';
 import { place } from './parts/techLayout';
 
+import { deviceAdvice, deviceLine, isWindows } from './parts/graphics';
 import { pace } from './parts/narration';
 import type { PaceInput } from './parts/narration';
+
+describe('the graphics device in Settings', () => {
+  it('is shown by name, with the drawing interface where it is known', () => {
+    expect(deviceLine({ name: 'Intel UHD Graphics 770', api: 'Direct3D 11', kind: 'integrated' })).toBe('Intel UHD Graphics 770 · Direct3D 11');
+    expect(deviceLine({ name: 'NVIDIA GeForce GTX 980 or similar', api: '', kind: 'separate' })).toBe('NVIDIA GeForce GTX 980 or similar');
+    expect(deviceLine({ name: '', api: '', kind: 'unknown' })).toBe('Not named by the browser');
+    expect(deviceLine(null)).toBe('Not known yet');
+  });
+  it('says what a slow kind means and what to do, in two or three sentences, and nothing for the others', () => {
+    const sentences = (t: string | null): number => (t ?? '').split(/(?<=[.])\s+/).filter(Boolean).length;
+    expect(deviceAdvice('separate', true)).toBeNull();
+    expect(deviceAdvice('unknown', true)).toBeNull();
+    const win = deviceAdvice('integrated', true), other = deviceAdvice('integrated', false), soft = deviceAdvice('software', true);
+    expect(win).toMatch(/built into the processor/);
+    expect(win).toMatch(/System, Display, Graphics/);
+    expect(win).toMatch(/High performance/);
+    expect(win).toMatch(/start it again/);
+    expect(other).toMatch(/built into the processor/);
+    expect(other).not.toMatch(/Windows|High performance/);
+    expect(soft).toMatch(/without a graphics card/);
+    expect(soft).toMatch(/"Use graphics acceleration when available"/);
+    expect(deviceAdvice('software', false)).toBe(soft);
+    for (const t of [win, other, soft]) {
+      expect(sentences(t)).toBeGreaterThanOrEqual(2);
+      expect(sentences(t)).toBeLessThanOrEqual(3);
+      expect(t).not.toMatch(/!/);
+    }
+  });
+  it('knows Windows by the user agent', () => {
+    expect(isWindows('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe(true);
+    expect(isWindows('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe(false);
+  });
+});
 
 describe('narration pace', () => {
   const p = (x: Partial<PaceInput>): ReturnType<typeof pace> => pace({ phase: 'read', expect: true, speaking: false, heard: false, missed: false, sinceAsk: 0, sincePhase: 0, sinceVoice: 1e6, chars: 100, last: false, ...x });

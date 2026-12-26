@@ -142,6 +142,7 @@ export function Controls(): VNode {
         <span class="ev-hud__mission">{h.name}</span>
         {bridge.state.settings.value.showFps && <Fps />}
       </div>
+      {bridge.state.settings.value.showFps && <Device />}
       {h.cp && (
         <div class={cx('ev-hud__rewind', (h.lost > 0 || rewindArmed) && 'is-urgent')}>
           <Button size="sm" variant={rewindArmed ? 'primary' : 'secondary'} tone={rewindArmed || h.lost > 0 ? 'amber' : undefined} icon={<Icon name="rewind" />} keycap="R"
@@ -153,6 +154,12 @@ export function Controls(): VNode {
       )}
     </div>
   );
+}
+
+/** The graphics device, under the numbers. It takes the width of the controls and never adds to it: a long name is cut short. */
+function Device(): VNode | null {
+  const name = useBridge().graphics?.device.value?.name;
+  return name ? <span class="ev-hud__device" title={name}>{name}</span> : null;
 }
 
 function Fps(): VNode {

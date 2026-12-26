@@ -21,7 +21,7 @@ setUiScale(1.15);                                  // optional user scale, 0.75â
 ## Dev page
 `/dev/ui.html?screen=<Screen>&state=<variant>`, `/dev/ui.html?screen=gallery&tab=controls|data|icons|portraits|overlays`
 - `&bg=fake|world|none` (`world` = the real 3D scene, slower; also `&biome=â€¦`), `&freeze=1`, `&fx=0`, `&scale=1.2`, `&log=1`
-- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; expansions `failed writing`; any screen `fresh` (new profile), `offline` (AI down) or `unset` (no service chosen); services `unset online locked refused elsewhere old`
+- Variants: mission `build prewave boss danger paused early`; debrief `defeat`; loading `mission`; expansions `failed writing`; any screen `fresh` (new profile), `offline` (AI down) or `unset` (no service chosen); services `unset online locked refused elsewhere old`; settings and mission `integrated software` (the graphics device)
 - `window.__dev.mock` exposes `bridge`, `say(speaker, text, kind?)`, `alert(text, level?)`, `calls`
 - Screenshots: use `--wait 2000`; glass only frosts about 0.9 s after a screen appears.
 

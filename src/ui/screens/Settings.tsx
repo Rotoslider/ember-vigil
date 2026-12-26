@@ -1,16 +1,20 @@
-/** Settings: every field of the Settings contract, live AI status with the way to the AI services screen, and profile reset. Changes apply at once. */
+/**
+ * Settings: every field of the Settings contract, the graphics device with the performance report, live AI status with the way to the
+ * AI services screen, and profile reset. Changes apply at once.
+ */
 import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ServiceId } from '../../core/ai';
 import type { Settings as SettingsData } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
-import { Button, Field, Modal, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, Toggle } from '../components';
+import { Button, Field, Modal, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, Toggle, toast } from '../components';
 import { Icon } from '../icons';
 import type { IconName } from '../icons';
 import { backTarget, cx, fmtPct, useBridge } from '../lib';
 import { cameFrom, isAdrift } from '../lib/nav';
 import type { SpeakerId } from '../theme';
 import { useSpatialNav } from './parts';
+import { copyText, deviceAdvice, deviceLine, isWindows } from './parts/graphics';
 import { isUnset, lampOf, voicedBy, whereSummary } from './services/model';
 import './settings.css';
 
@@ -20,9 +24,21 @@ const Q_NOTE = { low: 'Fastest. For older cards.', medium: 'Balanced.', high: 'R
 const VOLUMES: [KeyOf<number>, string][] = [['volumeMaster', 'Master'], ['volumeSfx', 'Effects'], ['volumeMusic', 'Music'], ['volumeVoice', 'Voices']];
 
 export function Settings(): VNode {
-  const { state, commands: cmd } = useBridge();
+  const { state, commands: cmd, graphics } = useBridge();
   const [confirm, setConfirm] = useState(false);
+  /** The performance report, shown when the browser would not copy it. */
+  const [report, setReport] = useState<string | null>(null);
   const s = state.settings.value;
+  const device = graphics?.device.value ?? null;
+  const advice = device ? deviceAdvice(device.kind, isWindows(navigator.userAgent)) : null;
+  const copyReport = (): void => {
+    const text = graphics?.report() ?? '';
+    if (!text) return;
+    void copyText(text).then((done) => {
+      if (done) toast('Performance report copied', { level: 'good' });
+      else setReport(text);
+    });
+  };
   const ai = state.ai.value;
   const set = (p: Partial<SettingsData>): void => cmd.updateSettings(p);
   useSpatialNav();
@@ -63,10 +79,16 @@ export function Settings(): VNode {
   const head = (icon: IconName, text: string): VNode => <h3 class="ev-set__head"><Icon name={icon} />{text}</h3>;
   return (
     <ScreenShell title="Settings" kicker="Vigil OS" veil="heavy" onBack={() => cmd.goto(backTarget())}
-      actions={<><Button onClick={() => set({ ...DEFAULT_SETTINGS })} icon={<Icon name="restart" />}>Restore defaults</Button><Button variant="danger" icon={<Icon name="warning" />} onClick={() => setConfirm(true)}>Reset profile</Button></>}>
+      actions={<><Button onClick={() => set({ ...DEFAULT_SETTINGS, quality: graphics?.startQuality() ?? DEFAULT_SETTINGS.quality })} icon={<Icon name="restart" />}>Restore defaults</Button><Button variant="danger" icon={<Icon name="warning" />} onClick={() => setConfirm(true)}>Reset profile</Button></>}>
       <div class="ev-cols ev-set__grid">
-        <Panel title="Picture and controls" icon={<Icon name="camera" />} reveal={0} pad="none">
+        <Panel title="Graphics and controls" icon={<Icon name="camera" />} reveal={0} pad="none">
           <ScrollArea><div class="ev-set__pad">
+            {graphics && (
+              <div class={cx('ev-set__device', advice && 'is-slow ev-tone-amber')}>
+                <div class="ev-set__device-name"><span>Graphics device</span><b title={device?.name}>{deviceLine(device)}</b></div>
+                {advice && <p class="ev-t-body-sm">{advice}</p>}
+              </div>
+            )}
             <div class="ev-col ev-gap-3">
               <span class="ev-t-heading">Quality</span>
               <SegmentedControl block value={s.quality} onChange={(quality) => set({ quality })} aria-label="Quality" options={QUALITY.map(([value, label]) => ({ value, label }))} />
@@ -78,12 +100,17 @@ export function Settings(): VNode {
                 <Toggle aria-label="Hold frame rate" checked={s.holdFrameRate} onChange={(holdFrameRate) => set({ holdFrameRate })} />
               </Field>
             )}
+            {flag('showFps', 'Performance readout', 'Frames per second and the graphics device, shown during a battle')}
+            {graphics && (
+              <Field label="Performance report" hint="The graphics device, these settings and the frame rate as a short text, to paste where you ask for help. Nothing is sent anywhere">
+                <Button size="sm" onClick={copyReport}>Copy performance report</Button>
+              </Field>
+            )}
             {flag('colorblind', 'Colour-blind mode', 'Danger shows in orange, safe in blue and white, in battle and menus')}
             {head('move', 'Camera')}
             {slide('cameraShake', 'Shake', 0, 1, 0.05)}
             {flag('cameraEdgePan', 'Pan at screen edges')}
             {flag('showDamageNumbers', 'Damage numbers')}
-            {flag('showFps', 'Performance readout', 'Frames per second, shown during a battle')}
           </div></ScrollArea>
         </Panel>
         <Panel title="Sound" icon={<Icon name="volume" />} reveal={1} pad="none">
@@ -117,6 +144,11 @@ export function Settings(): VNode {
       <Modal open={confirm} onClose={() => setConfirm(false)} tone="red" title="Reset profile?" icon={<Icon name="warning" />}
         footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Keep my profile</Button><Button variant="danger" onClick={() => { cmd.resetProfile(); setConfirm(false); }}>Erase profile</Button></>}>
         <p class="ev-t-body">Medals, research, codex entries and everything the Chorus remembers about you will be erased. Settings stay. This cannot be undone.</p>
+      </Modal>
+      <Modal open={report !== null} onClose={() => setReport(null)} title="Performance report" icon={<Icon name="info" />} width={40}
+        footer={<><span class="ev-grow" /><Button onClick={() => setReport(null)}>Close</Button></>}>
+        <p class="ev-t-body">The browser would not copy it. Select the text and copy it yourself. Nothing is sent anywhere.</p>
+        <textarea class="ev-set__report ev-hit" readOnly rows={15} value={report ?? ''} onFocus={(e) => e.currentTarget.select()} aria-label="Performance report" />
       </Modal>
     </ScreenShell>
   );

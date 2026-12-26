@@ -12,7 +12,7 @@ Every screen outside a mission, on top of the VIGIL OS library (`../README.md`).
 | `Expansions` | Commission desk and `origin: 'atlas'` campaigns. Follows `state.expansion`: progress and log while writing, reason and Try again after a failure, opens the new campaign when done. |
 | `Tech` | Tree laid out from `requires` (`parts/techLayout.ts`), four branches. Select, then Enter researches: with the keyboard the focus selects, so Enter on a node buys it. |
 | `Codex` | Text from `src/content`, numbers from `src/data`, unlocks from `profile.codex` + `unlockedTowers`. Q/E switch tabs. |
-| `Settings` | Every `Settings` field including `showFps`, live AI status, defaults, profile reset behind a confirm. Back returns to a running mission. |
+| `Settings` | Every `Settings` field including `showFps`, live AI status, defaults, profile reset behind a confirm. Back returns to a running mission. "Graphics and controls" begins with the graphics device (`bridge.graphics`, `parts/graphics.ts`): its name, and under software or built-in graphics what that means and what to do. "Copy performance report" copies `bridge.graphics.report()`; if the browser refuses, the text is shown to be copied by hand. "Restore defaults" restores the Quality the device starts on. |
 | `services/Services` | AI services, opened from Settings. See below. |
 | `Loading` | Contours revealed by `progress`, tinted by `LoadingState.biome`. ATLAS narrates when `log` has lines. |
 | `Debrief` | Medal ceremony, score, voiced lines (first one after 1.5 s; click past the last to hear them again), tower table, chorus log, nemesis note, unlocks. |

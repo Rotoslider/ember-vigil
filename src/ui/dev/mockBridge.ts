@@ -11,15 +11,16 @@
  *   debrief  default (victory) | defeat          loading  default (ATLAS log) | mission
  *   expansions  failed | writing
  *   any      fresh (new profile) | offline (AI down) | unset (no service chosen)
+ *   settings, mission   integrated | software (the graphics device; a separate card otherwise)
  *   services, settings   see mockServices.ts
  */
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, CommsEntry, DebriefData, ExpansionState, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
+  BriefingData, CommsEntry, DebriefData, ExpansionState, GraphicsDesk, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
 } from '../../core/ui';
 import type {
-  AbilityKind, CampaignDef, DifficultyId, MapDef, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
+  AbilityKind, CampaignDef, DifficultyId, GraphicsDevice, MapDef, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
 } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import {
@@ -265,6 +266,21 @@ const mockForecast = (map: MapDef | null): SkirmishForecast => ({
   key: '', map, ground: { label: 'Harsh', score: 0.71, reason: 'A short way out for thieves', hull: 0.88 }, arsenal: 1,
   kinds: ['skitter', 'thrall', 'dart', 'husk', 'warder', 'wisp', 'shade', 'crusher', 'cantor'], attack: 'Raids for loose cores', rhythm: 'A great wave halfway, another at the end',
 });
+
+const MOCK_DEVICES: Record<string, GraphicsDevice> = {
+  integrated: { name: 'Intel UHD Graphics 770', api: 'Direct3D 11', kind: 'integrated' },
+  software: { name: 'SwiftShader (software)', api: 'Vulkan', kind: 'software' },
+  default: { name: 'NVIDIA RTX 4000 Ada Generation', api: 'Direct3D 11', kind: 'separate' },
+};
+
+function mockGraphics(variant: string): GraphicsDesk {
+  const device = MOCK_DEVICES[variant] ?? MOCK_DEVICES.default;
+  return {
+    device: signal<GraphicsDevice | null>(device),
+    startQuality: () => (device.kind === 'separate' ? DEFAULT_SETTINGS.quality : 'low'),
+    report: () => `EMBER VIGIL performance report\nGraphics device: ${device.name}\nFrames a second: no battle yet`,
+  };
+}
 
 export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const variant = opts.variant ?? 'default';
@@ -610,7 +626,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   }
 
   return {
-    bridge: { state, commands, services: createMockServices(variant, (c) => { state.ai.value = { ...state.ai.value, services: { llm: { ...c.llm, state: c.llm.where ? 'ready' : 'off' }, tts: { ...c.tts, state: c.tts.where ? 'ready' : 'off' }, stt: { ...c.stt, state: c.stt.where ? 'ready' : 'off' } } } as AiStatus; }) },
+    bridge: { state, commands, graphics: mockGraphics(variant), services: createMockServices(variant, (c) => { state.ai.value = { ...state.ai.value, services: { llm: { ...c.llm, state: c.llm.where ? 'ready' : 'off' }, tts: { ...c.tts, state: c.tts.where ? 'ready' : 'off' }, stt: { ...c.stt, state: c.stt.where ? 'ready' : 'off' } } } as AiStatus; }) },
     calls,
     say,
     alert,
