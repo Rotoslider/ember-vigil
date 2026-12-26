@@ -46,9 +46,10 @@ the game server may take). Use it on an idle computer; under load it may fail al
 The tests were written and run on Linux. A check on GitHub (`.github/workflows/tests.yml`) runs the types, the tests, the build and the
 README comparison on Linux, Windows and macOS at every push, with Node 22.12 and 24. Its first run was on the game as it was before the
 repairs of item 8 below. Linux passed. Windows had 867 tests passed and 5 failed, the same five as on the owner's PC. macOS had 871 passed
-and 1 failed: a test that used a file which macOS does not have. The repairs have not been pushed yet, so they have run on Linux only.
-All of that runs in bash. On its Windows computers the check now also types a few of the documented lines in PowerShell 7, in Windows
-PowerShell 5.1 and in the Command Prompt. Those steps were written without a Windows computer and have not run yet either.
+and 1 failed: a test that used a file which macOS does not have. Its run on the repairs passed on all three systems, with both
+versions of Node: 950 tests on Linux and on macOS, and on Windows 943 with 7 skipped, each of which says in its title why it cannot
+run there. All of that runs in bash. On its Windows computers the check also types a few of the documented lines in PowerShell 7, in
+Windows PowerShell 5.1 and in the Command Prompt; those steps passed as well. The check's computers had npm 10 and npm 11, not npm 12.
 
 Where a system cannot show what a test is about, the test says so in its title, or asserts there what does hold. File modes are the main
 case: Linux and macOS have them, Windows does not. There the same tests assert that the file with the keys is written, can be written
@@ -120,10 +121,12 @@ What a new player would notice
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game does not yet say which graphics
    device it is drawing with, and it starts on Ultra on every computer. How it runs on cards slower than these is not known.
-8. **On Windows and macOS the repaired tests wait for a run, and the journeys have never run there.** On the owner's Windows PC
+8. **On Windows and macOS the tests pass in the check on GitHub; the journeys have never run there.** On the owner's Windows PC
    (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
    macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
-   Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. None of it has run on Windows or macOS yet.
+   Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. The tests have since passed on GitHub's
+   Windows and macOS computers. What only a person at a Windows PC can try is still untried: the journeys, `Ctrl-C` and a closed
+   window, and the lines with ` -- ` under npm 12.
    - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
      where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
      right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
@@ -163,8 +166,8 @@ What a new player would notice
      another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
      leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
      and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
-   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed. 950 tests pass on Linux; on Windows seven of them
-     are skipped and say why. On a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
+   - *Waiting to be tried.* The check on GitHub has passed (see "Unit tests and speed"). What it cannot do waits for a Windows PC,
+     in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
      `npm start 8900`, also in the Command Prompt; `npm.cmd run e2e -- --list`; and `npm.cmd run e2e first-run services -- --clone`.
      `Ctrl-C` in the window of the game, and closing that window: a free port afterwards shows nothing, because the server was gone
      after both before the repairs as well. What shows the repair is that the calls of its last two seconds are in
