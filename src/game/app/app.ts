@@ -32,8 +32,8 @@ import { linesInOrder } from '../comms/beats';
 import { createNarrator } from './narrator';
 import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
-import { FrameWindow, NOTICE_SECONDS, QUALITY_FPS, beingFilmed, performanceReport, slowNotice, startQuality } from './performance';
-import type { FrameCost } from './performance';
+import { FrameWindow, NOTICE_SECONDS, beingFilmed, deviceNoted, noteDevice, performanceReport, slowNotice, startQuality } from './performance';
+import type { FrameCost, SlowFacts } from './performance';
 import { PROFILE_KEY, SETTINGS_KEY, createSaver, hasQuality, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, settingsToSave, withTimeout } from './persist';
 import type { SavedSettings } from './persist';
 import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
@@ -483,6 +483,7 @@ export async function startApp(): Promise<void> {
     const prev = state.settings.peek();
     const next = sanitizeSettings({ ...prev, ...patch });
     state.settings.value = next;
+    ownQuality = next.quality !== graphics.startQuality();
     settingsSaver.save(settingsToSave(next, graphics.startQuality()));
     if (isReady) applySettings(next, prev);
   }
@@ -573,8 +574,21 @@ export async function startApp(): Promise<void> {
   const battleFrames = new FrameWindow();
   /** What a frame cost in them. `fought`: it is of a battle drawn with the settings of now; `battleSeen`: there has been a battle. */
   const battleCost: FrameCost = { cpuMs: 0, gpuMs: -1, drawCalls: 0, triangles: 0, width: 0, height: 0, scale: 1 };
+  /** Where in the battle they were: the wave, how many there are (0 = endless) and the game speed. */
+  const battleAt = { wave: 0, waves: 0, speed: 1 };
   let fought = false;
   let battleSeen = false;
+  /** The player has a Quality of their own: a saved one, or one chosen since. Otherwise it is the one the game chose for the device. */
+  let ownQuality = false;
+  /** The player has seen what Settings says about this device (kept in the browser, never sent). */
+  let seen = false;
+  const kept = (): Storage | null => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null; // the browser keeps nothing for this page
+    }
+  };
   const readCost = (into: FrameCost): FrameCost => {
     const st = engine.stats;
     into.cpuMs = st.cpuMs; into.gpuMs = st.gpuMs; into.drawCalls = st.drawCalls; into.triangles = st.triangles;
@@ -584,12 +598,17 @@ export async function startApp(): Promise<void> {
   const graphics: GraphicsDesk = {
     device,
     startQuality: () => startQuality(device.peek()?.kind ?? 'unknown'),
+    noted() {
+      if (!engine || seen) return;
+      seen = true;
+      noteDevice(kept(), engine.device);
+    },
     report() {
       if (!engine) return '';
       return performanceReport({
-        device: engine.device, userAgent: navigator.userAgent, settings: state.settings.peek(),
+        device: engine.device, userAgent: navigator.userAgent, settings: state.settings.peek(), qualityByGame: !ownQuality,
         window: { width: window.innerWidth, height: window.innerHeight, pixelRatio: window.devicePixelRatio || 1 },
-        frames: fought ? { fps: battleFrames.fps, slowestMs: battleFrames.slowestMs, seconds: battleFrames.seconds } : battleSeen ? 'changed' : 'none',
+        frames: fought ? { fps: battleFrames.fps, slowestMs: battleFrames.slowestMs, seconds: battleFrames.seconds, ...battleAt } : battleSeen ? 'changed' : 'none',
         cost: fought ? battleCost : readCost({ ...battleCost }),
       });
     },
@@ -617,6 +636,9 @@ export async function startApp(): Promise<void> {
   }
   device.value = engine.device;
   if (engine.quality !== s0.quality) state.settings.value = s0 = { ...s0, quality: engine.quality };
+  ownQuality = hasQuality(saved);
+  seen = deviceNoted(kept(), engine.device);
+  if (startQuality(engine.device.kind) !== 'low') noteDevice(kept(), engine.device); // a device that needs no word: forget what was seen about another
   // Reading the link log of every program stalls the page; `?shaderlog=1` brings the messages back.
   engine.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).get('shaderlog') === '1';
   warmup = createWarmup(engine);
@@ -653,23 +675,26 @@ export async function startApp(): Promise<void> {
 
   const fightOn = (): boolean => live() && session?.runtime.sim.state.outcome === 'playing';
 
-  // Slow frames: one notice per page load, in a battle that runs. Never while the recorder films: its frame times are not this computer's.
+  // What a battle tells about this computer: one notice per page load, in a battle that runs. Never while the recorder films: its frame
+  // times are not this computer's. The listener runs every frame, so it makes no objects: `facts` is filled in again each time.
   const filmed = beingFilmed(window);
   let noticed = false;
+  const facts: SlowFacts = { fps: 0, steady: true, device: engine.device, quality: engine.quality, resolutionScale: 1, hold: engine.frameRateHold, gpuMs: -1, byGame: false, seen: false };
   engine.onFrameTime((ms) => {
-    if (!fightOn() || state.screen.peek() !== 'mission' || state.hud.peek().paused || document.hidden) {
+    const hud = state.hud.peek();
+    if (!fightOn() || state.screen.peek() !== 'mission' || hud.paused || document.hidden) {
       battleFrames.stop();
       return;
     }
     battleFrames.add(ms);
     if (battleFrames.frames === 0) return;
     readCost(battleCost);
+    battleAt.wave = hud.wave.index; battleAt.waves = hud.wave.total; battleAt.speed = hud.speed;
     fought = battleSeen = true;
-    if (noticed || filmed || !battleFrames.steady || battleFrames.fps >= QUALITY_FPS) return;
-    const text = slowNotice({
-      fps: battleFrames.fps, steady: true, device: engine.device, quality: engine.quality, resolutionScale: state.settings.peek().resolutionScale,
-      hold: engine.frameRateHold, gpuMs: engine.stats.gpuMs,
-    });
+    if (noticed || filmed || !battleFrames.steady) return;
+    facts.fps = battleFrames.fps; facts.quality = engine.quality; facts.resolutionScale = state.settings.peek().resolutionScale;
+    facts.hold = engine.frameRateHold; facts.gpuMs = engine.stats.gpuMs; facts.byGame = !ownQuality; facts.seen = seen;
+    const text = slowNotice(facts);
     if (!text) return;
     noticed = true;
     (session?.runtime.hud as AlertHud | undefined)?.pushAlert(text, 'warn', undefined, NOTICE_SECONDS);
@@ -734,7 +759,7 @@ export async function startApp(): Promise<void> {
   window.__app = {
     services, bridge, state, params, commands,
     /** For tests: what the watch on slow frames has seen. */
-    get battleFrames() { return { fps: battleFrames.fps, seconds: battleFrames.seconds, steady: battleFrames.steady, noticed, filmed }; },
+    get battleFrames() { return { fps: battleFrames.fps, seconds: battleFrames.seconds, steady: battleFrames.steady, noticed, filmed, seen, byGame: !ownQuality }; },
     get session() { return session; },
     get backdrop() { return backdrop; },
     /** Show the debrief of a mission as if it had just been played; the profile is not touched. */

@@ -36,13 +36,21 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
   the name of the device is not for the game server or a language model. `bridge.graphics.report()` is the text behind "Copy performance report".
 - **A fitting start**: a saved document without a Quality starts on Low where the device is software or built-in graphics, else on Ultra
   (`startQuality`). A Quality is saved only when it differs from that, so it goes on following the device until the player chooses another.
-- **Slow frames**: `engine.onFrameTime` feeds a `FrameWindow` while a battle runs unpaused on the mission screen in a visible tab. After ten
-  such seconds without a break `slowNotice` may raise one alert per page load (16 s, `AlertHud.pushAlert` with a time of its own). Not while
-  "Hold frame rate" is still lowering the resolution, and never while the recorder films (`beingFilmed`: tools/record marks its pages, and
-  turns their clock by hand). Under 30 frames a second it names software drawing or built-in graphics. A Quality or a resolution is blamed
-  (under 45, and under 30 on Low) only when the card limits the frame rate: where the browser can time the card, when it is busy for half
-  of each frame; else when "Hold frame rate" is at its floor or switched off. Changing Quality, Resolution scale or Hold frame rate
-  forgets what was measured.
+  So a Quality equal to the device's own is never saved, picked by hand or not. A document of an earlier version names Ultra in any case
+  and keeps it; Settings then says that Low is much faster (`qualityAdvice` in src/ui/screens/parts/graphics.ts).
+- **What a battle says about the computer**: `engine.onFrameTime` feeds a `FrameWindow` while a battle runs unpaused on the mission screen
+  in a visible tab. After ten such seconds without a break `slowNotice` may raise one alert per page load: 16 s by the page's clock, kept
+  on the screen under newer alerts (`AlertHud.pushAlert` with a time of its own). Not while "Hold frame rate" is still lowering the
+  resolution, and never while the recorder films (`beingFilmed`: tools/record marks its pages, and turns their clock by hand).
+  - Software drawing and built-in graphics are named when frames are slow, and also when they are not but the Quality is the Low that
+    the game chose for the device. "Slow" is under 27 frames a second, not 30: a display at 30 Hz and a browser that saves energy hand
+    out 30, measured as 29.97 to 30.00. Not said again once the player has seen Settings with that device there
+    (`bridge.graphics.noted()`): the note is kept in the browser's localStorage under the device's name, is never sent, and is dropped
+    when the browser draws with a card again.
+  - A Quality or a resolution is blamed (under 45, and under 27 on Low) only when the card limits the frame rate: where the browser can
+    time the card, when it is busy for half of each frame; else when "Hold frame rate" is at its floor; with neither a timer nor
+    "Hold frame rate", unless the rate is that 30.
+  - Changing Quality, Resolution scale or Hold frame rate forgets what was measured. The listener runs every frame and makes no objects.
 - **Leaving the page** (Back, reload) during a battle or while ATLAS writes a campaign: the browser asks first.
 - **Lost graphics context**: the battle is kept, a notice explains, and the page reloads when the driver is back (or on the button).
 - After the last core mission is won, `nextMission` leads to `credits`, which then plays the ending.

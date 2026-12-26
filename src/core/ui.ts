@@ -321,6 +321,11 @@ export interface GraphicsDesk {
   device: Signal<GraphicsDevice | null>;
   /** The Quality the game starts on with this device until the player chooses one. */
   startQuality(): Settings['quality'];
+  /**
+   * The player has seen what Settings says about a device that is slow by its kind. The notice that names the device in a battle is
+   * then not repeated at later visits. Kept in the browser.
+   */
+  noted(): void;
   /** The performance report: a few plain lines, made on this computer, for the player to copy. */
   report(): string;
 }

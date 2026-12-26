@@ -67,7 +67,8 @@ export interface RenderEngine extends EngineApi {
   onFrameTime(fn: (intervalMs: number) => void): () => void;
   /**
    * "Hold frame rate" as it stands: switched on, the factor in use, whether it has nothing more to give, and whether it is still at
-   * work (`spent` and `busy` in governor.ts).
+   * work (`spent` and `busy` in governor.ts). The same object at every call, brought up to date by the call: it can be asked every
+   * frame, and is to be read, not kept.
    */
   readonly frameRateHold: { on: boolean; scale: number; spent: boolean; busy: boolean };
   /** Resolved lighting/sky state of the current frame (key light direction/colour, fog colours…). */
@@ -147,6 +148,7 @@ class Engine implements RenderEngine {
   private readonly governor = new FrameGovernor();
   private holdRate = false;
   private holdFrozen = false;
+  private readonly holdNow = { on: false, scale: 1, spent: false, busy: false };
   private cssW = 1;
   private cssH = 1;
 
@@ -453,8 +455,12 @@ class Engine implements RenderEngine {
     this.holdFrozen = frozen;
   }
   get frameRateHold(): { on: boolean; scale: number; spent: boolean; busy: boolean } {
-    const g = this.governor;
-    return { on: this.holdRate, scale: g.scale, spent: this.holdRate && g.spent, busy: this.holdRate && g.busy };
+    const g = this.governor, h = this.holdNow;
+    h.on = this.holdRate;
+    h.scale = g.scale;
+    h.spent = this.holdRate && g.spent;
+    h.busy = this.holdRate && g.busy;
+    return h;
   }
   profileGpu(on: boolean): void {
     this.statsOverlay.setProfiling(on);

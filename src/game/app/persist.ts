@@ -55,6 +55,11 @@ export function sanitizeSettings(raw: unknown): Settings {
  * Settings as they are saved. The Quality is left out while it is the one the game would choose for this graphics device anyway
  * (performance.ts, `startQuality`): then it goes on following the device, and a player who gets the browser onto the fast card is not
  * left on Low by a setting they never chose.
+ *
+ * Two things follow, and both are meant. A Quality equal to the device's own cannot be told from one never chosen: Ultra picked by
+ * hand on a fast card is not saved, and the game starts on Low should the browser draw with built-in graphics next time. And a
+ * document written before this rule names every setting, Ultra among them, chosen or not: that Quality is kept on any device, as
+ * every saved Quality is. Settings then says that it is too much (`qualityAdvice` in src/ui/screens/parts/graphics.ts).
  */
 export type SavedSettings = Omit<Settings, 'quality'> & { quality?: Settings['quality'] };
 

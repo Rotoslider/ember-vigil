@@ -7,7 +7,7 @@ import { buildCampaign, buildProfile } from '../dev/mockData';
 import { bestMedal, chooseDifficulty, codexSet, currentDifficulty, medalCounts, missionBiome, missionStatus, nextMissionOf, openingOf } from './parts/meta';
 import { place } from './parts/techLayout';
 
-import { deviceAdvice, deviceLine, isWindows } from './parts/graphics';
+import { ADVICE_MORE, deviceAdvice, deviceLine, qualityAdvice, whereAmI } from './parts/graphics';
 import { pace } from './parts/narration';
 import type { PaceInput } from './parts/narration';
 
@@ -18,29 +18,94 @@ describe('the graphics device in Settings', () => {
     expect(deviceLine({ name: '', api: '', kind: 'unknown' })).toBe('Not named by the browser');
     expect(deviceLine(null)).toBe('Not known yet');
   });
-  it('says what a slow kind means and what to do, in two or three sentences, and nothing for the others', () => {
-    const sentences = (t: string | null): number => (t ?? '').split(/(?<=[.])\s+/).filter(Boolean).length;
-    expect(deviceAdvice('separate', true)).toBeNull();
-    expect(deviceAdvice('unknown', true)).toBeNull();
-    const win = deviceAdvice('integrated', true), other = deviceAdvice('integrated', false), soft = deviceAdvice('software', true);
-    expect(win).toMatch(/built into the processor/);
-    expect(win).toMatch(/System, Display, Graphics/);
-    expect(win).toMatch(/High performance/);
-    expect(win).toMatch(/start it again/);
-    expect(other).toMatch(/built into the processor/);
-    expect(other).not.toMatch(/Windows|High performance/);
-    expect(soft).toMatch(/without a graphics card/);
-    expect(soft).toMatch(/"Use graphics acceleration when available"/);
-    expect(deviceAdvice('software', false)).toBe(soft);
-    for (const t of [win, other, soft]) {
-      expect(sentences(t)).toBeGreaterThanOrEqual(2);
-      expect(sentences(t)).toBeLessThanOrEqual(3);
-      expect(t).not.toMatch(/!/);
+  const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const EDGE_WIN = `${CHROME_WIN} Edg/131.0.2903.86`;
+  const FIREFOX_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
+  const CHROME_LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+  const CHROME_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15';
+  const sentences = (t: string | null): number => (t ?? '').split(/(?<=[.])\s+/).filter(Boolean).length;
+
+  it('knows the system and the browser by the user agent', () => {
+    expect(whereAmI(CHROME_WIN)).toEqual({ system: 'windows', browser: 'Chrome', chromium: true });
+    expect(whereAmI(EDGE_WIN)).toEqual({ system: 'windows', browser: 'Edge', chromium: true });
+    expect(whereAmI(FIREFOX_WIN)).toEqual({ system: 'windows', browser: 'Firefox', chromium: false });
+    expect(whereAmI(CHROME_LINUX)).toEqual({ system: 'linux', browser: 'Chrome', chromium: true });
+    expect(whereAmI(FIREFOX_LINUX)).toEqual({ system: 'linux', browser: 'Firefox', chromium: false });
+    expect(whereAmI(CHROME_MAC)).toEqual({ system: 'other', browser: 'Chrome', chromium: true });
+    expect(whereAmI(SAFARI)).toEqual({ system: 'other', browser: 'the browser', chromium: false });
+    expect(whereAmI('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36').system).toBe('other');
+    expect(whereAmI('')).toEqual({ system: 'other', browser: 'the browser', chromium: false });
+  });
+
+  it('says nothing under a separate card or a device it cannot place', () => {
+    for (const ua of [CHROME_WIN, CHROME_LINUX, SAFARI]) {
+      expect(deviceAdvice('separate', whereAmI(ua))).toBeNull();
+      expect(deviceAdvice('unknown', whereAmI(ua))).toBeNull();
     }
   });
-  it('knows Windows by the user agent', () => {
-    expect(isWindows('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe(true);
-    expect(isWindows('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe(false);
+
+  it('under built-in graphics on Windows, leads through the Settings of Windows, which are not the game\'s', () => {
+    const win = deviceAdvice('integrated', whereAmI(CHROME_WIN));
+    expect(win).toMatch(/built into the processor/);
+    expect(win).toMatch(/Many laptops have both/);
+    expect(win).toMatch(/In the Settings of Windows, open System, then Display, then Graphics, add Chrome there and choose High performance/);
+    expect(win).toMatch(/close every window of the browser and start it again/);
+    // the browser by its own name: that is what stands in the list of Windows
+    expect(deviceAdvice('integrated', whereAmI(EDGE_WIN))).toMatch(/add Edge there/);
+    expect(deviceAdvice('integrated', whereAmI(FIREFOX_WIN))).toMatch(/add Firefox there/);
+  });
+
+  it('under built-in graphics elsewhere, has something a laptop with Linux can do', () => {
+    const linux = deviceAdvice('integrated', whereAmI(CHROME_LINUX)), mac = deviceAdvice('integrated', whereAmI(CHROME_MAC));
+    for (const t of [linux, mac]) {
+      expect(t).toMatch(/built into the processor/);
+      expect(t).toMatch(/the browser is not using it/);
+      expect(t).toMatch(/monitor's cable goes into the graphics card/);
+      expect(t).not.toMatch(/Windows|High performance/);
+    }
+    expect(linux).toMatch(/On a laptop, many Linux desktops offer "Launch using Discrete Graphics Card" when you right-click the browser's icon/);
+    expect(mac).not.toMatch(/Linux|laptop/);
+  });
+
+  it('without a graphics card, names the switch only where the browser has it under that name', () => {
+    for (const ua of [CHROME_WIN, EDGE_WIN, CHROME_LINUX, CHROME_MAC]) {
+      const soft = deviceAdvice('software', whereAmI(ua));
+      expect(soft).toMatch(/without a graphics card/);
+      expect(soft).toMatch(/under System, switch on "Use graphics acceleration when available"/);
+    }
+    for (const ua of [FIREFOX_WIN, FIREFOX_LINUX, SAFARI]) {
+      const soft = deviceAdvice('software', whereAmI(ua));
+      expect(soft).toMatch(/without a graphics card/);
+      expect(soft).not.toMatch(/under System|"Use graphics acceleration when available"/); // Chrome's and Edge's, not theirs
+      expect(soft).toMatch(/graphics acceleration or hardware acceleration/);
+      expect(soft).toMatch(/made for Chrome and Edge/);
+    }
+  });
+
+  it('keeps every text short and plain', () => {
+    for (const ua of [CHROME_WIN, EDGE_WIN, FIREFOX_WIN, CHROME_LINUX, FIREFOX_LINUX, CHROME_MAC, SAFARI]) for (const kind of ['integrated', 'software'] as const) {
+      const t = deviceAdvice(kind, whereAmI(ua));
+      expect(sentences(t)).toBeGreaterThanOrEqual(3);
+      expect(sentences(t)).toBeLessThanOrEqual(4);
+      expect(t).not.toMatch(/!|GPU|iGPU|dGPU|integrated|discrete g|driver/);
+      expect(t).toMatch(/start it again|cable/);
+    }
+    expect(ADVICE_MORE).toBe('The README says more under "If the game runs slowly".');
+  });
+
+  it('says that the Quality is too much for such a device, where it is above Low', () => {
+    // a document saved by the version before this one names Ultra, chosen or not, and it is kept: the notice in a battle names the chip only
+    expect(qualityAdvice('integrated', 'ultra')).toBe('Quality is on Ultra now. Low is much faster on this graphics device.');
+    expect(qualityAdvice('software', 'high')).toBe('Quality is on High now. Low is much faster on this graphics device.');
+    expect(qualityAdvice('integrated', 'medium')).toMatch(/^Quality is on Medium now/);
+    expect(qualityAdvice('integrated', 'low')).toBeNull();
+    expect(qualityAdvice('software', 'low')).toBeNull();
+    for (const q of ['low', 'medium', 'high', 'ultra'] as const) {
+      expect(qualityAdvice('separate', q)).toBeNull();
+      expect(qualityAdvice('unknown', q)).toBeNull();
+    }
   });
 });
 

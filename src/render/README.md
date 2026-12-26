@@ -31,7 +31,7 @@ sharpen, grain, dither.
 ## Extras beyond the contract (`RenderEngine`)
 `rig` (edge pan, state), `stats`, `atmosphere`, `envTransition`, `setTonemap('agx'|'aces')`,
 `setDebugView('none'|'ao'|'shafts'|'bloom'|'distortion')`, `showStats(on)`, `lightning(strength)`,
-`setShadowBounds(minY, maxY)`, `setFrameRateHold(on)`, `freezeFrameRateHold(frozen)`, `frameRateHold` (on, scale, spent, busy), `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants),
+`setShadowBounds(minY, maxY)`, `setFrameRateHold(on)`, `freezeFrameRateHold(frozen)`, `frameRateHold` (on, scale, spent, busy; the same object at every call, so it can be asked every frame), `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants),
 `device` (below), `onFrameTime(fn)`: the interval of every frame of the engine's own loop in ms, as the browser gives it; frames stepped by hand are not reported.
 
 ## The graphics device (`device.ts`)

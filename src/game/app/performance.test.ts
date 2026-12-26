@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import type { GraphicsDevice } from '../../core/types';
 import { FrameGovernor, GOVERNOR } from '../../render/governor';
-import { CARD_SHARE, FrameWindow, GAP_MS, LOST_MS, QUALITY_FPS, SETTLE_MS, SLOW_FPS, WINDOW_MS, beingFilmed, performanceReport, shortAgent, slowNotice, startQuality } from './performance';
+import { describeDevice } from '../../render/device';
+import {
+  CARD_SHARE, FrameWindow, GAP_MS, HANDED_OUT_FPS, LOST_MS, NOTED_KEY, QUALITY_FPS, SETTLE_MS, SLOW_FPS, WINDOW_MS, beingFilmed, deviceNoted, noteDevice, performanceReport, shortAgent,
+  slowNotice, startQuality,
+} from './performance';
 import type { ReportInput, SlowFacts } from './performance';
 import { hasQuality, sanitizeSettings, settingsToSave } from './persist';
 
@@ -116,53 +120,130 @@ describe('the notice about slow frames', () => {
   const WORKING = { on: true, spent: false, busy: true };
   /** The resolution came back after steps that bought nothing, or the timer shows an idle card. */
   const NO_USE = { on: true, spent: false, busy: false };
-  const facts = (f: Partial<SlowFacts>): SlowFacts => ({ fps: 14, steady: true, device: ADA, quality: 'ultra', resolutionScale: 1, hold: FLOOR, gpuMs: -1, ...f });
+  const facts = (f: Partial<SlowFacts>): SlowFacts => ({ fps: 14, steady: true, device: ADA, quality: 'ultra', resolutionScale: 1, hold: FLOOR, gpuMs: -1, byGame: false, seen: false, ...f });
+  const BUILT_IN = 'The browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, press Esc, then Settings: Graphics says what to do';
+  const NO_CARD = 'The browser is drawing without a graphics card. Press Esc, then Settings: Graphics says what to do';
+  const ON_LOW = 'The game is on Low because the browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, press Esc, then Settings: Graphics says what to do';
+  const QUALITY = (name: string): string => `The game is running slowly on ${name}. A lower Quality will help: press Esc, then Settings, Graphics`;
+  const RESOLUTION = 'The game is running slowly. A lower Resolution scale will help: press Esc, then Settings, Graphics';
 
   it('says nothing before ten seconds of battle are in, or while "Hold frame rate" is still lowering the resolution', () => {
-    for (const device of [INTEL, SWIFT, ADA, APPLE]) {
-      expect(slowNotice(facts({ device, steady: false }))).toBeNull();
-      expect(slowNotice(facts({ device, hold: WORKING }))).toBeNull();
+    for (const device of [INTEL, SWIFT, ADA, APPLE]) for (const byGame of [false, true]) {
+      expect(slowNotice(facts({ device, byGame, steady: false }))).toBeNull();
+      expect(slowNotice(facts({ device, byGame, hold: WORKING }))).toBeNull();
     }
   });
 
   it('names the cause: no graphics card', () => {
-    expect(slowNotice(facts({ device: SWIFT, quality: 'low', fps: 6 }))).toBe('The browser is drawing without a graphics card. Settings, Graphics says what to do');
-    expect(slowNotice(facts({ device: SWIFT, quality: 'ultra', fps: 3, hold: OFF }))).toMatch(/^The browser is drawing without a graphics card/);
+    expect(slowNotice(facts({ device: SWIFT, quality: 'low', fps: 6 }))).toBe(NO_CARD);
+    expect(slowNotice(facts({ device: SWIFT, quality: 'ultra', fps: 3, hold: OFF }))).toBe(NO_CARD);
   });
 
   it('names the cause: the graphics built into the processor, with the name of the chip', () => {
     // the report this was built for: Low, 3440x1440, 11 to 16 frames a second
-    for (const fps of [11, 16, 29.9]) {
-      expect(slowNotice(facts({ device: INTEL, quality: 'low', fps }))).toBe(
-        'The browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, see Settings, Graphics');
-    }
+    for (const fps of [11, 16, 26.9]) expect(slowNotice(facts({ device: INTEL, quality: 'low', fps }))).toBe(BUILT_IN);
     expect(slowNotice(facts({ device: { name: '', kind: 'integrated' }, quality: 'low' }))).toMatch(/^The browser is drawing with a slow graphics device, the graphics built into the processor/);
   });
 
   it('says so for those two whatever "Hold frame rate" found, once it has stopped trying', () => {
     for (const hold of [OFF, FLOOR, NO_USE]) for (const gpuMs of [-1, 4, 40]) {
-      expect(slowNotice(facts({ device: INTEL, quality: 'low', hold, gpuMs }))).toMatch(/built into the processor/);
-      expect(slowNotice(facts({ device: SWIFT, quality: 'low', hold, gpuMs }))).toMatch(/without a graphics card/);
+      expect(slowNotice(facts({ device: INTEL, quality: 'low', hold, gpuMs }))).toBe(BUILT_IN);
+      expect(slowNotice(facts({ device: SWIFT, quality: 'low', hold, gpuMs }))).toBe(NO_CARD);
     }
   });
 
-  it('is content with a slow chip that manages 30 frames a second on Low', () => {
+  it('does not take the 30 frames a second that a display or a browser hands out for a slow computer', () => {
+    // a display or television at 30 Hz, a browser that saves energy: the last ten seconds measure 29.97 to 30.00, a hair under 30 as often as over
+    for (const fps of [29.97, 29.971, 29.9999, 30, 30.002]) for (const hold of [OFF, FLOOR, NO_USE]) for (const gpuMs of [-1, 9]) {
+      expect(slowNotice(facts({ device: INTEL, quality: 'low', fps, hold, gpuMs }))).toBeNull();
+      expect(slowNotice(facts({ device: SWIFT, quality: 'low', fps, hold, gpuMs }))).toBeNull();
+    }
+    expect(SLOW_FPS).toBeLessThan(29); // room for frames that such a display drops now and then
     expect(slowNotice(facts({ device: INTEL, quality: 'low', fps: SLOW_FPS }))).toBeNull();
     expect(slowNotice(facts({ device: SWIFT, quality: 'low', fps: 44 }))).toBeNull();
+    // no timer and "Hold frame rate" off: nothing tells whether the card is the limit, so a setting is not blamed at that rate
+    for (const device of [ADA, APPLE]) for (const fps of [SLOW_FPS, 29.97, 29.9999, 30, 30.002, HANDED_OUT_FPS]) {
+      expect(slowNotice(facts({ device, fps, hold: OFF, gpuMs: -1 }))).toBeNull();
+      expect(slowNotice(facts({ device, fps, hold: OFF, gpuMs: -1, quality: 'low' }))).toBeNull();
+    }
+    // on either side of it the card is taken for the limit as before
+    expect(slowNotice(facts({ fps: 26, hold: OFF }))).toBe(QUALITY('Ultra'));
+    expect(slowNotice(facts({ fps: 36, hold: OFF }))).toBe(QUALITY('Ultra'));
+  });
+
+  it('holds its tongue through two minutes of a display at 30 Hz, with the game\'s own frame window and "Hold frame rate"', () => {
+    // Frames arrive on the display's ticks; the time the browser reports for each wobbles a little, as it does.
+    let seed = 12345;
+    const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const run = (o: { hz: number; wobble: number; device: GraphicsDevice; quality: 'low' | 'ultra'; holdOn: boolean; gpuMs: number; byGame?: boolean }): string | null => {
+      const w = new FrameWindow(), g = new FrameGovernor();
+      let last = 0;
+      for (let n = 1; n < 120 * o.hz; n++) {
+        const now = (n * 1000) / o.hz + (rnd() - 0.5) * 2 * o.wobble;
+        const interval = now - last;
+        last = now;
+        if (o.holdOn) g.frame(interval, o.gpuMs);
+        w.add(interval);
+        if (!w.steady) continue;
+        const said = slowNotice(facts({ fps: w.fps, device: o.device, quality: o.quality, hold: { on: o.holdOn, spent: o.holdOn && g.spent, busy: o.holdOn && g.busy }, gpuMs: o.gpuMs, byGame: o.byGame ?? false }));
+        if (said) return said;
+      }
+      return null;
+    };
+    for (const hz of [30, 29.97]) for (const wobble of [0, 0.3]) {
+      // built-in graphics that keep up on Low, with a timer (Chrome) and without (Firefox, Safari)
+      for (const gpuMs of [9, -1]) expect(run({ hz, wobble, device: INTEL, quality: 'low', holdOn: true, gpuMs })).toBeNull();
+      // a separate card and one of a kind not known, on Ultra
+      for (const device of [ADA, APPLE]) {
+        expect(run({ hz, wobble, device, quality: 'ultra', holdOn: true, gpuMs: 9 })).toBeNull();
+        expect(run({ hz, wobble, device, quality: 'ultra', holdOn: true, gpuMs: -1 })).toBeNull();
+        expect(run({ hz, wobble, device, quality: 'ultra', holdOn: false, gpuMs: -1 })).toBeNull();
+      }
+      // where the game chose Low for built-in graphics it says that, and not that anything is slow
+      expect(run({ hz, wobble, device: INTEL, quality: 'low', holdOn: true, gpuMs: 9, byGame: true })).toBe(ON_LOW);
+    }
+    // the same watch does speak when the computer cannot keep up: 20 frames a second on a 60 Hz display
+    expect(run({ hz: 20, wobble: 0.3, device: INTEL, quality: 'low', holdOn: true, gpuMs: 45 })).toBe(BUILT_IN);
+    expect(run({ hz: 20, wobble: 0.3, device: ADA, quality: 'ultra', holdOn: false, gpuMs: -1 })).toBe(QUALITY('Ultra'));
+  });
+
+  it('tells a player whose frames are fine that the game chose Low for a slow device, and why', () => {
+    // a laptop with two graphics chips whose browser took the small one: 30 to 50 frames a second on Low, and nothing else would say it
+    for (const fps of [27, 30, 49, 60, 144]) for (const hold of [OFF, FLOOR, NO_USE]) {
+      expect(slowNotice(facts({ device: INTEL, quality: 'low', byGame: true, fps, hold }))).toBe(ON_LOW);
+      expect(slowNotice(facts({ device: SWIFT, quality: 'low', byGame: true, fps, hold }))).toBe('The game is on Low because the browser is drawing without a graphics card. Press Esc, then Settings: Graphics says what to do');
+    }
+    // slow frames are the stronger word
+    expect(slowNotice(facts({ device: INTEL, quality: 'low', byGame: true, fps: 13 }))).toBe(BUILT_IN);
+    // not for a Low the player chose, and not for a device that got the usual start
+    expect(slowNotice(facts({ device: INTEL, quality: 'low', byGame: false, fps: 49 }))).toBeNull();
+    for (const device of [ADA, APPLE]) expect(slowNotice(facts({ device, quality: 'ultra', byGame: true, fps: 60 }))).toBeNull();
+  });
+
+  it('does not repeat what Settings has already told about the device, and then speaks of the settings', () => {
+    for (const device of [INTEL, SWIFT]) {
+      expect(slowNotice(facts({ device, quality: 'low', byGame: true, seen: true, fps: 49 }))).toBeNull();
+      // a computer with nothing but built-in graphics: the next thing that helps
+      expect(slowNotice(facts({ device, quality: 'low', byGame: true, seen: true, fps: 13 }))).toBe(RESOLUTION);
+      // a Quality that an earlier version saved, or one chosen on another card
+      expect(slowNotice(facts({ device, quality: 'ultra', seen: true, fps: 13 }))).toBe(QUALITY('Ultra'));
+    }
+    // still only where the card is the limit
+    expect(slowNotice(facts({ device: INTEL, quality: 'low', seen: true, fps: 13, hold: OFF, gpuMs: 6 }))).toBeNull();
   });
 
   it('points a good card at the Quality below 45 frames a second, not only below 30', () => {
     // the same computer with the right card: 35 to 60 on Ultra, and High held 60
-    for (const fps of [35, 40, 44.9]) expect(slowNotice(facts({ fps }))).toBe('Frames are slow on Ultra. A lower Quality in Settings, Graphics will help');
+    for (const fps of [35, 40, 44.9]) expect(slowNotice(facts({ fps }))).toBe(QUALITY('Ultra'));
     for (const fps of [QUALITY_FPS, 52, 60]) expect(slowNotice(facts({ fps }))).toBeNull();
-    expect(slowNotice(facts({ fps: 20, quality: 'high', hold: OFF }))).toBe('Frames are slow on High. A lower Quality in Settings, Graphics will help');
-    expect(slowNotice(facts({ fps: 20, quality: 'medium', device: APPLE }))).toBe('Frames are slow on Medium. A lower Quality in Settings, Graphics will help');
+    expect(slowNotice(facts({ fps: 20, quality: 'high', hold: OFF }))).toBe(QUALITY('High'));
+    expect(slowNotice(facts({ fps: 20, quality: 'medium', device: APPLE }))).toBe(QUALITY('Medium'));
     // a slow chip that someone has put on High: between 30 and 45 the Quality is the thing to change
-    expect(slowNotice(facts({ fps: 38, quality: 'high', device: INTEL }))).toBe('Frames are slow on High. A lower Quality in Settings, Graphics will help');
+    expect(slowNotice(facts({ fps: 38, quality: 'high', device: INTEL }))).toBe(QUALITY('High'));
   });
 
   it('on Low, points at the resolution, if there is any left to give', () => {
-    expect(slowNotice(facts({ quality: 'low', fps: 22 }))).toBe('Frames are slow. A lower Resolution scale in Settings, Graphics will help');
+    expect(slowNotice(facts({ quality: 'low', fps: 22 }))).toBe(RESOLUTION);
     expect(slowNotice(facts({ quality: 'low', fps: 35 }))).toBeNull();
     expect(slowNotice(facts({ quality: 'low', fps: 22, resolutionScale: 0.5 }))).toBeNull();
   });
@@ -184,19 +265,25 @@ describe('the notice about slow frames', () => {
 
   it('knows a card that is too slow by the time it takes, whatever "Hold frame rate" found', () => {
     // a 60 Hz display and a card that needs 28 ms: 30 frames a second at 100% and at 85% alike, so "Hold frame rate" gave up
-    expect(slowNotice(facts({ fps: 30, hold: NO_USE, gpuMs: 28 }))).toBe('Frames are slow on Ultra. A lower Quality in Settings, Graphics will help');
-    expect(slowNotice(facts({ fps: 30, hold: OFF, gpuMs: 28 }))).toMatch(/A lower Quality/);
-    expect(slowNotice(facts({ fps: 20, hold: NO_USE, gpuMs: 45, quality: 'low' }))).toMatch(/A lower Resolution scale/);
+    expect(slowNotice(facts({ fps: 30, hold: NO_USE, gpuMs: 28 }))).toBe(QUALITY('Ultra'));
+    expect(slowNotice(facts({ fps: 30, hold: OFF, gpuMs: 28 }))).toBe(QUALITY('Ultra'));
+    expect(slowNotice(facts({ fps: 20, hold: NO_USE, gpuMs: 45, quality: 'low' }))).toBe(RESOLUTION);
     // the same display, and 18 ms at the smallest resolution: every second refresh is missed
-    expect(slowNotice(facts({ fps: 30, hold: FLOOR, gpuMs: 18 }))).toMatch(/A lower Quality/);
+    expect(slowNotice(facts({ fps: 30, hold: FLOOR, gpuMs: 18 }))).toBe(QUALITY('Ultra'));
     // the card of the report: 40 frames a second on Ultra, the card at work all the time
-    expect(slowNotice(facts({ fps: 40, hold: FLOOR, gpuMs: 23 }))).toMatch(/A lower Quality/);
+    expect(slowNotice(facts({ fps: 40, hold: FLOOR, gpuMs: 23 }))).toBe(QUALITY('Ultra'));
     expect(CARD_SHARE).toBe(0.5); // one refresh in two on a display that the card cannot keep up with
   });
 
-  it('never uses the word that would make the alert point at an Ember core', () => {
-    const every = [facts({ device: SWIFT }), facts({ device: INTEL }), facts({}), facts({ quality: 'low' })].map(slowNotice);
-    expect(every.every((t) => t !== null && !/\bcore\b/i.test(t))).toBe(true); // see isCoreAlert in src/ui/hud/Overlays.tsx
+  it('never uses the word that would make the alert point at an Ember core, and says how to reach Settings from a battle', () => {
+    const every = [facts({ device: SWIFT }), facts({ device: INTEL }), facts({ device: INTEL, quality: 'low', byGame: true, fps: 50 }), facts({ device: SWIFT, quality: 'low', byGame: true, fps: 50 }), facts({}), facts({ quality: 'low' })].map(slowNotice);
+    expect(new Set(every).size).toBe(6);
+    for (const t of every) {
+      expect(t).not.toBeNull();
+      expect(t).not.toMatch(/\bcore\b/i); // see isCoreAlert in src/ui/hud/Overlays.tsx
+      expect(t).toMatch(/[Pp]ress Esc, then Settings/);
+      expect(t).not.toMatch(/!|\.$/);
+    }
   });
 
   it('follows "Hold frame rate" as it really behaves', () => {
@@ -236,6 +323,48 @@ describe('the notice about slow frames', () => {
   });
 });
 
+describe('what Settings has told about the device', () => {
+  const store = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { all: Map<string, string> } => {
+    const all = new Map<string, string>();
+    return { all, getItem: (k) => all.get(k) ?? null, setItem: (k, v) => void all.set(k, v), removeItem: (k) => void all.delete(k) };
+  };
+
+  it('is kept by the name of the device, for a device that is slow by its kind', () => {
+    const keep = store();
+    expect(deviceNoted(keep, INTEL)).toBe(false);
+    noteDevice(keep, INTEL);
+    expect(deviceNoted(keep, INTEL)).toBe(true);
+    expect([...keep.all.keys()]).toEqual([NOTED_KEY]);
+    // another chip, or the same name as another kind, has not been told of
+    expect(deviceNoted(keep, { name: 'Intel Iris Xe Graphics', kind: 'integrated' })).toBe(false);
+    expect(deviceNoted(keep, SWIFT)).toBe(false);
+    noteDevice(keep, SWIFT);
+    expect(deviceNoted(keep, SWIFT)).toBe(true);
+    expect(deviceNoted(keep, INTEL)).toBe(false);
+  });
+
+  it('is forgotten when the browser draws with a card again, so that a fall back to the small chip is told once more', () => {
+    const keep = store();
+    noteDevice(keep, INTEL);
+    for (const device of [ADA, APPLE]) {
+      noteDevice(keep, INTEL);
+      noteDevice(keep, device);
+      expect(keep.all.size).toBe(0);
+      expect(deviceNoted(keep, device)).toBe(false);
+      expect(deviceNoted(keep, INTEL)).toBe(false);
+    }
+  });
+
+  it('does without a browser that keeps nothing', () => {
+    const refusing = { getItem: (): string => { throw new Error('denied'); }, setItem: (): void => { throw new Error('denied'); }, removeItem: (): void => { throw new Error('denied'); } };
+    for (const keep of [null, undefined, refusing]) {
+      expect(() => noteDevice(keep, INTEL)).not.toThrow();
+      expect(() => noteDevice(keep, ADA)).not.toThrow();
+      expect(deviceNoted(keep, INTEL)).toBe(false);
+    }
+  });
+});
+
 describe('the recorder', () => {
   const root = new URL('../../../tools/record/', import.meta.url);
   const source = (file: string): string => readFileSync(new URL(file, root), 'utf8');
@@ -269,9 +398,13 @@ describe('the recorder', () => {
   });
 
   it('marks every page before the game starts, in both modes', () => {
-    const stage = source('lib/stage.mjs');
-    expect(stage).toMatch(/addInitScript\(`window\.__recConfig = /);
-    expect(stage).toMatch(/addInitScript\(exact \? pageScript\('clock\.js'\) : pageScript\('tap\.js'\)\)/);
+    // The recorder is not this module's to change, and its lines may be written another way tomorrow. So this asks only for what the
+    // game depends on: that its stage puts the mark and both page scripts in with `addInitScript`, which runs before any line of the game.
+    const stage = source('lib/stage.mjs').replace(/\s+/g, ' ');
+    const early = [...stage.matchAll(/addInitScript\(((?:[^()]|\([^()]*\))*)\)/g)].map((m) => m[1]).join(' ; ');
+    expect(early).toContain('__recConfig');
+    expect(early).toContain('clock.js');
+    expect(early).toContain('tap.js');
     expect(beingFilmed({ __recConfig: {} })).toBe(true);
   });
 });
@@ -305,14 +438,28 @@ describe('a fitting start', () => {
     expect(hasQuality(back)).toBe(false);
     expect(sanitizeSettings(back)).toEqual({ ...low, quality: DEFAULT_SETTINGS.quality });
   });
+
+  it('lets a Quality that is the device\'s own follow the device, and keeps every other', () => {
+    // Ultra on a fast card, chosen by hand or not, is not saved: should the browser draw with built-in graphics next time, the game starts on Low
+    const ultra = JSON.parse(JSON.stringify(settingsToSave({ ...DEFAULT_SETTINGS, quality: 'ultra' }, startQuality('separate')))) as unknown;
+    expect(hasQuality(ultra)).toBe(false);
+    // High chosen there is kept on any device
+    const high = JSON.parse(JSON.stringify(settingsToSave({ ...DEFAULT_SETTINGS, quality: 'high' }, startQuality('separate')))) as unknown;
+    expect(hasQuality(high)).toBe(true);
+    expect(sanitizeSettings(high).quality).toBe('high');
+    // a document of the version before this one names every setting, Ultra among them, chosen or not: it is kept as it is
+    const before = JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, volumeMusic: 0.5 })) as unknown;
+    expect(hasQuality(before)).toBe(true);
+    expect(sanitizeSettings(before).quality).toBe('ultra');
+  });
 });
 
 describe('the performance report', () => {
   const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const input = (r: Partial<ReportInput> = {}): ReportInput => ({
     device: INTEL, userAgent: CHROME_WIN, window: { width: 3440, height: 1329, pixelRatio: 1 },
-    settings: { quality: 'low', resolutionScale: 1, holdFrameRate: true },
-    frames: { fps: 13.4, slowestMs: 112.3, seconds: 10.02 },
+    settings: { quality: 'low', resolutionScale: 1, holdFrameRate: true }, qualityByGame: true,
+    frames: { fps: 13.4, slowestMs: 112.3, seconds: 10.02, wave: 3, waves: 8, speed: 1 },
     cost: { cpuMs: 9.84, gpuMs: 68.02, drawCalls: 578, triangles: 1_720_000, width: 2752, height: 1063, scale: 0.7 },
     ...r,
   });
@@ -324,11 +471,12 @@ describe('the performance report', () => {
       'Drawing interface: Direct3D 11',
       'Browser and system: Chrome 131 on Windows',
       'Window: 3440 x 1329, pixel ratio 1',
-      'Quality: Low',
+      'Quality: Low, which the game chose for this graphics device',
       'Resolution scale: 100%',
       'Hold frame rate: on, drawing at 70% of the resolution',
       'Size drawn: 1926 x 744',
       'Frames a second: 13 on average, slowest frame 112 ms, over the last 10 s of battle',
+      'Battle: wave 3 of 8, at normal speed',
       'Processor time per frame: 9.8 ms',
       'Graphics card time per frame: 68.0 ms',
       'Draw calls: 578',
@@ -339,9 +487,12 @@ describe('the performance report', () => {
   it('says what it does not know', () => {
     const text = performanceReport(input({
       device: { name: '', api: '', kind: 'unknown' }, frames: 'none', window: { width: 1280, height: 720, pixelRatio: 1.25 },
-      settings: { quality: 'ultra', resolutionScale: 1.5, holdFrameRate: false },
+      settings: { quality: 'ultra', resolutionScale: 1.5, holdFrameRate: false }, qualityByGame: false,
       cost: { cpuMs: 3.1, gpuMs: -1, drawCalls: 212, triangles: 480_300, width: 2400, height: 1350, scale: 1 },
     }));
+    expect(text).toContain('Quality: Ultra, from the saved settings');
+    expect(text).not.toContain('Battle:');
+    expect(text.split('\n')).toHaveLength(14);
     expect(text).toContain('Graphics device: not named by the browser (kind not known)');
     expect(text).toContain('Drawing interface: not told by the browser');
     expect(text).toContain('Window: 1280 x 720, pixel ratio 1.25');
@@ -354,15 +505,39 @@ describe('the performance report', () => {
     expect(text).toContain('Draw calls: 212 (in the menus)');
     expect(text).toContain('Triangles: 480 thousand (in the menus)');
     expect(performanceReport(input({ frames: 'changed' }))).toContain('Frames a second: no battle since the settings changed');
-    expect(performanceReport(input({ device: SWIFT }))).toContain('Graphics device: SwiftShader (software) (software, no graphics card)');
     expect(performanceReport(input({ device: ADA }))).toContain('Graphics device: NVIDIA RTX 4000 Ada Generation (separate graphics card)');
     expect(performanceReport(input({ cost: { ...input().cost, scale: 1 } }))).toContain('Hold frame rate: on, drawing at the full resolution');
-    expect(performanceReport(input({ frames: { fps: 41.6, slowestMs: 52, seconds: 4.4 } }))).toContain('Frames a second: 42 on average, slowest frame 52 ms, over the last 4 s of battle');
+    const at = { wave: 3, waves: 8, speed: 1 };
+    expect(performanceReport(input({ frames: { fps: 41.6, slowestMs: 52, seconds: 4.4, ...at } }))).toContain('Frames a second: 42 on average, slowest frame 52 ms, over the last 4 s of battle');
     // software drawing on a busy computer: a frame every few seconds must not read as none
-    expect(performanceReport(input({ frames: { fps: 0.36, slowestMs: 4133, seconds: 12.1 } }))).toContain('Frames a second: 0.4 on average, slowest frame 4133 ms, over the last 12 s of battle');
-    expect(performanceReport(input({ frames: { fps: 9.96, slowestMs: 120, seconds: 10 } }))).toContain('Frames a second: 10 on average');
+    expect(performanceReport(input({ frames: { fps: 0.36, slowestMs: 4133, seconds: 12.1, ...at } }))).toContain('Frames a second: 0.4 on average, slowest frame 4133 ms, over the last 12 s of battle');
+    expect(performanceReport(input({ frames: { fps: 9.96, slowestMs: 120, seconds: 10, ...at } }))).toContain('Frames a second: 10 on average');
     expect(performanceReport(input({ cost: { ...input().cost, triangles: 999_600 } }))).toContain('Triangles: 1.0 million');
     expect(performanceReport(input({ cost: { ...input().cost, triangles: 8200 } }))).toContain('Triangles: 8200');
+  });
+
+  it('tells where in the battle the frames were counted: four times speed costs the processor more', () => {
+    const at = (wave: number, waves: number, speed: number): string => performanceReport(input({ frames: { fps: 30, slowestMs: 40, seconds: 10, wave, waves, speed } })).split('\n')[10];
+    expect(at(3, 8, 1)).toBe('Battle: wave 3 of 8, at normal speed');
+    expect(at(8, 8, 4)).toBe('Battle: wave 8 of 8, at 4 times speed');
+    expect(at(0, 8, 2)).toBe('Battle: before wave 1 of 8, at 2 times speed');
+    expect(at(14, 0, 8)).toBe('Battle: wave 14 of an endless run, at 8 times speed');
+  });
+
+  it('says of every software device once that it is software, in the words the names come in', () => {
+    for (const text of ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'llvmpipe, or similar',
+      'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0), or similar', 'ANGLE (Mesa, llvmpipe (LLVM 15.0.7, 256 bits), OpenGL 4.5 (Core Profile) Mesa 23.0.4-0ubuntu1~22.04.1)']) {
+      const device = describeDevice(text);
+      expect(device.kind).toBe('software');
+      expect(device.name).toMatch(/ \(software\)$/); // on the screen the name says it
+      const line = performanceReport(input({ device })).split('\n')[1];
+      expect(line).toBe(`Graphics device: ${device.name.replace(' (software)', '')} (software, no graphics card)`);
+      expect(line.match(/software/g)).toHaveLength(1);
+    }
+    expect(performanceReport(input({ device: SWIFT }))).toContain('Graphics device: SwiftShader (software, no graphics card)');
+    // the processor draws there as well, in the browser and not in the game: the number is the game's alone
+    expect(performanceReport(input({ device: SWIFT }))).toContain('Processor time per frame: 9.8 ms, without the drawing, which the processor does as well here');
+    expect(performanceReport(input({ device: INTEL }))).toContain('Processor time per frame: 9.8 ms\n');
   });
 
   it('shortens the user agent to browser and system', () => {
@@ -383,7 +558,7 @@ describe('the performance report', () => {
     const noisy = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; DESKTOP-9F3KQ2; jsmith) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.140 Safari/537.36 http://203.0.113.7:8787/ C:\\Users\\jsmith';
     const text = performanceReport(input({ userAgent: noisy }));
     expect(text).not.toMatch(/DESKTOP|jsmith|\d+\.\d+\.\d+\.\d+|https?:|localhost|[A-Z]:\\|\/home\/|\/Users\/|6778|AppleWebKit|llm|voice|key/i);
-    expect(text.split('\n')).toHaveLength(14);
+    expect(text.split('\n')).toHaveLength(15);
     for (const line of text.split('\n').slice(1)) expect(line).toMatch(/^[A-Z][a-z ]+: \S/);
   });
 });

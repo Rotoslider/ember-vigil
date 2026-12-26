@@ -14,7 +14,7 @@ import { backTarget, cx, fmtPct, useBridge } from '../lib';
 import { cameFrom, isAdrift } from '../lib/nav';
 import type { SpeakerId } from '../theme';
 import { useSpatialNav } from './parts';
-import { copyText, deviceAdvice, deviceLine, isWindows } from './parts/graphics';
+import { ADVICE_MORE, copyText, deviceAdvice, deviceLine, qualityAdvice, whereAmI } from './parts/graphics';
 import { isUnset, lampOf, voicedBy, whereSummary } from './services/model';
 import './settings.css';
 
@@ -30,7 +30,12 @@ export function Settings(): VNode {
   const [report, setReport] = useState<string | null>(null);
   const s = state.settings.value;
   const device = graphics?.device.value ?? null;
-  const advice = device ? deviceAdvice(device.kind, isWindows(navigator.userAgent)) : null;
+  const advice = device ? deviceAdvice(device.kind, whereAmI(navigator.userAgent)) : null;
+  const tooMuch = device ? qualityAdvice(device.kind, s.quality) : null;
+  // What a battle would say about this device stands here at length: once it has been on the screen, the battle need not repeat it.
+  useEffect(() => {
+    if (advice) graphics?.noted();
+  }, [advice]);
   const copyReport = (): void => {
     const text = graphics?.report() ?? '';
     if (!text) return;
@@ -87,6 +92,8 @@ export function Settings(): VNode {
               <div class={cx('ev-set__device', advice && 'is-slow ev-tone-amber')}>
                 <div class="ev-set__device-name"><span>Graphics device</span><b title={device?.name}>{deviceLine(device)}</b></div>
                 {advice && <p class="ev-t-body-sm">{advice}</p>}
+                {tooMuch && <p class="ev-t-body-sm"><b>{tooMuch}</b></p>}
+                {advice && <p class="ev-t-body-sm ev-set__device-more">{ADVICE_MORE}</p>}
               </div>
             )}
             <div class="ev-col ev-gap-3">

@@ -278,6 +278,7 @@ function mockGraphics(variant: string): GraphicsDesk {
   return {
     device: signal<GraphicsDevice | null>(device),
     startQuality: () => (device.kind === 'separate' ? DEFAULT_SETTINGS.quality : 'low'),
+    noted: () => undefined,
     report: () => `EMBER VIGIL performance report\nGraphics device: ${device.name}\nFrames a second: no battle yet`,
   };
 }
