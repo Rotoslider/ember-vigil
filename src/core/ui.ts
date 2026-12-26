@@ -6,7 +6,7 @@
 import type { Signal } from '@preact/signals';
 import type { AiStatus, ServiceChange, ServiceOutcome, ServicesClient, ServiceTestResult } from './ai';
 import type {
-  AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, MapDef, MissionDef, MissionResult, MutatorDef,
+  AbilityKind, BiomeId, CampaignDef, DialogueLine, DifficultyId, EnemyKind, GraphicsDevice, MapDef, MissionDef, MissionResult, MutatorDef,
   Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind, WavePlan,
 } from './types';
 
@@ -310,9 +310,24 @@ export interface ServicesDesk extends ServicesClient {
   hear(opts: { builtin: boolean; draft?: ServiceChange; onListening?: () => void }): HearingTest;
 }
 
+/**
+ * What the screens may know about the graphics device and the frame rate. It is kept out of UiState on purpose: mission modules see
+ * that, and none of this is for a server or a language model.
+ */
+export interface GraphicsDesk {
+  /** The chip the browser draws with; null until the renderer is up. */
+  device: Signal<GraphicsDevice | null>;
+  /** The Quality the game starts on with this device until the player chooses one. */
+  startQuality(): Settings['quality'];
+  /** The performance report: a few plain lines, made on this computer, for the player to copy. */
+  report(): string;
+}
+
 export interface UiBridge {
   state: UiState;
   commands: UiCommands;
   /** Missing on the development pages. */
   services?: ServicesDesk;
+  /** Missing on development pages without a renderer. */
+  graphics?: GraphicsDesk;
 }

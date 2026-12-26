@@ -51,6 +51,22 @@ export function sanitizeSettings(raw: unknown): Settings {
   };
 }
 
+/**
+ * Settings as they are saved. The Quality is left out while it is the one the game would choose for this graphics device anyway
+ * (performance.ts, `startQuality`): then it goes on following the device, and a player who gets the browser onto the fast card is not
+ * left on Low by a setting they never chose.
+ */
+export type SavedSettings = Omit<Settings, 'quality'> & { quality?: Settings['quality'] };
+
+export function settingsToSave(s: Settings, startsOn: Settings['quality']): SavedSettings {
+  if (s.quality !== startsOn) return s;
+  const { quality: _unchosen, ...rest } = s;
+  return rest;
+}
+
+/** A saved document that names a Quality. */
+export const hasQuality = (raw: unknown): boolean => isObj(raw) && QUALITIES.includes(raw.quality as Settings['quality']);
+
 // ─────────────────────────────────────────────── profile
 export function newProfile(): Profile {
   return {

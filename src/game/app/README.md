@@ -13,6 +13,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 | `expansions.ts` | ATLAS outline → maps → waves → `CampaignDef`; store `expansions/<id>`, and `expansion-job` for the one being written |
 | `progress.ts` | what a result does to the profile, tech purchases (pure) |
 | `persist.ts` | profile and settings: defaults, sanitizing, migrations, debounced saving, in-memory store |
+| `performance.ts` | slow frames (pure): the last ten seconds of battle, the one notice about them, the Quality a first start begins on, the performance report |
 | `backdrop.ts`, `quiet.ts` | the menu vista: next mission's station with a real, silent, bot-played battle |
 | `warmup.ts` | shader compilation behind the curtain, constant light count, geometry clean-up |
 | `loading.ts`, `narrator.ts`, `curtain.ts` | loading screen feed, menu voices, curtain and last-resort notice |
@@ -31,6 +32,17 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 - `settings`, `services`, `codex` and `credits` can be opened over a running mission; any other screen ends it.
 - While a session is alive it updates vfx, the listener and `voiceLevel`; otherwise the shell does.
 
+- **The graphics device** (`engine.device`) reaches the screens through `bridge.graphics`, not through `UiState`: mission modules see `UiState`, and
+  the name of the device is not for the game server or a language model. `bridge.graphics.report()` is the text behind "Copy performance report".
+- **A fitting start**: a saved document without a Quality starts on Low where the device is software or built-in graphics, else on Ultra
+  (`startQuality`). A Quality is saved only when it differs from that, so it goes on following the device until the player chooses another.
+- **Slow frames**: `engine.onFrameTime` feeds a `FrameWindow` while a battle runs unpaused on the mission screen in a visible tab. After ten
+  such seconds without a break `slowNotice` may raise one alert per page load (16 s, `AlertHud.pushAlert` with a time of its own). Not while
+  "Hold frame rate" is still lowering the resolution, and never while the recorder films (`beingFilmed`: tools/record marks its pages, and
+  turns their clock by hand). Under 30 frames a second it names software drawing or built-in graphics. A Quality or a resolution is blamed
+  (under 45, and under 30 on Low) only when the card limits the frame rate: where the browser can time the card, when it is busy for half
+  of each frame; else when "Hold frame rate" is at its floor or switched off. Changing Quality, Resolution scale or Hold frame rate
+  forgets what was measured.
 - **Leaving the page** (Back, reload) during a battle or while ATLAS writes a campaign: the browser asks first.
 - **Lost graphics context**: the battle is kept, a notice explains, and the page reloads when the driver is back (or on the button).
 - After the last core mission is won, `nextMission` leads to `credits`, which then plays the ending.
@@ -56,7 +68,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 `vista=battle|quiet|none` · `background=1` (no pause when hidden) · `shaderlog=1` (shader errors are silent without it).
 
 `window.__ready` is set when the first screen, vista or mission is up. `window.__app` has `services`, `bridge`, `state`, `commands`,
-`session`, `backdrop` and `rehearse(missionId, won)`.
+`session`, `backdrop`, `battleFrames` (what the watch on slow frames has seen) and `rehearse(missionId, won)`.
 
 ## Check
 `npx vitest run src/game/app`, and

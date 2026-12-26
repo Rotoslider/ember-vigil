@@ -2,23 +2,24 @@
  * The application shell: boots the services, owns the UiBridge and moves between menus, loading, missions and
  * debriefs. See README.md for the flow and the rules that keep a failure from ever leaving a dead screen.
  */
-import { batch } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 import type { AiClient } from '../../core/ai';
 import type { AudioApi } from '../../core/engine';
-import type { CampaignDef, DifficultyId, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
+import type { CampaignDef, DifficultyId, GraphicsDevice, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
-import type { Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
+import type { GraphicsDesk, Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
 import { NEMESIS_KEY, NemesisMemory, createAiClient, mergeMemories } from '../../ai';
 import { builtinEar, builtinSpeech, withBuiltinSpeech } from '../../ai/voice';
 import { createAssetStore } from '../../assets';
 import { createAudio } from '../../audio';
 import { createMaterialLibrary } from '../../materials';
-import { createEngine } from '../../render';
+import { createEngine, renderScaleNow } from '../../render';
 import type { RenderEngine } from '../../render';
 import { mountUi } from '../../ui';
 import { createVfx } from '../../vfx';
 import { groundEffects } from '../../mapgen';
 import { createMissionSession } from '../mission';
+import type { AlertHud } from '../mission';
 import type { MissionCommands, MissionLaunch, MissionModuleFactory, MissionOutcome, MissionSession, Services } from '../types';
 import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
 import type { Backdrop } from './backdrop';
@@ -31,7 +32,10 @@ import { linesInOrder } from '../comms/beats';
 import { createNarrator } from './narrator';
 import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
-import { PROFILE_KEY, SETTINGS_KEY, createSaver, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, withTimeout } from './persist';
+import { FrameWindow, NOTICE_SECONDS, QUALITY_FPS, beingFilmed, performanceReport, slowNotice, startQuality } from './performance';
+import type { FrameCost } from './performance';
+import { PROFILE_KEY, SETTINGS_KEY, createSaver, hasQuality, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, settingsToSave, withTimeout } from './persist';
+import type { SavedSettings } from './persist';
 import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
 import { calmEngine, menuMusic, silentAudio } from './quiet';
 import { keepBattle, takeBattle } from './rescue';
@@ -104,7 +108,7 @@ export async function startApp(): Promise<void> {
   const ai: AiClient = withBuiltinSpeech(params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() });
   const state: UiState = createUiState(newProfile(), { ...DEFAULT_SETTINGS });
   const profileSaver = createSaver<Profile>(ai.store, PROFILE_KEY);
-  const settingsSaver = createSaver<Settings>(ai.store, SETTINGS_KEY);
+  const settingsSaver = createSaver<SavedSettings>(ai.store, SETTINGS_KEY);
   const nemesis = new NemesisMemory(ai);
 
   let markReady: () => void = () => undefined;
@@ -456,6 +460,11 @@ export async function startApp(): Promise<void> {
     engine.cameraRig.setEdgePan(s.cameraEdgePan);
     engine.setFrameRateHold(s.holdFrameRate !== false);
     narrator.setVoices(s.aiVoices);
+    if (prev && (prev.quality !== s.quality || prev.resolutionScale !== s.resolutionScale || prev.holdFrameRate !== s.holdFrameRate)) {
+      // what was measured belongs to the old settings
+      battleFrames.clear();
+      fought = false;
+    }
     if (prev && (prev.quality !== s.quality || prev.resolutionScale !== s.resolutionScale)) {
       // sliders report every step, and each change rebuilds the render targets
       clearTimeout(qualityTimer);
@@ -474,7 +483,7 @@ export async function startApp(): Promise<void> {
     const prev = state.settings.peek();
     const next = sanitizeSettings({ ...prev, ...patch });
     state.settings.value = next;
-    settingsSaver.save(next);
+    settingsSaver.save(settingsToSave(next, graphics.startQuality()));
     if (isReady) applySettings(next, prev);
   }
 
@@ -557,7 +566,35 @@ export async function startApp(): Promise<void> {
     talk, focusHearth: toSession('focusHearth'), focusCore: toSession('focusCore'), focusPoint,
   };
   const desk = createDesk({ client: realAi, ai, state, audio: () => audio ?? null });
-  const bridge: UiBridge = { state, commands, services: desk };
+
+  // ─────────────────────────────────────────────── the graphics device and the frame rate (performance.ts)
+  const device = signal<GraphicsDevice | null>(null);
+  /** Frame times of the last ten seconds of battle. */
+  const battleFrames = new FrameWindow();
+  /** What a frame cost in them. `fought`: it is of a battle drawn with the settings of now; `battleSeen`: there has been a battle. */
+  const battleCost: FrameCost = { cpuMs: 0, gpuMs: -1, drawCalls: 0, triangles: 0, width: 0, height: 0, scale: 1 };
+  let fought = false;
+  let battleSeen = false;
+  const readCost = (into: FrameCost): FrameCost => {
+    const st = engine.stats;
+    into.cpuMs = st.cpuMs; into.gpuMs = st.gpuMs; into.drawCalls = st.drawCalls; into.triangles = st.triangles;
+    into.width = st.width; into.height = st.height; into.scale = renderScaleNow();
+    return into;
+  };
+  const graphics: GraphicsDesk = {
+    device,
+    startQuality: () => startQuality(device.peek()?.kind ?? 'unknown'),
+    report() {
+      if (!engine) return '';
+      return performanceReport({
+        device: engine.device, userAgent: navigator.userAgent, settings: state.settings.peek(),
+        window: { width: window.innerWidth, height: window.innerHeight, pixelRatio: window.devicePixelRatio || 1 },
+        frames: fought ? { fps: battleFrames.fps, slowestMs: battleFrames.slowestMs, seconds: battleFrames.seconds } : battleSeen ? 'changed' : 'none',
+        cost: fought ? battleCost : readCost({ ...battleCost }),
+      });
+    },
+  };
+  const bridge: UiBridge = { state, commands, services: desk, graphics };
   if (rescued || params.noIntro || params.screen || params.mission || params.skirmish) state.screen.value = rescued || params.mission || params.skirmish ? 'loading' : 'title';
   mountUi(uiRoot, bridge);
 
@@ -565,17 +602,21 @@ export async function startApp(): Promise<void> {
   const loadingProfile = ai.store.get<unknown>(PROFILE_KEY).catch(() => null);
   const loadingSettings = ai.store.get<unknown>(SETTINGS_KEY).catch(() => null);
   const authored = loadAuthored();
-  state.settings.value = sanitizeSettings(await withTimeout(loadingSettings, 2500, null));
+  const saved = await withTimeout(loadingSettings, 2500, null);
+  state.settings.value = sanitizeSettings(saved);
 
-  const s0 = state.settings.peek();
+  let s0 = state.settings.peek();
   try {
-    engine = createEngine(canvas, { quality: s0.quality, resolutionScale: s0.resolutionScale });
+    // Without a saved Quality the game starts on the one that suits the graphics device, which is known only now.
+    engine = createEngine(canvas, { quality: (d) => (hasQuality(saved) ? s0.quality : startQuality(d.kind)), resolutionScale: s0.resolutionScale });
   } catch (e) {
     console.error('[app] no renderer', e);
     showNotice('No display link', 'Ember Vigil needs WebGL 2 with hardware acceleration. Turn it on in the browser settings, then reload.');
     window.__ready = true;
     return;
   }
+  device.value = engine.device;
+  if (engine.quality !== s0.quality) state.settings.value = s0 = { ...s0, quality: engine.quality };
   // Reading the link log of every program stalls the page; `?shaderlog=1` brings the messages back.
   engine.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).get('shaderlog') === '1';
   warmup = createWarmup(engine);
@@ -611,6 +652,28 @@ export async function startApp(): Promise<void> {
   engine.start();
 
   const fightOn = (): boolean => live() && session?.runtime.sim.state.outcome === 'playing';
+
+  // Slow frames: one notice per page load, in a battle that runs. Never while the recorder films: its frame times are not this computer's.
+  const filmed = beingFilmed(window);
+  let noticed = false;
+  engine.onFrameTime((ms) => {
+    if (!fightOn() || state.screen.peek() !== 'mission' || state.hud.peek().paused || document.hidden) {
+      battleFrames.stop();
+      return;
+    }
+    battleFrames.add(ms);
+    if (battleFrames.frames === 0) return;
+    readCost(battleCost);
+    fought = battleSeen = true;
+    if (noticed || filmed || !battleFrames.steady || battleFrames.fps >= QUALITY_FPS) return;
+    const text = slowNotice({
+      fps: battleFrames.fps, steady: true, device: engine.device, quality: engine.quality, resolutionScale: state.settings.peek().resolutionScale,
+      hold: engine.frameRateHold, gpuMs: engine.stats.gpuMs,
+    });
+    if (!text) return;
+    noticed = true;
+    (session?.runtime.hud as AlertHud | undefined)?.pushAlert(text, 'warn', undefined, NOTICE_SECONDS);
+  });
   /** The picture is gone and the page has to be loaded again. */
   let displayLost = false;
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -670,6 +733,8 @@ export async function startApp(): Promise<void> {
   markReady();
   window.__app = {
     services, bridge, state, params, commands,
+    /** For tests: what the watch on slow frames has seen. */
+    get battleFrames() { return { fps: battleFrames.fps, seconds: battleFrames.seconds, steady: battleFrames.steady, noticed, filmed }; },
     get session() { return session; },
     get backdrop() { return backdrop; },
     /** Show the debrief of a mission as if it had just been played; the profile is not touched. */

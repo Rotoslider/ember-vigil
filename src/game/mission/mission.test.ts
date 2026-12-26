@@ -141,6 +141,28 @@ describe('hud', () => {
     expect(shown()).toBe('And a Beacon.');
   });
 
+  it('keeps an alert that has a time of its own through a crowd and a rewind', () => {
+    const t = mkHud();
+    const note = 'The browser is drawing without a graphics card. Settings, Graphics says what to do';
+    t.hud.pushAlert(note, 'warn', undefined, 16);
+    for (const text of ['one', 'two', 'three', 'four', 'five', 'six']) t.hud.pushAlert(text, 'info');
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.alerts.map((a) => a.text)).toEqual([note, 'two', 'three', 'four', 'five', 'six']);
+    t.hud.update(4.5, idle); // the crowd has gone, the note has not
+    expect(t.signal.value.alerts.map((a) => a.text)).toEqual([note]);
+    t.hud.pushAlert('Core lost, 9 left', 'danger', 'core');
+    t.hud.resync();
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.alerts.map((a) => a.text)).toEqual([note]);
+    t.hud.update(12, idle);
+    expect(t.signal.value.alerts).toHaveLength(0);
+    // and after it, alerts are forgotten by a rewind as before
+    t.hud.pushAlert('Core taken', 'warn', 'core');
+    t.hud.resync();
+    t.hud.update(0.1, idle);
+    expect(t.signal.value.alerts).toHaveLength(0);
+  });
+
   it('alerts carry their target, and a repeated one looks at the latest', () => {
     const t = mkHud();
     t.hud.pushAlert('Sentry jammed', 'warn', { x: 1, z: 2 });

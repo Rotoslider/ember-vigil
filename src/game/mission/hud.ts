@@ -47,7 +47,11 @@ export interface HudInputs {
  * so modules that have a target cast to this.
  */
 export interface AlertHud extends HudController {
-  pushAlert(text: string, level: HudAlert['level'], focus?: HudAlert['focus']): void;
+  /**
+   * `seconds`: stay that long, whatever else arrives and through a rewind. For what the game itself has to say about the computer
+   * (app/performance.ts): it is said once, so it must be readable to the end.
+   */
+  pushAlert(text: string, level: HudAlert['level'], focus?: HudAlert['focus'], seconds?: number): void;
 }
 
 export interface MissionHud extends AlertHud {
@@ -80,6 +84,8 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   const s = sim.state;
   let alerts: HudAlert[] = [];
   const alertExpiry = new Map<number, number>();
+  /** Alerts with a time of their own (see AlertHud). */
+  const held = new Set<number>();
   let comms: CommsEntry[] = [];
   let nextId = 1;
   let speaking: Speaker | null = null;
@@ -203,17 +209,19 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   }
 
   const hud: MissionHud = {
-    pushAlert(text, level, focus) {
+    pushAlert(text, level, focus, seconds) {
       const last = alerts[alerts.length - 1];
       if (last && last.text === text) {
-        alertExpiry.set(last.id, clock + ALERT_LIFE[level]);
+        alertExpiry.set(last.id, clock + (seconds ?? ALERT_LIFE[level]));
         if (focus && focus !== last.focus) { alerts = [...alerts.slice(0, -1), { ...last, focus }]; dirty = true; } // look at the latest one
         return;
       }
       const a: HudAlert = focus ? { id: nextId++, text, level, focus } : { id: nextId++, text, level };
-      alertExpiry.set(a.id, clock + ALERT_LIFE[level]);
-      alerts = [...alerts, a].slice(-MAX_ALERTS);
-      if (alerts.length > ALERTS_SHOWN) for (const old of alerts.slice(0, -1)) alertExpiry.set(old.id, Math.min(alertExpiry.get(old.id) ?? 0, clock + CROWDED_LIFE[old.level]));
+      alertExpiry.set(a.id, clock + (seconds ?? ALERT_LIFE[level]));
+      if (seconds) held.add(a.id);
+      const all = [...alerts, a], newest = all.slice(-MAX_ALERTS);
+      alerts = [...all.filter((k) => held.has(k.id) && !newest.includes(k)), ...newest];
+      if (alerts.length > ALERTS_SHOWN) for (const old of alerts.slice(0, -1)) if (!held.has(old.id)) alertExpiry.set(old.id, Math.min(alertExpiry.get(old.id) ?? 0, clock + CROWDED_LIFE[old.level]));
       dirty = true;
     },
     pushComms(entry) {
@@ -241,8 +249,8 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       dirty = true;
     },
     resync() {
-      alerts = []; // they are about a battle that has not happened
-      alertExpiry.clear();
+      alerts = alerts.filter((a) => held.has(a.id)); // the others are about a battle that has not happened
+      for (const id of [...alertExpiry.keys()]) if (!held.has(id)) alertExpiry.delete(id);
       hud.waveStarted();
     },
     update(dt, input) {
@@ -254,7 +262,7 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       if (previewAge > 1) refreshSimPreview();
       if (alerts.length && alerts.some((a) => (alertExpiry.get(a.id) ?? 0) <= clock)) {
         alerts = alerts.filter((a) => (alertExpiry.get(a.id) ?? 0) > clock);
-        for (const id of [...alertExpiry.keys()]) if (!alerts.some((a) => a.id === id)) alertExpiry.delete(id);
+        for (const id of [...alertExpiry.keys()]) if (!alerts.some((a) => a.id === id)) { alertExpiry.delete(id); held.delete(id); }
         dirty = true;
       }
       if (sinceSync >= HUD_INTERVAL || (dirty && sinceSync > 0.03)) { write(input); return; }

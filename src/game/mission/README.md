@@ -25,7 +25,7 @@ What the caller must know
 | File | Role |
 |---|---|
 | `session.ts` | boot, frame loop, commands, checkpoints, environment events, modules, ending |
-| `hud.ts` | `HudState` at 10 Hz (plus right after commands), alerts, comms log, `HudController`; hotkey tables |
+| `hud.ts` | `HudState` at 10 Hz (plus right after commands), alerts, comms log, `HudController`; hotkey tables. `AlertHud.pushAlert(text, level, focus?, seconds?)`: with `seconds` an alert stays that long, through a crowd of others and a rewind (the app's notice about slow frames) |
 | `input.ts` | canvas pointer input → `InteractionState`, fallback keyboard layer |
 | `stats.ts`, `paths.ts`, `camera.ts`, `outcome.ts` | pure helpers: stat rows and refusal texts, route direction, framing, result + debrief |
 | `autoplay.ts` | `createAutoplay(sim)`: simple bot used by `?autoplay=1` (any page) and the tests; `autoplayFor(sim, mode)` also takes `novice`, `competent`, `expert` and then plays with the balance harness's bot (`src/sim/bot`) |
