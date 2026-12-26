@@ -5,11 +5,15 @@ the optional AI services, keeps save data on disk and hosts the production build
 
 ```bash
 npm start               # server + build from dist/ on http://127.0.0.1:8787 (Vite dev if there is no build)
-npm start -- --dev      # server + Vite dev with hot reload (5173, or the next free port)
+npm start dev           # server + Vite dev with hot reload (5173, or the next free port)
+npm start 8900          # on another port than 8787
 npm run dev:server      # server only
 npx vitest run server   # tests, against fake services
 npx tsx server/smoke.ts # every endpoint against the real services, on port 8799
 ```
+
+These are the same in bash, the Command Prompt and PowerShell. Lines with ` -- ` in them are not: see "For developers" in the
+[README](../README.md).
 
 ## Playing without the AI services
 
@@ -61,7 +65,7 @@ project's Vite does (`xfwd`); without it, whoever reaches the proxy and sends `H
 
 | Rule | Where |
 |---|---|
-| Keys are in `<dataDir>/services.json` only, mode 0600 from the first byte, outside the store. | `setup.ts`, `files.ts` |
+| Keys are in `<dataDir>/services.json` only, mode 0600 from the first byte, outside the store. Windows has no file modes: there the file is as private as the folder it is in, and the server changes nothing about that ([docs/AI_SERVICES.md](../docs/AI_SERVICES.md), "Where your key is kept"). | `setup.ts`, `files.ts` |
 | No answer holds a key: `keySet`, and the last four characters of keys of twenty or more. | `setup.ts` `view()` |
 | A key goes to the origin it was entered for, and is dropped when the address moves to another one. | `setup.ts` `applyOne()`, checked again in `net.ts` |
 | With a key, redirects are not followed; without one, only within the same origin. | `net.ts` `Upstream.send()`, the only place that puts a key on a request |
@@ -71,7 +75,7 @@ project's Vite does (`xfwd`); without it, whoever reaches the proxy and sends `H
 | `/api/services*` needs a connection from this computer, a local `Host` and an `Origin` that equals it, whatever `EV_HOST` says. | `services.ts` `isAtTheMachine()` |
 
 Keys can also come from `EV_LLM_KEY` or an `apiKey` in `ai.local.json`; they follow the same rules and are never copied into `services.json`.
-When `ai.local.json` holds a key, its mode is set to 0600 at start. A `services.json` of a newer version is copied to `services.v<N>.json` without its keys.
+When `ai.local.json` holds a key, its mode is set to 0600 at start (not on Windows, which has no file modes). A `services.json` of a newer version is copied to `services.v<N>.json` without its keys.
 In development, and in a copy without a build, Vite serves the project folder on its own port. `server.fs.allow` in `vite.config.ts` names what pages are made of,
 and nothing else is handed out, wherever `EV_DATA_DIR` points. `devserver.test.ts` starts it in a folder with brackets in its name and asks for the keys.
 
@@ -85,8 +89,10 @@ and nothing else is handed out, wherever `EV_DATA_DIR` points. `devserver.test.t
 | `net.ts`, `errors.ts` | Addresses and keys; one plain sentence per kind of failure. |
 | `llm.ts`, `speech.ts` + `tts.ts`, `stt.ts` | The adapters. `text.ts` holds the bridge's cache key: do not change it, a baked script depends on it. |
 | `wav.ts`, `usage.ts` | WAV repair and length of recordings; counters. |
+| `files.ts`, `static.ts` | Writes that replace a file, also while Windows holds it busy; files kept to their owner where there are file modes. The build as web pages, and which paths are refused. |
 | `devserver.test.ts` | What the dev server does not hand out. |
 | `faults.test.ts`, `services.test.ts`, `testkit.ts` | Faults that reviews found, one test each; the rules of the chosen services; their shared fake providers. |
+| `files.test.ts`, `text.test.ts` | What Windows does differently, stood in for on every system: a rename that is refused while a file is busy, its path rules, its device names. |
 
 ## Endpoints
 
@@ -100,9 +106,9 @@ sentence for the player, `detail` the provider's own words.
 | `POST /api/tts` | WAV with `X-Cache: hit\|miss`, `X-TTS-Engine: expressive\|plain\|service` (`service`: any provider but the bridge) and `X-TTS-Key` (cache file name). Beyond the contract: `background: true` (nobody is waiting: requests without it go first and promote a waiting one for the same line; 503 `not-ahead` when lines are not prepared ahead and it is not cached). |
 | `/api/services`, `/api/services/test`, `sample`, `models`, `voices` | Choosing the services. Drafts are tried without being stored. |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
-| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`. An unreadable file answers 422 and is copied to `<file>.damaged`. |
+| `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`; no key can name a file outside it or a Windows device (`text.ts` `keyToFile()`). An unreadable file answers 422 and is copied to `<file>.damaged`. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
-| anything else | `dist/`, with `index.html` for extensionless paths. |
+| anything else | `dist/`, with `index.html` for extensionless paths. Refused with 400 on every system: a path that leaves `dist/`, and one with a backslash, a colon, a Windows device name (`nul`, `con.txt`) or a name that ends in a dot or a space. On Windows those mean another file than they spell, and the game has no such file (`static.ts` `resolveStatic()`). |
 
 ### Behaviour worth knowing
 
@@ -117,6 +123,11 @@ sentence for the player, `detail` the provider's own words.
 - **Changes while lines wait.** Lines that have not left when the key or address of the voices changes are spoken by the new service. After a refusal or a
   429, background lines rest for a minute or for `Retry-After`.
 - **Usage** counts what really left. One data directory is for one server: two overwrite each other's totals.
+- **Writes.** Saves, keys, counters and cached voices are written to a temporary file beside the target and renamed over it (`files.ts`), so a
+  reader sees the old file or the new one. On Windows the rename fails while another program has one of the two files open, a virus
+  scanner for instance. It is tried again there for up to two seconds, with 10 to 100 ms between two tries. Elsewhere nothing is tried twice.
+- **Stopping.** `npm start` ends the server with a signal. Windows has none, so there it closes the channel to the server, and the server
+  stops by itself when that happens (`index.ts`); either way it writes its counters first.
 - **Prepare ahead** off: warm-ups that are not cached are declined at once, and the game stops asking after three. One measured mission
   (c2m1): 75 lines and 4,268 letters without it, 128 lines and 8,641 letters with it.
 

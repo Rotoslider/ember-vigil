@@ -17,6 +17,8 @@ npm run voices -- --only rook       # a speaker, a mission (c2m1), or barks | ta
 npm run voices -- --audition --voices a,b   # let the voices a and b read the same lines, after the current voice (--only vesta: one character)
 ```
 
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- ` (README, "For developers").
+
 More options: `--server URL`, `--jobs N` (default 2; the server passes on one request at a time to a local voice server anyway), `--worst N`,
 `--recheck`. Run it again after editing dialogue: only new or changed lines are generated. A full bake takes about 65 minutes.
 

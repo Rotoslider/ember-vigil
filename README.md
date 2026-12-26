@@ -64,13 +64,14 @@ the game. The next time, `npm start` is enough.
 If it says that port 8787 is in use, the game may already be running in another window. Otherwise give it another port:
 
 ```bash
-npm start -- --port 8900
+npm start 8900
 ```
 
-and open http://127.0.0.1:8900. The environment variable `EV_PORT` does the same. `npm start -- --dev` runs with hot reload instead.
+and open http://127.0.0.1:8900. The environment variable `EV_PORT` does the same. `npm start dev` runs with hot reload instead.
 
-On Windows the same lines work in PowerShell and in the Command Prompt. Should PowerShell refuse to run `npm` with a message about scripts
-being disabled, type `npm.cmd` instead.
+On Windows the lines of this section are typed the same way in the Command Prompt and in PowerShell. Should PowerShell refuse to run `npm`
+with a message about scripts being disabled, type `npm.cmd` instead. Further down, some lines for developers have ` -- ` in them: those
+need `npm.cmd` in PowerShell as well ([For developers](#for-developers)).
 
 `npm install` ends with a few lines of its own. None of them needs anything from you:
 
@@ -697,10 +698,18 @@ What is sent to whom, step-by-step setups and how much a mission uses:
 - `npm run typecheck`, `npm test`. `npm run e2e` plays the whole game in Chrome with a real mouse and keyboard
   ([docs/QA.md](docs/QA.md)); `npm run e2e -- --only by-hand` runs one journey.
 - `EV_PERF=1 npm test` also asserts speeds, which otherwise are only printed; for an idle computer.
+- **On Windows**, lines with ` -- ` in them, here and in the other documents, work as written in the Command Prompt. In PowerShell type
+  `npm.cmd` in place of `npm` for them: `npm.cmd run e2e -- --only by-hand`. On many computers `npm` is a PowerShell script there, and
+  PowerShell then keeps the two dashes for itself and splits `a,b` in two. npm 12 stops at the flag it sees next ("Unknown cli flag");
+  npm 11 only warned. A variable in front of a line is bash. In PowerShell it is `$env:EV_PERF = "1"` and then `npm test`, in the
+  Command Prompt `set EV_PERF=1` and then `npm test`; both hold until the window is closed.
+- The tests and tools were written and run on Linux. A check on GitHub runs the types, the tests and the build on Linux, Windows and
+  macOS at every push. Before the last repairs five tests failed on Windows and one on macOS. They were mended without a Windows or Mac
+  computer and wait for the next run of the check. The journeys have run on Linux only. [docs/QA.md](docs/QA.md) has the list.
 - `npm run readme` writes the tables of this page and of the guide from the game's data. A test fails when they are out of date.
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5: set the environment variable `BLENDER` to the path of the program).
 - `npx tsx tools/balance/run.ts` plays the game headless with bots and prints win rates.
-- Dev pages (with `npm start -- --dev`): `/dev/mission.html` (battle sandbox), `/dev/world.html`
+- Dev pages (with `npm start dev`): `/dev/mission.html` (battle sandbox), `/dev/world.html`
   (biomes), `/dev/zoo.html` (every model in motion), `/dev/viewer.html`, `/dev/ui.html`.
 
 ## Credits and licences

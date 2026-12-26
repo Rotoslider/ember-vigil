@@ -133,6 +133,12 @@ Ollama, and the screen says so.
 
 - In one file on the computer that runs the game: `data/services.json` in the game's folder. On Linux and Mac, only your user account
   can read it.
+- On Windows the game cannot lock the file in that way. There, whoever may read the folder may read the file. If you are the only
+  one with an account on the PC, that is you. If others have accounts on it, keep the game's folder inside your own user folder
+  (`C:\Users\<your name>`, in Documents for example): Windows normally lets nobody else in there. A folder made elsewhere on the disk, such as
+  `C:\Games` or `C:\Projects`, can normally be read by every account on the PC. If the game is already in such a place, copy the whole
+  folder into your user folder and delete the old one: a copy takes on the rights of its new place.
+- An administrator of the computer can read any file on it, on every system.
 - The game never shows it again. You see the last four characters at most.
 - It is sent only to the provider it was entered for, over a secure connection. If you change the address, it is deleted and you
   enter it again.

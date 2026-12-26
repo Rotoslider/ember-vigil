@@ -1,7 +1,7 @@
 # QA: the whole game, played by machine
 
 `npm run e2e` builds the game, starts its own servers and plays from the first click to the ending in Chrome on the real
-GPU, with a real mouse and keyboard. It asserts what a player would see after every step, collects console errors, page errors
+GPU (in Edge where Chrome is not installed), with a real mouse and keyboard. It asserts what a player would see after every step, collects console errors, page errors
 and failed requests, and takes a screenshot per step.
 
 ```bash
@@ -10,6 +10,8 @@ npm run e2e -- --only by-hand,vesta        # some journeys; --list names them
 npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
 npm run e2e -- --clone                     # as in a fresh clone
 ```
+
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone` (README, "For developers").
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
@@ -37,6 +39,16 @@ npm run e2e -- --clone                     # as in a fresh clone
 `npm test` passes on a slow or busy computer: its time limits only end a test that hangs, and speeds are printed, not judged.
 `EV_PERF=1 npm test` also asserts them (the simulation above 3000 ticks a second with 300 enemies and 60 towers, and four limits on how long
 the game server may take). Use it on an idle computer; under load it may fail although nothing is wrong.
+
+The tests were written and run on Linux. A check on GitHub (`.github/workflows/tests.yml`) runs the types, the tests, the build and the
+README comparison on Linux, Windows and macOS at every push, with Node 22.12 and 24. Its first run was on the game as it was before the
+repairs of item 8 below. Linux passed. Windows had 867 tests passed and 5 failed, the same five as on the owner's PC. macOS had 871 passed
+and 1 failed: a test that used a file which macOS does not have. The repairs have not been pushed yet, so they have run on Linux only.
+
+Where a system cannot show what a test is about, the test says so in its title, or asserts there what does hold. File modes are the main
+case: Linux and macOS have them, Windows does not. There the same tests assert that the file with the keys is written, can be written
+again, leaves no temporary file behind, and cannot be reached by the store or by a page. What Windows does differently is stood in for,
+so that it is tested on every system: its path rules, a rename that is refused while a file is busy, a drive that has no modes.
 
 ## Journeys
 
@@ -102,6 +114,33 @@ What a new player would notice
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game does not yet say which graphics
    device it is drawing with, and it starts on Ultra on every computer. How it runs on cards slower than these is not known.
+8. **On Windows and macOS the repaired tests wait for a run, and the journeys have never run there.** On the owner's Windows PC
+   (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
+   macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
+   Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. None of it has run on Windows or macOS yet.
+   - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
+     where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
+     right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
+   - *Faults found on the way, and mended.* The static server refused every file when its folder was written with a separator at the
+     end, or on Windows with forward slashes. It now also refuses, on every system, a path with a backslash, a colon, the name of a
+     Windows device or a name that ends in a dot or a space. A store key such as `nul` would have gone to a Windows device and not to a
+     file. A save is tried again for up to two seconds when Windows says that the file is busy. At `Ctrl-C`, `npm start` ended the game
+     server on Windows at once, so that what it had counted in its last seconds could be lost; it now asks the server to stop. The
+     journeys linked the models with a symbolic link, which Windows allows to administrators only; there they now use hard links, and
+     Edge where there is no Chrome.
+   - *Tests that passed on Windows without proving anything.* A test of the dev server asked for the folder in a form that Windows
+     does not have, so nothing could be found and nothing was. The test of the links in the README could not see a wrong letter case
+     where the file system does not tell cases apart.
+   - *Command lines.* `npm start 8900` and `npm start dev` take the place of the lines with ` -- `, which PowerShell and npm 12 do
+     not always pass on. Developers' lines keep ` -- ` and need `npm.cmd` in PowerShell (README, "For developers").
+   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed (910 tests pass on Linux). On a Windows PC, in
+     PowerShell: `npm test`; `npm start 8900`, also in the Command Prompt; `Ctrl-C` in that window; `npm.cmd run readme -- --check`;
+     and `npm.cmd run e2e -- --clone --only first-run,services`. No journey has ever run on Windows or macOS: the build with hard
+     links, Chrome or Edge without a window and the stand-in services are all untried there.
+   - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
+     [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
+   - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux
+     (ffmpeg, a bash script, nvidia-smi, Blender). They were not looked at for Windows.
 
 Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
 changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.
