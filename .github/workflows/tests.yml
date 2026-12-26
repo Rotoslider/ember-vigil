@@ -58,3 +58,48 @@ jobs:
       - name: README and guide match the game's data
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run readme -- --check
+
+      # The steps above run in bash on every system, which says nothing about the shells that Windows users type in. These three
+      # type lines of the documents there. A word after "npm start" has arrived when a port that cannot be is refused with exit
+      # code 2. The two dashes and the comma have arrived when a journey that does not exist is refused with exit code 2; had they
+      # been lost, the journeys would start, and the step would run into its time limit.
+      - name: Documented lines in PowerShell 7
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' }}
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          npm start 70000
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
+          npm.cmd run e2e -- --only first-run,no-such-journey
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm.cmd run e2e -- --only first-run,no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm.cmd run e2e -- --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e -- --list did not name the journeys: $names"; exit 1 }
+          exit 0
+
+      - name: Documented lines in Windows PowerShell 5.1
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' }}
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          npm start 70000
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
+          npm.cmd run e2e -- --only first-run,no-such-journey
+          if ($LASTEXITCODE -ne 2) { Write-Host "npm.cmd run e2e -- --only first-run,no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm.cmd run e2e -- --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e -- --list did not name the journeys: $names"; exit 1 }
+          exit 0
+
+      - name: Documented lines in the Command Prompt
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' }}
+        shell: cmd
+        timeout-minutes: 5
+        run: |
+          call npm start 70000
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          call npm run e2e -- --only first-run,no-such-journey
+          if not "%ERRORLEVEL%"=="2" exit /b 1
+          call npm run e2e -- --list > "%RUNNER_TEMP%\journeys.txt"
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          findstr /c:"first-run" "%RUNNER_TEMP%\journeys.txt"
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          exit /b 0
