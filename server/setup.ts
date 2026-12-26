@@ -8,10 +8,10 @@ import { AI_ROLES, type AiRole, type LlmChange, type ServiceChange, type Service
 import type { Speaker } from '../src/core/types';
 import type { ServerConfig } from './config';
 import { ServiceError } from './errors';
-import { keepToOwner, writeAtomic } from './files';
+import { keepToOwner, removeFile, writeAtomic } from './files';
 import { httpsMessage, isKeyLike, isKeyShaped, keyMayTravel, originOf, reachOf, tidyAddress, tidyKey, WRONG_FIELD } from './net';
 import { presetOf, PRESETS, type Preset } from './presets';
-import { hasUnseen } from './text';
+import { hasUnseen, visible } from './text';
 
 export const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
 const SERVICES: readonly ServiceId[] = ['llm', 'tts', 'stt'];
@@ -137,12 +137,25 @@ export async function writeSaved(dataDir: string, saved: SavedServices): Promise
   await writeAtomic(servicesFile(dataDir), `${JSON.stringify(saved, null, 2)}\n`, 0o600);
 }
 
-/** A crash in the middle of a save leaves a temporary file, which may hold a key. */
+/**
+ * A crash in the middle of a save leaves a temporary file, which may hold a key; so does a save that Windows refused while another
+ * program held that file. One that cannot be removed now is tried for a while longer, and named if it stays; the others go all the same.
+ */
 export function sweep(dataDir: string): void {
+  let names: string[];
   try {
-    for (const name of readdirSync(dataDir)) if (/^services\.json\..*\.tmp$/.test(name)) rmSync(path.join(dataDir, name), { force: true });
+    names = readdirSync(dataDir);
   } catch {
-    // no data directory yet
+    return; // no data directory yet
+  }
+  for (const name of names) {
+    if (!/^services\.json\..*\.tmp$/.test(name)) continue;
+    const file = path.join(dataDir, name);
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      void removeFile(file).catch(() => console.warn(`[services] data/${visible(name)} is left over from a save and cannot be removed: it may hold a key, delete it`));
+    }
   }
 }
 

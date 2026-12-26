@@ -47,26 +47,38 @@ export function keepToOwner(file: string): boolean {
 }
 
 /**
- * On Windows a rename fails while another program has the new file or the old one open: a virus scanner reading what was just written,
- * the search index, a backup, or this server reading the old file. That is over in a moment, so the rename is tried again for `waitMs`,
- * as other programs for Windows do. Elsewhere the same errors mean a folder that may not be written; waiting does not mend that, so
- * nothing is tried twice. The tests stand in for `rename` and `rm`, and set `waitMs`, to see both on any system.
+ * On Windows a rename or a removal fails while another program has the file open: a virus scanner reading what was just written, the
+ * search index, a backup, or this server reading the old file. That is over in a moment, so it is tried again for `waitMs`, as other
+ * programs for Windows do. Elsewhere the same errors mean a folder that may not be written; waiting does not mend that, so nothing is
+ * tried twice. The tests stand in for `rename` and `rm`, and set `waitMs`, to see both on any system.
  */
 export const busy = { rename, rm, waitMs: process.platform === 'win32' ? 2000 : 0 };
 const BUSY: ReadonlySet<string | undefined> = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException | null)?.code;
 
-async function renameOver(from: string, to: string): Promise<void> {
+/** Does `work`, and again while it fails as a busy file does, for `forMs` at most. `forGood` is asked once: is this a fault that waiting cannot mend? */
+async function whileBusy(work: () => Promise<void>, forMs: number, forGood?: () => Promise<boolean>): Promise<void> {
   const start = Date.now();
   for (let tries = 1; ; tries++) {
     try {
-      return await busy.rename(from, to);
+      return await work();
     } catch (err) {
-      if (!BUSY.has((err as NodeJS.ErrnoException).code) || Date.now() - start >= busy.waitMs) throw err;
-      // A folder where the file should be is not busy, it is in the way. Windows says EPERM for that too.
-      if (tries === 1 && (await stat(to).then((s) => !s.isFile(), () => false))) throw err;
+      if (!BUSY.has(codeOf(err)) || Date.now() - start >= forMs) throw err;
+      if (tries === 1 && (await forGood?.())) throw err;
       await new Promise((r) => setTimeout(r, Math.min(100, tries * 10)));
     }
   }
+}
+
+/**
+ * Not busy but in the way, which Windows reports with the same EPERM: a folder where the file should be, or a file that is marked
+ * read-only (Node shows that as a mode without the owner's write bit). Neither goes away by waiting.
+ */
+const inTheWay = (file: string): Promise<boolean> => stat(file).then((s) => !s.isFile() || !(s.mode & 0o200), () => false);
+
+/** Removes a file; one that is not there is fine. Where files can be busy, this is tried again for `forMs`. */
+export async function removeFile(file: string, forMs = busy.waitMs): Promise<void> {
+  await whileBusy(() => busy.rm(file, { force: true }), forMs);
 }
 
 /** Write to a temporary sibling, flush, then rename: readers see the old file or the new one. `mode` is what the file has from its first byte on. */
@@ -81,10 +93,11 @@ export async function writeAtomic(file: string, data: string | Uint8Array, mode 
     } finally {
       await handle.close();
     }
-    await renameOver(tmp, file);
+    await whileBusy(() => busy.rename(tmp, file), busy.waitMs, () => inTheWay(file));
   } catch (err) {
-    // What went wrong with the write is what the caller hears, also when the temporary file cannot be removed either.
-    await busy.rm(tmp, { force: true }).catch(() => undefined);
+    // What went wrong with the write is what the caller hears. The temporary file may be the very one that was busy, so its removal is
+    // tried for a while as well, but shorter: somebody is waiting for the answer. One that stays is named, not left without a word.
+    await removeFile(tmp, busy.waitMs / 4).catch((left: unknown) => console.warn(`[files] ${tmp} could not be removed (${codeOf(left) ?? 'error'}): it is left over from a write that failed and can be deleted`));
     throw err;
   }
 }

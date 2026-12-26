@@ -12,7 +12,7 @@ import { createAiClient, type GameAiClient } from '../src/ai/client';
 import type { ServicesChange, ServicesConfig } from '../src/core/ai';
 import { createGameServer, type GameServer } from './app';
 import { DEFAULT_CONFIG, type ServerConfig } from './config';
-import { modes } from './files';
+import { busy, modes } from './files';
 import { PRESETS } from './presets';
 import { wrapPcm } from './wav';
 
@@ -93,6 +93,7 @@ export function useGame(): void {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Object.assign(modes, realModes);
+    Object.assign(busy, realBusy);
   });
 }
 
@@ -132,6 +133,7 @@ export function driveWithoutModes() {
   return vi.spyOn(modes, 'chmod').mockImplementation(() => { throw Object.assign(new Error('EPERM: operation not permitted, chmod'), { code: 'EPERM' }); });
 }
 const realModes = { ...modes };
+const realBusy = { ...busy };
 
 /** Modes can be taken away from the user who runs the tests: not on Windows, which has none, and not from root, who may do anything. */
 export const MODES_BIND = process.platform !== 'win32' && process.getuid?.() !== 0;

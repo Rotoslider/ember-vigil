@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiClient, type SpeechRequest } from '../src/ai/client';
 import { createGameServer, type GameServer } from './app';
 import { DEFAULT_CONFIG, type ServerConfig } from './config';
+import { busy } from './files';
 import { GONE } from './testkit';
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(100)]);
@@ -361,6 +362,28 @@ describe('store', () => {
     expect(await readdir(path.join(cfg.dataDir, 'store'))).toHaveLength(2);
     expect(await store.remove('maps/a')).toBe(true);
     expect((await fetch(`${api()}/store/maps%2Fa`)).status).toBe(404);
+  });
+
+  it('removes a document also when another program holds its file for a moment, as happens on Windows', async () => {
+    const { store } = createAiClient(api());
+    const files = (): Promise<string[]> => readdir(path.join(cfg.dataDir, 'store'));
+    await store.set('gone', 1);
+    expect(await files()).toEqual(['gone.json']);
+    const waitMs = busy.waitMs;
+    busy.waitMs = 2000; // as on Windows
+    try {
+      let refusals = 2;
+      const tried = vi.spyOn(busy, 'rm').mockImplementation(async (file, options) => {
+        if (refusals-- > 0) throw Object.assign(new Error('EBUSY: resource busy or locked, unlink'), { code: 'EBUSY' });
+        await rm(file, options);
+      });
+      expect((await fetch(`${api()}/store/gone`, { method: 'DELETE' })).ok).toBe(true);
+      expect(tried).toHaveBeenCalledTimes(3); // two refusals and the one that worked
+      expect(await files()).toEqual([]);
+      expect((await fetch(`${api()}/store/gone`)).status).toBe(404);
+    } finally {
+      busy.waitMs = waitMs;
+    }
   });
 
   it('keeps changes made offline and sends them when the server is back', async () => {
