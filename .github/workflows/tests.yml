@@ -57,13 +57,14 @@ jobs:
 
       - name: README and guide match the game's data
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npm run readme -- --check
+        run: npm run readme check
 
       # The steps above run in bash on every system, which says nothing about the shells that Windows users type in. These three
       # type lines of the documents there, in forms that play nothing. A word after "npm start" or "npm run e2e" has arrived when
-      # a port that cannot be, and a journey that does not exist, are refused with exit code 2. The two dashes and the comma have
-      # arrived when the journeys are listed: without the dashes npm keeps the options for itself, and a list that was split leaves
-      # a word that is no journey, and the tool refuses both with exit code 2.
+      # a port that cannot be, and a journey that does not exist, are refused with exit code 2. An option that is typed as a plain
+      # word has arrived when the journeys are listed: "clone" would otherwise be taken for a journey and refused. The two dashes
+      # and the comma have arrived when the journeys are listed: without the dashes npm keeps the options for itself, and a list
+      # that was split leaves a word that is no journey, and the tool refuses both with exit code 2.
       - name: Documented lines in PowerShell 7
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' }}
         shell: pwsh
@@ -73,6 +74,8 @@ jobs:
           if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
           npm run e2e first-run no-such-journey
           if ($LASTEXITCODE -ne 2) { Write-Host "npm run e2e first-run no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm run e2e first-run services clone list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'all-missions') { Write-Host "npm run e2e first-run services clone list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
           if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           exit 0
@@ -86,6 +89,8 @@ jobs:
           if ($LASTEXITCODE -ne 2) { Write-Host "npm start 70000 ended with $LASTEXITCODE, not with 2"; exit 1 }
           npm run e2e first-run no-such-journey
           if ($LASTEXITCODE -ne 2) { Write-Host "npm run e2e first-run no-such-journey ended with $LASTEXITCODE, not with 2"; exit 1 }
+          $names = npm run e2e first-run services clone list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'all-missions') { Write-Host "npm run e2e first-run services clone list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
           if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
           exit 0
@@ -99,8 +104,54 @@ jobs:
           if not "%ERRORLEVEL%"=="2" exit /b 1
           call npm run e2e first-run no-such-journey
           if not "%ERRORLEVEL%"=="2" exit /b 1
+          call npm run e2e first-run services clone list > "%RUNNER_TEMP%\words.txt"
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          findstr /c:"all-missions" "%RUNNER_TEMP%\words.txt"
+          if not "%ERRORLEVEL%"=="0" exit /b 1
           call npm run e2e all-missions -- --missions c2m3,c5m1 --list > "%RUNNER_TEMP%\journeys.txt"
           if not "%ERRORLEVEL%"=="0" exit /b 1
           findstr /c:"first-run" "%RUNNER_TEMP%\journeys.txt"
           if not "%ERRORLEVEL%"=="0" exit /b 1
           exit /b 0
+
+      # The owner's PC has npm 12, which stops at an option that it does not know, where the npm of these computers only warns.
+      # So the lines once more under npm 12, with npm as each PowerShell finds it. The last line of the first step demands
+      # nothing: it only records what the line with dashes does when it is typed with npm in place of npm.cmd.
+      - name: Documented lines under npm 12 in PowerShell 7
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' && matrix.node == '24' }}
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          npm install --global npm@12
+          if ($LASTEXITCODE -ne 0) { Write-Host "npm 12 could not be installed"; exit 1 }
+          $version = npm --version
+          Write-Host "npm $version"
+          Get-Command npm -All | ForEach-Object { Write-Host "$($_.CommandType) $($_.Source)" }
+          if ($version -notmatch '^12\.') { Write-Host "this is not npm 12"; exit 1 }
+          $names = npm run e2e first-run services clone list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'all-missions') { Write-Host "npm run e2e first-run services clone list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
+          npm run readme check
+          if ($LASTEXITCODE -ne 0) { Write-Host "npm run readme check ended with $LASTEXITCODE"; exit 1 }
+          $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
+          npm run e2e -- --list | Out-Null
+          Write-Host "For the record: npm run e2e -- --list, typed with npm, ended with $LASTEXITCODE"
+          exit 0
+
+      - name: Documented lines under npm 12 in Windows PowerShell 5.1
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Windows' && matrix.node == '24' }}
+        shell: powershell
+        timeout-minutes: 10
+        run: |
+          $version = npm --version
+          Write-Host "npm $version"
+          if ($version -notmatch '^12\.') { Write-Host "this is not npm 12"; exit 1 }
+          $names = npm run e2e first-run services clone list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'all-missions') { Write-Host "npm run e2e first-run services clone list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
+          npm run readme check
+          if ($LASTEXITCODE -ne 0) { Write-Host "npm run readme check ended with $LASTEXITCODE"; exit 1 }
+          $names = npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list | Out-String
+          if ($LASTEXITCODE -ne 0 -or $names -notmatch 'first-run') { Write-Host "npm.cmd run e2e all-missions -- --missions c2m3,c5m1 --list ended with $LASTEXITCODE and did not name the journeys: $names"; exit 1 }
+          npm run e2e -- --list | Out-Null
+          Write-Host "For the record: npm run e2e -- --list, typed with npm, ended with $LASTEXITCODE"
+          exit 0

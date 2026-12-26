@@ -4,20 +4,20 @@
  *
  *   npm run voices                      bake what is missing
  *   npm run voices rook                 ...of one speaker, one mission (c2m1), or one of barks, taunts, advisor
- *   npm run voices -- --check           ...then transcribe every clip and list the worst lines
+ *   npm run voices check                ...then transcribe every clip and list the worst lines
  *   npm run voices -- --retake 6        ...and try up to 6 other readings of each imperfect line; better ones go to
  *                                       config/voice-takes.json (restart the game server afterwards)
- *   npm run voices -- --dry             list the script, touch nothing
+ *   npm run voices dry                  list the script, touch nothing
  *   npm run voices -- --audition --voices a,b   casting: these voices, after the current one, on the same lines
  *   npm run voices vesta -- --audition --voices a,b   the same for one character
  *   npm run voices -- --server http://127.0.0.1:8790 --jobs 2 --worst 30
- *   npm run voices -- --paid             needed when the voices come from an online provider: the script is about 82,000 letters
+ *   npm run voices paid                 needed when the voices come from an online provider: the script is about 82,000 letters
  *
  * The voices are the ones chosen on the AI services screen. --retake and --audition work with the bridge only.
  * Clips and reports stay under data/ (git-ignored). See docs/VOICES.md.
- * In PowerShell: npm.cmd in place of npm for the lines with " -- " (see "For developers" in README.md). The name needs nothing, which
- * is why it is a plain word: "--only rook" is still read, but npm has an option of that name and keeps it where the two dashes are
- * lost, and then the whole script would be baked (tools/args.ts).
+ * In PowerShell: npm.cmd in place of npm for the lines with " -- " (see "For developers" in README.md). The name and an option
+ * without a value need nothing, which is why they are plain words; "--check" after " -- " is still read. So is "--only rook", but npm
+ * has an option of that name and keeps it where the two dashes are lost, and then the whole script would be baked (tools/args.ts).
  */
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -339,7 +339,7 @@ async function main(): Promise<void> {
   if (setup.address && reachOf(setup.address) === 'internet' && !flag('paid')) {
     let letters = 0;
     for (const l of lines) if (!(await access(clipFile(keyOf(l))).then(() => true, () => false))) letters += castOf(l).input.length + castOf(l).style.length;
-    throw new Error(`${setup.preset.label} is an online provider: this would send it ${letters.toLocaleString('en')} letters, which may cost money. Run it again with --paid if that is what you want.`);
+    throw new Error(`${setup.preset.label} is an online provider: this would send it ${letters.toLocaleString('en')} letters, which may cost money. Run it again with the word paid after it (npm run voices paid) if that is what you want.`);
   }
 
   // ── bake

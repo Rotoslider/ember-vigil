@@ -6,7 +6,7 @@ import { extractJson } from '../../src/ai/client.ts';
 import { FAKE_KEY, HELLO, UNDERSTOOD, browserSpeech, startProviders } from './providers.mjs';
 
 /** For the steps that need a real model's wits. How to have them run, in one line. */
-const needsModel = (srv) => (srv.llm ? null : 'no language model is configured: name one in config/ai.local.json or EV_LLM_URL, see server/README.md, and run without --clone');
+const needsModel = (srv) => (srv.llm ? null : 'no language model is configured: name one in config/ai.local.json or EV_LLM_URL, see server/README.md, and run without the word clone');
 
 /**
  * What the model was asked under `tag` since request number `from`, and what came of it. The game has an answer of its own when the model
