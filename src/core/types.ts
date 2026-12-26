@@ -507,6 +507,21 @@ export interface Settings {
   holdFrameRate?: boolean;
 }
 
+/**
+ * What the name of a graphics device tells about it. `software`: the browser draws without a graphics card. `integrated`: the
+ * graphics built into the processor. `separate`: a graphics card of its own. `unknown`: the name does not settle it.
+ */
+export type GraphicsKind = 'software' | 'integrated' | 'separate' | 'unknown';
+
+/** The device the browser draws with, as far as WebGL tells (src/render/device.ts). */
+export interface GraphicsDevice {
+  /** A short name a person recognises, e.g. "Intel UHD Graphics 770". Empty when the browser gives none. */
+  name: string;
+  /** "Direct3D 11", "OpenGL", "Vulkan", "Metal", or empty when it cannot be told. */
+  api: string;
+  kind: GraphicsKind;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'ultra',
   resolutionScale: 1,
