@@ -2,16 +2,16 @@
  * What the player chose for the three services: the configuration files, under what the screen saved in <dataDir>/services.json,
  * under the environment. This module is the only one that reads or writes that file, and the only one that sees the keys in it.
  */
-import { chmodSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AI_ROLES, type AiRole, type LlmChange, type ServiceChange, type ServiceId, type ServicesChange, type ServicesConfig, type ServiceSettings, type ServiceWhere, type TtsChange } from '../src/core/ai';
 import type { Speaker } from '../src/core/types';
 import type { ServerConfig } from './config';
 import { ServiceError } from './errors';
-import { writeAtomic } from './files';
+import { keepToOwner, removeFile, writeAtomic } from './files';
 import { httpsMessage, isKeyLike, isKeyShaped, keyMayTravel, originOf, reachOf, tidyAddress, tidyKey, WRONG_FIELD } from './net';
 import { presetOf, PRESETS, type Preset } from './presets';
-import { hasUnseen } from './text';
+import { hasUnseen, visible } from './text';
 
 export const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor', 'system'];
 const SERVICES: readonly ServiceId[] = ['llm', 'tts', 'stt'];
@@ -87,12 +87,8 @@ export function readSaved(dataDir: string): SavedServices {
     if (code !== 'ENOENT') console.warn(`[services] data/services.json cannot be read (${code}): what was chosen on the AI services screen is not in use`);
     return none;
   }
-  try {
-    // Copied in by hand or restored from a backup: only the owner may read it.
-    if (process.platform !== 'win32' && statSync(file).mode & 0o077) chmodSync(file, 0o600);
-  } catch {
-    console.warn('[services] data/services.json cannot be made private: other users of this computer may be able to read the keys in it');
-  }
+  // Copied in by hand or restored from a backup: only the owner may read it.
+  if (!keepToOwner(file)) console.warn('[services] data/services.json cannot be made private: other users of this computer may be able to read the keys in it');
   let v: unknown;
   try {
     v = JSON.parse(raw);
@@ -141,12 +137,25 @@ export async function writeSaved(dataDir: string, saved: SavedServices): Promise
   await writeAtomic(servicesFile(dataDir), `${JSON.stringify(saved, null, 2)}\n`, 0o600);
 }
 
-/** A crash in the middle of a save leaves a temporary file, which may hold a key. */
+/**
+ * A crash in the middle of a save leaves a temporary file, which may hold a key; so does a save that Windows refused while another
+ * program held that file. One that cannot be removed now is tried for a while longer, and named if it stays; the others go all the same.
+ */
 export function sweep(dataDir: string): void {
+  let names: string[];
   try {
-    for (const name of readdirSync(dataDir)) if (/^services\.json\..*\.tmp$/.test(name)) rmSync(path.join(dataDir, name), { force: true });
+    names = readdirSync(dataDir);
   } catch {
-    // no data directory yet
+    return; // no data directory yet
+  }
+  for (const name of names) {
+    if (!/^services\.json\..*\.tmp$/.test(name)) continue;
+    const file = path.join(dataDir, name);
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      void removeFile(file).catch(() => console.warn(`[services] data/${visible(name)} is left over from a save and cannot be removed: it may hold a key, delete it`));
+    }
   }
 }
 

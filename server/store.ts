@@ -1,7 +1,7 @@
 /** JSON document store: one file per key under data/store/. */
-import { copyFile, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { writeAtomic } from './files';
+import { removeFile, writeAtomic } from './files';
 import { errorText, HttpError } from './http';
 import { fileToKey, keyToFile } from './text';
 
@@ -58,7 +58,7 @@ export class JsonStore {
 
   async remove(key: string): Promise<void> {
     const file = this.file(key);
-    await this.inOrder(file, () => rm(file, { force: true }));
+    await this.inOrder(file, () => removeFile(file));
   }
 
   async list(prefix: string): Promise<string[]> {

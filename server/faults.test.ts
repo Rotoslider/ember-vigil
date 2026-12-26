@@ -1,6 +1,6 @@
 /** Faults that three reviews found in the player-chosen services, each as it was met, so that none comes back. */
 import dns from 'node:dns';
-import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -10,11 +10,12 @@ import { modelReady, type AiStatus } from '../src/core/ai';
 import { isTrustedRequest } from './app';
 import { loadConfig } from './config';
 import { classify, explainAnswer, readError } from './errors';
+import { busy } from './files';
 import { isKeyLike, isKeyShaped, scrub, tidyKey, Upstream } from './net';
 import { PRESETS, presetOf } from './presets';
 import { forOthers, isAtTheMachine } from './services';
 import { listVoiceModels, type Casting } from './speech';
-import { ai, api, cfg, chat, custom, dir, file, game, json, KEY, logs, one, parse, PCM, post, raw, restart, save, say, send, two, useGame, WAV, wav } from './testkit';
+import { ai, api, cfg, chat, custom, dir, driveWithoutModes, file, game, json, KEY, logs, modeHere, MODES_BIND, one, parse, PCM, post, raw, restart, save, say, send, two, useGame, WAV, wav } from './testkit';
 import { stripReasoning } from './text';
 import { audioSeconds, wrapPcm } from './wav';
 
@@ -274,7 +275,7 @@ describe('keys in the wrong place', () => {
     for (const fine of ['sk-SK-LukasNeural', 'gpt-6-luna', 'vendor/model-35b-a3b', 'WQP7cQUF5aAS6Axh5yaa', 'http://desk-top-computer-of-anna-2:1234', 'task-model-2026-10-01-preview']) expect(isKeyShaped(fine), fine).toBe(false);
   });
 
-  it('in ai.local.json are made private', async () => {
+  it('in ai.local.json are read on every system, and made private where files have modes', async () => {
     const conf = path.join(dir, 'config');
     await mkdir(conf);
     const local = path.join(conf, 'ai.local.json');
@@ -282,10 +283,22 @@ describe('keys in the wrong place', () => {
     await writeFile(local, '{"llm":{"model":"x"}}');
     await chmod(local, 0o644);
     loadConfig({}, conf);
-    expect(await mode()).toBe(0o644); // nothing to protect
-    await writeFile(local, JSON.stringify({ llm: { provider: 'openai', apiKey: KEY } }));
+    expect(await mode()).toBe(modeHere(0o644)); // nothing to protect
+    const withKey = JSON.stringify({ llm: { provider: 'openai', apiKey: KEY } });
+    await writeFile(local, withKey);
     expect(loadConfig({}, conf).llm.apiKey).toBe(KEY);
-    expect(await mode()).toBe(0o600);
+    expect(await mode()).toBe(modeHere(0o600));
+    // Nothing else happened to the file, and nothing was said: on Windows too, where nothing can be done.
+    expect(await readFile(local, 'utf8')).toBe(withKey);
+    expect(await readdir(conf)).toEqual(['ai.local.json']);
+    expect(logs.join('\n')).not.toMatch(/ai\.local\.json/);
+    // On a drive without modes the key is read all the same, and the game says who may read the file.
+    const refused = driveWithoutModes();
+    await chmod(local, 0o644);
+    expect(loadConfig({}, conf).llm.apiKey).toBe(KEY);
+    expect(refused).toHaveBeenCalledWith(local, 0o600);
+    expect(logs.join('\n')).toMatch(/ai\.local\.json holds a key, and other users of this computer may be able to read it/);
+    expect(logs.join('\n')).not.toContain(KEY);
   });
 });
 
@@ -631,18 +644,62 @@ describe('the configuration', () => {
     expect((await read()).llm).toMatchObject({ provider: 'custom', model: 'from-file' });
   });
 
-  it.skipIf(process.getuid?.() === 0)('services.json is used also where its mode cannot be changed, and a file that cannot be read is mentioned', async () => {
-    // A file of root that everybody may read stands for a drive without modes.
+  it('services.json is used also where its mode cannot be changed', async () => {
+    one.reply = works();
+    await save({ llm: custom(one, KEY) });
+    // A chmod that is refused stands for a drive without modes: on every system, with or without the right to make links.
+    const refused = driveWithoutModes();
+    await chmod(file(), 0o644); // where there are modes: something to tighten
+    logs.length = 0;
+    await restart();
+    expect(refused).toHaveBeenCalledWith(file(), 0o600);
+    expect(logs.join('\n')).toContain('cannot be made private');
+    expect(logs.join('\n')).not.toContain(KEY);
+    // It is in use: the game has the provider and sends it the key.
+    expect((await read()).llm).toMatchObject({ provider: 'custom', keySet: true });
+    expect(await (await chat()).json()).toMatchObject({ text: 'ok' });
+    expect(one.seen.at(-1)!.headers.authorization).toBe(`Bearer ${KEY}`);
+    // And the next change is saved.
+    expect((await save({ llm: { model: 'other' } })).llm).toMatchObject({ model: 'other', keySet: true });
+    expect(await readFile(file(), 'utf8')).toContain('"other"');
+  });
+
+  it.skipIf(!MODES_BIND)('the same with a real file whose mode cannot be changed: one of root that everybody may read (not run on Windows, which has no file modes, nor as root, who may change any)', async () => {
     await mkdir(cfg.dataDir, { recursive: true });
-    await symlink('/etc/hostname', file());
+    await symlink('/etc/passwd', file()); // there on Linux, macOS and every other Unix
     await restart();
     expect(logs.join('\n')).toContain('cannot be made private');
+    // The game goes on, and the next save puts a file of the player's own in its place.
+    await save({ llm: custom(one, KEY) });
+    expect((await lstat(file())).isFile()).toBe(true);
+    expect((await stat(file())).mode & 0o777).toBe(0o600);
+  });
+
+  it('a services.json that cannot be read is mentioned, and the game starts without it', async () => {
+    await save({ llm: custom(one, KEY) });
+    const kept = await readFile(file(), 'utf8');
+    // On every system: a folder of that name cannot be read as a file.
     await rm(file());
-    await save({ llm: custom(one) });
+    await mkdir(file());
+    logs.length = 0;
+    await restart();
+    expect(logs.join('\n')).toMatch(/data\/services\.json cannot be read \(E[A-Z]+\)/);
+    expect(logs.join('\n')).not.toContain(KEY);
+    expect((await read()).llm).toMatchObject({ provider: 'off', keySet: false });
+    await rm(file(), { recursive: true });
+    await writeFile(file(), kept);
+    await restart();
+    expect((await read()).llm).toMatchObject({ provider: 'custom', keySet: true });
+  });
+
+  it.skipIf(!MODES_BIND)('the same with a real file that its owner may not read (not run on Windows, where chmod cannot take reading away, nor as root, who may read any file)', async () => {
+    await save({ llm: custom(one, KEY) });
     logs.length = 0;
     await chmod(file(), 0o000);
     await restart();
     expect(logs.join('\n')).toContain('cannot be read (EACCES)');
+    expect(logs.join('\n')).not.toContain(KEY);
+    expect((await read()).llm).toMatchObject({ provider: 'off', keySet: false });
   });
 
   it('what is the same as in the files goes on following them', async () => {
@@ -674,16 +731,86 @@ describe('the configuration', () => {
     expect(logs.join('\n')).not.toContain(KEY);
   });
 
-  it.skipIf(process.getuid?.() === 0)('that cannot be written says so, and that the key is still there', async () => {
-    await save({ llm: custom(one, KEY) });
-    await chmod(cfg.dataDir, 0o500);
-    try {
+  describe('that cannot be written says so, and that the key is still there', () => {
+    const left = async (): Promise<string[]> => (await readdir(cfg.dataDir)).filter((n) => n.startsWith('services'));
+    const refused = async (): Promise<void> => {
       const r = await ai.services.save({ llm: { key: null } });
       expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/^Nothing was changed: .*data folder.*still there\.$/) as string });
       expect((await read()).llm.keySet).toBe(true);
-    } finally {
-      await chmod(cfg.dataDir, 0o700);
-    }
+    };
+    /** The file is as it was, and once the way is free the same change is saved. */
+    const savedAfterwards = async (kept: string): Promise<void> => {
+      expect(await readFile(file(), 'utf8')).toBe(kept);
+      expect((await save({ llm: { key: null } })).llm.keySet).toBe(false);
+      expect(await readFile(file(), 'utf8')).not.toContain(KEY);
+      expect(await left()).toEqual(['services.json']);
+    };
+
+    it('with a folder in the way of the file, which cannot be replaced on any system, whatever the rights are', async () => {
+      await save({ llm: custom(one, KEY) });
+      const kept = await readFile(file(), 'utf8');
+      await rm(file());
+      await mkdir(path.join(file(), 'in the way'), { recursive: true });
+      await refused();
+      expect(await left()).toEqual(['services.json']); // the temporary file with the keys in it is gone
+      expect(await readdir(file())).toEqual(['in the way']);
+      await rm(file(), { recursive: true });
+      await writeFile(file(), kept);
+      await savedAfterwards(kept);
+    });
+
+    it('with a file that the system will not let be replaced, as Windows does with one marked read-only or closed by its access rights: stood in for by a rename that is refused', async () => {
+      await save({ llm: custom(one, KEY) });
+      const kept = await readFile(file(), 'utf8');
+      busy.waitMs = 2000; // as on Windows
+      const tried = vi.spyOn(busy, 'rename').mockImplementation(() => Promise.reject(Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })));
+      // Marked read-only: that does not pass, so the answer comes at once.
+      await chmod(file(), 0o444);
+      try {
+        const start = Date.now();
+        await refused();
+        expect(Date.now() - start).toBeLessThan(1500);
+        expect(tried).toHaveBeenCalledTimes(1);
+      } finally {
+        await chmod(file(), 0o600);
+      }
+      expect(await left()).toEqual(['services.json']);
+      // Refused although nothing can be seen on the file: it may be busy, so the save waits its time, and then says the same.
+      busy.waitMs = 120;
+      tried.mockClear();
+      await refused();
+      expect(tried.mock.calls.length).toBeGreaterThan(1);
+      expect(await left()).toEqual(['services.json']);
+      expect(logs.join('\n')).not.toContain(KEY);
+      tried.mockRestore();
+      await savedAfterwards(kept);
+    });
+
+    it.skipIf(!MODES_BIND)('with a data folder that may not be written (not run on Windows, where chmod does nothing to a folder, nor as root, who may write anywhere)', async () => {
+      await save({ llm: custom(one, KEY) });
+      const kept = await readFile(file(), 'utf8');
+      await chmod(cfg.dataDir, 0o500);
+      try {
+        await refused();
+      } finally {
+        await chmod(cfg.dataDir, 0o700);
+      }
+      expect(await left()).toEqual(['services.json']);
+      await savedAfterwards(kept);
+    });
+  });
+
+  it('a temporary file that a save left behind goes at the next start, also when another one cannot be removed, and that one is named', async () => {
+    await save({ llm: custom(one, KEY) });
+    // A folder of such a name cannot be removed as a file: it stands for a file that another program holds.
+    await mkdir(`${file()}.held.tmp`);
+    for (const n of ['a', 'b', 'c', 'd']) await writeFile(`${file()}.${n}.tmp`, KEY);
+    logs.length = 0;
+    await restart();
+    await vi.waitFor(() => expect(logs.join('\n')).toMatch(/data\/services\.json\.held\.tmp is left over from a save and cannot be removed/));
+    expect((await readdir(cfg.dataDir)).filter((n) => n.startsWith('services')).sort()).toEqual(['services.json', 'services.json.held.tmp']);
+    expect(logs.join('\n')).not.toContain(KEY);
+    expect((await read()).llm).toMatchObject({ provider: 'custom', keySet: true });
   });
 
   it('applies changes one after the other', async () => {

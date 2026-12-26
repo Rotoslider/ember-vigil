@@ -2,10 +2,11 @@
  * Server configuration: config/ai.config.json ← config/ai.local.json ← environment variables. What the player chose on the AI
  * services screen (<dataDir>/services.json) goes between the files and the environment: see setup.ts.
  */
-import { chmodSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ServicesConfig } from '../src/core/ai';
+import { keepToOwner } from './files';
 import { presetOf } from './presets';
 
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,15 +112,10 @@ function readJson(file: string): unknown {
   }
 }
 
-/** A key in a file that others on this computer can read is made private, like services.json. */
+/** A key in a file that others on this computer can read is made private, like services.json: where files have modes (files.ts). */
 function keepPrivate(file: string, content: unknown): void {
   const holdsKey = isRecord(content) && ['llm', 'tts', 'stt'].some((s) => { const part = content[s]; return isRecord(part) && typeof part.apiKey === 'string' && part.apiKey.trim() !== ''; });
-  if (!holdsKey || process.platform === 'win32') return;
-  try {
-    if (statSync(file).mode & 0o077) chmodSync(file, 0o600);
-  } catch {
-    console.warn(`[config] ${file} holds a key, and other users of this computer may be able to read it`);
-  }
+  if (holdsKey && !keepToOwner(file)) console.warn(`[config] ${file} holds a key, and other users of this computer may be able to read it`);
 }
 
 /** "off", "none" or an empty string in a URL variable disables the service. */

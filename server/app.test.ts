@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiClient, type SpeechRequest } from '../src/ai/client';
 import { createGameServer, type GameServer } from './app';
 import { DEFAULT_CONFIG, type ServerConfig } from './config';
+import { busy } from './files';
+import { GONE } from './testkit';
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(100)]);
 interface Seen {
@@ -58,7 +60,7 @@ afterEach(async () => {
   await game.close();
   upstream.closeAllConnections();
   await new Promise((r) => upstream.close(r));
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, GONE);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -362,6 +364,28 @@ describe('store', () => {
     expect((await fetch(`${api()}/store/maps%2Fa`)).status).toBe(404);
   });
 
+  it('removes a document also when another program holds its file for a moment, as happens on Windows', async () => {
+    const { store } = createAiClient(api());
+    const files = (): Promise<string[]> => readdir(path.join(cfg.dataDir, 'store'));
+    await store.set('gone', 1);
+    expect(await files()).toEqual(['gone.json']);
+    const waitMs = busy.waitMs;
+    busy.waitMs = 2000; // as on Windows
+    try {
+      let refusals = 2;
+      const tried = vi.spyOn(busy, 'rm').mockImplementation(async (file, options) => {
+        if (refusals-- > 0) throw Object.assign(new Error('EBUSY: resource busy or locked, unlink'), { code: 'EBUSY' });
+        await rm(file, options);
+      });
+      expect((await fetch(`${api()}/store/gone`, { method: 'DELETE' })).ok).toBe(true);
+      expect(tried).toHaveBeenCalledTimes(3); // two refusals and the one that worked
+      expect(await files()).toEqual([]);
+      expect((await fetch(`${api()}/store/gone`)).status).toBe(404);
+    } finally {
+      busy.waitMs = waitMs;
+    }
+  });
+
   it('keeps changes made offline and sends them when the server is back', async () => {
     fakeLocalStorage();
     const client = createAiClient(api());
@@ -396,6 +420,13 @@ describe('hosting', () => {
     expect((await fetch(`${game.url}/models/a.glb`, { headers: { 'If-None-Match': glb.headers.get('etag')! } })).status).toBe(304);
     expect((await fetch(`${game.url}/models/missing.glb`)).status).toBe(404);
     expect((await fetch(`${game.url}/%2e%2e%2fsecret.txt`)).status).toBe(400);
+    // Sent as written: fetch would tidy a backslash and dots away. What Windows reads as another file is refused before the disk is asked.
+    const status = (url: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        request({ host: '127.0.0.1', port: game.port, path: url }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+      });
+    expect(await status('/models/a.glb')).toBe(200);
+    for (const url of ['/../secret.txt', '/..%5csecret.txt', '/..\\secret.txt', '/models\\a.glb', '/index.html.', '/index.html%20', '/index.html::$DATA', '/models/a.glb:x', '/nul', '/models/CON.glb', '/nul.%0a', '/nul.txt%0a', '/con.x%0d', '/com1.%E2%80%A8x', '/NUL.%0A.glb']) expect(await status(url), url).toBe(400);
   });
 
   it('refuses foreign origins and rebound host names', async () => {
