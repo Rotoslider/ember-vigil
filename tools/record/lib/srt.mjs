@@ -12,7 +12,7 @@ function wrap(text, max = 42) {
 /** Long lines become several cues, cut at the ends of sentences or at commas; each gets time by its share of the letters. */
 export function cues(lines, { max = 84 } = {}) {
   const out = [];
-  for (const { at, dur, text } of lines) {
+  for (const { at, dur, text, turns = [] } of lines) {
     const parts = [];
     let left = text.trim();
     while (left.length > max) {
@@ -27,7 +27,8 @@ export function cues(lines, { max = 84 } = {}) {
     if (left) parts.push(left);
     const all = parts.reduce((n, p) => n + p.length, 0);
     let t = at;
-    for (const p of parts) { const d = (dur * p.length) / all; out.push({ from: t, to: t + d, text: p }); t += d; }
+    // `turns`: where the second, third… part is heard to begin, in seconds from the start of the line, when the letters guess it badly
+    for (const [i, p] of parts.entries()) { const to = i === parts.length - 1 && turns.length ? at + dur : turns[i] !== undefined ? at + turns[i] : t + (dur * p.length) / all; out.push({ from: t, to, text: p }); t = to; }
   }
   return out;
 }

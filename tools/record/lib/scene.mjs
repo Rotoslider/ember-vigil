@@ -135,6 +135,17 @@ export function createScene(stage, { name, out, dir, keep, log = console.log }) 
     settings: (patch) => frame.evaluate((p) => window.__app.commands.updateSettings(p), patch),
     speed: (v) => frame.evaluate((k) => window.__app.commands.setSpeed(k), v),
     pause: (on = true) => frame.evaluate((k) => { if (window.__app.state.hud.peek().paused !== k) window.__app.commands.togglePause(); }, on),
+    /**
+     * Pretend that the graphics card is slower than it is, with "Hold frame rate" at work (exact mode; say so on the picture). `full`: milliseconds a picture
+     * takes at the chosen resolution; `helps`: a smaller picture is quicker, in proportion to its pixels (else the processor is the slow part).
+     */
+    slowCard: ({ full = 30, helps = true } = {}) => frame.evaluate(([full, helps]) => {
+      const e = window.__app.services.engine, took = () => (helps ? Math.max(1000 / 60, full * e.governor.scale ** 2) : full);
+      window.__clock.frameTime = took;
+      Object.defineProperty(e.statsOverlay.stats, 'gpuMs', { configurable: true, get: () => (helps ? full * e.governor.scale ** 2 : -1), set: () => undefined });
+      delete e.setFrameRateHold; // see prepare()
+      e.setFrameRateHold(true);
+    }, [full, helps]),
     /** Let the built-in bot play: 'novice', 'competent', 'expert', or false. */
     bot: (level) => frame.evaluate((v) => window.__game.autoplay(v), level),
     /** Everything of the interface, on or off, with a fade. */

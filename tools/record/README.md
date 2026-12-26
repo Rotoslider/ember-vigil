@@ -7,8 +7,10 @@ Films the game from small scripts, headless, with sound, and cuts the clips into
 npm run record -- tools/record/scenes/battle.mjs            # film a scene → videos/clips/battle.mkv, .wav, .json
 node tools/record/narrate.mjs tools/record/scripts/reel.json  # speak a script → videos/narration/reel/
 node tools/record/edit.mjs tools/record/edits/reel.mjs        # cut the video → .mp4, .srt, .json (add --draft to judge the cut quickly)
+node tools/record/voicechain.mjs reel --url http://127.0.0.1:5173  # the same lines as they sound in the game (needs a dev server) → videos/narration/reel-comms/
 node tools/record/thumbnail.mjs battle out.jpg --at 12 --title "Hold the *Hearth*"
 node tools/record/measure.mjs pacing|sync|loudness <file>
+python3 tools/record/flashes.py <file> --over                  # flashes that could harm people with photosensitive epilepsy (needs numpy; indicative)
 ```
 
 Each program prints its options at the top of its file.
@@ -40,21 +42,21 @@ Examples in `scenes/`. Everything takes time on the clock of the video; `--set n
 | | |
 |---|---|
 | Clips | `record(name, { grab, quality })`, `cut()`, `mark(label)`. A scene may make several clips. What happens between them is not filmed. `grab: 'canvas'` takes the 3D picture as RGB without loss, with no interface, pointer or captions |
-| Game | `open(url)`, `ready()`, `screen('title')`, `eval(fn, arg)` in the game's page, `sim(fn)`, `settings({…})`, `speed(1…8)`, `pause(on)`, `bot('competent')`, `hud(on, fadeSeconds)`, `fast(fn)` (off camera: 8x and big steps) |
+| Game | `open(url)`, `ready()`, `screen('title')`, `eval(fn, arg)` in the game's page, `sim(fn)`, `settings({…})`, `speed(1…8)`, `pause(on)`, `bot('competent')`, `hud(on, fadeSeconds)`, `fast(fn)` (off camera: 8x and big steps), `slowCard({ full, helps })` (exact mode: the game believes in a slower graphics card, so that the frame-rate badge and "Hold frame rate" can be shown; label it as simulated) |
 | Time | `wait(sec)`, `waitGame(sec)`, `until(fn, { arg, timeout })`, `over(sec, k => …)` |
 | Side by side | `h = spawn(fn)` then `await join(h)`, or `await all(fn, fn)`. Do not `await` a spawned promise directly: the clock waits for every running part |
 | Pointer | `move(at)`, `click(at, { button })`, `drag(from, to)`, `wheel(notches)`, `showPointer(on, scale)`, `placePointer(at)` |
 | Keys | `key('u', { hold })`, `type('text')` |
 | Places | `[x, y]` (pixels, or 0…1), `'css selector'`, `{ button: /Campaign/ }`, `{ text }`, `{ cell: [cx, cz] }`, `{ tower: 'last' }` or a kind, `{ enemy: 'any' }` or a kind, `{ world: [x, y, z] }`; `pads('sentry')` lists free pads the pointer can reach |
 | Camera | `camera.to(key, sec)`, `camera.path([{ t, at, distance, yaw, pitch, fov }, …], { ease, lag })`, `camera.orbit({ at, distance, pitch, speed })`, `camera.follow(at, …)`, `camera.set(key)`, `camera.release()`. `at`: `'hearth'`, `'entrance'`, `'exit'`, `{ x, z }`, `{ cell }`, `{ tower }`, `{ enemy: 'any' \| 'carrier' \| kind }`, `{ core: 0 }`. Angles in degrees; `turn: 360` in a key goes round. `ease`: `crane`, `smooth`, `linear`, `in`, `out`; `lag`: seconds behind something that moves |
-| Words | `title({ kicker, title, sub, logo, solid }, sec)`, `lower({ kicker, title, sub }, sec)`, `caption(text, sec, { who: 'vesta' })`, `punch('BIG *WORDS*', sec, { sub })`, `keyHint('U', 'Upgrade', sec)`. Options for all: `tone`, `size`, `y` |
+| Words | `title({ kicker, title, sub, logo, solid }, sec)`, `lower({ kicker, title, sub }, sec)`, `caption(text, sec, { who: 'vesta' })`, `punch('BIG *WORDS*', sec, { sub })`, `keyHint('U', 'Upgrade', sec)`. `chapter` (`title`, and `ask`: a second line that comes `askAt` seconds later) and `lines` (`text`: a list; `x`, `y`: its middle) are for the edit. Options for all: `tone`, `size`, `y`, `x` |
 
 Words can be filmed with the scene or added in the edit; they are drawn by the same code (`page/overlay.js`). **Prefer the edit**: they can be
 changed without filming again, and are sharp at the size of the finished video.
 
 ### AI services and privacy
 
-The recorder builds the game and serves it on port 8811 (`--port`, `EV_PORT`) with its own empty saves in `videos/.work` (`EV_DATA_DIR`), never `data/`.
+The recorder builds the game and serves it on port 8811 (`--port`, `EV_PORT`) with its own empty saves in `videos/.work` (`EV_DATA_DIR`), never `data/`. Several productions at once: give each its own build (`EV_DIST` with `--no-build`), port and `EV_DATA_DIR`.
 `ai: 'voices'` (default) uses the voice service of this computer, `'full'` the language model too, `'none'` behaves like a fresh copy.
 **The AI services screen shows addresses: film it only with `ai: 'none'`**, and point services at a stand-in on 127.0.0.1 (`tools/e2e/providers.mjs`).
 
@@ -83,11 +85,13 @@ export default {
 };
 ```
 
+`peak` (default -1.5) is the true peak of the mix before AAC, which can add more than 1 dB: a long, loud video needs `peak: -2.6` to stay below -1 dBTP. `mute: true` on a clip leaves its sound out. `fadeIn` and `fadeOut` of the list fade the picture and the whole mix; `fadeOutSound` gives the sound a longer end than the picture.
+
 Times: seconds, `'clip+1.5'`, `'clip:mark-0.2'`, `'clip:end'`, `'line:vigil:end+0.3'`, `'end'`. `box` is left, top, width, height as shares of the picture.
 `crop` is `{ x, y, zoom }` or `{ x, y, w, h }`: `x`, `y` the middle, `w`, `h` shares of the source. **Nothing is ever stretched**: an inset shows its whole `w` x `h` cut-out, as large as fits in the
-middle of its `box` (the frame shrinks to it); with only `w`, or `zoom`, the cut-out takes the shape of the box. For a whole clip the cut-out grows to the shape of the video, or the edit stops with a message.
+middle of its `box` (the frame shrinks to it); with only `w`, or `zoom`, the cut-out takes the shape of the box. An inset fades in and out in 0.25 s; `fade: 0` for halves of a comparison. For a whole clip the cut-out grows to the shape of the video, or the edit stops with a message.
 `y` (0…1 from the top) moves a caption: over the interface a `lower` or `caption` needs it, e.g. `y: 0.42`, or it covers the comms panel.
-Transitions: any `type` of ffmpeg's `xfade` (`fade`, `fadeblack`, `wipeleft`, …). `burn: true` puts the narration on the picture as captions; the `.srt` comes anyway.
+Transitions: any `type` of ffmpeg's `xfade` (`fade`, `fadeblack`, `wipeleft`, …). `turns: [3.57]` on a narration line says where its second (third…) subtitle is heard to begin. `burn: true` puts the narration on the picture as captions; the `.srt` comes anyway.
 `scenes/music.mjs` records music beds from the game (`--set state=combat,sec=90`).
 
 The finished file: H.264 High, yuv420p, BT.709, closed groups of half a second, CRF 17 slow, AAC 384 kbit/s 48 kHz, -14 LUFS, true peak below -1 dBTP, index in front.
@@ -102,7 +106,7 @@ In this shape words keep to the middle of the picture (about 82% of the width fo
 
 ## Files
 
-`record.mjs`, `narrate.mjs`, `edit.mjs`, `thumbnail.mjs`, `measure.mjs`: the programs. `lib/`: `stage` (server, browser, clock), `scene` (the verbs),
+`record.mjs`, `narrate.mjs`, `voicechain.mjs`, `edit.mjs`, `thumbnail.mjs`, `measure.mjs`: the programs. `lib/`: `stage` (server, browser, clock), `scene` (the verbs),
 `receiver` (pictures and sound into files), `picture`, `sound`, `cards`, `srt`, `measure`. `page/`: what runs in the browser: `clock` (time by hand), `host`
 (the page around the game), `overlay` (pointer and words), `camera`, `tap` (sound of live recordings).
 

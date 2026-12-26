@@ -49,6 +49,13 @@
   .rv-key { right: 5em; bottom: 9.5em; display: flex; align-items: center; gap: 1em; padding: .9em 1.35em .9em 1.1em; background: rgba(6,11,17,.84); border-left: .22em solid var(--tone); }
   .rv-key kbd { display: inline-grid; place-items: center; min-width: 2.15em; height: 2.15em; padding: 0 .6em; font: 700 1.5em/1 'JetBrains Mono', monospace; color: var(--hi); background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 20%, transparent), color-mix(in srgb, var(--hi) 7%, transparent)); border: calc(var(--u) * 1.6px) solid color-mix(in srgb, var(--hi) 55%, transparent); border-bottom-width: calc(var(--u) * 4px); border-radius: .22em; }
   .rv-key .l { font: 600 1.55em/1 'Barlow Semi Condensed', sans-serif; letter-spacing: .06em; }
+  .rv-chapter { left: 5em; bottom: 8em; }
+  .rv-chapter::before { content: ''; position: absolute; inset: -5em -14em -9em -6em; background: radial-gradient(60% 62% at 34% 56%, rgba(3,6,10,.72), rgba(3,6,10,0)); }
+  .rv-chapter > div { position: relative; }
+  .rv-chapter .n { font: 700 3.5em/1.05 'Chakra Petch', sans-serif; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 .04em .16em rgba(0,0,0,.85); }
+  .rv-chapter .q { font: 400 2.8em/1.3 'Barlow', sans-serif; font-style: italic; margin-top: .4em; height: 1.3em; white-space: nowrap; text-shadow: 0 .05em .18em rgba(0,0,0,.9); }
+  .rv-lines { width: 0; height: 0; }
+  .rv-lines > div { transform: translateX(-50%); width: max-content; text-align: center; font: 600 3em/1.38 'Chakra Petch', sans-serif; letter-spacing: .02em; text-shadow: 0 .05em .16em rgba(0,0,0,.95), 0 0 .8em rgba(0,0,0,.8); }
   .rv-tall .rv-lower, .rv-tall .rv-key { bottom: 24em; } .rv-tall .rv-lower { left: 2.6em; } .rv-tall .rv-key { right: 2.6em; }
   .rv-tall .rv-caption { bottom: 23em; max-width: 34em; } .rv-tall .rv-caption .t { font-weight: 600; font-size: 2.5em; }
   .rv-tall .rv-head { font-size: 5.2em; max-width: 9em; } .rv-tall .rv-lower .n { white-space: normal; }
@@ -92,6 +99,8 @@
       case 'caption': return `<div>${o.who ? `<div class="who">${esc(SPEAKERS[o.who]?.[0] ?? o.who)}</div>` : ''}<div class="t">${esc(o.text)}</div></div>`;
       case 'punch': return `<div class="t">${esc(o.text).replace(/\*(.+?)\*/g, '<b>$1</b>')}</div>${o.sub ? `<div class="d">${esc(o.sub)}</div>` : ''}`;
       case 'key': return `${[].concat(o.keys).map((k) => `<kbd>${esc(k)}</kbd>`).join('')}<span class="l">${esc(o.label)}</span>`;
+      case 'chapter': return `<div class="n">${esc(o.title)}</div><div class="q">${esc(o.ask)}</div>`;
+      case 'lines': return `<div>${[].concat(o.text).map(esc).join('<br>')}</div>`;
       default: throw new Error(`no such card: ${kind}`);
     }
   }
@@ -120,6 +129,13 @@
       at('.bar').style.transform = `scaleY(${out(t / 0.35) * (1 - z)})`;
       at('.in').style.transform = `translateX(${(-102 * (1 - out((t - 0.12) / 0.6)) - 102 * into(z)).toFixed(3)}%)`;
       el.style.opacity = 1;
+    } else if (kind === 'chapter') {
+      // a name, and later (`askAt`, seconds after it came) a second line under it
+      const q = out((t - (it.o.askAt ?? 1)) / 0.55);
+      el.style.opacity = a * (1 - z);
+      at('.n').style.transform = `translateX(${((a - 1) * 1.2 * em).toFixed(2)}px)`;
+      at('.q').style.opacity = q;
+      at('.q').style.transform = `translateY(${((1 - q) * 0.5 * em).toFixed(2)}px)`;
     } else if (kind === 'punch') {
       const k = clamp(t / 0.22), pop = k < 1 ? 1.16 - 0.16 * out(k) : 1;
       el.style.opacity = Math.min(clamp(t / 0.1), 1 - z);
@@ -145,7 +161,7 @@
       pointerEl.className = 'rv-pointer';
       pointerEl.style.display = 'none';
       root.append(pointerEl);
-      return document.fonts ? Promise.all(['700 16px "Chakra Petch"', '500 16px "Barlow"', '600 16px "Barlow"', '500 16px "Barlow Semi Condensed"', '600 16px "Barlow Semi Condensed"', '700 16px "JetBrains Mono"'].map((f) => document.fonts.load(f))).then(() => undefined) : undefined;
+      return document.fonts ? Promise.all(['700 16px "Chakra Petch"', '500 16px "Barlow"', 'italic 400 16px "Barlow"', '600 16px "Barlow"', '500 16px "Barlow Semi Condensed"', '600 16px "Barlow Semi Condensed"', '700 16px "JetBrains Mono"'].map((f) => document.fonts.load(f))).then(() => undefined) : undefined;
     },
     /** `dur` seconds, or no end until drop(). `at` = when it comes, on the clock given to frame(). */
     add(id, kind, o, dur, at = null) {
@@ -155,6 +171,7 @@
       const tone = TONES[o.tone ?? (o.who && SPEAKERS[o.who]?.[1]) ?? (kind === 'key' || kind === 'caption' ? 'cyan' : 'amber')];
       el.style.setProperty('--hi', tone[0]); el.style.setProperty('--tone', tone[1]); el.style.setProperty('--lo', tone[2]);
       el.innerHTML = html(kind, o);
+      if (o.x !== undefined) el.style.left = `${o.x * 100}%`;
       if (o.y !== undefined) { el.style.top = `${o.y * 100}%`; el.style.bottom = 'auto'; }
       if (o.size) el.style.fontSize = `${o.size}em`;
       root.append(el);

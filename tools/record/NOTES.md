@@ -73,6 +73,16 @@ The sound drifted by 1 to 4 ms in the last three of ours. An idle machine has st
 
 ## Known limits
 
+- ffmpeg's AAC encoder replaces noise by made-up noise (`aac_pns`), which put a peak 2.6 dB over the mix in one film (short-cores: mix -3.1, file -0.5 dBTP). `edit.mjs` switches it off: the same mix then gave -2.7 dBTP.
+- Fights flash. A unit under constant fire stays bleached by its hit flash, the bolts of a carrier light the deck pink twice a second, and the Orbital Lance is half a second of white. For a phone film: `calmLights`,
+  `calmCores` and `bossAtTheCage` in `scenes/short-cores/staging.mjs` (they turn down lights and bloom of the take, not the effects), more distance, a cut over the white; then check with `flashes.py`.
+- The cage from close by flickers too: the lamp in every Ember quivers, and there are more lamps than the card may light at once, so they take turns. `steady` in `scenes/the-vigil/common.mjs` holds them still
+  (a close picture of one Ember: 50% of the picture flashing before, 2% after); `calm` there takes the flash of light out of the small bolts of a carrier.
+  Every Ember also throws a star of rays twice a second, all of them in the same picture; `unbeat` leaves the star out and puts their other effects out of step
+  (a close picture of one Ember: its brightness rose by about 15% twice a second before, by 2.4% at most after).
+- The graphics card's decoder (`-hwaccel auto`) once gave green blocks from a jump into a clip to its next key picture (36 pictures, one half of a comparison in settings, on a busy card), and ffmpeg reported nothing. The raw clip was sound.
+  The edit now decodes with the processor (`EV_HWACCEL=auto` brings the card back). Look through every finished film for it: `python3 tools/record/green.py <file>`.
+- ffmpeg's `deflicker` gave black pictures here in the modes tried (`gm`, 20 and 40 pictures).
 - Exact takes are slower than real time: at 1440p count on 3 to 10 minutes for each minute of video, by the load of the machine.
 - Loading, shader compilation, workers and network are not on the clock; a loading screen is over sooner in the video than in life.
 - The browser's own speech (a voice option of the game) cannot be recorded: it does not go through the page's sound. The microphone is not there either.

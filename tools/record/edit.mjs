@@ -85,7 +85,7 @@ try {
     const t = n.at === undefined ? (talk.length ? talk.at(-1).at + talk.at(-1).dur + (n.gap ?? 0.35) : 0) : when(n.at);
     const crowd = talk.find((x) => t < x.at + x.dur && t + l.seconds > x.at);
     if (crowd) said(`warning: the lines ${crowd.id} and ${n.id} overlap`);
-    talk.push({ id: n.id, at: t, dur: l.seconds, gain: n.gain, text: l.text, speaker: l.speaker, file: path.join(VIDEOS, 'narration', list.narration.script, l.file) });
+    talk.push({ id: n.id, at: t, dur: l.seconds, gain: n.gain, turns: n.turns, text: l.text, speaker: l.speaker, file: path.join(VIDEOS, 'narration', list.narration.script, l.file) });
     if (t + l.seconds > frames / FPS) said(`warning: the line ${n.id} is cut off by the end of the video`);
   }
   const words = (list.captions ?? []).map(({ kind = 'caption', at: t, sec = 4, ...rest }) => ({ kind, at: Math.round(when(t) * FPS), sec, o: rest }));
@@ -113,7 +113,7 @@ try {
   const music = (list.music ?? []).map((m) => ({ ...m, at: when(m.at ?? 0) }));
   for (const m of music) { const c = await openClip(m.src, dirs).catch(() => null); m.file = c?.sound ?? path.resolve(m.src); if (m.until !== undefined) m.dur = when(m.until) - m.at; }
   const wav = path.join(tmp, 'sound.wav');
-  const sound = await mixSound({ frames, clips, narration: talk, music, duck: { music: 13, game: 10, ...list.duck }, loudness: list.loudness ?? -14 }, wav, tmp);
+  const sound = await mixSound({ frames, clips, narration: talk, music, duck: { music: 13, game: 10, ...list.duck }, loudness: list.loudness ?? -14, peak: list.peak, fadeIn: list.fadeIn, fadeOut: list.fadeOutSound ?? list.fadeOut }, wav, tmp);
   said(`sound: ${sound.before.lufs} → ${sound.after.lufs} LUFS, true peak ${sound.after.truePeak} dBTP`);
 
   // ───────────────────────────────────────────── captions on top, and the encode for the upload
@@ -126,7 +126,7 @@ try {
   const gpu = o.gpu ? ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', String((list.crf ?? 17) + 3), '-b:v', '0', '-maxrate', '120M', '-bufsize', '120M', '-spatial-aq', 1, '-temporal-aq', 1, '-rc-lookahead', 32, '-forced-idr', 1, '-strict_gop', 1] : null;
   const x264 = o.draft ? ['-preset', 'veryfast', '-crf', '23'] : ['-preset', 'slow', '-crf', String(list.crf ?? 17)];
   await ffmpeg(['-v', 'error', ...g.args(v), '-map', `${snd}:a`, '-r', FPS, ...(gpu ?? ['-c:v', 'libx264', ...x264, '-keyint_min', FPS / 2, '-sc_threshold', 0, '-x264-params', 'open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv']),
-    '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-g', FPS / 2, '-bf', 2, ...TAGS, '-c:a', 'aac', '-b:a', '384k', '-ar', 48000, '-ac', 2, '-movflags', '+faststart', '-t', (frames / FPS).toFixed(5),
+    '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-g', FPS / 2, '-bf', 2, ...TAGS, '-c:a', 'aac', '-aac_pns', 0, '-b:a', '384k', '-ar', 48000, '-ac', 2, '-movflags', '+faststart', '-t', (frames / FPS).toFixed(5),
     '-map_metadata', -1, '-metadata', `title=${list.title ?? name}`, out]);
 
   if (talk.length) writeFileSync(out.replace(/\.mp4$/, '.srt'), srt(talk));

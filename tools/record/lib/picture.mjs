@@ -95,7 +95,8 @@ export class Graph {
   source(c, s, a, b, [W, H]) {
     const sp = s.speed ?? 1, n = b - a;
     const from = (s.inSec ?? 0) + (a * sp) / FPS;
-    const i = this.input('-hwaccel', 'auto', '-ss', Math.max(0, from - 0.004).toFixed(4), '-t', ((n * sp) / FPS + 0.3).toFixed(4), '-i', c.file);
+    // Decoded by the processor: the graphics card's decoder once gave 36 green pictures after a jump, without an error (NOTES.md). EV_HWACCEL=auto is quicker.
+    const i = this.input('-hwaccel', process.env.EV_HWACCEL ?? 'none', '-ss', Math.max(0, from - 0.004).toFixed(4), '-t', ((n * sp) / FPS + 0.3).toFixed(4), '-i', c.file);
     const steady = [`setpts=N/(${FPS}*TB)`];
     if (sp !== 1) {
       if (s.blend !== false && sp >= 3 && Number.isInteger(sp)) steady.push(`tmix=frames=${sp}`); // a fast-forward that smears instead of flickering
@@ -139,8 +140,8 @@ export async function drawClip(g, k, a, b, size) {
     const rim = l.border === false ? 0 : Math.max(2, Math.round(Math.min(W, H) / 540) * 2);
     const [x, y, w, h] = insetBox(l, [l.clip.W, l.clip.H], size, rim);
     const pic = g.source(l.clip, l, f0 - from, f1 - from, [w - 2 * rim, h - 2 * rim]);
-    const fade = 0.25;
-    const lit = g.add(pic, `pad=${w}:${h}:${rim}:${rim}:color=0x52dcff,format=yuva420p${f0 === from ? `,fade=in:st=0:d=${fade}:alpha=1` : ''}${f1 === to ? `,fade=out:st=${((f1 - f0) / FPS - fade).toFixed(3)}:d=${fade}:alpha=1` : ''},setpts=PTS+${((f0 - a) / FPS).toFixed(6)}/TB`);
+    const fade = l.fade ?? 0.25; // 0: there from its first picture to its last, for insets that stand beside the clip and not on it
+    const lit = g.add(pic, `pad=${w}:${h}:${rim}:${rim}:color=0x52dcff,format=yuva420p${fade && f0 === from ? `,fade=in:st=0:d=${fade}:alpha=1` : ''}${fade && f1 === to ? `,fade=out:st=${((f1 - f0) / FPS - fade).toFixed(3)}:d=${fade}:alpha=1` : ''},setpts=PTS+${((f0 - a) / FPS).toFixed(6)}/TB`);
     v = g.add(`${v}${lit}`, `overlay=${x}:${y}:eof_action=pass:format=yuv420`);
   }
   return v;
