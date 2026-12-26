@@ -41,8 +41,9 @@ async function stop(code) {
   if (stopping) return;
   stopping = true;
   if (server.exitCode === null && server.signalCode === null) {
-    // Windows has no signals: kill() there ends the server at once, before it has written what it counted. It stops by itself when
-    // the channel to it closes (server/index.ts), so that is how it is asked there.
+    // On Windows one program cannot send another a signal: kill() there ends the server at once, before it has written what it
+    // counted. It stops by itself when the channel to it closes (server/index.ts), so that is how it is asked there. At Ctrl-C the
+    // server has heard it from the console as well and is stopping already; asking twice does no harm.
     if (process.platform !== 'win32') server.kill('SIGTERM');
     else if (server.connected) server.disconnect();
   }

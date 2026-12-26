@@ -17,9 +17,10 @@ async function main(): Promise<void> {
     const stop = (): void => {
       void server.close().then(() => process.exit(0));
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    if (process.send) process.once('disconnect', stop); // the launcher died
+    // Ctrl-C, a request to end, and a window that is closed. On Windows a closed window leaves Node a few seconds before it is ended;
+    // without a listener the server would be gone at once on every system, and with it what it counted in its last two seconds.
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, stop);
+    if (process.send) process.once('disconnect', stop); // the launcher died, or asks in the way that works on Windows too
   } catch (err) {
     const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
     console.error(busy ? `[server] port ${cfg.server.port} is in use, maybe by the game itself in another window. For another port: npm start ${cfg.server.port + 113}` : `[server] ${errorText(err)}`);

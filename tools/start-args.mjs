@@ -10,6 +10,9 @@ export function readArgs(args) {
   let port;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // A note copied along with the line ("npm start 8900   # on another port"). bash and PowerShell cut it off; the Command Prompt has
+    // no notes and passes it on as words.
+    if (a.startsWith('#')) break;
     if (a === '--') continue; // left over where the separator had to be typed twice
     if (a === 'dev' || a === '--dev') dev = true;
     else if (a === '--port') port = args[++i] ?? '';
