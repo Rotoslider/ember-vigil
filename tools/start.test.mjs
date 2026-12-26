@@ -91,12 +91,14 @@ describe('the game server', () => {
     await new Promise((resolve) => llm.close(resolve));
   });
 
+  /** An address where nothing answers. Port 9 is one that `fetch` itself refuses, on every system, so nothing leaves the computer. */
+  const NOBODY = 'http://127.0.0.1:9/v1';
   /** The server as `npm start` starts it, after it has answered one question: what it counted is not on the disk yet. */
-  const started = async () => {
+  const started = async (provider = `http://127.0.0.1:${llm.address().port}/v1`) => {
     const dataDir = path.join(dir, 'data');
     child = spawn(process.execPath, ['--import', 'tsx', path.join('server', 'index.ts')], {
       cwd: root,
-      env: { ...process.env, EV_PORT: '0', EV_HOST: '127.0.0.1', EV_DATA_DIR: dataDir, EV_LLM_URL: `http://127.0.0.1:${llm.address().port}/v1`, EV_LLM_MODEL: 'm', EV_LLM_KEY: '', EV_TTS_URL: 'off', EV_STT_URL: 'off' },
+      env: { ...process.env, EV_PORT: '0', EV_HOST: '127.0.0.1', EV_DATA_DIR: dataDir, EV_LLM_URL: provider, EV_LLM_MODEL: 'm', EV_LLM_KEY: '', EV_TTS_URL: 'off', EV_STT_URL: 'off' },
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
     const run = { said: '', exited: once(child, 'exit'), usage: () => JSON.parse(readFileSync(path.join(dataDir, 'usage.json'), 'utf8')) };
@@ -108,23 +110,31 @@ describe('the game server', () => {
     run.url = message.url;
     expect((await fetch(`${run.url}/api/status`)).status).toBe(200);
     const answer = await fetch(`${run.url}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
-    expect(await answer.json(), run.said).toMatchObject({ text: 'ok' });
+    if (provider === NOBODY) expect([answer.status, await answer.json()], run.said).toEqual([502, expect.objectContaining({ code: 'silent' })]);
+    else expect(await answer.json(), run.said).toMatchObject({ text: 'ok' });
     // Counts are written two seconds after the first of them, so a server that is stopped now has them in memory only.
     expect(existsSync(path.join(dataDir, 'usage.json'))).toBe(false);
     return run;
   };
   /** It closed and left, nobody ended it; it answers no more; and what it counted is on the disk. */
-  const stoppedInOrder = async (run) => {
+  const stoppedInOrder = async (run, counted = { calls: 1, failures: 0, tokensIn: 11, tokensOut: 7 }) => {
     const [code, signal] = await run.exited;
     expect([code, signal], run.said).toEqual([0, null]);
     await expect(fetch(`${run.url}/api/status`)).rejects.toThrow();
-    expect(Object.values(run.usage().llm)).toEqual([expect.objectContaining({ calls: 1, tokensIn: 11, tokensOut: 7 })]);
+    expect(Object.values(run.usage().llm)).toEqual([expect.objectContaining(counted)]);
   };
 
   it('stops by itself when the channel to its launcher closes, which is how Windows asks it to, and writes what it counted first', async () => {
     const run = await started();
     child.disconnect();
     await stoppedInOrder(run);
+  });
+
+  it('counts a question that nobody answered as well, so that this can be tried by hand on a computer without an AI service', async () => {
+    const run = await started(NOBODY);
+    child.disconnect();
+    await stoppedInOrder(run, { calls: 1, failures: 1, tokensIn: 0, tokensOut: 0 });
+    expect(run.usage()).toMatchObject({ llm: { custom: { calls: 1, failures: 1 } } }); // under the name that a check by hand looks for
   });
 
   it.skipIf(process.platform === 'win32')('does the same when its window is closed (not run on Windows: there only a closed window sends this signal, a test cannot)', async () => {
