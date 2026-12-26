@@ -26,13 +26,23 @@ export const MAX_ALERTS_SHOWN = 2;
 
 /**
  * The alerts to show, oldest first: the newest ones, except that the latest `danger` alert is never pushed out by lesser
- * ones. `more` counts the rest.
+ * ones, and an alert with a time of its own (`held`) is never pushed out at all: it is said once and has to be readable to
+ * the end. When both are waiting, those are the two that are shown. `more` counts the rest.
  */
 export function visibleAlerts(items: readonly HudAlert[], max = MAX_ALERTS_SHOWN): { shown: HudAlert[]; more: number } {
   const shown = items.slice(-max);
   if (!shown.some((a) => a.level === 'danger')) {
     const urgent = items.findLast((a) => a.level === 'danger');
     if (urgent && shown.length) shown[0] = urgent;
+  }
+  if (!shown.some((a) => a.held)) {
+    const kept = items.findLast((a) => a.held);
+    if (kept && shown.length) {
+      // the place of the oldest, unless that is the one danger alert on the screen and there is another place to take
+      const at = shown.length > 1 && shown[0].level === 'danger' && shown[1].level !== 'danger' ? 1 : 0;
+      shown[at] = kept;
+      shown.sort((a, b) => items.indexOf(a) - items.indexOf(b));
+    }
   }
   return { shown, more: items.length - shown.length };
 }

@@ -14,7 +14,7 @@
 | `Comms.tsx` | portrait, typed subtitle, log, message to VESTA, push-to-talk |
 | `Hover.tsx` | card beside the pointer: name, traits and health of an enemy, name and mark of a tower |
 | `Coach.tsx` | first steps, one hint at a time, until the first battle is over |
-| `Overlays.tsx` | alerts (two at most plus a "+n" chip, `visibleAlerts`; those about a core are clickable), danger glow, paused banner, pause menu with confirmations |
+| `Overlays.tsx` | alerts (two at most plus a "+n" chip, `visibleAlerts`: the newest, the latest danger, and an alert marked `held` for as long as it lasts; those about a core are clickable), danger glow, paused banner, pause menu with confirmations |
 | `keys.ts` | `resolveKey` (pure) → `HudAction` → `runAction(bridge, action)`, shared by keys and buttons |
 | `local.ts` | `useHud(selector)`, two-step confirms, log size |
 | `dev/variants.ts` | extra states on the mock bridge |

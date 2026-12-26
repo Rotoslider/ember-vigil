@@ -48,8 +48,10 @@ export interface HudInputs {
  */
 export interface AlertHud extends HudController {
   /**
-   * `seconds`: stay that long, whatever else arrives and through a rewind. For what the game itself has to say about the computer
-   * (app/performance.ts): it is said once, so it must be readable to the end.
+   * `seconds`: stay that long, whatever else arrives and through a rewind, and be one of the alerts on the screen all that time
+   * (`HudAlert.held`). For what the game itself has to say about the computer (app/performance.ts): it is said once, so it must be
+   * readable to the end. The seconds are counted by the page's clock: a computer that draws a frame in five seconds must not keep
+   * the alert for ten minutes.
    */
   pushAlert(text: string, level: HudAlert['level'], focus?: HudAlert['focus'], seconds?: number): void;
 }
@@ -99,6 +101,8 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
   let sinceWave = 0;
   let previewAge = Infinity;
   let clock = 0;
+  /** As `clock`, but by the page's clock: `clock` gets a tenth of a second for a frame at most, however long the frame took. */
+  let wall = 0;
   let sinceSync = Infinity;
   let fps = 60;
   /** When the frame before this one was drawn, by the page's clock. */
@@ -214,12 +218,12 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
     pushAlert(text, level, focus, seconds) {
       const last = alerts[alerts.length - 1];
       if (last && last.text === text) {
-        alertExpiry.set(last.id, clock + (seconds ?? ALERT_LIFE[level]));
+        alertExpiry.set(last.id, held.has(last.id) ? wall + (seconds ?? ALERT_LIFE[level]) : clock + ALERT_LIFE[level]);
         if (focus && focus !== last.focus) { alerts = [...alerts.slice(0, -1), { ...last, focus }]; dirty = true; } // look at the latest one
         return;
       }
-      const a: HudAlert = focus ? { id: nextId++, text, level, focus } : { id: nextId++, text, level };
-      alertExpiry.set(a.id, clock + (seconds ?? ALERT_LIFE[level]));
+      const a: HudAlert = { id: nextId++, text, level, ...(focus ? { focus } : null), ...(seconds ? { held: true as const } : null) };
+      alertExpiry.set(a.id, seconds ? wall + seconds : clock + ALERT_LIFE[level]);
       if (seconds) held.add(a.id);
       const all = [...alerts, a], newest = all.slice(-MAX_ALERTS);
       alerts = [...all.filter((k) => held.has(k.id) && !newest.includes(k)), ...newest];
@@ -265,9 +269,11 @@ export function createMissionHud(services: Services, launch: MissionLaunch, sim:
       const took = frameAt > 0 ? Math.min(10, (now - frameAt) / 1000) : dt;
       frameAt = now;
       if (took > 0) fps += (1 / took - fps) * Math.min(1, took * 3);
+      wall += Math.max(dt, took);
       if (previewAge > 1) refreshSimPreview();
-      if (alerts.length && alerts.some((a) => (alertExpiry.get(a.id) ?? 0) <= clock)) {
-        alerts = alerts.filter((a) => (alertExpiry.get(a.id) ?? 0) > clock);
+      const due = (a: HudAlert): boolean => (alertExpiry.get(a.id) ?? 0) <= (held.has(a.id) ? wall : clock);
+      if (alerts.length && alerts.some(due)) {
+        alerts = alerts.filter((a) => !due(a));
         for (const id of [...alertExpiry.keys()]) if (!alerts.some((a) => a.id === id)) { alertExpiry.delete(id); held.delete(id); }
         dirty = true;
       }

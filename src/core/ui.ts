@@ -114,6 +114,8 @@ export interface HudAlert {
   /** Optional: what clicking the alert should show. 'core' = the most urgent core out of the Hearth;
    *  a point = move the camera there (world metres). */
   focus?: 'core' | { x: number; z: number };
+  /** It has a time of its own and is shown for all of it: newer alerts do not push it off the screen. */
+  held?: true;
 }
 
 export interface HudState {

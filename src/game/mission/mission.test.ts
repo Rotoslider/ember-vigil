@@ -158,11 +158,13 @@ describe('hud', () => {
 
   it('keeps an alert that has a time of its own through a crowd and a rewind', () => {
     const t = mkHud();
-    const note = 'The browser is drawing without a graphics card. Settings, Graphics says what to do';
+    const note = 'The browser is drawing without a graphics card. Press Esc, then Settings: Graphics says what to do';
     t.hud.pushAlert(note, 'warn', undefined, 16);
     for (const text of ['one', 'two', 'three', 'four', 'five', 'six']) t.hud.pushAlert(text, 'info');
     t.hud.update(0.1, idle);
     expect(t.signal.value.alerts.map((a) => a.text)).toEqual([note, 'two', 'three', 'four', 'five', 'six']);
+    // the mark by which the screen keeps it among the two alerts it shows (visibleAlerts in src/ui/hud/Overlays.tsx)
+    expect(t.signal.value.alerts.map((a) => a.held)).toEqual([true, undefined, undefined, undefined, undefined, undefined]);
     t.hud.update(4.5, idle); // the crowd has gone, the note has not
     expect(t.signal.value.alerts.map((a) => a.text)).toEqual([note]);
     t.hud.pushAlert('Core lost, 9 left', 'danger', 'core');
@@ -176,6 +178,33 @@ describe('hud', () => {
     t.hud.resync();
     t.hud.update(0.1, idle);
     expect(t.signal.value.alerts).toHaveLength(0);
+  });
+
+  it('counts the time of such an alert by the clock, so that a computer which draws a frame in seconds does not keep it for minutes', () => {
+    let now = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const t = mkHud();
+      // every frame takes five seconds, and the engine hands out a tenth of a second for it
+      const frame = (): void => { now += 5000; t.hud.update(0.1, idle); };
+      frame();
+      t.hud.pushAlert('The browser is drawing without a graphics card. Press Esc, then Settings: Graphics says what to do', 'warn', undefined, 16);
+      t.hud.pushAlert('Sentry jammed', 'warn');
+      for (let i = 0; i < 3; i++) frame(); // 15 s
+      expect(t.signal.value.alerts.map((a) => a.text)).toEqual([expect.stringMatching(/^The browser is drawing/), 'Sentry jammed']);
+      frame(); // 20 s by the clock, 0.4 s as the engine hands it out
+      expect(t.signal.value.alerts.map((a) => a.text)).toEqual(['Sentry jammed']);
+      // said again, it gets its time again
+      t.hud.pushAlert('Hold on', 'info', undefined, 16);
+      frame();
+      t.hud.pushAlert('Hold on', 'info', undefined, 16);
+      for (let i = 0; i < 3; i++) frame();
+      expect(t.signal.value.alerts.map((a) => a.text)).toContain('Hold on');
+      frame();
+      expect(t.signal.value.alerts.map((a) => a.text)).not.toContain('Hold on');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('alerts carry their target, and a repeated one looks at the latest', () => {
