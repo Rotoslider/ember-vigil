@@ -74,8 +74,9 @@ being disabled, type `npm.cmd` instead.
 
 `npm install` ends with a few lines of its own. None of them needs anything from you:
 
-- **"6 vulnerabilities"**: all six are in a tool that takes part in `npm run build` and reads only this project's own files. None of it is
-  in the game you play. Do not run the `npm audit fix --force` it suggests: that swaps the tool for an older one that does not work here.
+- **"found 0 vulnerabilities"**. Should npm ever count some here, do not run the `npm audit fix --force` it then suggests: that swaps a
+  tool of `npm run build` for an older one that does not work here. The six it used to count were in a part of that tool which this game
+  does not use; `overrides` in `package.json` now asks for the mended version of that part.
 - **Install scripts**: newer versions of npm ask before a package may run a script of its own during the install. One package here has such
   a script (esbuild) and the game does not need it, so `package.json` says not to run it (`allowScripts`). There is nothing to approve.
 - **"looking for funding"** and **"new version of npm available"** are notices.
