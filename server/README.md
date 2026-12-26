@@ -138,7 +138,10 @@ sentence for the player, `detail` the provider's own words.
 - **Stopping.** At `Ctrl-C`, when it is asked to end and when its window is closed, the server closes, writes its counters and leaves
   (`index.ts`). `npm start` asks it with a signal. On Windows one program cannot send another a signal, so there `npm start` closes
   the channel to the server, and the server stops in the same way when that happens. After a window is closed, Windows ends a program
-  about ten seconds later whatever it is doing.
+  a few seconds later whatever it is doing: five by Microsoft's page on console signals, about ten by Node's. `npm start` gives the
+  server three seconds. One write that waits for a busy file can take two of them, so with two such writes at the end the counters
+  may not reach the disk. At logoff and shutdown Windows ends a console program without asking it, and what was counted in the last
+  two seconds is lost.
 - **Prepare ahead** off: warm-ups that are not cached are declined at once, and the game stops asking after three. One measured mission
   (c2m1): 75 lines and 4,268 letters without it, 128 lines and 8,641 letters with it.
 

@@ -130,7 +130,9 @@ What a new player would notice
    - *Tried on Linux and macOS only.* Two cases have tests of their own that say so in their titles and are skipped on Windows: a
      `services.json` that its owner may not read, and a data folder that may not be written. What the game says when Windows itself
      closes a file or a folder, through its access rights or a read-only mark, is shown by stand-ins only: a folder in the place of
-     the file, and a rename that is refused. Neither case has been tried with a file that Windows really closes.
+     the file, and a rename that is refused. Neither case has been tried with a file that Windows really closes. That the counts
+     reach the disk at `Ctrl-C` and at a closed window is tested with signals, which a test cannot send on Windows. There the tests
+     only show it for the way `npm start` asks: the closed channel.
    - *Faults found on the way, and mended.* The static server refused every file when its folder was written with a separator at the
      end, or on Windows with forward slashes. It now also refuses, on every system, a path with a backslash or a colon: on Windows
      those lead to another file than the one they spell. A save is tried again for up to two seconds when Windows says that the file
@@ -147,7 +149,10 @@ What a new player would notice
      or delete that file, which is why such names are kept out. Nothing went wrong here, and none of it was seen on Windows.
    - *Tests that passed on Windows without proving anything.* A test of the dev server asked for the folder in a form that Windows
      does not have, so nothing could be found and nothing was. It now also asks with backslashes, which only Windows reads as
-     separators. The test of the links in the README could not see a wrong letter case where the file system does not tell cases apart.
+     separators. Vite looks for a plain file that is asked for through `/@fs/` on the drive of the working folder only. On GitHub's
+     Windows computers the temporary folder is on another drive than the project, so those requests found nothing there whatever
+     the rules were. The test now makes its folder on the drive of the project, and first asks for a plain file that must be
+     found. The test of the links in the README could not see a wrong letter case where the file system does not tell cases apart.
    - *Command lines.* Where `npm` is a PowerShell script that loses the ` -- `, npm takes the options that follow for its own. One
      that it does not know stops npm 12. npm 11 warns and starts the tool without it. One that npm has itself, `--only` and
      `--verbose` among them, is kept by both, and the tool runs without it: asked for one journey with `--only`, it played all.
@@ -158,15 +163,21 @@ What a new player would notice
      another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
      leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
      and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
-   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed. 927 tests pass on Linux; on Windows six of them are
-     skipped and say why. On a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
-     `npm start 8900`, also in the Command Prompt; `Ctrl-C` in that window, and closing the window; `npm.cmd run e2e -- --list`; and
-     `npm.cmd run e2e -- --clone --only first-run,services`. In the game's folder,
+   - *Waiting to be tried.* On GitHub: the check, once the repairs are pushed. 950 tests pass on Linux; on Windows seven of them
+     are skipped and say why. On a Windows PC, in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
+     `npm start 8900`, also in the Command Prompt; `npm.cmd run e2e -- --list`; and `npm.cmd run e2e first-run services -- --clone`.
+     `Ctrl-C` in the window of the game, and closing that window: a free port afterwards shows nothing, because the server was gone
+     after both before the repairs as well. What shows the repair is that the calls of its last two seconds are in
+     `data/usage.json`. No AI service is needed for that: with `EV_LLM_URL` set to `http://127.0.0.1:9/v1` and `EV_LLM_MODEL` to
+     any name, every question to `/api/chat` fails at once and is counted, as a call and as a failure. What Windows answers when
+     a file is renamed over one that is marked read-only, over a folder, and over one that another program holds open: the two
+     seconds of trying again, and the cases that are not waited for, rest on reading Node's source, not on a try, and Microsoft's
+     page on the call does not say. In the game's folder,
      `node -e "const fs=require('fs');console.log(fs.existsSync('package.json'),fs.existsSync('package.json.'),fs.existsSync('nul'))"`
      prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
-     place means that it does not. `icacls` with the game's folder, and with the user folder, shows who may read them. No journey
-     has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in services are all
-     untried there.
+     place means that it does not. `icacls` with the game's folder, with the user folder and with a second drive shows who may read
+     them. No journey has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in
+     services are all untried there.
    - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
      [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
    - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux

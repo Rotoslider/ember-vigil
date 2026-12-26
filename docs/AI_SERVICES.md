@@ -136,9 +136,12 @@ Ollama, and the screen says so.
 - On Windows the game does not lock the file in that way. There, whoever may read the folder may read the file. If you are the only
   one with an account on the PC, that is you. If others have accounts on it, keep the game's folder inside your own user folder, for
   example in `C:\Users\<your name>\Games`: Windows normally lets nobody else in there. A folder made elsewhere on the disk, such as
-  `C:\Games` or `C:\Projects`, can normally be read by every account on the PC, and often changed as well. If the game is already in
-  such a place, copy the whole folder into your user folder and delete the old one: a copy takes on the rights of its new place, a
-  folder that is moved may keep its old ones.
+  `C:\Games` or `C:\Projects`, can normally be read by every account on the PC, and often changed as well. Expect the same of a
+  folder on a second drive, such as `D:\Games`: it is in nobody's user folder. To see who may read a folder, type `icacls` and its
+  name, for example `icacls D:\Games`. If a line of the list names `Users`, `Authenticated Users` or `Everyone` (translated on a
+  Windows that is not English) and ends in `(R)`, `(RX)`, `(M)` or `(F)`, the other accounts can read the folder. If the game is
+  already in such a place, copy the whole folder into your user folder and delete the old one: a copy takes on the rights of its
+  new place, a folder that is moved may keep its old ones.
 - Do not keep the game in a folder that is copied to the internet. Where OneDrive backs up Documents, Desktop or Pictures, a game
   kept in one of them is uploaded with the key in it, and appears on your other devices.
 - A USB stick or a drive formatted as FAT32 or exFAT has no such rights at all: whoever has the drive can read the file.
