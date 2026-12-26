@@ -5,14 +5,19 @@ import type { ServerConfig, TtsEngine } from './config';
 /** Longest encoded store filename we accept (most filesystems cap names at 255 bytes). */
 const MAX_NAME = 200;
 
-/** Names that are a device on Windows, also with an extension: "nul.json" would be written to nothing, "com1.json" to a serial port. */
+/**
+ * Names that Windows keeps for devices, also with an extension. The server itself would write an ordinary file "nul.json": Node hands
+ * paths to Windows in the form that switches these rules off. But other Windows programs take such a name for the device, so the file
+ * could not be copied, backed up or deleted with them. The store therefore never makes one: a precaution, not a fault that was seen.
+ */
 const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
 
 /**
  * Store key → filename. Injective and reversible: [a-z0-9_-] stay, every other UTF-8 byte becomes
  * %XX. Dots, slashes and capitals are all escaped, so no key can leave the directory and two keys
  * never collide on a case-insensitive filesystem. A key that spells a Windows device has its first
- * letter escaped as well, on every system, so that a store can be moved. Null when the key is empty or too long.
+ * letter escaped as well, on every system, so that a store can be moved; a document that an older
+ * version saved under such a key is no longer found, and the game has no such key. Null when the key is empty or too long.
  */
 export function keyToFile(key: string): string | null {
   if (!key) return null;

@@ -426,7 +426,7 @@ describe('hosting', () => {
         request({ host: '127.0.0.1', port: game.port, path: url }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
       });
     expect(await status('/models/a.glb')).toBe(200);
-    for (const url of ['/../secret.txt', '/..%5csecret.txt', '/..\\secret.txt', '/models\\a.glb', '/index.html.', '/index.html%20', '/index.html::$DATA', '/models/a.glb:x', '/nul', '/models/CON.glb']) expect(await status(url), url).toBe(400);
+    for (const url of ['/../secret.txt', '/..%5csecret.txt', '/..\\secret.txt', '/models\\a.glb', '/index.html.', '/index.html%20', '/index.html::$DATA', '/models/a.glb:x', '/nul', '/models/CON.glb', '/nul.%0a', '/nul.txt%0a', '/con.x%0d', '/com1.%E2%80%A8x', '/NUL.%0A.glb']) expect(await status(url), url).toBe(400);
   });
 
   it('refuses foreign origins and rebound host names', async () => {

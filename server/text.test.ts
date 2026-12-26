@@ -13,14 +13,14 @@ describe('store filenames', () => {
       expect(fileToKey(file!)).toBe(key);
     }
   });
-  it('never names a device of Windows, where "nul.json" is nothing and "com1.json" a serial port', () => {
+  it('never gives a file the name of a Windows device ("nul.json", "com1.json"), which other Windows programs could not copy or delete', () => {
     const devices = ['con', 'prn', 'aux', 'nul', ...Array.from({ length: 10 }, (_, i) => [`com${i}`, `lpt${i}`]).flat()];
     for (const key of devices) {
       const file = keyToFile(key)!;
       expect(file, key).toMatch(/^%[0-9A-F]{2}[a-z0-9]+\.json$/);
       expect(file.toLowerCase().startsWith(key), key).toBe(false);
       expect(fileToKey(file), key).toBe(key);
-      // A file of that name, written by an older version on another system, is not taken for the key: reading it on Windows would open the device.
+      // A file of that name, written by an older version, is not taken for the key: one key has one file name.
       expect(fileToKey(`${key}.json`), key).toBeNull();
     }
     // Only the whole name counts: these are ordinary files, and keep the names they always had.
@@ -133,11 +133,12 @@ describe('static files', () => {
         '/..\\secret', '/..%5csecret', '/..%5Csecret', '/models\\a.glb', '/models\\..\\..\\secret', '/%5c%5cserver%5cshare%5cx', '/\\\\server\\share\\x', '/\\', // a backslash
         '/C:/Windows/win.ini', '/c:', '/C:secret', '/C%3A/Windows/win.ini', 'C:/Windows/win.ini', '/index.html::$DATA', '/index.html:Zone.Identifier', '/models/a.glb:x', // a colon
         '/con', '/CON', '/nul', '/NUL.txt', '/aux.glb', '/prn.tar.gz', '/COM1', '/com9.js', '/lpt1', '/LPT\u00b2', '/models/Nul', '/models/con/a.glb', '/nul .txt', '/conin$', '/CONOUT$', // a device
+        '/nul.%0a', '/nul.txt%0a', '/con.x%0d', '/com1.%E2%80%A8x', '/aux.%E2%80%A9', '/NUL.%0A.glb', '/nul%20.%0a', '/models/prn.%0d%0a/a.glb', '/lpt1.a%0ab', // a device with a line break in its extension
         '/index.html.', '/index.html%20', '/index.html. .', '/models./a.glb', '/models%20/a.glb', '/...', '/.. ', '/..%20/secret', '/. /x', '/%20', '/a/ /b', // a dot or a space at the end
       ];
       for (const url of odd) expect(at(url), url).toBeNull();
       // Names that only look like those.
-      for (const name of ['console.js', 'nullable.css', 'com.json', 'com10.txt', 'aux-Ab3_x9Zq.js', 'a.b.glb', '.well-known', 'a b.txt', 'connect', 'lpt', '..a', '.a.']) {
+      for (const name of ['console.js', 'nullable.css', 'com.json', 'com10.txt', 'aux-Ab3_x9Zq.js', 'a.b.glb', '.well-known', 'a b.txt', 'connect', 'lpt', '..a', '.a.', 'nul-1.txt', 'con_.js', 'nul x.txt']) {
         expect(at(`/${encodeURIComponent(name)}`), name).toBe(name === '.a.' ? null : p.join(root, name));
       }
     });
