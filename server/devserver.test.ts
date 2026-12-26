@@ -51,12 +51,22 @@ describe('the dev server', () => {
   });
 
   it('keeps saves, keys and addresses to itself, whatever the folder is called', async () => {
-    // The folder as /@fs/ wants it on either system: forward slashes, and a drive letter with its colon ("/@fs/C:/Users/...").
+    // The folder as /@fs/ wants it on either system: forward slashes, and a drive letter with its colon ("/@fs/C:/Users/..."). Escaped
+    // as Vite reads it, with decodeURI: escaping more ("&", "+", "=") would name a folder that Vite does not find.
     const base = root.split(path.sep).map((part) => encodeURI(part)).join('/').replace(/^(?!\/)/, '/');
-    // That this way of asking reaches the folder at all: otherwise every request below would find nothing, and prove nothing.
-    expect((await get(`/@fs${base}/src/main.ts`)).body).toContain('game = 1');
+    // That this way of asking reaches the folder at all: otherwise every request below would find nothing, and prove nothing. One
+    // folder it never reaches: Vite cuts an address at "#", escaped or not, so with a "#" in the path (a user name, say) there is
+    // nothing to ask for in this way, and nothing to prove.
+    expect((await get(`/@fs${base}/src/main.ts`)).body.includes('game = 1'), `/@fs${base}/src/main.ts`).toBe(!root.includes('#'));
     for (const f of HIDDEN) {
-      for (const url of [`/${f}`, `/${f}?raw`, `/${f}?import`, `/${f}?url`, `/${f}?import&raw`, `/${f}?inline`, `/${f}?worker`, `/@fs${base}/${f}`, `/@fs${base}/${f}?raw`, `/src/../${f}`, `/src/%2e%2e/${f}`, `/public/../${f}`, `/${f.toUpperCase()}`]) {
+      // With the separator of Windows as well, plain and escaped: there it leads into a folder, elsewhere it is part of a name.
+      const [back, escaped] = [f.replaceAll('/', '\\'), f.replaceAll('/', '%5C')];
+      const asked = [
+        `/${f}`, `/${f}?raw`, `/${f}?import`, `/${f}?url`, `/${f}?import&raw`, `/${f}?inline`, `/${f}?worker`, `/@fs${base}/${f}`, `/@fs${base}/${f}?raw`, `/src/../${f}`, `/src/%2e%2e/${f}`, `/public/../${f}`, `/${f.toUpperCase()}`,
+        `/${back}`, `/${escaped}`, `/${back}?raw`, `/${escaped}?raw`, `/src/..\\${back}`, `/src/..%5C${escaped}`, `/src/..%5c${f}`, `/src\\..\\${back}`, `/src%5C..%5C${escaped}?raw`, `/public/..\\${back}?url`,
+        `/@fs${base}/${back}`, `/@fs${base}/${escaped}`, `/@fs${base}\\${back}?raw`, `/@fs${base}/src/..\\${back}`, `/@fs${base}/src/..%5C${escaped}?raw`,
+      ];
+      for (const url of asked) {
         const { status, body } = await get(url);
         expect(body.includes(SECRET) || body.includes(Buffer.from(SECRET).toString('base64').slice(4, 16)), `${status} ${url}`).toBe(false);
       }
