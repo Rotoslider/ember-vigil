@@ -1,5 +1,6 @@
 /** The journeys of tools/e2e.mjs. docs/QA.md says what each one is for. */
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { ROOT, sleep } from './harness.mjs';
 import { extractJson } from '../../src/ai/client.ts';
@@ -1523,6 +1524,143 @@ async function resilience(t) {
   });
 }
 
+// ═════════════════════════════════════════════════════════════ 12. the graphics device
+/** For addInitScript: the page reports this graphics device and this browser, whatever really draws. */
+const pretendDevice = (renderer, userAgent) => `(() => {
+  for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+    const get = C.prototype.getParameter;
+    C.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(renderer)} : get.call(this, p); };
+  }
+  Object.defineProperty(Navigator.prototype, 'userAgent', { configurable: true, get: () => ${JSON.stringify(userAgent)} });
+})();`;
+/** What Chrome reports on a Windows computer whose browser draws with the processor's own graphics. */
+const UHD_770 = 'ANGLE (Intel, Intel(R) UHD Graphics 770 (0x0000A780) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+const CHROME_ON_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+async function graphics(t) {
+  const srv = await t.server();
+  const G = () => t.page.evaluate(() => {
+    const a = window.__app, e = a.services.engine;
+    return { device: a.bridge.graphics.device.peek(), quality: e.quality, setting: a.state.settings.peek().quality, frames: a.battleFrames, alerts: a.state.hud.peek().alerts.map((x) => x.text) };
+  });
+  const withClipboard = () => t.page.context().grantPermissions(['clipboard-read', 'clipboard-write', 'microphone']);
+  const openSettings = async () => { await t.press(/Settings/, t.view.getByRole('navigation')); await t.onScreen('settings'); await sleep(600); };
+  const copyReport = async () => {
+    await t.press(/Copy performance report/);
+    await t.sees('Performance report copied');
+    return t.page.evaluate(() => navigator.clipboard.readText());
+  };
+  /** What a report must not hold: where the game runs, and the names of this computer and of whoever uses it. */
+  const personal = (text) => [os.hostname(), os.userInfo().username, os.homedir(), new URL(srv.url).host, 'localhost', 'http:', 'https:']
+    .filter((w) => w && new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i').test(text));
+  const saved = () => t.page.evaluate(() => fetch('/api/store/settings').then((r) => (r.status === 200 ? r.json() : null)).then((d) => d?.value ?? null));
+
+  // ── whatever this computer draws with
+  await t.browser();
+  await withClipboard();
+  let real = null;
+  await t.step('Settings names the graphics device, and the game starts on a Quality that suits it', async () => {
+    await t.goto(`${srv.url}/`);
+    await t.key('k');
+    await t.onScreen('title');
+    await openSettings();
+    real = await G();
+    const slow = real.device.kind === 'software' || real.device.kind === 'integrated';
+    t.check(real.device.name, 'the device has no name');
+    t.check(real.quality === (slow ? 'low' : 'ultra') && real.setting === real.quality, `${real.device.kind} graphics start on ${real.quality} (the setting says ${real.setting})`);
+    const line = await t.view.locator('.ev-set__device-name b').innerText();
+    t.check(line.startsWith(real.device.name), `the line says "${line}"`);
+    t.check((await t.view.locator('.ev-set__device p').count()) === (slow ? 1 : 0), slow ? 'nothing says what to do' : 'advice for a device that needs none');
+    return `${line} (${real.device.kind}), ${real.quality}`;
+  }, { must: true });
+  await t.step('the performance report goes to the clipboard', async () => {
+    const text = await copyReport();
+    const lines = text.split('\n');
+    t.check(lines.length === 14 && lines[0] === 'EMBER VIGIL performance report', text);
+    t.check(lines[1].startsWith(`Graphics device: ${real.device.name} (`), lines[1]);
+    t.check(lines.some((l) => l === `Window: 1920 x 1080, pixel ratio 1`), text);
+    t.check(text.includes('Frames a second: no battle yet'), text);
+    t.check(!personal(text).length, `it holds ${personal(text)}`);
+    return lines.slice(1, 4).join(' | ');
+  });
+
+  // ── a computer whose browser took the processor's own graphics
+  await t.page.context().close();
+  await t.browser({ scripts: [pretendDevice(UHD_770, CHROME_ON_WINDOWS)] });
+  await withClipboard();
+  await t.step('built-in graphics: the game starts on Low and says what to do', async () => {
+    await t.goto(`${srv.url}/`);
+    await t.key('k');
+    await t.onScreen('title');
+    await openSettings();
+    const g = await G();
+    t.check(g.device.name === 'Intel UHD Graphics 770' && g.device.kind === 'integrated' && g.device.api === 'Direct3D 11', JSON.stringify(g.device));
+    t.check(g.quality === 'low' && g.setting === 'low', `starts on ${g.quality}`);
+    await t.sees('Intel UHD Graphics 770 · Direct3D 11');
+    await t.sees(/the graphics built into the processor/);
+    await t.sees(/Settings, System, Display, Graphics, add the browser, choose High performance/);
+    t.check((await saved()) === null, 'settings were saved although nothing was chosen');
+  }, { must: true });
+  await t.step('a Quality the player chose is kept, and the one that came with the device is not saved', async () => {
+    await t.view.getByRole('radio', { name: 'High' }).click();
+    await t.until('High', async () => (await G()).quality === 'high', { timeout: 120_000 });
+    await t.until('the choice to be saved', async () => (await saved())?.quality === 'high');
+    await t.goto(`${srv.url}/`);
+    t.check((await G()).quality === 'high', `after a reload it is ${(await G()).quality}`);
+    await t.key('k');
+    await t.onScreen('title');
+    await openSettings();
+    await t.press(/Restore defaults/);
+    await t.until('Low', async () => (await G()).quality === 'low', { timeout: 120_000 });
+    await t.until('the settings to be saved without a Quality', async () => { const s = await saved(); return s !== null && s.quality === undefined; });
+    await t.goto(`${srv.url}/`);
+    t.check((await G()).quality === 'low', `after a reload it is ${(await G()).quality}`);
+  });
+  await t.step('slow frames in a battle bring a notice', async () => {
+    await t.goto(`${srv.url}/?mission=c1m1&nointro=1&seed=11`);
+    await t.inMission();
+    await t.key('F3');
+    t.check((await t.view.locator('.ev-hud__device').innerText()) === 'Intel UHD Graphics 770', 'F3 does not name the device');
+    // Every frame costs the processor 45 ms more: 22 frames a second at most, whatever this computer can do.
+    await t.page.evaluate(() => window.__app.services.engine.onUpdate(() => { const end = performance.now() + 45; while (performance.now() < end); }));
+    const text = 'The browser is drawing with Intel UHD Graphics 770, the graphics built into the processor. If this computer has a separate graphics card, see Settings, Graphics';
+    const g = await t.until('the notice', async () => { const now = await G(); return now.alerts.includes(text) ? now : null; }, { timeout: 120_000, every: 200 });
+    t.check(g.frames.steady && g.frames.seconds > 9.9 && g.frames.fps < 30, `it came with ${JSON.stringify(g.frames)}`);
+    await t.sees(/built into the processor/, { root: t.view.locator('.ev-h-alerts') });
+    return `at ${g.frames.fps.toFixed(0)} frames a second`;
+  });
+  await t.step('once, and not again', async () => {
+    await t.until('the notice to leave', async () => !(await G()).alerts.some((a) => /built into the processor/.test(a)), { timeout: 40_000 });
+    for (let i = 0; i < 18; i++) {
+      await sleep(1000);
+      const again = (await G()).alerts.filter((a) => /The browser is drawing|Frames are slow/.test(a));
+      t.check(!again.length, `again: ${again}`);
+    }
+    const g = await G();
+    t.check(g.frames.steady && g.frames.fps < 30 && g.frames.noticed, `frames were ${JSON.stringify(g.frames)}`);
+  });
+  await t.step('the report tells of the battle', async () => {
+    await t.key('Escape');
+    await t.page.getByRole('dialog').getByRole('button', { name: /Settings/ }).click();
+    await t.onScreen('settings');
+    const text = await copyReport();
+    t.check(text.includes('Graphics device: Intel UHD Graphics 770 (built into the processor)') && text.includes('Drawing interface: Direct3D 11'), text);
+    t.check(text.includes('Browser and system: Chrome 131 on Windows') && text.includes('Quality: Low'), text);
+    const fps = Number(/Frames a second: ([\d.]+) on average, slowest frame \d+ ms, over the last 10 s of battle/.exec(text)?.[1]);
+    t.check(fps > 0 && fps < 30, text);
+    t.check(!personal(text).length, `it holds ${personal(text)}`);
+    return text.split('\n')[9];
+  });
+  await t.step('the device is told to nobody', async () => {
+    const words = [real.device.name, 'UHD Graphics', 'Intel', 'ANGLE', 'performance report'];
+    const told = t.requests.filter((r) => words.some((w) => decodeURIComponent(r.url).includes(w) || (r.body ?? '').includes(w)));
+    t.check(!told.length, `sent with ${told.map((r) => `${r.method} ${r.url}`).slice(0, 5)}`);
+    const api = t.requests.filter((r) => r.url.includes('/api/'));
+    t.check(api.some((r) => r.method === 'PUT' && r.url.endsWith('/api/store/settings')), 'no save of the settings was seen, so nothing was checked');
+    return `${api.length} requests to the game server`;
+  });
+}
+
 export const JOURNEYS = {
   'first-run': { about: 'boot, title, map, briefing, launch, first words', run: firstRun },
   impatient: { about: 'clicks through everything before it has loaded', run: impatient },
@@ -1538,5 +1676,6 @@ export const JOURNEYS = {
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },
+  graphics: { about: 'the graphics device by name, the performance report, built-in graphics: Low, advice, one notice', run: graphics },
   'all-missions': { about: 'all 13 missions to their end, then the ending', run: allMissions },
 };

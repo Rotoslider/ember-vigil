@@ -56,12 +56,15 @@ the game server may take). Use it on an idle computer; under load it may fail al
 | `settings` | every option acts, survives a reload and is restored to its default | 1.1 |
 | `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.8 |
 | `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 1.9 |
+| `graphics` | Settings names the graphics device and the game starts on a Quality that suits it; the performance report on the clipboard; then a page that reports built-in Intel graphics on Windows: Low, what to do, a chosen Quality survives a reload and the device's own is not saved, one notice when frames stay slow and no second one, the report after the battle, and none of it in any request | 2.8† |
 | `all-missions` | all 13 missions at 8× to victory or defeat in one sitting, then the ending | 36.7 |
 
 \* 2026-12-24, all journeys in one command on an idle machine, on the final tree: 59 minutes, 171 checks. 167 passed in that run. The
 other four were one check of `services` and three steps that depend on it: the check counted a list request that carried no key as "the key
 was sent". It now counts only requests that carry a key, and `services` then passed five times in a row (21 of 21). The run under heavy load
 earlier that day took 84 minutes.
+
+† Added on 25 December and not part of that run. Alone it took 2.6 to 3.5 minutes, four times, while other jobs used the computer.
 
 ## Found and fixed
 
@@ -100,14 +103,72 @@ What a new player would notice
 7. macOS and browsers other than Chrome were not tried. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
    3440×1440), by its owner and not by a scripted journey. At first it ran at 11 to 16 frames a second on Low: the browser was drawing with
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
-   gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game does not yet say which graphics
-   device it is drawing with, and it starts on Ultra on every computer. How it runs on cards slower than these is not known.
+   gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game now says which graphics device
+   it is drawing with and starts on Low with built-in graphics, but none of that has been seen on such a computer: see "The graphics device
+   and slow frames" below. How the game runs on cards slower than these is not known.
 
 Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
 changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.
 
 In the final run the bot won all thirteen missions on Warden. Loading a mission took 3 to 5 s, the first boot 10 s, and battles at 8× ran
 at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/balance`.
+
+## The graphics device and slow frames
+
+Built on 25 December 2026 after the report in item 7. What the game does: Settings and `F3` name the graphics device; a first start on
+built-in graphics or without a graphics card begins on Low; a battle that stays slow gets one notice per page load; Settings copies a
+performance report. All of it was tried in headless Chrome 159 on the development computer (Linux, NVIDIA RTX PRO 6000), most of the time
+while other jobs used that computer (load average 25 to 46 on 12 cores).
+
+Tested, and what was seen
+- **The names** (`src/render/device.test.ts`): 86 lines of the kind browsers give, each with the name, drawing interface and kind expected.
+  Two were read from Chrome on this computer (the NVIDIA card, and SwiftShader when Chrome is started with `--disable-gpu`). The others
+  are written the way ANGLE, Mesa and the drivers build them. What Firefox gives was taken from its source (`dom/canvas/SanitizeRenderer.cpp`),
+  not from a running Firefox.
+- **The real card**: named in Settings and under `F3`, starts on Ultra, no notice in a battle of 60 s at 36 to 48 frames a second (the
+  other jobs took the rest). Under 45 the game could have blamed the Quality, and rightly did not: the browser's timer showed the card
+  busy for a quarter to a third of each frame. An earlier form of the rule went by "Hold frame rate" alone, and once, at 18 frames a
+  second with the resolution at its floor, it told this computer to lower its Quality; Low gave two frames a second more. Since then
+  the timer is asked wherever there is one.
+- **The notice about Quality**, staged: the timer hidden from the page (as in Firefox), "Hold frame rate" switched off, and every frame
+  made to cost the processor 45 ms more. "Frames are slow on Ultra. A lower Quality in Settings, Graphics will help" came once after 13 s
+  at 12 frames a second, stayed 16 s, and did not come again in the next 30 s.
+- **No graphics card** (Chrome with `--disable-gpu`, 960×540): starts on Low, Settings says to switch on graphics acceleration, the notice
+  came once. A frame took 3 to 9 s under load, and the notice stayed for 9 to 12 minutes: alerts count game time, which runs slow below
+  10 frames a second. It did not come again in the 90 s after that.
+- **Built-in graphics** (the page reports "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x0000A780) Direct3D11 vs_5_0 ps_5_0, D3D11)" and a
+  Windows user agent; the NVIDIA card still draws, so frames are slowed as above): starts on Low, Settings gives the way through the
+  Settings of Windows, the notice came once after 13 s of battle at 16 frames a second, stayed 17 s, and did not come again in the next
+  30 s. With frames left alone (49 frames a second on Low) there was no notice in 110 s.
+- **Never while paused or hidden**: 35 s paused with slow frames, 25 s in the pause menu, 35 s in a tab that says it is hidden while the
+  battle goes on (`background=1`), and a tab frozen for 20 s. No notice in any of them, and none sooner than 13 s after going on.
+- **Never while the recorder films**: `tools/record` itself ran a battle on that pretended Intel chip. With its hand-turned clock the
+  page saw exactly 20 frames a second for 26 s, then a clip was filmed; in its real-time mode it saw 23 to 25 for 28 s. No notice in
+  either. A unit test runs the recorder's own page scripts and checks that the game recognises them.
+- **Nothing is sent**: with a stand-in language model on 127.0.0.1, the notice on the screen, three messages to VESTA, a wave called, the
+  report copied and a setting saved: the device, the notice and the report were in none of the browser's 143 requests and in none of the 11
+  calls that reached the stand-in. The player's own question was in them, so the search looked at the right text.
+- **The report** was read back from the clipboard in every case above. Where the browser hands out no clipboard the older way was used;
+  where that fails too, the text is shown to be copied by hand.
+- **A chosen Quality** survives a reload on the pretended Intel chip; the Quality that came with the device is not saved (journey `graphics`).
+- **The top bar** keeps its place with `F3` on, at 1280×720, 1920×1080, 1024×768 and 3440×1440, with this computer's name (55 letters) and
+  with one of 94 letters, which is cut short and whole in the tooltip.
+
+Found on the way and fixed
+- **`F3` could not show fewer than 10 frames a second.** It reckoned with the time the engine hands to the game, which is never more than a
+  tenth of a second a frame. Without a graphics card it showed 16 while the browser drew one frame in five seconds. It now goes by the
+  clock, with a decimal below ten: 2.3 where each frame was made to take 400 ms longer.
+
+Not tested
+- A real computer with built-in graphics, Intel or AMD, and a real Windows computer. Edge, Firefox, Safari and macOS. The advice in Settings
+  for Windows repeats the README; nobody has followed it from the game.
+- The notice about Quality on a card that is too slow for it, which is the RTX 4000 Ada on Ultra at 35 to 60 frames a second. This
+  computer's card is never what limits, so the notice was only seen staged, without a timer. With a timer its rule (the card busy for
+  half of each frame or more) is in `src/game/app/performance.test.ts`, and rests on how browsers hand out frames, not on a
+  measurement of such a card. The same holds for a display that refreshes 30 times a second, where nothing should be said.
+- What a browser extension that changes `WEBGL_debug_renderer_info` makes of the name.
+- The newer HTML parser that `overrides` in `package.json` asks for was installed, built with and tested on Linux with Node 24 only. The
+  check on GitHub runs Windows, macOS and Node 22.12 at the next push.
 
 ## Trying it by hand: a checklist
 
@@ -121,7 +182,10 @@ at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/ba
 7. Win, read what the Chorus was thinking, go on to **The Long Grass**. Spend the Insight under Tech.
 8. Skirmish: **Ask ATLAS** for something odd, **Chorus Unbound**, Night Raid.
 9. Expansions: commission a campaign and play on; a notice says when it is ready (about one to two minutes).
-10. `F3` shows the frame rate, and the resolution when "Hold frame rate" has lowered it. Note the number in a late wave along with anything that felt slow.
+10. `F3` shows the frame rate, the resolution when "Hold frame rate" has lowered it, and the graphics device. Note the number in a late wave
+    along with anything that felt slow, or press **Copy performance report** under **Settings, Graphics and controls** and keep the text.
+11. On a computer with two graphics chips: does **Graphics device** name the fast one? If it names the built-in one, does the game start on
+    Low, does the text under the name lead to the right place in Windows, and is the fast card named after the browser has been restarted?
 
 ## What the full run did not cover
 

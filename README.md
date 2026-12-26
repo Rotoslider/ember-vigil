@@ -86,7 +86,7 @@ being disabled, type `npm.cmd` instead.
 | | |
 |---|---|
 | Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. On Windows it has been installed and played on one computer; macOS and other browsers have not been tried. |
-| Graphics card | A discrete one, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. The same computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. |
+| Graphics card | A discrete one, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. The same computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. Where the browser draws with built-in graphics or without a graphics card, it starts on Low and says so. |
 | Disk | About 550 MB: the game with its models 210, `npm install` 190, `npm run build` 150. |
 
 What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
@@ -97,7 +97,18 @@ What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
 browser is using that card at all. Laptops and some desktop computers have two: a small one built into the processor and a separate, fast
 one. The game asks for the fast one, but on Windows, Chrome and Edge decide for themselves and often take the small one.
 
-Open `chrome://gpu` (in Edge `edge://gpu`) and look for the line marked `*ACTIVE*`, or the line `GL_RENDERER`.
+The game shows which one it got:
+
+- **Settings**, **Graphics and controls** begins with the line **Graphics device**. Under built-in graphics, and where there is no graphics
+  card at all, it says what to do.
+- `F3` shows the same name under the frame rate.
+- When frames stay slow in a battle, a notice at the top says why, once: no graphics card, built-in graphics, a Quality that is too much
+  for the card, or the resolution.
+- **Copy performance report**, also under **Graphics and controls**, puts a short text on the clipboard: graphics device, browser, settings
+  and the frame rate of the last battle. Paste it where you ask for help. The game sends it nowhere.
+
+The browser has a page of its own for this: open `chrome://gpu` (in Edge `edge://gpu`) and look for the line marked `*ACTIVE*`, or the
+line `GL_RENDERER`.
 
 - **It names Intel, or "AMD Radeon(TM) Graphics", and the computer has an NVIDIA or Radeon card**: in Windows open **Settings**, **System**,
   **Display**, **Graphics**. Add the browser to the list of apps (`chrome.exe` or `msedge.exe`), open its **Options** and choose
@@ -105,8 +116,8 @@ Open `chrome://gpu` (in Edge `edge://gpu`) and look for the line marked `*ACTIVE
   goes into the graphics card and not into the socket on the motherboard.
 - **It names SwiftShader or "Microsoft Basic Render Driver"**: the browser is drawing without a graphics card. In the browser's settings,
   under **System**, switch on **Use graphics acceleration when available** and restart the browser.
-- **It names the right card**: go down in the game's **Settings** under **Graphics**: **Quality** first, then **Resolution scale**. The game
-  starts on Ultra.
+- **It names the right card**: go down in the game's **Settings** under **Graphics and controls**: **Quality** first, then
+  **Resolution scale**. The game starts on Ultra. With built-in graphics, or none, it starts on Low until you choose a Quality yourself.
 
 ## How a battle goes
 
@@ -666,10 +677,12 @@ What is sent to whom, step-by-step setups and how much a mission uses:
 
 ![The settings screen](docs/media/settings.jpg)
 
+- **Graphics device**: the chip the browser is drawing with, by name; under built-in graphics, and where there is no graphics card, it says what to do.
 - **Quality**: Low, Medium, High, Ultra. They change shadows, ambient occlusion, light shafts, anti-aliasing and the detail of models. Low also draws at 80% of the
   resolution. **Resolution scale** goes from 50% to 200%.
 - **Hold frame rate** (on by default): when the graphics card falls behind, the battlefield is drawn at a lower resolution, down to 70%, until it keeps up. The
-  interface stays sharp. `F3` shows the frame rate and the resolution in use.
+  interface stays sharp. `F3` shows the frame rate, the resolution in use and the graphics device.
+- **Copy performance report**: puts the graphics device, the settings and the frame rate of the last battle on the clipboard as a short text, and sends nothing anywhere.
 - **Colour-blind mode**: danger is orange, safe is blue and white, in battle and menus. Shapes, icons and words that carry the same meaning are there in both modes.
 - **Subtitles**: types out the line beside the speaker. The comms log keeps it either way.
 - **The Chorus thinks**, **VESTA and ROOK answer**, **Spoken voices**: switch each use of the AI services off without removing the service.
@@ -688,7 +701,7 @@ What is sent to whom, step-by-step setups and how much a mission uses:
 | Abilities | `Z` Orbital Lance (click to fire along the road, or press and drag to set the direction), `C` Overclock, `B` Recall Pulse |
 | Time | `Space` pause, `]` faster, `[` slower, `N` call the next wave early, `R` rewind to checkpoint |
 | Comms | `Enter` type to VESTA, hold `V` to talk, `H` jump to the Hearth |
-| Other | `F3` frame rate, `Esc` pause menu |
+| Other | `F3` frame rate and graphics device, `Esc` pause menu |
 
 ## For developers
 
