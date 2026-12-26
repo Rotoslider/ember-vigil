@@ -1,7 +1,8 @@
 # src/render — render engine
 
 `createEngine(canvas, { quality?, resolutionScale?, stats? }): RenderEngine` implements `EngineApi` (src/core/engine.ts)
-on three.js `WebGLRenderer`. Import from `src/render`.
+on three.js `WebGLRenderer`. Import from `src/render`. `quality` may be a function of the graphics device, which is known only once the
+context exists: the app starts on Low where the device is slow by its kind.
 
 ## Frame graph (`PostPipeline.ts`)
 shadows + opaque scene (half-float, MSAA) -> depth copy -> GTAO + bilateral blur -> AO combine -> FX/DEBUG layers ->
@@ -30,7 +31,15 @@ sharpen, grain, dither.
 ## Extras beyond the contract (`RenderEngine`)
 `rig` (edge pan, state), `stats`, `atmosphere`, `envTransition`, `setTonemap('agx'|'aces')`,
 `setDebugView('none'|'ao'|'shafts'|'bloom'|'distortion')`, `showStats(on)`, `lightning(strength)`,
-`setShadowBounds(minY, maxY)`, `setFrameRateHold(on)`, `freezeFrameRateHold(frozen)`, `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants).
+`setShadowBounds(minY, maxY)`, `setFrameRateHold(on)`, `freezeFrameRateHold(frozen)`, `frameRateHold` (on, scale, spent, busy), `profileGpu(on)` + `gpuPasses` (GPU ms per pass), `tune` (post constants),
+`device` (below), `onFrameTime(fn)`: the interval of every frame of the engine's own loop in ms, as the browser gives it; frames stepped by hand are not reported.
+
+## The graphics device (`device.ts`)
+`engine.device` is `{ name, api, kind }` (`GraphicsDevice` in src/core/types.ts): what `WEBGL_debug_renderer_info` (or `gl.RENDERER`, in Firefox) says, as a
+short name ("Intel UHD Graphics 770"), the drawing interface where the text tells it, and `software | integrated | separate | unknown`.
+`describeDevice(text)` is text handling only; every form it reads is a row in `device.test.ts`. **When the name does not settle the kind, it is
+`unknown`**: the kind decides whether the player is told that the browser draws with the wrong chip, and a wrong warning is worse than none.
+The name is for the screen and the performance report. It is not in `UiState` and must not go to the game server or a language model.
 
 ## Level of detail (`lod/`)
 ```ts
@@ -56,7 +65,8 @@ binding point 0 belongs to this buffer: do not use three's `uniformsGroups`.
 ## Holding the frame rate (`governor.ts`)
 `setFrameRateHold(true)` lets the engine draw the opaque scene at 70-100% of the chosen resolution, in steps of 4%, when the GPU
 cannot keep up; `freezeFrameRateHold(paused)` keeps the current value; `renderScaleNow()` (import it from `render/governor`, which
-pulls in nothing) is the factor in use. The app turns it on with `Settings.holdFrameRate` (default on); it is never active in frames stepped by hand. Targets keep
+pulls in nothing) is the factor in use. `busy` says that it is still lowering the resolution, `spent` that it is at 70% or that frames are too long
+to measure; a rest after four steps that bought nothing is neither. The app turns it on with `Settings.holdFrameRate` (default on); it is never active in frames stepped by hand. Targets keep
 their size and a corner of the scene target is used, because new targets cost a third of a second. The depth copy and the AO
 combine enlarge the scene again; effects, bloom, the interface and level of detail stay at the full resolution.
 

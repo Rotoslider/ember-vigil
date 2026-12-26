@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { LAYERS, type CameraRigApi, type EngineApi, type PostFxApi, type QualityLevel } from '../core/engine';
-import type { EnvSettings } from '../core/types';
+import type { EnvSettings, GraphicsDevice } from '../core/types';
 import { clamp, clamp01, lerp } from '../core/util';
 import {
   SKY_LOOKS, cloneLook, lerpLook, makeAtmoFrame, resolveAtmosphere,
@@ -16,6 +16,7 @@ import {
 } from './atmosphere';
 import { RtsCameraRig } from './CameraRig';
 import { CascadedShadows } from './Csm';
+import { describeDevice, deviceText } from './device';
 import { opaqueOrder } from './drawOrder';
 import { binPointLights, G, installShaderGlobals, MAX_POINT_LIGHTS, PointLightBuffer, pointLightData, setG, setGW } from './globals';
 import { FrameGovernor, publishRenderScale } from './governor';
@@ -44,7 +45,8 @@ const FOG_CLEAR = 0.92;
 const MOVING_LOD_LINES = 1440;
 
 export interface EngineOptions {
-  quality?: QualityLevel;
+  /** The tier to start on, or a function that chooses it once the graphics device is known. */
+  quality?: QualityLevel | ((device: GraphicsDevice) => QualityLevel);
   resolutionScale?: number;
   /** Show the stats overlay (also enabled by `?stats=1`). */
   stats?: boolean;
@@ -56,6 +58,18 @@ export interface RenderEngine extends EngineApi {
   readonly rig: RtsCameraRig;
   readonly stats: FrameStats;
   readonly quality: QualityLevel;
+  /** The chip the browser draws with, named (device.ts). */
+  readonly device: GraphicsDevice;
+  /**
+   * Called for every frame of the engine's own loop with the time since the frame before, in milliseconds, as the browser gives it.
+   * Frames stepped by hand (`renderFrame`) are not reported. Returns an unsubscribe function.
+   */
+  onFrameTime(fn: (intervalMs: number) => void): () => void;
+  /**
+   * "Hold frame rate" as it stands: switched on, the factor in use, whether it has nothing more to give, and whether it is still at
+   * work (`spent` and `busy` in governor.ts).
+   */
+  readonly frameRateHold: { on: boolean; scale: number; spent: boolean; busy: boolean };
   /** Resolved lighting/sky state of the current frame (key light direction/colour, fog colours…). */
   readonly atmosphere: Readonly<AtmoFrame>;
   /** 0–1 progress of the running environment transition (1 = settled). */
@@ -119,6 +133,7 @@ class Engine implements RenderEngine {
   readonly depthParams = { value: new THREE.Vector4(0.5, 2000, 1, 1) };
   elapsed = 0;
   quality: QualityLevel;
+  readonly device: GraphicsDevice;
 
   private post: PostPipeline;
   private csm: CascadedShadows;
@@ -155,6 +170,7 @@ class Engine implements RenderEngine {
   private nextStrike = 4;
 
   private updaters = new Set<(dt: number, elapsed: number) => void>();
+  private frameTimers = new Set<(intervalMs: number) => void>();
   private raf = 0;
   private last = 0;
   private raycaster = new THREE.Raycaster();
@@ -166,12 +182,14 @@ class Engine implements RenderEngine {
   constructor(canvas: HTMLCanvasElement, opts: EngineOptions = {}) {
     installShaderGlobals();
     this.canvas = canvas;
-    this.quality = opts.quality && QUALITY_TIERS[opts.quality] ? opts.quality : 'ultra';
-    this.tier = QUALITY_TIERS[this.quality];
     this.resolutionScale = opts.resolutionScale ?? 1;
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer = r;
+    this.device = describeDevice(deviceText(r.getContext()));
+    const wanted = typeof opts.quality === 'function' ? opts.quality(this.device) : opts.quality;
+    this.quality = wanted && QUALITY_TIERS[wanted] ? wanted : 'ultra';
+    this.tier = QUALITY_TIERS[this.quality];
     r.setPixelRatio(this.wantedPixelRatio());
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping; // tone mapping happens in the composite pass
@@ -286,17 +304,24 @@ class Engine implements RenderEngine {
     return () => this.updaters.delete(fn);
   }
 
+  onFrameTime(fn: (intervalMs: number) => void): () => void {
+    this.frameTimers.add(fn);
+    return () => this.frameTimers.delete(fn);
+  }
+
   start(): void {
     if (this.raf || this.disposed) return;
     this.last = performance.now();
     this.governor.settle();
     const tick = (now: number): void => {
       this.raf = requestAnimationFrame(tick);
+      const interval = now - this.last;
       if (this.holdRate) {
-        this.governor.frame(now - this.last, this.statsOverlay.stats.gpuMs, this.holdFrozen);
+        this.governor.frame(interval, this.statsOverlay.stats.gpuMs, this.holdFrozen);
         this.applyScale();
       }
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      for (const fn of this.frameTimers) fn(interval);
+      const dt = Math.min(0.1, interval / 1000);
       this.last = now;
       this.renderFrame(dt);
     };
@@ -426,6 +451,10 @@ class Engine implements RenderEngine {
   }
   freezeFrameRateHold(frozen: boolean): void {
     this.holdFrozen = frozen;
+  }
+  get frameRateHold(): { on: boolean; scale: number; spent: boolean; busy: boolean } {
+    const g = this.governor;
+    return { on: this.holdRate, scale: g.scale, spent: this.holdRate && g.spent, busy: this.holdRate && g.busy };
   }
   profileGpu(on: boolean): void {
     this.statsOverlay.setProfiling(on);

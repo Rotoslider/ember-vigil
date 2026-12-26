@@ -10,6 +10,7 @@ export type { AtmoFrame, SkyLook } from './atmosphere';
 export type { DebugView, TonemapMode } from './PostPipeline';
 export type { FrameStats } from './Stats';
 export { renderScaleNow } from './governor';
+export { describeDevice, deviceText } from './device';
 export { ENGINE_UNIFORMS, GLSL_EVG_DECL, GLSL_EV_COMMON, installShaderGlobals } from './globals';
 export { compileForScene } from './warm';
 export { castWithLod, KEEP_GROUP, lodView, requestLods, viewDistance, LodSet } from './lod';
