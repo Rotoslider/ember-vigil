@@ -1439,6 +1439,9 @@ async function resilience(t) {
       await sleep(250);
       await t.page.mouse.click(p.x, p.y - 3);
       await t.until('the tower panel', async () => (await t.hud()).selection !== null, { timeout: 4000 });
+      // The panel is in the page from the click on, hidden in the top left corner, and is placed and shown with its first frame. On a
+      // computer that is busy with other work that frame can be more than a second away, and a panel that is not shown overlaps nothing.
+      await t.until('the tower panel to be placed and shown', () => t.page.evaluate(() => { const el = document.querySelector('.ev-h-sel__pos'); return !!el && getComputedStyle(el).visibility === 'visible'; }), { timeout: 10_000 });
       await sleep(900);
       const bad = await t.page.evaluate(OVERLAPS);
       const size = await t.page.evaluate(() => { const c = window.__app.services.engine.canvas; return c.clientWidth === innerWidth && c.clientHeight === innerHeight; });
