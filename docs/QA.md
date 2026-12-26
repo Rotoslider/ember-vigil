@@ -124,12 +124,13 @@ What a new player would notice
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game does not yet say which graphics
    device it is drawing with, and it starts on Ultra on every computer. How it runs on cards slower than these is not known.
-8. **On Windows and macOS the tests pass in the check on GitHub; the journeys have never run there.** On the owner's Windows PC
+8. **On Windows and macOS the tests pass in the check on GitHub; of the journeys, two have run on Windows and none on macOS.** On the owner's Windows PC
    (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
    macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
    Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. The tests have since passed on GitHub's
-   Windows and macOS computers. What only a person at a Windows PC can try is still untried: the journeys, `Ctrl-C` and a closed
-   window, and the lines with ` -- ` under npm 12.
+   Windows and macOS computers, and on that PC (944 passed, 7 skipped). On 26 December its owner also played the journeys
+   `first-run` and `services` there as in a fresh clone, and both passed. Still untried at a Windows PC: the other journeys,
+   `Ctrl-C` and a closed window, and the journeys started through `npm run e2e` with plain words.
    - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
      where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
      right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
@@ -185,8 +186,9 @@ What a new player would notice
      `node -e "const fs=require('fs');console.log(fs.existsSync('package.json'),fs.existsSync('package.json.'),fs.existsSync('nul'))"`
      prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
      place means that it does not. `icacls` with the game's folder, with the user folder and with a second drive shows who may read
-     them. No journey has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in
-     services are all untried there.
+     them. On Windows two journeys have run, on one PC: `first-run` and `services` passed there, started without npm
+     (`node tools/e2e.mjs first-run services --clone`), so the build with hard links, a browser without a window and the stand-in
+     services work there. The other journeys have not run on Windows, and none has run on macOS.
    - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
      [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
    - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux
