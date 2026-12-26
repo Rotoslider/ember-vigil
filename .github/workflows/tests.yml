@@ -40,16 +40,21 @@ jobs:
           cache: npm
 
       - name: Install
+        id: install
         run: npm ci
 
       - name: Types
         run: npm run typecheck
 
+      # From here on a step runs also when the one before it failed, so that one run tells everything about a system.
       - name: Tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
 
       - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build
 
       - name: README and guide match the game's data
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run readme -- --check
