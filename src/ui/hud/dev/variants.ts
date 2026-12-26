@@ -9,6 +9,7 @@ const VARIANTS: Record<string, (h: HudState) => Partial<HudState>> = {
   poor: (h) => ({ flux: 74, buildMenu: h.buildMenu.map((b) => ({ ...b, affordable: b.cost <= 74 })), selection: h.selection && { ...h.selection, screen: { x: innerWidth * 0.28, y: innerHeight * 0.62 } } }),
   max: (h) => ({ selection: h.selection && { ...h.selection, level: 2, upgradeCost: null, canUpgrade: false, stats: h.selection.stats.map(({ next: _n, ...r }) => r), screen: { x: innerWidth * 0.93, y: innerHeight * 0.9 } } }),
   building: (h) => ({ selection: h.selection && { ...h.selection, level: 0, busy: 'building', progress: 0.42, kills: 0, damage: 0 } }),
+  upgrading: (h) => ({ selection: h.selection && { ...h.selection, level: 0, upgradeCost: null, canUpgrade: false, busy: 'upgrading', progress: 0.42 } }),
   offscreen: (h) => ({ selection: h.selection && { ...h.selection, screen: null } }),
   endless: (h) => ({ wave: { ...h.wave, index: 34, total: 0 }, cores: { total: 20, home: 12, loose: 2, carried: 3, lost: 3 } }),
   talk: () => ({ listening: true }),

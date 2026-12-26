@@ -6,9 +6,18 @@ import type { ServerConfig, TtsEngine } from './config';
 const MAX_NAME = 200;
 
 /**
+ * Names that Windows keeps for devices, also with an extension. The server itself would write an ordinary file "nul.json": Node hands
+ * paths to Windows in the form that switches these rules off. But other Windows programs take such a name for the device, so the file
+ * could not be copied, backed up or deleted with them. The store therefore never makes one: a precaution, not a fault that was seen.
+ */
+const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+
+/**
  * Store key → filename. Injective and reversible: [a-z0-9_-] stay, every other UTF-8 byte becomes
  * %XX. Dots, slashes and capitals are all escaped, so no key can leave the directory and two keys
- * never collide on a case-insensitive filesystem. Null when the key is empty or too long.
+ * never collide on a case-insensitive filesystem. A key that spells a Windows device has its first
+ * letter escaped as well, on every system, so that a store can be moved; a document that an older
+ * version saved under such a key is no longer found, and the game has no such key. Null when the key is empty or too long.
  */
 export function keyToFile(key: string): string | null {
   if (!key) return null;
@@ -17,6 +26,7 @@ export function keyToFile(key: string): string | null {
     const ch = String.fromCharCode(byte);
     out += /[a-z0-9_-]/.test(ch) ? ch : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
   }
+  if (DEVICE.test(out)) out = `%${out.charCodeAt(0).toString(16).toUpperCase()}${out.slice(1)}`;
   return out.length > MAX_NAME ? null : `${out}.json`;
 }
 

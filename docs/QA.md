@@ -1,15 +1,20 @@
 # QA: the whole game, played by machine
 
 `npm run e2e` builds the game, starts its own servers and plays from the first click to the ending in Chrome on the real
-GPU, with a real mouse and keyboard. It asserts what a player would see after every step, collects console errors, page errors
+GPU (in Edge where Chrome is not installed), with a real mouse and keyboard. It asserts what a player would see after every step, collects console errors, page errors
 and failed requests, and takes a screenshot per step.
 
 ```bash
 npm run e2e                                # everything
-npm run e2e -- --only by-hand,vesta        # some journeys; --list names them
-npm run e2e -- --only all-missions --missions c2m3,c5m1 --no-build
+npm run e2e by-hand vesta                  # some of the journeys, by name
+npm run e2e -- --list                      # the names of the journeys
+npm run e2e all-missions -- --missions c2m3,c5m1 --no-build
 npm run e2e -- --clone                     # as in a fresh clone
 ```
+
+In PowerShell type `npm.cmd` in place of `npm` for the lines with ` -- `: `npm.cmd run e2e -- --clone`. The names of journeys need
+nothing: they are plain words, which every shell and npm pass on. In the Command Prompt type a line only up to its `#` (README, "For
+developers"). A word or an option that the tool does not know stops it before anything is built.
 
 - Screenshots, stores and `report.json` go to `<temp>/ember-vigil-e2e` (`--out <dir>` changes it). Exit code 1 when a step failed.
 - Every journey has its own game server on a free port with an **empty store**, and a fresh browser profile. A real profile in
@@ -37,6 +42,20 @@ npm run e2e -- --clone                     # as in a fresh clone
 `npm test` passes on a slow or busy computer: its time limits only end a test that hangs, and speeds are printed, not judged.
 `EV_PERF=1 npm test` also asserts them (the simulation above 3000 ticks a second with 300 enemies and 60 towers, and four limits on how long
 the game server may take). Use it on an idle computer; under load it may fail although nothing is wrong.
+
+The tests were written and run on Linux. A check on GitHub (`.github/workflows/tests.yml`) runs the types, the tests, the build and the
+README comparison on Linux, Windows and macOS at every push, with Node 22.12 and 24. Its first run was on the game as it was before the
+repairs of item 8 below. Linux passed. Windows had 867 tests passed and 5 failed, the same five as on the owner's PC. macOS had 871 passed
+and 1 failed: a test that used a file which macOS does not have. Its run on the repairs passed on all three systems, with both
+versions of Node: 950 tests on Linux and on macOS, and on Windows 943 with 7 skipped, each of which says in its title why it cannot
+run there. All of that runs in bash. On its Windows computers the check also types a few of the documented lines in PowerShell 7, in
+Windows PowerShell 5.1 and in the Command Prompt; those steps passed as well. The check's computers had npm 10 and npm 11, not npm 12.
+
+Where a system cannot show what a test is about, the test says so in its title, or asserts there what does hold. File modes are the main
+case: Linux and macOS have them, Windows does not. There the same tests assert that the file with the keys is written, can be written
+again, leaves no temporary file behind, and cannot be reached by the store or by a page. What Windows does differently is stood in for,
+so that it is tested on every system: its path rules, a rename that is refused while a file is busy or for good, a drive that has no
+modes. A stand-in shows what the game does when Windows answers in that way. It does not show that Windows answers in that way.
 
 ## Journeys
 
@@ -106,6 +125,70 @@ What a new player would notice
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game now says which graphics device
    it is drawing with and starts on Low with built-in graphics, but none of that has been seen on such a computer: see "The graphics device
    and slow frames" below. How the game runs on cards slower than these is not known.
+8. **On Windows and macOS the tests pass in the check on GitHub; the journeys have never run there.** On the owner's Windows PC
+   (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
+   macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
+   Linux, with Node's own path rules for Windows and with stand-ins for what Windows does. The tests have since passed on GitHub's
+   Windows and macOS computers. What only a person at a Windows PC can try is still untried: the journeys, `Ctrl-C` and a closed
+   window, and the lines with ` -- ` under npm 12.
+   - *The five tests.* The paths of static files are tested under the rules of both systems on every computer. File modes are asserted
+     where files have them. A drive without modes is stood in for by a chmod that is refused, which needs no file of the system and no
+     right to make links. A save that fails is provoked by a folder in the way of the file, which fails on every system.
+   - *Tried on Linux and macOS only.* Two cases have tests of their own that say so in their titles and are skipped on Windows: a
+     `services.json` that its owner may not read, and a data folder that may not be written. What the game says when Windows itself
+     closes a file or a folder, through its access rights or a read-only mark, is shown by stand-ins only: a folder in the place of
+     the file, and a rename that is refused. Neither case has been tried with a file that Windows really closes. That the counts
+     reach the disk at `Ctrl-C` and at a closed window is tested with signals, which a test cannot send on Windows. There the tests
+     only show it for the way `npm start` asks: the closed channel.
+   - *Faults found on the way, and mended.* The static server refused every file when its folder was written with a separator at the
+     end, or on Windows with forward slashes. It now also refuses, on every system, a path with a backslash or a colon: on Windows
+     those lead to another file than the one they spell. A save is tried again for up to two seconds when Windows says that the file
+     is busy. A file that is marked read-only, or a folder in its place, is not waited for. A temporary file that a failed save could
+     not remove is tried again for half a second, and named in the log if it stays. At `Ctrl-C`, `npm start` ended the game server on
+     Windows at once, so that what it had counted in its last seconds could be lost; it now asks the server to stop. The server also
+     writes its counts and leaves when its window is closed; before, it was gone at once on every system. The journeys linked the
+     models with a symbolic link, which Windows allows to administrators, and to others once Developer Mode is switched on; there
+     they now use hard links, and Edge where there is no Chrome.
+   - *A precaution, not a fault.* The static server also refuses the name of a Windows device (`nul`, `con.txt`) and a name that ends
+     in a dot or a space, and the store gives no file the name of a device. Programs that go by the name rules of Windows take such a
+     name for the device, or cut it short. Node does not: by its source it hands every path to Windows in the form that switches
+     those rules off, so the game server would have written an ordinary file `nul.json`. Other Windows programs could then not copy
+     or delete that file, which is why such names are kept out. Nothing went wrong here, and none of it was seen on Windows.
+   - *Tests that passed on Windows without proving anything.* A test of the dev server asked for the folder in a form that Windows
+     does not have, so nothing could be found and nothing was. It now also asks with backslashes, which only Windows reads as
+     separators. Vite looks for a plain file that is asked for through `/@fs/` on the drive of the working folder only. On GitHub's
+     Windows computers the temporary folder is on another drive than the project, so those requests found nothing there whatever
+     the rules were. The test now makes its folder on the drive of the project, and first asks for a plain file that must be
+     found. The test of the links in the README could not see a wrong letter case where the file system does not tell cases apart.
+   - *Command lines.* Where `npm` is a PowerShell script that loses the ` -- `, npm takes the options that follow for its own. One
+     that it does not know stops npm 12. npm 11 warns and starts the tool without it. One that npm has itself, `--only` and
+     `--verbose` among them, is kept by both, and the tool runs without it: asked for one journey with `--only`, it played all.
+     So whatever narrows a run down is a plain word now, which every shell and npm pass on: `npm start 8900`, `npm start dev`,
+     `npm run e2e by-hand`, `npm run voices rook`. The other options keep ` -- ` and need `npm.cmd` in PowerShell. `npm run e2e`,
+     `npm run voices` and `npm run readme` stop at a word or an option they do not know, and when npm 11 has kept one of their
+     options. A test reads every such line of the documents the way each shell and npm hand it on, and fails if one of them starts
+     another run than it says. The Command Prompt has no notes after a `#` and passes them on as words. These tools and `npm start`
+     leave them out. A test keeps options, and signs that the Command Prompt acts on, out of the notes in the README, in `docs/`
+     and in `server/README.md`, so that a line typed with its note does not do something else (README, "For developers").
+   - *Waiting to be tried.* The check on GitHub has passed (see "Unit tests and speed"). What it cannot do waits for a Windows PC,
+     in PowerShell: which `npm` it is that runs (`Get-Command npm -All`); `npm test`;
+     `npm start 8900`, also in the Command Prompt; `npm.cmd run e2e -- --list`; and `npm.cmd run e2e first-run services -- --clone`.
+     `Ctrl-C` in the window of the game, and closing that window: a free port afterwards shows nothing, because the server was gone
+     after both before the repairs as well. What shows the repair is that the calls of its last two seconds are in
+     `data/usage.json`. No AI service is needed for that: with `EV_LLM_URL` set to `http://127.0.0.1:9/v1` and `EV_LLM_MODEL` to
+     any name, every question to `/api/chat` fails at once and is counted, as a call and as a failure. What Windows answers when
+     a file is renamed over one that is marked read-only, over a folder, and over one that another program holds open: the two
+     seconds of trying again, and the cases that are not waited for, rest on reading Node's source, not on a try, and Microsoft's
+     page on the call does not say. In the game's folder,
+     `node -e "const fs=require('fs');console.log(fs.existsSync('package.json'),fs.existsSync('package.json.'),fs.existsSync('nul'))"`
+     prints `true false false` if Node goes round the name rules of Windows, as its source says. A `true` in the second or third
+     place means that it does not. `icacls` with the game's folder, with the user folder and with a second drive shows who may read
+     them. No journey has ever run on Windows or macOS: the build with hard links, Chrome or Edge without a window and the stand-in
+     services are all untried there.
+   - *Not built.* Nothing changes who may read `data\services.json` on Windows. Where to keep the game's folder there is in
+     [AI_SERVICES.md](AI_SERVICES.md), "Where your key is kept".
+   - The recorder (`tools/record`), `tools/perf.mjs`, `tools/audio-report.mjs` and `npm run models` are developers' tools made for Linux
+     (ffmpeg, a bash script, nvidia-smi, Blender). They were not looked at for Windows.
 
 Closed since the first run: lines and alerts no longer replay after a battle is rescued from a lost graphics context; colour-blind mode
 changes the state colours in battle and menus and adds second cues; eight times speed shows in the speed selector.

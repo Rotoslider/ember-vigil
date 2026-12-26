@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 /**
- * Plays the game from the first click to the credits, with a real mouse and keyboard, in Chrome on the real GPU.
+ * Plays the game from the first click to the credits, with a real mouse and keyboard, in Chrome on the real GPU (Edge where there is no
+ * Chrome).
  *
  *   npm run e2e                         every journey
- *   npm run e2e -- --only first-run     one journey (or several, comma-separated); --list names them
+ *   npm run e2e first-run services      some of them, by name; "npm run e2e -- --list" names them
  *
+ * Options stand after " -- ": npm run e2e first-run -- --clone. In PowerShell that needs npm.cmd in place of npm (README.md, "For
+ * developers"); the names need nothing, which is why they are plain words. tools/args.ts reads the line and says what npm does to it.
+ *
+ *   --list           the names of the journeys
  *   --out <dir>      where screenshots, stores and report.json go (default: <system temp>/ember-vigil-e2e)
  *   --no-build       use the build of the last run again
  *   --clone          as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache
  *   --headed         watch it
  *   --missions c1m1,c4m3   limit the journey "all-missions"
  *   --verbose        print console output as it happens
+ *   --only a,b       the journeys a and b, as the plain words do. Better not: npm has an option of this name, and where the two
+ *                    dashes are lost it keeps "--only a,b" for itself, so that every journey would be played
  *
  * It builds the game into <out>/dist and starts its own game servers on free ports with empty stores, so a real
  * profile is never touched and nothing else has to run. Steps that need a language model are skipped where none is
@@ -25,38 +32,40 @@ register(); // the game server is TypeScript
 const { Journey, StepFailed, buildGame, launchChrome, modelFault } = await import('./e2e/harness.mjs');
 const { JOURNEYS } = await import('./e2e/journeys.mjs');
 
-const argv = process.argv.slice(2);
-const flag = (name) => argv.includes(`--${name}`);
-const value = (name) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
+const { readE2e } = await import('./args.ts');
 
-if (flag('list')) {
+const asked = readE2e(process.argv.slice(2), Object.keys(JOURNEYS));
+if (asked.error) { console.error(`[e2e] ${asked.error}`); process.exit(2); }
+if (asked.list) {
   for (const [name, j] of Object.entries(JOURNEYS)) console.log(`${name.padEnd(14)} ${j.about}`);
   process.exit(0);
 }
-const only = value('only')?.split(',');
-const unknown = only?.filter((n) => !JOURNEYS[n]);
-if (unknown?.length) { console.error(`no such journey: ${unknown.join(', ')}. Try --list`); process.exit(2); }
-const names = only ?? Object.keys(JOURNEYS);
+const names = asked.names ?? Object.keys(JOURNEYS);
+// Said first, so that a run that was meant to be shorter is seen at once (a "--only" that npm kept for itself leaves no other trace).
+if (!asked.names) console.log(`Every journey: ${names.length} of them. For some: npm run e2e ${names[0]} ${names[2]}`);
 
 // A model that is configured wrongly is a fault to mend, not a reason to skip.
-const fault = !flag('clone') && names.some((n) => JOURNEYS[n].model) ? await modelFault() : null;
+const fault = !asked.clone && names.some((n) => JOURNEYS[n].model) ? await modelFault() : null;
 if (fault) { console.error(`The language model is not configured rightly: ${fault}. See server/README.md. With --clone the run goes without it.`); process.exit(2); }
 
-const out = path.resolve(value('out') ?? path.join(os.tmpdir(), 'ember-vigil-e2e'));
+const out = path.resolve(asked.out ?? path.join(os.tmpdir(), 'ember-vigil-e2e'));
 const dist = path.join(out, 'dist');
 mkdirSync(out, { recursive: true });
 const started = Date.now();
-if (!flag('no-build') || !existsSync(path.join(dist, 'index.html'))) {
+if (asked.build || !existsSync(path.join(dist, 'index.html'))) {
   console.log('Building the game');
   await buildGame(dist);
   console.log(`  ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
 const report = [];
+let told = false;
 for (const name of names) {
   // One browser per journey: a crash in one cannot take the next one down.
-  const browser = await launchChrome(flag('headed'));
-  const j = new Journey(name, { browser, dist, out, verbose: flag('verbose'), clone: flag('clone'), missions: value('missions')?.split(',') });
+  const browser = await launchChrome(asked.headed);
+  if (browser.channel !== 'chrome' && !told) console.log('Chrome is not installed here: the journeys run in Edge.');
+  told = true;
+  const j = new Journey(name, { browser, dist, out, verbose: asked.verbose, clone: asked.clone, missions: asked.missions });
   const t0 = Date.now();
   console.log(`\n${name}: ${JOURNEYS[name].about}`);
   let aborted = null;

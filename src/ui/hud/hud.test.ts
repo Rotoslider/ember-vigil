@@ -4,7 +4,7 @@ import type { MockBridge } from '../dev/mockBridge';
 import type { HudState } from '../../core/ui';
 import { featuredLine } from './Comms';
 import { enemyIntel, towerIntel } from './intel';
-import { canSell, coreIsOut, corePips, resolveKey, runAction, speedChoices, stepSpeed, upgradeState, urgentCore } from './keys';
+import { canSell, coreIsOut, corePips, resolveKey, runAction, speedChoices, stepSpeed, upgradeState, upgradeWords, urgentCore } from './keys';
 import type { HudAction, KeyLike } from './keys';
 import { armed, disarm, sameData } from './local';
 import { alertAction, isCoreAlert, quitText, visibleAlerts } from './Overlays';
@@ -190,6 +190,17 @@ describe('helpers', () => {
     expect(upgradeState({ upgradeCost: 100, canUpgrade: false, busy: null }, 40).reason).toBe('Need 60 more flux');
     expect(upgradeState({ upgradeCost: null, canUpgrade: false, busy: null }, 40).ok).toBe(false);
     expect(upgradeState({ upgradeCost: 100, canUpgrade: true, busy: null }, 100)).toEqual({ ok: true, reason: null });
+  });
+  it('does not call a tower finished while its next mark is being fitted', () => {
+    expect(upgradeState({ upgradeCost: null, canUpgrade: false, busy: 'upgrading' }, 400).reason).toBe('Upgrade in progress');
+    expect(upgradeState({ upgradeCost: null, canUpgrade: false, busy: null }, 400).reason).toBe('Maximum mark reached');
+    const words = (level: number, upgradeCost: number | null, busy: 'building' | 'upgrading' | null, flux = 400) => upgradeWords({ level, upgradeCost, canUpgrade: !busy && upgradeCost != null, busy }, flux);
+    expect(words(0, null, 'upgrading')).toEqual({ plate: 'Fitting Mk II', note: 'Upgrade in progress' });
+    expect(words(1, null, 'upgrading')).toEqual({ plate: 'Fitting Mk III', note: 'Upgrade in progress' });
+    expect(words(2, null, null)).toEqual({ plate: 'Maximum mark', note: 'No further upgrades' });
+    expect(words(0, 100, 'building')).toEqual({ plate: null, note: 'Still under construction' });
+    expect(words(1, 100, null)).toEqual({ plate: null, note: 'Next: Mk III' });
+    expect(words(1, 100, null, 40)).toEqual({ plate: null, note: 'Need 60 more flux' });
   });
   it('lets a jammed tower be upgraded, as the sim does', () => {
     expect(upgradeState({ upgradeCost: 100, canUpgrade: true, busy: 'jammed' }, 100)).toEqual({ ok: true, reason: null });

@@ -132,7 +132,7 @@ try {
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM');
   await exited;
-  await rm(dataDir, { recursive: true, force: true });
+  await rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // on Windows a file may be held for a moment after the server is gone
 }
 
 console.table(rows);

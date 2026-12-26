@@ -11,6 +11,7 @@
  */
 import type { AbilityKind, TowerKind } from '../../core/types';
 import type { HudSelection, HudState, UiBridge } from '../../core/ui';
+import { fmtMark } from '../lib/format';
 import { confirmStep, disarm, focusComms, nudge } from './local';
 
 export const SPEEDS = [1, 2, 4] as const;
@@ -69,12 +70,19 @@ export function resolveKey(e: KeyLike, hud: Pick<HudState, 'buildMenu' | 'abilit
 export interface UpgradeState { ok: boolean; reason: string | null }
 /** Why an upgrade is or is not possible, in player language. A jammed tower may be upgraded, as in the sim. */
 export function upgradeState(s: Pick<HudSelection, 'upgradeCost' | 'canUpgrade' | 'busy'>, flux: number): UpgradeState {
+  if (s.busy === 'upgrading') return { ok: false, reason: 'Upgrade in progress' };
   if (s.upgradeCost == null) return { ok: false, reason: 'Maximum mark reached' };
   if (s.busy === 'building') return { ok: false, reason: 'Still under construction' };
-  if (s.busy === 'upgrading') return { ok: false, reason: 'Upgrade in progress' };
   if (flux < s.upgradeCost) return { ok: false, reason: `Need ${Math.ceil(s.upgradeCost - flux)} more flux` };
   if (!s.canUpgrade) return { ok: false, reason: 'Upgrade not available' };
   return { ok: true, reason: null };
+}
+/** What stands in the place of the upgrade button while there is no price (null: the button), and the line under it. No price below Mk III means that the next mark is being fitted. */
+export function upgradeWords(s: Pick<HudSelection, 'level' | 'upgradeCost' | 'canUpgrade' | 'busy'>, flux: number): { plate: string | null; note: string } {
+  const { reason } = upgradeState(s, flux), next = fmtMark(s.level + 1);
+  if (s.upgradeCost != null) return { plate: null, note: reason ?? `Next: ${next}` };
+  if (s.level < 2) return { plate: `Fitting ${next}`, note: reason ?? '' };
+  return { plate: 'Maximum mark', note: 'No further upgrades' };
 }
 
 /** With No Refunds nothing can be sold; the HUD then gets a sell value of 0, which no sellable tower has. */
