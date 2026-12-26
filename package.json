@@ -42,7 +42,8 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "esbuild": false
+    "esbuild": false,
+    "fsevents": false
   },
   "overrides": {
     "node-html-parser": "^9.0.23"

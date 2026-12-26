@@ -77,8 +77,9 @@ being disabled, type `npm.cmd` instead.
 - **"found 0 vulnerabilities"**. Should npm ever count some here, do not run the `npm audit fix --force` it then suggests: that swaps a
   tool of `npm run build` for an older one that does not work here. The six it used to count were in a part of that tool which this game
   does not use; `overrides` in `package.json` now asks for the mended version of that part.
-- **Install scripts**: newer versions of npm ask before a package may run a script of its own during the install. One package here has such
-  a script (esbuild) and the game does not need it, so `package.json` says not to run it (`allowScripts`). There is nothing to approve.
+- **Install scripts**: newer versions of npm do not run the script that a package brings for its own install unless the project allows it,
+  and list at the end which ones they left out. Two packages here bring one: esbuild, and fsevents, which is installed on a Mac only. The
+  game needs neither, so `package.json` says not to run them (`allowScripts`), and npm has nothing to list and nothing for you to approve.
 - **"looking for funding"** and **"new version of npm available"** are notices.
 
 ## What you need
