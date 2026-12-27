@@ -93,6 +93,43 @@ describe('the crew on the server', () => {
   });
 });
 
+describe('a note for each member after a battle', () => {
+  const notes = { vesta: 'You held the lead. Seven of eight Embers kept.', cantor: 'You played the other side. One Ember taken.', rook: 'Nobody of the crew sits here.', system: 'x' };
+  const upstreamUrl = (): string => `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/api/game/note`;
+
+  it('is passed on to nobody unless the crew file switches it on', async () => {
+    expect(seatCrew(file).notes).toBeUndefined();
+    expect(seatCrew({ ...file, notes: { url: 'http://127.0.0.1:3000/api/game/note' } }).notes).toBeUndefined();
+    expect(seatCrew({ ...file, notes: { send: true, url: 'http://127.0.0.1:3000/api/game/note' } }).notes).toEqual({ url: 'http://127.0.0.1:3000/api/game/note' });
+    const bad = seatCrew({ ...file, notes: { send: true, url: 'the house' } });
+    expect(bad.notes).toBeUndefined();
+    expect(bad.problems).toEqual(['The notes are switched on, but "url" is not a web address; none will be sent.']);
+    const res = await post('/crew/notes', { notes });
+    expect([res.status, await res.json()]).toEqual([200, { off: true, sent: 0, failed: 0 }]);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('goes to the address the file names, one for each member by her name, and to no seat the crew does not hold', async () => {
+    cfg.crew = { ...seatCrew(file), notes: { url: upstreamUrl() } };
+    expect(await (await post('/crew/notes', { notes })).json()).toEqual({ sent: 2, failed: 0 });
+    expect(sent.map((x) => x.url)).toEqual(['/api/game/note', '/api/game/note']);
+    expect(sent.map((x) => x.body).sort((a, b) => String(a.choom).localeCompare(String(b.choom)))).toEqual([
+      { choom: 'Ilse', text: 'You played the other side. One Ember taken.' }, { choom: 'Mara', text: 'You held the lead. Seven of eight Embers kept.' },
+    ]);
+    // The address is the server's business: the page is never told it.
+    expect(JSON.stringify(await (await fetch(`${game.url}/api/crew`)).json())).not.toContain('game/note');
+  });
+
+  it('lets the game go on when nobody takes the note', async () => {
+    cfg.crew = { ...seatCrew(file), notes: { url: 'http://127.0.0.1:9/api/game/note' } };
+    const res = await post('/crew/notes', { notes });
+    expect([res.status, await res.json()]).toEqual([200, { sent: 0, failed: 2 }]);
+    // And the browser's side says nothing either way.
+    await expect(createAiClient(`${game.url}/api`).leaveNotes({ vesta: 'x' })).resolves.toBeUndefined();
+    await expect(createAiClient('http://127.0.0.1:9/api').leaveNotes({ vesta: 'x' })).resolves.toBeUndefined();
+  });
+});
+
 describe('the crew file', () => {
   it('is optional, is found beside the other local settings or where EV_CREW_FILE says, and says what is wrong with it', async () => {
     expect(loadConfig({}, dir).crew).toEqual({ crew: {}, voices: {}, problems: [] });

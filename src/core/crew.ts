@@ -43,6 +43,11 @@ export interface CrewVoice { voice: string; engine: 'expressive' | 'plain' }
 export interface SeatedCrew {
   crew: Crew;
   voices: Partial<Record<Seat, CrewVoice>>;
+  /**
+   * Where each member's note of a battle is sent afterwards, when the file switches that on (`"notes": { "send": true,
+   * "url": "..." }`). Missing: the notes stay in the game's own store. Never sent to the browser.
+   */
+  notes?: { url: string };
   /** What was left out, and why: one sentence each, for the log. */
   problems: string[];
 }
@@ -105,6 +110,11 @@ export function seatCrew(file: unknown): SeatedCrew {
   if (!isRecord(file) || !isRecord(file.seats) || !isRecord(file.members)) {
     if (file !== undefined && file !== null) out.problems.push('The crew file needs "seats" and "members".');
     return out;
+  }
+  if (isRecord(file.notes) && file.notes.send === true) {
+    const url = tidy(file.notes.url);
+    if (/^https?:\/\/[^\s/]+\/\S*$/i.test(url) && url.length <= 300 && !isKeyShaped(url)) out.notes = { url };
+    else out.problems.push('The notes are switched on, but "url" is not a web address; none will be sent.');
   }
   const taken = new Map<string, Seat>();
   for (const seat of SEATS) {

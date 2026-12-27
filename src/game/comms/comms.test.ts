@@ -932,8 +932,14 @@ describe('a note of the battle for each member of the crew', () => {
         { id: 1, speaker: 'vesta', text: 'Clear.', kind: 'line', time: 3 }, { id: 2, speaker: 'warden', text: 'build a sentry', kind: 'player', time: 4 },
         { id: 3, speaker: 'system', text: 'Order carried out.', kind: 'system', time: 5 }, { id: 4, speaker: 'cantor', text: 'We will ask again.', kind: 'taunt', time: 9 },
       ];
+      const passed: Record<string, string>[] = [];
+      (ai as Fake & { leaveNotes: (n: Record<string, string>) => Promise<void> }).leaveNotes = async (n) => { passed.push(n); };
       const notes = createNotesModule(r.rt);
       await notes.onEnd?.({ victory: false, summary: sim.summary() });
+      // Handed to the game server, which passes them on only if the crew file says so.
+      expect(passed).toHaveLength(1);
+      expect(Object.keys(passed[0])).toEqual(['vesta', 'cantor']);
+      expect(passed[0].cantor).toContain('You held the chair opposite');
       const kept = ai.stored.get(CREW_NOTES_KEY) as BattleNotes[];
       expect(kept).toHaveLength(2);
       expect(kept[0]).toMatchObject({ mission: 'Glass Shelf', victory: false, crewPlayed: false });

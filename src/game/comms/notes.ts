@@ -1,7 +1,8 @@
 /**
  * After a battle in which a crew of the player's own spoke or played: a note for each member, in plain words, of what happened
  * and what she said, so that she can be told of it and talk about it afterwards. This is the game's side only. The notes are
- * kept in the game's own store (`crewNotes`, the last 30 battles) and are sent nowhere.
+ * kept in the game's own store (`crewNotes`, the last 30 battles). They are passed on only where the crew file switches that on
+ * (`notes`, server/notes.ts).
  */
 import { SEATS, crewIsPlaying, crewMember, type Seat } from '../../core/crew';
 import type { EnemyKind, TowerKind } from '../../core/types';
@@ -117,6 +118,9 @@ export function createNotesModule(rt: MissionRuntime): MissionModule {
       } catch {
         // a note that could not be kept is no reason to hold the debrief
       }
+      // Passed on to where the crew file says, if it says so (server/notes.ts). Not waited for, and nothing is said of it.
+      const pass = (rt.services.ai as { leaveNotes?: (notes: Record<string, string>) => Promise<void> }).leaveNotes;
+      if (pass) void pass(Object.fromEntries(Object.entries(entry.notes).map(([seat, n]) => [seat, n.text]))).catch(() => undefined);
     },
   };
 }

@@ -7,6 +7,7 @@ import { ServiceError } from './errors';
 import { errorText, HttpError, readBody, readJsonBody, sendJson } from './http';
 import { parseChatParams } from './llm';
 import { hostReach } from './net';
+import { leaveNotes } from './notes';
 import { forOthers, isAtTheMachine, isOwnPage, Services } from './services';
 import { serveStatic } from './static';
 import { JsonStore } from './store';
@@ -124,6 +125,13 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
       case 'GET /crew':
         // Names, characters and lines. The voices stay here: which voice a member has is nobody's business on another device.
         return sendJson(res, 200, { crew: cfg.crew?.crew ?? {} });
+      case 'POST /crew/notes': {
+        // After a battle: each member's note goes on to the address the crew file names, if the file switches that on.
+        // Only from this computer, and only to members the file itself seats: the page says which seat, the file says who.
+        if (!isAtTheMachine(req)) throw new HttpError(403, 'only on the computer that runs the game');
+        const { notes } = await readJsonBody(req, MB);
+        return sendJson(res, 200, await leaveNotes(cfg.crew, notes));
+      }
       case 'GET /metrics':
         return sendJson(res, 200, { llm: services.metrics.table() });
       case 'POST /chat': {

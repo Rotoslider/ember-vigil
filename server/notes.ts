@@ -1,0 +1,40 @@
+/**
+ * After a battle with a crew of the player's own, each member's note of it (src/game/comms/notes.ts) can be passed on to
+ * an address of the player's: `"notes": { "send": true, "url": "http://host:3000/api/game/note" }` in the crew file
+ * (docs/CREW.md). Off unless the file says so. One POST a member, `{ "choom": "<her name>", "text": "<the note>" }`,
+ * which is what the Choom app's game-note route takes. Nothing here can fail the game: an address that does not answer is
+ * a line in the server's log and nothing for the player.
+ */
+import { SEATS, type SeatedCrew } from '../src/core/crew';
+
+const TIMEOUT_MS = 5000;
+const MAX_TEXT = 1500;
+
+export interface NotesLeft {
+  /** The crew file does not switch the notes on. */
+  off?: true;
+  sent: number;
+  failed: number;
+}
+
+export async function leaveNotes(crew: SeatedCrew | undefined, notes: unknown, send: typeof fetch = fetch): Promise<NotesLeft> {
+  const url = crew?.notes?.url;
+  if (!crew || !url) return { off: true, sent: 0, failed: 0 };
+  const given = typeof notes === 'object' && notes !== null ? (notes as Record<string, unknown>) : {};
+  const out: NotesLeft = { sent: 0, failed: 0 };
+  await Promise.all(SEATS.map(async (seat) => {
+    const member = crew.crew[seat];
+    const text = typeof given[seat] === 'string' ? (given[seat] as string).trim().slice(0, MAX_TEXT) : '';
+    if (!member || !text) return;
+    try {
+      const res = await send(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choom: member.name, text }), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' });
+      await res.body?.cancel();
+      if (!res.ok) throw new Error(`it answered ${res.status}`);
+      out.sent++;
+    } catch (e) {
+      out.failed++;
+      console.warn(`[crew] the note for the seat ${seat} was not taken: ${e instanceof Error ? e.message.slice(0, 120) : 'no answer'}`);
+    }
+  }));
+  return out;
+}

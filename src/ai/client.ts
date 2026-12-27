@@ -39,6 +39,8 @@ export interface GameAiClient extends AiClient {
   services: ServicesClient;
   /** The player's own crew, as the game server seats it (src/core/crew.ts). Empty without a server or a crew file. */
   crew(): Promise<Crew>;
+  /** After a battle: each member's note, by seat, for the server to pass on if the crew file says so. Never fails, says nothing. */
+  leaveNotes(notes: Partial<Record<string, string>>): Promise<void>;
 }
 
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
@@ -485,6 +487,10 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     async crew(): Promise<Crew> {
       const reply = await call('/crew', { method: 'GET' }, STATUS_TIMEOUT_MS, readJson);
       return reply?.status === 200 ? readCrew(reply.body.crew) : {};
+    },
+
+    async leaveNotes(notes): Promise<void> {
+      await call('/crew/notes', jsonInit('POST', { notes }), STATUS_TIMEOUT_MS * 2, readJson);
     },
 
     store,

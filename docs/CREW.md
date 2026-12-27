@@ -132,7 +132,18 @@ the mission's contract. A crew changes who speaks, not what the game allows.
 
 After a battle in which your crew spoke or played, the game writes a note for each member: the seat she held, how it went, what stood
 at the end, what got away with an Ember, and three things she said. The notes of the last 30 battles are kept in the game's own
-store on your computer (`crewNotes`) and are sent nowhere; they are there for you to pass on.
+store on your computer (`crewNotes`).
+
+They go nowhere else unless you switch that on in the crew file:
+
+```json
+"notes": { "send": true, "url": "http://127.0.0.1:3000/api/game/note" }
+```
+
+The game server then posts one note for each member to that address after every battle: `{ "choom": "<her name>", "text": "<the
+note>" }`, which is what the Choom app's game-note route takes; any program of yours that takes the same will do. It is sent from
+the computer that runs the game, only for a battle played at that computer, and only to the address in the file. If nothing
+answers there, the game goes on and says nothing; the server's log has a line.
 
 ## Where it is kept, and who sees it
 
