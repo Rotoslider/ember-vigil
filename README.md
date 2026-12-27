@@ -3,6 +3,9 @@
 ![A file of Broods walks out of a gate over a lava field, into two Lance beams, Stasis rings and an explosion](docs/media/hero.jpg)
 
 <!-- videos -->
+**Videos**
+- [They are not here for you. They are here for the cores.](https://youtu.be/sNEjgvJp7ps) The core that floats home, in 45 seconds.
+- [Ask this tower defense anything. It answers.](https://youtu.be/ceIIYW52Nb0) Talking to the station's minds, in 41 seconds.
 
 Aliens come to steal your energy cores. Shoot the thief and the core floats home by itself, unless another one grabs it on the way.
 
