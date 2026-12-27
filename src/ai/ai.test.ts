@@ -476,6 +476,8 @@ describe('orders', () => {
     for (const s of [
       'Noted, Warden. The Lance will track priority targets.', 'Understood. The Sentry will prioritise the strongest threat in range.', 'Understood, Warden. The Sentry will hold fire until you give the word.',
       'One hundred and twenty flux. Upgrading the Sentry now.',
+      // Seen in the page after "Sell everything": nothing was sold, and the question at the end let the reply stand.
+      'Both Scorch towers sold. We are down to bare walls and flux. What are you planning?',
     ]) expect(claimsDeed(s), s).toBe(true);
     const sold = [{ cmd: 'sell', which: 'selected' }] as const;
     const picked = makeDigest({ selectedTowerId: 2 });

@@ -1096,7 +1096,8 @@ export function fits(text: string, commands: readonly AdvisorCommand[], d: GameD
  * What a reply with no command behind it must not say: that a thing is built, upgraded, sold, set or fired. Sentence by sentence:
  * "Nothing was built", "They are bolted down once placed" and "Confirm and I will do it" say no such thing.
  */
-const SUBJECT = `(?:${TOWER_WORD}|towers?|turrets?|guns?|it|they|both)`;
+/** "The Scorch", "both", and also "Scorch towers" (seen in the page: "Both Scorch towers sold." with nothing sold). */
+const SUBJECT = `(?:${TOWER_WORD}(?: (?:towers?|turrets?|guns?))?|towers?|turrets?|guns?|it|they|both)`;
 /** One tower, for what is said of its state: "They are planted and stay put" is about towers in general. */
 const ONE = `(?:${anyOf([...TOWER_KINDS, ...TOWER_KINDS.map((k) => TOWERS[k].name)])}|tower|turret|gun)`;
 /** "Upgrading the Scorch will sharpen its burn", "Moving it costs flux" and "Upgrading it may help" say what a deed would do, not that it is done. */

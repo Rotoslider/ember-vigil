@@ -225,6 +225,8 @@ at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/ba
    same ("Javelin close to the Hearth, near the Mortar", with the Mortar by a gate) is built at one of them, and the reply says which.
    How well orders are understood was measured with one local model only, run in LM Studio; a smaller model will ask back or decline
    more often, but it cannot build, upgrade or sell what you did not order.
+   Whether a reply claims a deed is decided by a list of wordings, and a wording that is not on it gets through: after the measurement,
+   "Sell everything" was once answered "Both Scorch towers sold" with nothing sold (1 of 12 tries; that wording is on the list now).
 
 ## The graphics device and slow frames
 
