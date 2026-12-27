@@ -28,8 +28,11 @@ export interface BattleFacts {
   abandonedInWave?: number;
   summary: Pick<SimSummary, 'victory' | 'coresKept' | 'coresTotal' | 'wavesCleared' | 'timeSec'>;
   waveCount: number;
-  /** Towers standing at the end, and the kills of each kind. */
-  towers: { kind: TowerKind; count: number; kills: number }[];
+  /**
+   * Towers standing at the end. Not the kills of each kind: a member who read which tower "did the most killing" wrote it into
+   * what she keeps for the next battle, and a crew told that built little else (docs/CREW.md, what a member learns from).
+   */
+  towers: { kind: TowerKind; count: number }[];
   /**
    * Kinds that left the map carrying Embers: how many carriers of each, and how many Embers they took between them (a Crusher
    * leaves with two, a Cantor with three). `embers` is missing where the battle was not counted that way.
@@ -75,8 +78,7 @@ export function battleNote(seat: Seat, f: BattleFacts): string {
       : `${s.victory ? 'The Hearth held' : 'The Hearth fell'}: ${s.coresKept} of ${plural(s.coresTotal, 'Ember')} kept, ${s.wavesCleared} of ${plural(f.waveCount, 'wave')} cleared, in ${Math.max(1, Math.round(s.timeSec / 60))} minutes.${seat === 'cantor' ? ` For your side that is ${lost === 0 ? 'nothing taken' : `${plural(lost, 'Ember')} taken`}${s.victory ? ', and the battle lost' : ', and the battle won'}.` : ''}`,
   ];
   if (f.towers.length) {
-    const best = [...f.towers].sort((a, b) => b.kills - a.kills)[0];
-    out.push(`${f.abandonedInWave ? 'Standing when it ended' : 'Standing at the end'}: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.${best.kills > 0 ? ` The ${TOWERS[best.kind].name} did the most killing (${best.kills}).` : ''}`);
+    out.push(`${f.abandonedInWave ? 'Standing when it ended' : 'Standing at the end'}: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.`);
   } else out.push(f.abandonedInWave ? 'No tower stood yet.' : 'No tower stood at the end.');
   if (f.thieves.length) {
     // By Embers, so that the line adds up to what was lost: a Crusher leaves with two and a Cantor with three. Where the Embers
@@ -125,7 +127,7 @@ export function createNotesModule(rt: MissionRuntime): MissionModule {
       mission: launch.mission.name, kind: launch.mode === 'skirmish' ? 'a skirmish' : 'a mission of an expansion', difficulty: launch.difficulty,
       crewPlayed: launch.crewPlays === true, summary, waveCount: launch.waveCount || summary.wavesCleared,
       ...(abandonedInWave ? { abandonedInWave } : {}),
-      towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
+      towers: [...standing].map(([kind, count]) => ({ kind, count })),
       thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, carriers: stats.byEnemy[kind].escapedWithCore, embers: stats.byEnemy[kind].coresTaken })),
       embersGone: stats.coresLost,
       council: comms.find((c) => c.kind === 'system' && c.text.startsWith('The crew made '))?.text ?? '',

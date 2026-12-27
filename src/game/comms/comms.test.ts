@@ -958,7 +958,7 @@ describe('a note of the battle for each member of the crew', () => {
   const facts: BattleFacts = {
     date: '27 December 2026', mission: 'Glass Shelf', kind: 'a skirmish', difficulty: 'warden', crewPlayed: true,
     summary: { victory: true, coresKept: 7, coresTotal: 8, wavesCleared: 20, timeSec: 1290 }, waveCount: 20,
-    towers: [{ kind: 'sentry', count: 4, kills: 153 }, { kind: 'lance', count: 3, kills: 61 }], thieves: [{ kind: 'cantor', carriers: 1, embers: 1 }], embersGone: 1,
+    towers: [{ kind: 'sentry', count: 4 }, { kind: 'lance', count: 3 }], thieves: [{ kind: 'cantor', carriers: 1, embers: 1 }], embersGone: 1,
     council: 'The crew made 22 decisions and gave 63 orders that were carried out.',
     said: { vesta: ['One.', 'Two.', 'Three.', 'Do it. I am right here.'], cantor: ['We will ask again.'] },
   };
@@ -967,7 +967,7 @@ describe('a note of the battle for each member of the crew', () => {
     expect(battleNote('vesta', facts)).toBe([
       "Ember Vigil, 27 December 2026. Glass Shelf, a skirmish on warden. You held the lead's seat: tactics, and the voice in the Warden's ear. The crew played this battle itself and the Warden watched.",
       'The Hearth held: 7 of 8 Embers kept, 20 of 20 waves cleared, in 22 minutes.',
-      'Standing at the end: 4 Sentry and 3 Lance. The Sentry did the most killing (153).',
+      'Standing at the end: 4 Sentry and 3 Lance.',
       'Embers carried off the field, by the kind that took them: Cantor (1).',
       'The crew made 22 decisions and gave 63 orders that were carried out.',
       'Some of what you said: "Two." "Three." "Do it. I am right here."',
@@ -999,9 +999,11 @@ describe('a note of the battle for each member of the crew', () => {
     expect(battleNote('vesta', left).split('\n').slice(0, 3)).toEqual([
       "Ember Vigil, 27 December 2026. Glass Shelf, a skirmish on warden. You held the lead's seat: tactics, and the voice in the Warden's ear. The Warden played and the crew advised.",
       'The Warden ended the battle in wave 12 of 20, before it was decided: 6 of 8 Embers were still kept, 11 waves cleared, after 14 minutes.',
-      'Standing when it ended: 4 Sentry and 3 Lance. The Sentry did the most killing (153).',
+      'Standing when it ended: 4 Sentry and 3 Lance.',
     ]);
     expect(battleNote('vesta', left)).not.toMatch(/The Hearth (held|fell)/);
+    // No seat is told which tower had the kills: she may carry it into the next battle (docs/CREW.md).
+    for (const seat of ['vesta', 'rook', 'atlas', 'cantor'] as const) expect(`${battleNote(seat, facts)}\n${battleNote(seat, left)}`).not.toMatch(/kill/i);
     expect(battleNote('cantor', left)).toContain('For your side that is 2 Embers taken so far, and no result.');
   });
 

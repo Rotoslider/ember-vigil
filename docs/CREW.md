@@ -181,7 +181,8 @@ her seat, after the battle: the debrief does not wait for it.
 The facts leave out how many kills each kind of tower had, on purpose. A kill goes to whichever tower fires last, the cheap ones
 fire most, and a crew that read "the Sentries did the killing" told itself to build Sentries and little else: measured over two
 runs of three battles, it then lost Embers it had kept before (docs/QA.md). For the same reason no lesson may tell to build one
-kind of tower and little else.
+kind of tower and little else. The note of a battle leaves the kills out as well: what a member reads there she may write
+into the playbook she keeps, and so bring it to the next battle.
 
 The game keeps a short list for each member (`crewLessons2` in its own store on your computer): the newest first, a lesson that says
 an older one again takes its place, and never more than five. After a battle in which Embers were lost she is also shown what she
