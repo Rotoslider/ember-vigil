@@ -2,7 +2,7 @@
  * After a battle with a crew of the player's own, each member's note of it (src/game/comms/notes.ts) can be passed on to
  * an address of the player's: `"notes": { "send": true, "url": "http://host:3000/api/game/note" }` in the crew file
  * (docs/CREW.md). Off unless the file says so. One POST a member, `{ "choom": "<her name>", "text": "<the note>" }`,
- * which is what the Choom app's game-note route takes. Nothing here can fail the game: an address that does not answer is
+ * the field being named after the kind of home service the game already knows as `choom`. Nothing here can fail the game: an address that does not answer is
  * a line in the server's log and nothing for the player.
  */
 import { SEATS, type SeatedCrew } from '../src/core/crew';

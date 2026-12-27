@@ -517,6 +517,12 @@ describe('language model providers', () => {
     expect(await (await chat('director')).json()).toMatchObject({ text: 'quick' });
     expect(await (await chat('advisor')).json()).toMatchObject({ text: 'main' });
     expect((await chat('memory')).status).toBe(503);
+    // A caller that says whose model answers is counted under its own label and answered by that one's.
+    const asked = (as: string): Promise<Response> => post('/chat', { messages: [{ role: 'user', content: 'hi' }], tag: 'council', as });
+    expect(await (await asked('director')).json()).toMatchObject({ text: 'quick' });
+    expect(await (await asked('atlas')).json()).toMatchObject({ text: 'main' });
+    expect(await (await asked('Not A Role!')).json()).toMatchObject({ text: 'main' });
+    expect(Object.keys((await (await api('/metrics')).json() as { llm: object }).llm)).toContain('council');
     expect((await ai.status()).services?.llm.roles).toMatchObject({ director: { label: new URL(two.base).host }, memory: { where: null } });
     await save({ llm: { roles: { director: null } } });
     expect(await (await chat('director')).json()).toMatchObject({ text: 'main' });

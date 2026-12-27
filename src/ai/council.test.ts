@@ -52,6 +52,8 @@ describe('the council between waves', () => {
     expect(asked[1].req.messages[1].content).toContain('ATLAS: The east gate is thin.');
     expect(asked[2].req.messages[1].content).toContain("ROOK's orders: [{");
     expect(asked[0].req.json).toBeUndefined();
+    // Counted together, answered each by the model of the seat: the surveyor's is ATLAS's, the other two the adviser's.
+    expect(asked.map((x) => [x.req.tag, x.req.as])).toEqual([['council', 'atlas'], ['council', 'advisor'], ['council', 'advisor']]);
     expect(asked[2].req.messages[0].content).toContain('The Warden watches and does not play.');
   });
 

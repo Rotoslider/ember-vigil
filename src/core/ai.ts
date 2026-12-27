@@ -34,6 +34,11 @@ export interface ChatRequest {
   timeoutMs?: number;
   /** Label for logs/metrics ('director', 'advisor', 'atlas', 'memory'). */
   tag?: string;
+  /**
+   * Whose model answers, where that is not the tag's own: a line of the council is counted as 'council' and answered by the
+   * model of the seat that says it (the surveyor's by ATLAS's, the lead's and the engineer's by the adviser's).
+   */
+  as?: AiRole;
   signal?: AbortSignal;
 }
 

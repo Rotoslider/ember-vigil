@@ -118,6 +118,16 @@ does the same for one visit, and lets the original cast play where there is no c
   line at most, if the voices hang).
 - It needs a language model, and it is not for the campaign. The result is recorded like any other battle.
 
+## A language model for each seat
+
+Under AI services, "Each character can have its own model" gives a provider, a model and a key of its own to the Chorus (the seat
+opposite: its waves, taunts and memory), to VESTA and ROOK together (the lead and the engineer), and to ATLAS (the surveyor). Whoever
+holds the seat speaks through that model, and when the crew plays, each line of the council is answered by the model of the seat
+that says it. Keys are typed there and nowhere else; the crew file holds none.
+
+A battle that the crew plays asks a model about 115 times over twenty waves: about 60 times for the council (three seats before
+every wave, the lead alone at an alarm), 35 for comments and intel, 20 for the waves. With an online provider that is paid for.
+
 ## What it needs
 
 - **A language model** (Settings, AI services) for the character to show in more than the lines you wrote.
@@ -141,7 +151,8 @@ They go nowhere else unless you switch that on in the crew file:
 ```
 
 The game server then posts one note for each member to that address after every battle: `{ "choom": "<her name>", "text": "<the
-note>" }`, which is what the Choom app's game-note route takes; any program of yours that takes the same will do. It is sent from
+note>" }` (the field is named after the kind of home service the game already knows as `choom` for voices and hearing); any program
+of yours that takes the same will do. It is sent from
 the computer that runs the game, only for a battle played at that computer, and only to the address in the file. If nothing
 answers there, the game goes on and says nothing; the server's log has a line.
 

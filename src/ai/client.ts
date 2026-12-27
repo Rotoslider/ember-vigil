@@ -462,8 +462,8 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     async chat(req: ThinkingChatRequest): Promise<ChatResult | null> {
       const start = performance.now();
       const timeoutMs = req.timeoutMs ?? CHAT_TIMEOUT_MS;
-      const { messages, json, maxTokens, temperature, tag, think } = req;
-      const init = jsonInit('POST', { messages, json, maxTokens, temperature, tag, think, timeoutMs });
+      const { messages, json, maxTokens, temperature, tag, think, as } = req;
+      const init = jsonInit('POST', { messages, json, maxTokens, temperature, tag, think, timeoutMs, ...(as ? { as } : {}) });
       const reply = await call('/chat', init, timeoutMs, readJson, req.signal);
       if (reply?.status !== 200 || typeof reply.body.text !== 'string') return null;
       const result: ChatResult = { text: reply.body.text, ms: Math.round(performance.now() - start) };

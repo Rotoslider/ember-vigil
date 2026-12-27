@@ -19,6 +19,8 @@ export interface ChatParams {
   temperature: number;
   timeoutMs: number;
   tag: string;
+  /** The character whose model answers, where the caller names one (ChatRequest.as). */
+  as?: string;
 }
 
 export interface ChatReply {
@@ -122,6 +124,7 @@ export function parseChatParams(body: Record<string, unknown>, defaultTimeout: n
     temperature: num(body.temperature, 0.7, 0, 2),
     timeoutMs: num(body.timeoutMs, defaultTimeout, 100, MAX_TIMEOUT_MS),
     tag: typeof body.tag === 'string' && visible(body.tag) ? visible(body.tag).slice(0, 40) : 'untagged',
+    ...(typeof body.as === 'string' && /^[a-z]{1,20}$/.test(body.as) ? { as: body.as } : {}),
   };
 }
 
@@ -507,7 +510,7 @@ export class LlmRouter {
   }
 
   async chat(p: ChatParams, signal: AbortSignal): Promise<ChatReply> {
-    const service = this.for(p.tag);
+    const service = this.for(p.as ?? p.tag);
     if (!service.enabled) throw new ServiceError('off', 'No language model is set up.', { status: 503 });
     const start = performance.now();
     try {

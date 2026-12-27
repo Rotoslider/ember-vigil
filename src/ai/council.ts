@@ -121,7 +121,7 @@ export class Council {
         { role: 'system', content: `${table()}\n\nYou are ${names.surveyor}. Say where the defence is thinnest before the next wave and what the ground offers there: one or two sentences, at most 30 words. Name places as the report does (a gate, the Hearth). Give no orders: those are for ${names.engineer} and ${names.lead}.\n${speechRules('atlas')}\n${CUE_GUIDE}\nReply with the line only, on one line, starting with the cue in square brackets.` },
         { role: 'user', content: report },
       ],
-      maxTokens: 140, temperature: 0.7, timeoutMs: this.timeoutMs, tag: 'council', signal,
+      maxTokens: 140, temperature: 0.7, timeoutMs: this.timeoutMs, tag: 'council', as: 'atlas', signal,
     });
     const survey = seen && toLine(seen.text, 'atlas', WORDS);
     say(survey, lines);
@@ -163,7 +163,8 @@ export class Council {
 
   /** One seat that gives orders. Null: no answer that is a JSON object. */
   private async orders(who: 'vesta' | 'rook', d: GameDigest, messages: { role: 'system' | 'user'; content: string }[], signal?: AbortSignal): Promise<{ line: DialogueLine | null; commands: AdvisorCommand[]; refused: string[] } | null> {
-    const res = await this.client.chat({ messages, json: true, maxTokens: 420, temperature: 0.5, timeoutMs: this.timeoutMs, tag: 'council', signal });
+    // Each seat is answered by its own model where the player gave it one (AI services): the lead's and the engineer's is the adviser's.
+    const res = await this.client.chat({ messages, json: true, maxTokens: 420, temperature: 0.5, timeoutMs: this.timeoutMs, tag: 'council', as: 'advisor', signal });
     if (!isObject(res?.json)) return null;
     const raw = Array.isArray(res.json.commands) ? res.json.commands.filter((c) => isObject(c) && ALLOWED.has(String(c.cmd ?? ''))) : [];
     const dropped = Array.isArray(res.json.commands) ? res.json.commands.length - raw.length : 0;
