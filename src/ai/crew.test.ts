@@ -198,6 +198,14 @@ describe('live comms with a crew', () => {
     expect(client.calls).toHaveLength(0);
   });
 
+  it('says the member\'s own line also for a moment that the game words itself', async () => {
+    setCrew(members({ weakLane: ['East road again. I keep saying.'] }));
+    const { a, said } = setup(fakeClient('[warm] Not asked the first time.'));
+    a.notify('weakLane', makeDigest());
+    await tick();
+    expect(said).toEqual([{ text: 'East road again. I keep saying.', source: 'bark' }]);
+  });
+
   it('takes turns between the member\'s own line and the model where there is time for both', async () => {
     setCrew(members({ waveClearFlawless: ['Clean. Nothing left the Hearth.'] }));
     const client = fakeClient('[warm] The Lance by the gate did that.');

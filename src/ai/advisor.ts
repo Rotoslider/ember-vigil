@@ -424,6 +424,11 @@ export class Advisor {
   }
 
   private fallbackLine(p: Pending, speaker: 'vesta' | 'rook'): DialogueLine | null {
+    // A line that a crew member brought for this moment comes before anything the game has ready, also for the two moments below.
+    if (ownLines(p.situation, speaker)) {
+      const mine = this.barks.pick(p.situation as BarkSituation, speaker, this.rng);
+      if (mine) return mine;
+    }
     if (p.situation === 'weakLane') {
       const lane = weakLane(p.digest);
       const where = lane ? gateName(p.digest, lane.id) : 'the far gate';
