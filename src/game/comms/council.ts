@@ -20,8 +20,16 @@ import { DigestBuilder } from './digest';
 import { acquireHub, releaseHub } from './hub';
 import { executeCommands, type OrderReport } from './orders';
 
-/** Real seconds the battle waits for the council's last words once the orders are out. */
-const LAST_WORDS_MS = 14_000;
+/**
+ * Every council line is heard, in turn. A line waits this long for its speech when its turn comes (the battle stands still for
+ * it; the voice server makes one line at a time, and three come within seconds of each other), and none is dropped for being late.
+ */
+const SPEECH_WAIT_MS = 30_000;
+/** The stand-still ends when the lines are spoken, and at the latest after this long a line: a voice server that hangs must not hold the battle for ever. */
+const PER_LINE_MS = 25_000;
+const LONGEST_HOLD_MS = 90_000;
+/** Above 2x only the lead is heard, and the battle waits this long for her at most. */
+const QUICK_WORDS_MS = 8000;
 /** Mission seconds between two alarms: a boss that takes a core at once is one moment, not two. */
 const ALARM_GAP = 20;
 /** Who plays when the council does not answer. */
@@ -132,7 +140,8 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
         if (mine !== era) return;
         // In the log at once and in the order they were said; the voice follows as it comes free.
         hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
-        if (!quick || line.speaker === 'vesta') said.push(hub.say(line, { priority: VOICE_PRIORITY.dialogue, shown: true, live: true, maxWaitMs: LAST_WORDS_MS }));
+        // Whole lines, one take each, queued as they come: the next one is fetched while this one is spoken.
+        if (!quick || line.speaker === 'vesta') said.push(hub.say(line, { priority: VOICE_PRIORITY.dialogue, shown: true, ttsWaitMs: SPEECH_WAIT_MS }));
       },
     });
     if (mine !== era) return;
@@ -154,8 +163,8 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
       notDone = not.slice(0, 4);
       if (not.length) system(`Not done: ${not.slice(0, 3).join('. ')}.`);
       if (!report.done.length && !not.length) system('The crew orders nothing for now.');
-      // The battle waits for their words, but not for ever.
-      await Promise.race([Promise.allSettled(said), wait(quick ? 4000 : LAST_WORDS_MS)]);
+      // The battle waits until they have been heard, but not for ever.
+      await Promise.race([Promise.allSettled(said), wait(quick ? QUICK_WORDS_MS : Math.min(LONGEST_HOLD_MS, PER_LINE_MS * said.length + 5000))]);
       if (mine !== era) return;
     }
     deciding = false;

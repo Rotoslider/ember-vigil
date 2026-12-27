@@ -2,6 +2,7 @@
  * Voice lines: decode → pre-process (trim/normalise; Cantor layering) → per-speaker FX chain → voice bus.
  * Queue / interrupt semantics, ducking of music + sfx, and a smoothed level for portraits.
  */
+import { crewMember } from '../core/crew';
 import type { VoicePlayback } from '../core/engine';
 import type { Speaker } from '../core/types';
 import type { Mixer } from './mixer';
@@ -53,6 +54,15 @@ function series(nodes: AudioNode[]): [AudioNode, AudioNode] {
   for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(head(nodes[i + 1]));
   return [head(nodes[0]), nodes[nodes.length - 1]];
 }
+
+/**
+ * Whose sound a speaker is given. The Cantor is many voices: layers a fourth and an octave below the voice, throat formants, a
+ * cathedral. A member of the player's own crew in that seat (src/core/crew.ts) is one person with a voice of her own. Under the
+ * layers a dark voice turns muddy and seems quieter than the rest of the crew (measured on one: its spectral centre lay at 450 Hz,
+ * the Cantor's own voice at 750 Hz, at the same level). She is heard on the survey seat's chain, as clear as the others.
+ * To give her the Cantor's sound all the same, return `speaker` here.
+ */
+export const soundOf = (speaker: Speaker): Speaker => (speaker === 'cantor' && crewMember('cantor') ? 'atlas' : speaker);
 
 /**
  * Build one speaker's chain. Comms voices (vesta / rook / atlas) are clean and intimate with slightly
@@ -162,6 +172,8 @@ export type OffThread = (mono: Float32Array, sampleRate: number, speaker: Speake
 
 interface Line {
   speaker: Speaker;
+  /** soundOf(speaker): whose preparation and chain the line gets. */
+  sound: Speaker;
   buffer: Promise<AudioBuffer | null>;
   resolve: () => void;
   finished: boolean;
@@ -198,18 +210,19 @@ export class VoiceManager {
   play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean; joined?: boolean; more?: boolean }): VoicePlayback {
     let resolve!: () => void;
     const done = new Promise<void>((r) => (resolve = r));
+    const sound = soundOf(speaker);
     const buffer = this.ctx
       .decodeAudioData(data.slice(0))
       .then(async (d) => {
         // the Cantor's layers take 0.1 s, usually in the middle of a wave
-        const chans = await this.offThread?.(toMono(d), d.sampleRate, speaker);
-        return chans ? toBuffer(this.ctx, chans, d.sampleRate) : prepareVoiceBuffer(this.ctx, d, speaker);
+        const chans = await this.offThread?.(toMono(d), d.sampleRate, sound);
+        return chans ? toBuffer(this.ctx, chans, d.sampleRate) : prepareVoiceBuffer(this.ctx, d, sound);
       })
       .catch((e: unknown) => {
         console.warn('[audio] could not decode voice line', e);
         return null;
       });
-    const line: Line = { speaker, buffer, resolve, finished: false, joined: opts?.joined === true, more: opts?.more === true, src: null, chain: null, fade: null };
+    const line: Line = { speaker, sound, buffer, resolve, finished: false, joined: opts?.joined === true, more: opts?.more === true, src: null, chain: null, fade: null };
     if (opts?.interrupt) this.stopAll();
     this.queue.push(line);
     if (!this.now) void this.next();
@@ -240,7 +253,7 @@ export class VoiceManager {
     if (opens) this.blip('comms_open');
     const fade = ctx.createGain();
     fade.connect(this.tap);
-    const chain = buildVoiceChain(ctx, line.speaker, { dry: fade, room: this.mixer.voiceRoom, cathedral: this.mixer.voiceCathedral });
+    const chain = buildVoiceChain(ctx, line.sound, { dry: fade, room: this.mixer.voiceRoom, cathedral: this.mixer.voiceCathedral });
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(chain.input);

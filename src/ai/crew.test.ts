@@ -1,5 +1,6 @@
 /** A crew of the player's own in the prompts: their names and characters while they play, the cast otherwise. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { soundOf } from '../audio/voicefx';
 import { BARKS, BarkPicker, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, seatCrew, setCrew } from '../core/crew';
@@ -270,5 +271,16 @@ describe('an expansion with a crew', () => {
     expect(client.calls[0].messages[0].content).toContain('You are ATLAS, the survey AI.');
     expect(client.calls[0].messages[0].content).toContain("The Warden's crew: VESTA (tactics, warm and exact)");
     expect(log[0]).toBe('ATLAS is looking past the edge of the map.');
+  });
+});
+
+describe('how a crew member sounds', () => {
+  it('gives a member in the Cantor\'s seat a voice of her own, and the Cantor its many', () => {
+    expect(soundOf('cantor')).toBe('cantor');
+    setCrew(seatCrew({ seats: { cantor: 'ilse' }, members: { ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.' } } }).crew);
+    expect(soundOf('cantor')).toBe('atlas');
+    expect(soundOf('vesta')).toBe('vesta');
+    crewPlays(false);
+    expect(soundOf('cantor')).toBe('cantor');
   });
 });

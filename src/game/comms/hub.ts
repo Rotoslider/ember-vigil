@@ -13,6 +13,18 @@ import type { MissionLaunch, MissionRuntime } from '../types';
 export type LineKind = Extract<CommsEntry['kind'], 'line' | 'taunt' | 'intel'>;
 /** Above taunts, below story: an alert cuts chatter but never drops a scripted line. */
 export const ALERT_PRIORITY = 2.5;
+/**
+ * A line written a moment ago has no speech yet. A short one is fetched whole: one take, as the Test button and the recorded
+ * lines are. Sentence by sentence it is two or three takes with a seam between them, twice the requests at a voice server
+ * that speaks one line at a time, and a first sentence of three words that the expressive engine says badly. Only a long
+ * line is worth cutting up, so that its first sentence is heard sooner.
+ */
+const WHOLE_LINE_CHARS = 170;
+export const bySentence = (text: string): boolean => text.length > WHOLE_LINE_CHARS;
+/** How long a line that was written a moment ago waits for its speech before it is only shown: a whole line takes 3 to 6 s to make. */
+const LIVE_WAIT_MS = 9000;
+/** An answer to the Warden is waited for. */
+const REPLY_WAIT_MS = 16_000;
 
 export interface SayOptions extends SpeakOptions {
   kind?: LineKind;
@@ -71,7 +83,8 @@ export class CommsHub {
       onLine: (line, meta) => {
         if (this.filter && !this.filter(meta)) return;
         const urgent = meta.priority >= 3;
-        void this.say(line, { priority: urgent ? ALERT_PRIORITY : VOICE_PRIORITY.comms, interrupt: urgent, maxWaitMs: 6000, fromAdvisor: true, live: meta.source === 'llm' });
+        const fresh = meta.source === 'llm';
+        void this.say(line, { priority: urgent ? ALERT_PRIORITY : VOICE_PRIORITY.comms, interrupt: urgent, maxWaitMs: 6000, fromAdvisor: true, live: fresh && bySentence(line.text), ...(fresh ? { ttsWaitMs: LIVE_WAIT_MS } : {}) });
       },
     });
     this.advisor.reset(knownKinds(services.profile().codex));
@@ -119,7 +132,7 @@ export class CommsHub {
   answer(line: DialogueLine): void {
     this.rt.hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
     const priority = VOICE_PRIORITY.reply + Math.min(0.9, ++this.replies / 1000);
-    void this.say(line, { priority, interrupt: this.stories === 0, fromAdvisor: true, shown: true, live: true });
+    void this.say(line, { priority, interrupt: this.stories === 0, fromAdvisor: true, shown: true, live: bySentence(line.text), ttsWaitMs: REPLY_WAIT_MS });
   }
 
   /** Fetch speech that will be needed later, one line at a time, only while nobody waits for a voice (TTS is single-stream). */

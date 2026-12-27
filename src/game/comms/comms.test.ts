@@ -777,6 +777,40 @@ describe('the crew plays', () => {
     m.council.dispose();
   });
 
+  it('stands still until the council has been heard, each line in its turn, and not for ever', async () => {
+    // A voice server that needs eight seconds a line and makes one at a time.
+    const slow = (ms: number): Fake => {
+      const ai = seats([SENTRY]);
+      ai.status = async () => ({ server: true, llm: true, tts: true, stt: false });
+      let lane: Promise<unknown> = Promise.resolve();
+      ai.tts = (r) => {
+        ai.spoken.push(r.text);
+        const mine = lane.then(() => new Promise<null>((done) => setTimeout(() => done(null), ms)));
+        lane = mine;
+        return mine;
+      };
+      return ai;
+    };
+    const ai = slow(8000);
+    const m = boot(ai);
+    await m.frame([], 20_000);
+    expect(m.sim.state.towers).toHaveLength(1); // the orders are out
+    expect(m.stage.held).toBe(true); // and the battle still waits for the second and third voice
+    await m.frame([], 30_000);
+    expect(m.stage.held).toBe(false);
+    expect(m.council.tally.decided).toBe(1);
+    // All three were asked of the voices, whole and in the order said.
+    expect(ai.spoken).toEqual(['Thin at the gate.', 'Sentry by the Hearth.', 'Sentry by the Hearth.']);
+    m.council.dispose();
+    // A voice server that never answers holds the battle for a bounded time only.
+    const stuck = boot(slow(1e9));
+    await stuck.frame([], 60_000);
+    expect(stuck.stage.held).toBe(true);
+    await stuck.frame([], 40_000);
+    expect(stuck.stage.held).toBe(false);
+    stuck.council.dispose();
+  });
+
   it('lets the station\'s own routines play a stretch the council gave no answer for, and takes the hands back at the next decision', async () => {
     const m = boot(seats(null));
     await m.frame([], 20_000);

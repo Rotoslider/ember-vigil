@@ -1698,6 +1698,29 @@ describe('VoiceDirector', () => {
       expect(audio.played).toEqual([]);
     }
   });
+  it('lets a line that has to be heard wait for its speech: three in a row at a voice server that makes one at a time', async () => {
+    // One line at a time, seven seconds each: what three council lines meet within seconds of each other.
+    let lane: Promise<unknown> = Promise.resolve();
+    const oneAtATime = (): Promise<ArrayBuffer> => {
+      const mine = lane.then(() => new Promise<ArrayBuffer>((r) => setTimeout(() => r(wav(3000)), 7000)));
+      lane = mine;
+      return mine;
+    };
+    const texts = ['The east gate is thin.', 'A Scorch there, then.', 'Do it.'];
+    const patient = setup(oneAtATime, 3000);
+    const heard = Promise.all(texts.map((t) => patient.v.speak(line(t), { priority: VOICE_PRIORITY.dialogue, ttsWaitMs: 30_000 })));
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await heard).toEqual(['voiced', 'voiced', 'voiced']);
+    expect(patient.shown.map((x) => x.text)).toEqual(texts);
+    expect(patient.audio.played).toHaveLength(3);
+    // With the usual five seconds none of them is heard: each goes out as a subtitle while its speech is still being made.
+    lane = Promise.resolve();
+    const hasty = setup(oneAtATime, 3000);
+    const shown = Promise.all(texts.map((t) => hasty.v.speak(line(t), { priority: VOICE_PRIORITY.dialogue })));
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await shown).toEqual(['subtitled', 'subtitled', 'subtitled']);
+    expect(hasty.audio.played).toHaveLength(0);
+  });
   it('does not hang on audio that never ends', async () => {
     const { v } = setup(async () => wav(200), null);
     const done = v.speak(line('Hello.'));

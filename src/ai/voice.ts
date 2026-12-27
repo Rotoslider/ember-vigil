@@ -28,6 +28,11 @@ export interface SpeakOptions {
    * one is heard as soon as it is ready. Leave it off for scripted lines, which are cached whole.
    */
   live?: boolean;
+  /**
+   * How long this line waits for its speech once it is its turn, before it goes out as a subtitle. Default: the director's
+   * `ttsWaitMs`. A line that has to be heard (an answer, a council that the battle stands still for) gives a longer time.
+   */
+  ttsWaitMs?: number;
 }
 
 /** 'voiced' and 'subtitled' lines ran to the end; 'cut' ones were interrupted; 'dropped' never started. */
@@ -68,6 +73,8 @@ interface Item {
   expires: number;
   /** What is fetched and played one after the other: the whole line, or its sentences if it is live. */
   parts: DialogueLine[];
+  /** SpeakOptions.ttsWaitMs. */
+  wait?: number;
   resolve: (o: SpeakOutcome) => void;
   /** Set while playing. */
   stop?: () => void;
@@ -174,7 +181,7 @@ export class VoiceDirector {
     const priority = opts.priority ?? VOICE_PRIORITY.comms;
     return new Promise((resolve) => {
       const parts = opts.live ? speechParts(line.text).map((text) => ({ ...line, text })) : [line];
-      const item: Item = { id: this.nextId++, line, parts, priority, expires: Date.now() + (opts.maxWaitMs ?? Infinity), resolve };
+      const item: Item = { id: this.nextId++, line, parts, priority, expires: Date.now() + (opts.maxWaitMs ?? Infinity), resolve, ...(opts.ttsWaitMs !== undefined ? { wait: opts.ttsWaitMs } : {}) };
       if (opts.interrupt) {
         this.drop((q) => q.priority < priority);
         if (this.current && this.current.priority < priority) this.cut(this.current);
@@ -312,7 +319,7 @@ export class VoiceDirector {
   private async perform(item: Item): Promise<SpeakOutcome | 'held'> {
     const { line } = item;
     const stopped = new Promise<void>((r) => { item.stop = r; });
-    const wait = this.opts.ttsWaitMs ?? 5000;
+    const wait = item.wait ?? this.opts.ttsWaitMs ?? 5000;
     const first = this.fetchAll(item);
     if (this.queue[0]) void first.then(() => this.queue[0] && this.fetchAll(this.queue[0]));
     const data = await Promise.race([first, sleep(wait).then(() => null), stopped.then(() => null)]);
@@ -364,7 +371,7 @@ export class VoiceDirector {
       if (i + 1 >= parts.length || item.cut) return;
       const cut = new Promise<null>((r) => { ended = () => r(null); });
       const started = Date.now();
-      data = await Promise.race([this.fetch(parts[i + 1], item), sleep(NEXT_PART_MS).then(() => null), cut]);
+      data = await Promise.race([this.fetch(parts[i + 1], item), sleep(Math.max(NEXT_PART_MS, item.wait ?? 0)).then(() => null), cut]);
       // The rest stays unspoken: leave the words up long enough to be read.
       if (!data && !item.cut) await Promise.race([sleep(Math.max(0, subtitleMs(parts.slice(i + 1).map((p) => p.text).join(' ')) - (Date.now() - started))), cut]);
     }
