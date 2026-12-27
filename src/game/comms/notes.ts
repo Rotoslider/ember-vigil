@@ -1,0 +1,122 @@
+/**
+ * After a battle in which a crew of the player's own spoke or played: a note for each member, in plain words, of what happened
+ * and what she said, so that she can be told of it and talk about it afterwards. This is the game's side only. The notes are
+ * kept in the game's own store (`crewNotes`, the last 30 battles) and are sent nowhere.
+ */
+import { SEATS, crewIsPlaying, crewMember, type Seat } from '../../core/crew';
+import type { EnemyKind, TowerKind } from '../../core/types';
+import { ENEMIES, TOWERS } from '../../data';
+import type { SimSummary } from '../../sim';
+import type { MissionModule, MissionRuntime } from '../types';
+
+export const CREW_NOTES_KEY = 'crewNotes';
+const KEPT = 30;
+const QUOTES = 3;
+
+export interface BattleFacts {
+  /** "27 December 2026". */
+  date: string;
+  mission: string;
+  /** "a skirmish", "a mission of an expansion". */
+  kind: string;
+  difficulty: string;
+  /** The crew played and the Warden watched. */
+  crewPlayed: boolean;
+  summary: Pick<SimSummary, 'victory' | 'coresKept' | 'coresTotal' | 'wavesCleared' | 'timeSec'>;
+  waveCount: number;
+  /** Towers standing at the end, and the kills of each kind. */
+  towers: { kind: TowerKind; count: number; kills: number }[];
+  /** Kinds that left the map with a core. */
+  thieves: { kind: EnemyKind; cores: number }[];
+  /** The council's own count, when the crew played. */
+  council: string;
+  /** What each seat said, oldest first. */
+  said: Partial<Record<Seat, string[]>>;
+}
+
+export interface BattleNotes {
+  at: string;
+  mission: string;
+  victory: boolean;
+  crewPlayed: boolean;
+  /** One note a seat that a member held. */
+  notes: Partial<Record<Seat, { name: string; text: string }>>;
+}
+
+const SEAT_WAS: Record<Seat, string> = {
+  vesta: "the lead's seat: tactics, and the voice in the Warden's ear",
+  rook: "the engineer's seat: what is built, what it costs and what is wasted",
+  atlas: "the surveyor's seat: the ground, and where the defence is thin",
+  cantor: 'the chair opposite: you spoke for the Chorus, the enemy, and played to take the Embers',
+};
+
+const list = (items: string[]): string => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** The note for one seat. Second person: it is told to the member, or read by her. */
+export function battleNote(seat: Seat, f: BattleFacts): string {
+  const s = f.summary;
+  const lost = s.coresTotal - s.coresKept;
+  const out = [
+    `Ember Vigil, ${f.date}. ${f.mission}, ${f.kind} on ${f.difficulty}. You held ${SEAT_WAS[seat]}. ${f.crewPlayed ? 'The crew played this battle itself and the Warden watched.' : 'The Warden played and the crew advised.'}`,
+    `${s.victory ? 'The Hearth held' : 'The Hearth fell'}: ${s.coresKept} of ${plural(s.coresTotal, 'Ember')} kept, ${s.wavesCleared} of ${plural(f.waveCount, 'wave')} cleared, in ${Math.max(1, Math.round(s.timeSec / 60))} minutes.${seat === 'cantor' ? ` For your side that is ${lost === 0 ? 'nothing taken' : `${plural(lost, 'Ember')} taken`}${s.victory ? ', and the battle lost' : ', and the battle won'}.` : ''}`,
+  ];
+  if (f.towers.length) {
+    const best = [...f.towers].sort((a, b) => b.kills - a.kills)[0];
+    out.push(`Standing at the end: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.${best.kills > 0 ? ` The ${TOWERS[best.kind].name} did the most killing (${best.kills}).` : ''}`);
+  } else out.push('No tower stood at the end.');
+  if (f.thieves.length) out.push(`What got away with an Ember: ${list(f.thieves.map((t) => `${ENEMIES[t.kind].name} (${t.cores})`))}.`);
+  if (f.crewPlayed && f.council) out.push(f.council);
+  const mine = (f.said[seat] ?? []).slice(-QUOTES);
+  if (mine.length) out.push(`Some of what you said: ${mine.map((t) => `"${t}"`).join(' ')}`);
+  return out.join('\n');
+}
+
+/** A note for every seat that a member of the crew holds. */
+export function battleNotes(f: BattleFacts): BattleNotes['notes'] {
+  const notes: BattleNotes['notes'] = {};
+  for (const seat of SEATS) {
+    const member = crewMember(seat);
+    if (member) notes[seat] = { name: member.name, text: battleNote(seat, f) };
+  }
+  return notes;
+}
+
+const IDLE: MissionModule = { onEvents() {}, update() {}, resync() {}, dispose() {} };
+
+export function createNotesModule(rt: MissionRuntime): MissionModule {
+  // Only where a crew of the player's own speaks: the cast has nobody to tell.
+  if (!crewIsPlaying()) return IDLE;
+  const { sim, launch } = rt;
+  return {
+    ...IDLE,
+    async onEnd({ summary }) {
+      const stats = sim.state.stats;
+      const standing = new Map<TowerKind, number>();
+      for (const t of sim.state.towers) standing.set(t.kind, (standing.get(t.kind) ?? 0) + 1);
+      const comms = rt.services.ui.hud.peek().comms;
+      const said: BattleFacts['said'] = {};
+      for (const c of comms) {
+        if (c.kind === 'system' || c.kind === 'player' || c.speaker === 'warden' || c.speaker === 'system') continue;
+        (said[c.speaker] ??= []).push(c.text);
+      }
+      const facts: BattleFacts = {
+        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+        mission: launch.mission.name, kind: launch.mode === 'skirmish' ? 'a skirmish' : 'a mission of an expansion', difficulty: launch.difficulty,
+        crewPlayed: launch.crewPlays === true, summary, waveCount: launch.waveCount || summary.wavesCleared,
+        towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
+        thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, cores: stats.byEnemy[kind].escapedWithCore })),
+        council: comms.find((c) => c.kind === 'system' && c.text.startsWith('The crew made '))?.text ?? '',
+        said,
+      };
+      const entry: BattleNotes = { at: new Date().toISOString(), mission: facts.mission, victory: summary.victory, crewPlayed: facts.crewPlayed, notes: battleNotes(facts) };
+      try {
+        const { store } = rt.services.ai;
+        const before = await store.get(CREW_NOTES_KEY);
+        await store.set(CREW_NOTES_KEY, [entry, ...(Array.isArray(before) ? before : [])].slice(0, KEPT));
+      } catch {
+        // a note that could not be kept is no reason to hold the debrief
+      }
+    },
+  };
+}

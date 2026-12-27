@@ -91,7 +91,7 @@ async function loadModules(): Promise<MissionModuleFactory[]> {
     const load = Object.values(COMMS)[0];
     if (!load) return [];
     const m = await withTimeout(load(), 15_000, {});
-    return [m.createDirectorModule, m.createCommsModule, m.createCouncilModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
+    return [m.createDirectorModule, m.createCommsModule, m.createCouncilModule, m.createNotesModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
   } catch (e) {
     console.error('[app] comms modules failed to load; playing without them', e);
     return [];

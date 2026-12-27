@@ -13,6 +13,7 @@ import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
 import { acquireHub, releaseHub } from './hub';
 import { carryOut } from './council';
+import { CREW_NOTES_KEY, battleNote, createNotesModule, type BattleFacts, type BattleNotes } from './notes';
 import { BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
@@ -889,6 +890,67 @@ describe('the crew plays', () => {
     expect(ai.asked).toHaveLength(0);
     m.rt.commands.callNextWave();
     expect(m.alerts).toEqual([]);
+  });
+});
+
+describe('a note of the battle for each member of the crew', () => {
+  const facts: BattleFacts = {
+    date: '27 December 2026', mission: 'Glass Shelf', kind: 'a skirmish', difficulty: 'warden', crewPlayed: true,
+    summary: { victory: true, coresKept: 7, coresTotal: 8, wavesCleared: 20, timeSec: 1290 }, waveCount: 20,
+    towers: [{ kind: 'sentry', count: 4, kills: 153 }, { kind: 'lance', count: 3, kills: 61 }], thieves: [{ kind: 'cantor', cores: 1 }],
+    council: 'The crew made 22 decisions and gave 63 orders that were carried out.',
+    said: { vesta: ['One.', 'Two.', 'Three.', 'Do it. I am right here.'], cantor: ['We will ask again.'] },
+  };
+
+  it('tells her what seat she held, how it went and what she said', () => {
+    expect(battleNote('vesta', facts)).toBe([
+      "Ember Vigil, 27 December 2026. Glass Shelf, a skirmish on warden. You held the lead's seat: tactics, and the voice in the Warden's ear. The crew played this battle itself and the Warden watched.",
+      'The Hearth held: 7 of 8 Embers kept, 20 of 20 waves cleared, in 22 minutes.',
+      'Standing at the end: 4 Sentry and 3 Lance. The Sentry did the most killing (153).',
+      'What got away with an Ember: Cantor (1).',
+      'The crew made 22 decisions and gave 63 orders that were carried out.',
+      'Some of what you said: "Two." "Three." "Do it. I am right here."',
+    ].join('\n'));
+    // The one in the chair opposite is told it from her side of the field.
+    const enemy = battleNote('cantor', { ...facts, crewPlayed: false });
+    expect(enemy).toContain('You held the chair opposite: you spoke for the Chorus, the enemy, and played to take the Embers. The Warden played and the crew advised.');
+    expect(enemy).toContain('For your side that is 1 Ember taken, and the battle lost.');
+    expect(enemy).toContain('Some of what you said: "We will ask again."');
+    expect(enemy).not.toContain('The crew made');
+  });
+
+  it('is kept in the game\'s own store when a crew of the player\'s own spoke, and not otherwise', async () => {
+    const member = (name: string) => ({ name, persona: 'Steady and quick, a little wry. Calls the player Warden.' });
+    setCrew(seatCrew({ seats: { vesta: 'mara', cantor: 'ilse' }, members: { mara: member('Mara'), ilse: member('Ilse') } }).crew);
+    crewPlays(true);
+    try {
+      const ai = fakeAi();
+      ai.stored.set(CREW_NOTES_KEY, [{ at: 'before' }]);
+      const sim = mkSim();
+      const r = mkRuntime(sim, ai, mkMission({ name: 'Glass Shelf' }), 'skirmish');
+      (r.rt.services.ui.hud.peek() as { comms: unknown[] }).comms = [
+        { id: 1, speaker: 'vesta', text: 'Clear.', kind: 'line', time: 3 }, { id: 2, speaker: 'warden', text: 'build a sentry', kind: 'player', time: 4 },
+        { id: 3, speaker: 'system', text: 'Order carried out.', kind: 'system', time: 5 }, { id: 4, speaker: 'cantor', text: 'We will ask again.', kind: 'taunt', time: 9 },
+      ];
+      const notes = createNotesModule(r.rt);
+      await notes.onEnd?.({ victory: false, summary: sim.summary() });
+      const kept = ai.stored.get(CREW_NOTES_KEY) as BattleNotes[];
+      expect(kept).toHaveLength(2);
+      expect(kept[0]).toMatchObject({ mission: 'Glass Shelf', victory: false, crewPlayed: false });
+      expect(Object.keys(kept[0].notes)).toEqual(['vesta', 'cantor']);
+      expect(kept[0].notes.vesta).toMatchObject({ name: 'Mara' });
+      expect(kept[0].notes.vesta!.text).toContain('Some of what you said: "Clear."');
+      expect(kept[0].notes.vesta!.text).not.toContain('build a sentry');
+      expect(kept[0].notes.cantor!.text).toContain('"We will ask again."');
+      // The cast has nobody to tell.
+      crewPlays(false);
+      const none = fakeAi();
+      await createNotesModule(mkRuntime(mkSim(), none, mkMission(), 'skirmish').rt).onEnd?.({ victory: true, summary: sim.summary() });
+      expect(none.stored.has(CREW_NOTES_KEY)).toBe(false);
+    } finally {
+      setCrew(null);
+      crewPlays(false);
+    }
   });
 });
 
