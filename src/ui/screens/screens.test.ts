@@ -9,6 +9,7 @@ import { place } from './parts/techLayout';
 
 import { ADVICE_MORE, deviceAdvice, deviceLine, qualityAdvice, whereAmI } from './parts/graphics';
 import { pace } from './parts/narration';
+import { savedFacts, whenSaved } from './parts/saved';
 import type { PaceInput } from './parts/narration';
 
 describe('the graphics device in Settings', () => {
@@ -106,6 +107,25 @@ describe('the graphics device in Settings', () => {
       expect(qualityAdvice('separate', q)).toBeNull();
       expect(qualityAdvice('unknown', q)).toBeNull();
     }
+  });
+});
+
+describe('a battle that was saved and left', () => {
+  const now = new Date(2026, 11, 27, 14, 30);
+  const saved = { mission: 'Sporefall Arbor', mode: 'skirmish' as const, difficulty: 'warden' as const, wave: 12, waves: 15, embersKept: 6, embersTotal: 8, timeSec: 1085, savedAt: new Date(2026, 11, 27, 11, 54).toISOString() };
+
+  it('is told in one line: what it is, how far it had got and when it was saved', () => {
+    expect(savedFacts(saved, now)).toBe('Skirmish · Warden · wave 12 of 15 · 6 of 8 Embers · 18 min in · saved today, 11:54');
+    expect(savedFacts({ ...saved, mode: 'campaign', wave: 0, timeSec: 12 }, now)).toBe('Campaign · Warden · before the first wave · 6 of 8 Embers · 1 min in · saved today, 11:54');
+    expect(savedFacts({ ...saved, mode: 'expansion', waves: 0, savedAt: '' }, now)).toBe('Expansion · Warden · wave 12, endless · 6 of 8 Embers · 18 min in');
+  });
+
+  it('names the day by how long ago it was', () => {
+    expect(whenSaved(new Date(2026, 11, 27, 0, 5).toISOString(), now)).toBe('today, 00:05');
+    expect(whenSaved(new Date(2026, 11, 26, 21, 5).toISOString(), now)).toBe('yesterday, 21:05');
+    expect(whenSaved(new Date(2026, 11, 20, 9, 16).toISOString(), now)).toBe('20 December, 09:16');
+    expect(whenSaved(new Date(2025, 11, 31, 9, 16).toISOString(), now)).toBe('31 December 2025, 09:16');
+    expect(whenSaved('never', now)).toBe('');
   });
 });
 

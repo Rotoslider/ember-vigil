@@ -6,7 +6,7 @@ import type { CampaignDef } from '../../core/types';
 import { Badge, Button, Panel, Portrait, ProgressBar, ScreenShell, ScrollArea, TextInput, TypeText } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import { cx, fmtPct, useBridge } from '../lib';
-import { DIFF_LIST, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav } from './parts';
+import { DIFF_LIST, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, missionBiome, missionStatus, nextMissionOf, usePrimaryKey, useSpatialNav, SavedBattle } from './parts';
 import { isUnset } from './services/model';
 import './expansions.css';
 
@@ -48,7 +48,7 @@ export function Expansions(): VNode {
   useSpatialNav();
   usePrimaryKey(() => { cmd.uiSound('confirm'); play(cur); }, !!cur?.missions.length);
   return (
-    <ScreenShell title="Expansions" kicker="Written by ATLAS" tone="green" veil="heavy" onBack={() => cmd.goto('title')}
+    <ScreenShell title="Expansions" kicker="Written by ATLAS" tone="green" veil="heavy" onBack={() => cmd.goto('title')} aside={<SavedBattle only="expansion" />}
       actions={cur && cur.missions.length > 0 && <Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={() => play(cur)}>Play {cur.name}</Button>}>
       <div class="ev-cols ev-exp__grid">
         <Panel tone="green" title="Commission a campaign" icon={<Icon name="expansion" />} reveal={0} pad="none">

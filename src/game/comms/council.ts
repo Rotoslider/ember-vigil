@@ -77,13 +77,21 @@ export function carryOut(commands: readonly AdvisorCommand[], run: (list: Adviso
   };
 }
 
+/** The count that a saved battle brought along, or a new one. Nothing of it is trusted. */
+function carriedTally(raw: unknown): CouncilTally {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return { decided: n(r.decided), alarms: n(r.alarms), orders: n(r.orders), fallbacks: n(r.fallbacks) };
+}
+
 export function createCouncilModule(rt: MissionRuntime): MissionModule {
   if (!rt.launch.crewPlays) return IDLE;
   const { sim, hud } = rt;
   const hub = acquireHub(rt);
   const council = new Council(rt.services.ai);
   const digests = new DigestBuilder(rt);
-  const tally: CouncilTally = { decided: 0, alarms: 0, orders: 0, fallbacks: 0 };
+  // A battle taken up from a save goes on counting where it stood (`carry` below).
+  const tally: CouncilTally = carriedTally(rt.launch.carried?.council);
   // The crew's own hands, taken before the watcher's are tied.
   const hands: Pick<MissionCommands, 'setSpeed' | 'callNextWave' | 'focusHearth'> = {
     setSpeed: () => undefined, callNextWave: rt.commands.callNextWave, focusHearth: () => undefined,
@@ -236,6 +244,7 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
       pending = null;
       if (!sim.state.wave.inProgress) beforeWave(0);
     },
+    carry: () => ({ council: { ...tally } }),
     dispose() {
       over = true;
       drop();

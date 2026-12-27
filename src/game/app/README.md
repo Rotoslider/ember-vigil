@@ -18,6 +18,7 @@ and debriefs. Missions are run by `src/game/mission`; the AI cast plugs in throu
 | `warmup.ts` | shader compilation behind the curtain, constant light count, geometry clean-up |
 | `loading.ts`, `narrator.ts`, `curtain.ts` | loading screen feed, menu voices, curtain and last-resort notice |
 | `rescue.ts` | the running battle in sessionStorage when the graphics context is lost; the reloaded page goes on with it |
+| `saved.ts` | a battle saved and left (`savedBattle` in the store, one at a time): the launch, the snapshot, the Chorus's log, the comms log and what the modules carry over; `readSaved` trusts nothing and refuses a save of another format or simulation version in plain words. `saveAndLeave`, `resumeSaved` and `discardSaved` in `app.ts`: nothing is recorded for a battle that is only left, the save leaves the store once the battle stands again, and who holds the seats and who plays follows the setting at the time of resuming |
 | `services.ts` | the desk behind the AI services screen: services client, sample playback, hearing test, the browser's own speech; asks for the status again after a change |
 | `params.ts`, `rehearsal.ts` | URL parameters; a debrief without playing |
 

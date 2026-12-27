@@ -8,7 +8,7 @@ import type { AbilityKind, EnvSettings, Settings, TowerKind, Vec3 } from '../../
 import type { DebriefData } from '../../core/ui';
 import { ABILITIES, ENEMIES, TOWERS } from '../../data';
 import { createSim } from '../../sim';
-import type { SimEvent, SimSnapshot } from '../../sim';
+import type { SimEvent, SimOptions, SimSnapshot } from '../../sim';
 import { createMissionView } from '../../view';
 import type { EnemyViewQuery } from '../../view/enemies';
 import type { FrameInfo, MissionViewApi } from '../../view/types';
@@ -55,6 +55,14 @@ function withNight(env: EnvSettings): EnvSettings {
   return env.sky === 'space' ? { ...env, exposure: env.exposure * 0.75 } : { ...env, sky: 'night', timeOfDay: 23 };
 }
 
+/** The battle that was to be gone on with is not one this simulation can take: a save of another version of the game. */
+export class BattleDoesNotFit extends Error {
+  constructor(cause: unknown) {
+    super('the battle to go on with does not fit this version of the game', { cause });
+    this.name = 'BattleDoesNotFit';
+  }
+}
+
 export async function createMissionSession(services: Services, launch: MissionLaunch, hooks: MissionHooks = {}): Promise<MissionSession> {
   const { engine, vfx, audio, assets, materials, ui, uiSound } = services;
   const { mission } = launch;
@@ -67,12 +75,25 @@ export async function createMissionSession(services: Services, launch: MissionLa
 
   // ─────────────────────────────────────────────── boot
   progress('Synchronising the lattice', 0.02);
-  const sim = createSim({
+  const simOptions: SimOptions = {
     map: mission.map, difficulty: launch.difficulty, seed: launch.seed, startFlux: mission.startFlux, waveCount: launch.waveCount,
     interWaveTime: mission.interWaveTime, allowedTowers: mission.allowedTowers, allowedAbilities: mission.allowedAbilities,
     allowedEnemies: mission.allowedEnemies.length ? mission.allowedEnemies : undefined, mutators: launch.mutators,
     tech: services.profile().tech, effects: launch.effects, scriptedWaves: mission.waves.length ? mission.waves : undefined, missionId: mission.id,
-  });
+  };
+  // A battle to go on with has to fit this simulation, and that is found out before anything is built for it: on a simulation
+  // of its own, which is restored and moved one step. One that does not fit is refused here and nothing is left half made.
+  if (hooks.resume) {
+    try {
+      const trial = createSim(simOptions);
+      trial.restore(hooks.resume);
+      trial.step();
+      trial.summary();
+    } catch (e) {
+      throw new BattleDoesNotFit(e);
+    }
+  }
+  const sim = createSim(simOptions);
   const s = sim.state;
   const mapEnv: EnvSettings = envForMap(mission.map);
   const baseEnv = s.night ? withNight(mapEnv) : mapEnv;
@@ -549,10 +570,16 @@ export async function createMissionSession(services: Services, launch: MissionLa
     runtime,
     commands,
     finished,
-    quit() {
+    carried() {
+      const out: Record<string, unknown> = {};
+      for (const m of modules) guard('carry', () => Object.assign(out, m.carry?.()));
+      return out;
+    },
+    quit(opts) {
       if (settled) return;
       // Still being fought: the modules are told that it was abandoned, and how far it got (a note for the crew, comms/notes.ts).
-      if (!ended && s.outcome === 'playing') {
+      // Not when it was saved: then it is only left, and the note is written when it has really ended.
+      if (!ended && s.outcome === 'playing' && !opts?.saved) {
         const summary = sim.summary();
         for (const m of modules) guard('onAbandon', () => m.onAbandon?.({ summary }));
       }

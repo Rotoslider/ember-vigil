@@ -17,7 +17,7 @@
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, CommsEntry, DebriefData, ExpansionState, GraphicsDesk, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
+  BriefingData, CommsEntry, DebriefData, ExpansionState, GraphicsDesk, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, SavedBattleInfo, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
 } from '../../core/ui';
 import type {
   AbilityKind, CampaignDef, DifficultyId, GraphicsDevice, MapDef, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
@@ -310,6 +310,8 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       variant === 'failed' ? { status: 'failed', progress: 0.4, prompt: 'A frozen moon the Chorus reached first', log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
         : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null, prompt: 'A frozen moon the Chorus reached first' } : { status: 'idle', progress: 0, log: [], error: null }),
     forecast: signal<SkirmishForecast | null>(mockForecast(campaign.missions[4]?.map ?? null)),
+    // A battle that was saved and left, so that the strip can be looked at on the title and on the Skirmish screen.
+    saved: signal<SavedBattleInfo | null>({ mission: campaign.missions[4]?.name ?? 'Glass Shelf', mode: 'skirmish', difficulty: 'warden', wave: 12, waves: 15, embersKept: 6, embersTotal: 8, timeSec: 1085, savedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }),
   };
 
   const calls: MockBridge['calls'] = [];
@@ -411,6 +413,14 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     },
     restartMission: () => enterMission(state.hud.value.missionName),
     quitToMenu: () => { state.pauseMenu.value = false; state.screen.value = 'title'; },
+    saveAndLeave: () => {
+      const h = state.hud.value;
+      state.saved.value = { mission: h.missionName, mode: 'skirmish', difficulty: 'warden', wave: h.wave.index, waves: h.wave.total, embersKept: h.cores.total - h.cores.lost, embersTotal: h.cores.total, timeSec: Math.floor(h.timeSec), savedAt: new Date().toISOString() };
+      state.pauseMenu.value = false;
+      state.screen.value = 'title';
+    },
+    resumeSaved: () => { const b = state.saved.value; if (b && !b.refused) { state.saved.value = null; enterMission(b.mission); } },
+    discardSaved: () => { state.saved.value = null; },
     nextMission: () => {
       const next = state.debrief.value?.nextMissionId;
       if (next) raw.openBriefing(next, state.debrief.value?.result.difficulty ?? 'warden');

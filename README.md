@@ -161,6 +161,15 @@ beside the road or on open floor, where they form a maze. You cannot seal the ro
 So a leak is not the end, and where a carrier falls matters: cores that lie loose on a busy road are taken again. Guard the way out as well
 as the way in. When a wave goes wrong, `R` rewinds to the checkpoint at its start.
 
+A battle does not have to be finished in one sitting. **Save and leave** in the pause menu (`Esc`) keeps it as it stands, in the game's
+own store, so that it is still there after the browser or the server was closed. The title then offers it again, and so does the screen
+of its kind (Campaign, Skirmish or Expansions): the mission, the wave, the Embers still kept and when it was saved, with **Resume** and
+**Discard**. This works in campaign missions, skirmishes and expansion missions alike. One battle is kept at a time: saving a second one
+asks first, and then takes the place of the first. A resumed battle starts paused. It counts like any other when it ends (nothing is
+recorded when it is saved), and its rewind goes back to the moment it was saved until the next wave begins. Taking a battle up takes it
+out of the store, so save it again to leave it again. A battle saved by another version of the game is not continued: the title says so
+and offers to discard it.
+
 ## Your first battle
 
 <!-- table:first-battle -->
@@ -722,7 +731,7 @@ and the crew can play a battle itself while you watch: [docs/CREW.md](docs/CREW.
 | Abilities | `Z` Orbital Lance (click to fire along the road, or press and drag to set the direction), `C` Overclock, `B` Recall Pulse |
 | Time | `Space` pause, `]` faster, `[` slower, `N` call the next wave early, `R` rewind to checkpoint |
 | Comms | `Enter` type to VESTA, hold `V` to talk, `H` jump to the Hearth |
-| Other | `F3` frame rate and graphics device, `Esc` pause menu |
+| Other | `F3` frame rate and graphics device, `Esc` pause menu (Save and leave is there) |
 
 ## For developers
 

@@ -8,7 +8,7 @@ import { Badge, KeyHint, NumberTicker, Panel, Portrait } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import type { IconName } from '../icons';
 import { cx, fmtCompact, fmtPct, useBridge } from '../lib';
-import { BIOME, EmberField, Logo, biomeStyle, currentDifficulty, medalCounts, missionBiome, nextMissionOf, useSpatialNav } from './parts';
+import { BIOME, EmberField, Logo, SavedBattle, biomeStyle, currentDifficulty, medalCounts, missionBiome, nextMissionOf, useSpatialNav } from './parts';
 import { isUnset } from './services/model';
 import './title.css';
 
@@ -70,6 +70,7 @@ export function Title(): VNode {
       <EmberField count={70} />
       <Logo width={33} ignite class="ev-title__logo" />
       <nav class="ev-title__menu" aria-label="Main menu">
+        <SavedBattle class="ev-title__saved ev-reveal ev-reveal--left" />
         <button type="button" class="ev-continue ev-hit ev-reveal ev-reveal--left" style={{ '--i': 5, ...biomeStyle(biome) }} data-nav-first
           onPointerEnter={() => cmd.uiSound('hover')} onClick={() => { cmd.uiSound('confirm'); go(); }}>
           <i class="ev-continue__bg" />

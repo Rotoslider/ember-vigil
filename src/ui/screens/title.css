@@ -41,3 +41,5 @@
 .ev-title__dots > i.is-on { background: var(--violet-300); box-shadow: 0 0 0.5rem var(--violet-400); }
 .ev-title__foot { position: absolute; left: var(--pad); bottom: calc(var(--safe) * 1.75); display: flex; align-items: center; gap: var(--sp-3); }
 .ev-menuitem.is-busy .ev-menuitem__hint { opacity: 1; transform: none; color: var(--green-300); }
+
+.ev-title__saved { margin-bottom: var(--sp-4); }

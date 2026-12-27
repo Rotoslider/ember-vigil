@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, DebriefData, ExpansionState, HudState, LoadingState, Screen, SkirmishForecast, UiState,
+  BriefingData, DebriefData, ExpansionState, HudState, LoadingState, SavedBattleInfo, Screen, SkirmishForecast, UiState,
 } from '../../core/ui';
 import type { CampaignDef, MutatorDef, Profile, Settings, Speaker, TechDef } from '../../core/types';
 import { MUTATORS, TECH } from '../../data';
@@ -30,5 +30,6 @@ export function createUiState(profile: Profile, settings: Settings): UiState {
     menuSpeaking: signal<{ speaker: Speaker; line: number } | null>(null),
     expansion: signal<ExpansionState>(IDLE_EXPANSION),
     forecast: signal<SkirmishForecast | null>(null),
+    saved: signal<SavedBattleInfo | null>(null),
   };
 }

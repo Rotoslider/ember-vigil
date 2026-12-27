@@ -19,7 +19,7 @@ import type { RenderEngine } from '../../render';
 import { mountUi } from '../../ui';
 import { createVfx } from '../../vfx';
 import { groundEffects } from '../../mapgen';
-import { createMissionSession } from '../mission';
+import { BattleDoesNotFit, createMissionSession } from '../mission';
 import type { AlertHud } from '../mission';
 import type { MissionCommands, MissionLaunch, MissionModuleFactory, MissionOutcome, MissionSession, Services } from '../types';
 import { GAME_DOF, createBackdrop, menuListener } from './backdrop';
@@ -41,6 +41,8 @@ import { applyOutcome, buyTech, finalDebrief, mergeProfiles } from './progress';
 import { calmEngine, menuMusic, silentAudio } from './quiet';
 import { keepBattle, takeBattle } from './rescue';
 import type { RescuedBattle } from './rescue';
+import { REFUSED_OLD, SAVED_KEY, aboutSaved, makeSaved, readSaved } from './saved';
+import type { SavedBattle } from './saved';
 import { rehearse } from './rehearsal';
 import { TALK_OVER, createDesk } from './services';
 import { forecast, resolveSkirmish } from './skirmish';
@@ -81,6 +83,8 @@ interface LaunchRequest {
   resolve(feed: LoadingFeed): Promise<MissionLaunch> | MissionLaunch;
   /** A battle to go on with, instead of starting it. */
   resume?: RescuedBattle;
+  /** The save that it is taken up from (saved.ts): out of the store once the battle stands again. */
+  saved?: SavedBattle;
   /** Known before resolve(): a crew of the player's own speaks in this battle (a skirmish picks its closing lines while it is made). */
   crew?: boolean;
 }
@@ -274,7 +278,12 @@ export async function startApp(): Promise<void> {
       flow++; // whatever is still being built is no longer wanted
       const now = flow;
       uiSound('error');
-      feed.set({ title: 'Deployment aborted', subtitle: 'The station could not be reached. Returning to command.' });
+      if (req.saved && e instanceof BattleDoesNotFit) {
+        // Refused in plain words, and from now on in the menus too: it can only be discarded.
+        state.saved.value = { ...aboutSaved(req.saved), refused: REFUSED_OLD };
+        feed.set({ title: 'The battle cannot be continued', subtitle: 'It was saved by another version of the game. Returning to command.' });
+      } else if (req.saved) feed.set({ title: 'Deployment aborted', subtitle: 'The battle could not be taken up. It is still saved. Returning to command.' });
+      else feed.set({ title: 'Deployment aborted', subtitle: 'The station could not be reached. Returning to command.' });
       await wait(3000);
       feed.stop();
       if (now === flow) goMenu(req.back);
@@ -295,6 +304,8 @@ export async function startApp(): Promise<void> {
       // the crew plays is recorded like any other, so that the missions of an expansion open one after the other.
       const who = battleCrew(state.settings.peek().crewMode, { campaign: def.mode === 'campaign', flag: params.crewPlays });
       whoSpeaks(who.speaks);
+      // A battle that is gone on with follows the setting as it is now, like one that starts: whoever played it before.
+      if (req.resume) delete def.crewPlays;
       if (who.plays) def.crewPlays = true;
       if (params.speed !== 1) def.startSpeed = params.speed;
       feed.set({ title: def.mission.name, biome: def.mission.map.biome });
@@ -324,6 +335,8 @@ export async function startApp(): Promise<void> {
           if (my !== flow) { made.dispose(); return; }
           session = made;
           sessionOver = false;
+          // What was said before the save is in the comms log again (and in the notes for the crew at the end).
+          for (const line of req.saved?.comms ?? []) made.runtime.hud.pushComms(line);
           void made.finished.then((o) => onFinished(made, def, o, recorded));
         } catch (e) {
           broken = e;
@@ -343,6 +356,11 @@ export async function startApp(): Promise<void> {
       settled = true;
       feed.progress(1);
       launching = false;
+      // The save is in play again. "Save and leave" keeps it anew; one that is lost or abandoned is over like any other.
+      if (req.saved) {
+        state.saved.value = null;
+        void ai.store.remove(SAVED_KEY).catch(() => undefined);
+      }
       batch(() => setScreen('mission'));
       curtain.open(1100);
     } catch (e) {
@@ -411,8 +429,53 @@ export async function startApp(): Promise<void> {
     if (!def) { goMenu('title'); return; }
     void launch({
       title: def.mission.name, subtitle: 'Resetting the field', biome: def.mission.map.biome, share: 0.03, back: 'title',
-      resolve: () => ({ ...def, seed: params.seed ?? randomSeed() }), // same ground, new dice
+      resolve: () => { const { carried: _saved, ...fresh } = def; return { ...fresh, seed: params.seed ?? randomSeed() }; }, // same ground, new dice
     });
+  }
+
+  // ─────────────────────────────────────────────── a battle saved and left (saved.ts)
+  /** The session that was saved and left: its end is no result, and nothing of it is recorded until it has really ended. */
+  let setAside: MissionSession | null = null;
+  let saving = false;
+  async function saveAndLeave(): Promise<void> {
+    const s = session;
+    const def = lastLaunch;
+    if (!s || !def || !live() || saving || s.runtime.sim.state.outcome !== 'playing') { uiSound('error'); return; }
+    saving = true;
+    try {
+      const battle = makeSaved(def, s.runtime.sim.snapshot(), { chorusLog: s.runtime.chorusLog, comms: state.hud.peek().comms, carried: s.carried() });
+      const kept = await ai.store.set(SAVED_KEY, battle).catch(() => false);
+      if (session !== s || !live()) return; // it ended or was left while the store answered
+      if (!kept) {
+        uiSound('error');
+        (s.runtime.hud as AlertHud).pushAlert('The battle could not be saved. It goes on.', 'warn');
+        return;
+      }
+      state.saved.value = aboutSaved(battle);
+      setAside = s;
+      s.quit({ saved: true });
+      goMenu('title');
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function resumeSaved(): Promise<void> {
+    if (launching || live()) { uiSound('error'); return; }
+    const read = readSaved(await ai.store.get(SAVED_KEY).catch(() => null));
+    state.saved.value = read?.about ?? null;
+    if (!read?.battle || launching || live()) { uiSound('error'); return; }
+    const b = read.battle;
+    const def: MissionLaunch = { ...b.launch, carried: b.carried };
+    void launch({
+      title: def.mission.name, subtitle: 'Finding the battle again', biome: def.mission.map.biome, share: 0.03, back: 'title',
+      resolve: () => def, resume: { launch: def, snap: b.snap, chorusLog: b.chorusLog }, saved: b,
+    });
+  }
+
+  function discardSaved(): void {
+    state.saved.value = null;
+    void ai.store.remove(SAVED_KEY).catch(() => undefined);
   }
 
   function record(def: MissionLaunch, outcome: MissionOutcome): void {
@@ -426,7 +489,7 @@ export async function startApp(): Promise<void> {
   function onFinished(s: MissionSession, def: MissionLaunch, outcome: MissionOutcome, recorded: boolean): void {
     if (s !== session) return;
     sessionOver = true;
-    if (!recorded) record(def, outcome);
+    if (!recorded && s !== setAside) record(def, outcome);
     void refreshNemesis();
     if (outcome.reason === 'quit') {
       if (state.screen.peek() === 'mission') goMenu('title');
@@ -572,6 +635,7 @@ export async function startApp(): Promise<void> {
     goto, openBriefing, startMission, startSkirmish, surveySkirmish, restartMission, nextMission, updateSettings, resetProfile, uiSound,
     generateExpansion: (prompt) => void generateExpansion(prompt),
     quitToMenu: () => goMenu('title'),
+    saveAndLeave: () => void saveAndLeave(), resumeSaved: () => void resumeSaved(), discardSaved,
     buyTech(id) {
       const p = buyTech(state.profile.peek(), id);
       if (p) setProfile(p);
@@ -777,6 +841,7 @@ export async function startApp(): Promise<void> {
   }
   state.profile.value = profile;
   void refreshNemesis().catch(() => undefined);
+  void ai.store.get(SAVED_KEY).then((raw) => { state.saved.value = readSaved(raw)?.about ?? null; }, () => undefined);
   void loadExpansions(ai).then((list) => {
     if (list.length) state.campaigns.value = [...state.campaigns.peek(), ...list.filter((c) => !findCampaign(c.id))];
   }, (e) => console.warn('[app] expansions could not be listed', e));

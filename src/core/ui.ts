@@ -211,6 +211,24 @@ export interface SkirmishForecast {
   rhythm: string;
 }
 
+/** A battle that was saved and left (the pause menu's "Save and leave"): what the menus say of it. */
+export interface SavedBattleInfo {
+  mission: string;
+  mode: 'campaign' | 'skirmish' | 'expansion';
+  difficulty: DifficultyId;
+  /** The wave it was in, counted from 1 (0: before the first), of how many (0: endless). */
+  wave: number;
+  waves: number;
+  embersKept: number;
+  embersTotal: number;
+  /** Mission time so far. */
+  timeSec: number;
+  /** ISO time of the save. */
+  savedAt: string;
+  /** Why it cannot be taken up again; then it can only be discarded. */
+  refused?: string;
+}
+
 export interface UiState {
   screen: Signal<Screen>;
   /** Overlay on top of a mission. */
@@ -234,6 +252,8 @@ export interface UiState {
   expansion: Signal<ExpansionState>;
   /** Forecast for the skirmish being set up (see surveySkirmish). */
   forecast: Signal<SkirmishForecast | null>;
+  /** The battle that was saved and left, if there is one. */
+  saved: Signal<SavedBattleInfo | null>;
 }
 
 export interface UiCommands {
@@ -247,6 +267,11 @@ export interface UiCommands {
   generateExpansion(prompt: string): void;
   restartMission(): void;
   quitToMenu(): void;
+  /** Keep the battle in progress and leave it; it replaces the one that was saved before. */
+  saveAndLeave(): void;
+  /** Take up the saved battle again. It starts paused. */
+  resumeSaved(): void;
+  discardSaved(): void;
   nextMission(): void;
   // in-mission
   selectBuild(kind: TowerKind | null): void;

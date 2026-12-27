@@ -1822,6 +1822,104 @@ async function graphics(t) {
   });
 }
 
+// ═════════════════════════════════════════════════════════════ a battle saved and left
+/** "Save and leave" in the pause menu, the battle in the store, "Resume" on the title and on the screen of its kind. */
+async function saved(t) {
+  const srv = await t.server();
+  await t.browser();
+  const now = () => t.sim((s) => ({ flux: Math.round(s.state.flux), towers: s.state.towers.map((w) => `${w.kind}@${w.cx},${w.cz}:${w.level}`).sort().join(' '), cores: { ...s.state.coreCounts }, wave: s.state.wave.index, time: +s.state.time.toFixed(2), kills: s.state.stats.kills }));
+  const stored = async (key) => { const r = await fetch(`${srv.url}/api/store/${key}`); return r.status === 200 ? (await r.json()).value : null; };
+  const strip = () => t.view.locator('[data-saved]');
+  // Without unlock=all: with it nothing is kept on the server, and this is about what is kept.
+  const toTitle = async () => { await t.goto(`${srv.url}/?seed=5`); await t.page.mouse.click(960, 540); await t.onScreen('title'); await sleep(800); };
+  let kept = null;
+  let mission = '';
+  await t.step('a skirmish, three waves in', async () => {
+    await toTitle();
+    t.check(!(await strip().count()), 'a battle is offered before one was saved');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await sleep(600);
+    await t.press('Roll a seed');
+    await t.press(/^Launch/);
+    await t.inMission();
+    await t.key(']'); await t.key(']');
+    await t.bot();
+    await t.until('wave 3 to be under way', async () => { const s = await now(); return s.wave >= 2 && s.kills > 5; }, { timeout: 240_000, every: 400 });
+    await t.bot(false);
+    mission = (await t.hud()).missionName;
+    return mission;
+  }, { must: true });
+  await t.step('Save and leave: the battle waits on the title, and nothing was recorded', async () => {
+    await t.key('Escape');
+    if (!(await t.page.evaluate(() => window.__app.state.pauseMenu.peek()))) await t.key('Escape');
+    kept = await now();
+    await t.page.getByRole('button', { name: 'Save and leave' }).click();
+    await t.onScreen('title');
+    await strip().waitFor({ state: 'visible' });
+    const text = await strip().innerText();
+    t.check(/a battle is waiting/i.test(text) && text.toLowerCase().includes(mission.toLowerCase()), `the title says: ${text}`);
+    t.check(new RegExp(`wave ${kept.wave + 1} of \\d+`).test(text) && text.includes(`${kept.cores.total - kept.cores.lost} of ${kept.cores.total} Embers`) && /saved today, \d\d:\d\d/.test(text), `the title says: ${text}`);
+    const doc = await stored('savedBattle');
+    t.check(doc?.format === 1 && doc.launch?.mission?.name === mission && doc.snap?.state?.towers?.length === kept.towers.split(' ').length, `the store does not hold the battle: ${doc ? `format ${doc.format}, ${doc.launch?.mission?.name} (the HUD says ${mission}), ${doc.snap?.state?.towers?.length} towers of ${kept.towers.split(' ').length}` : 'nothing under savedBattle'}`);
+    const profile = await stored('profile');
+    t.check(!(profile?.skirmishHistory ?? []).length && !(profile?.stats?.kills > 0), `a battle that was only left is in the profile: ${JSON.stringify(profile?.stats)}`);
+    return `${text.replace(/\s+/g, ' ').slice(0, 150)}; ${Math.round(JSON.stringify(doc).length / 1024)} kB in the store`;
+  }, { must: true });
+  await t.step('it outlives the page: offered on the title and on the Skirmish screen, not on the Campaign screen', async () => {
+    await toTitle();
+    await strip().waitFor({ state: 'visible' });
+    await t.press(/Campaign/, t.view.getByRole('navigation'));
+    await t.onScreen('campaign');
+    await sleep(500);
+    t.check(!(await strip().count()), 'the Campaign screen offers a skirmish');
+    await t.key('Escape');
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await strip().waitFor({ state: 'visible' });
+  });
+  await t.step('Resume: the same battle, paused, and the save is in play again', async () => {
+    await t.press('Resume', strip());
+    await t.inMission();
+    await sleep(1500);
+    const back = await now();
+    t.check(JSON.stringify(back) === JSON.stringify(kept), `it came back as ${JSON.stringify(back)}, it was ${JSON.stringify(kept)}`);
+    const h = await t.hud();
+    t.check(h.paused && h.missionName === mission, `paused ${h.paused}, mission ${h.missionName}`);
+    await sleep(1200);
+    t.check((await now()).time === kept.time, 'it runs although it should wait for the Warden');
+    t.check((await stored('savedBattle')) === null, 'the save is still in the store while the battle is being played');
+    await t.key(' ');
+    await t.until('the battle to run again', async () => (await now()).time > kept.time + 1, { timeout: 20_000 });
+  }, { must: true });
+  await t.step('saved a second time, then discarded from the title', async () => {
+    await t.key('Escape');
+    if (!(await t.page.evaluate(() => window.__app.state.pauseMenu.peek()))) await t.key('Escape');
+    await t.page.getByRole('button', { name: 'Save and leave' }).click();
+    await t.onScreen('title');
+    await strip().waitFor({ state: 'visible' });
+    await t.press('Discard', strip());
+    await t.press('Discard it', strip());
+    await sleep(600);
+    t.check(!(await strip().count()), 'it is still offered');
+    t.check((await stored('savedBattle')) === null, 'it is still in the store');
+  });
+  await t.step('a save of another version is refused in plain words and can only be discarded', async () => {
+    await fetch(`${srv.url}/api/store/savedBattle`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: { format: 0, at: new Date().toISOString(), launch: { mission: { name: 'Old Hearth' }, mode: 'skirmish', difficulty: 'warden' }, snap: {} } }) });
+    await toTitle();
+    await strip().waitFor({ state: 'visible' });
+    const text = await strip().innerText();
+    t.check(/old hearth/i.test(text) && text.includes('saved by another version of the game'), `the title says: ${text}`);
+    t.check(!(await strip().getByRole('button', { name: 'Resume' }).count()), 'it offers to resume it');
+    await t.press('Discard', strip());
+    await t.press('Discard it', strip());
+    await sleep(600);
+    t.check((await stored('savedBattle')) === null && !(await strip().count()), 'it is still there');
+    return text.replace(/\s+/g, ' ').slice(0, 120);
+  });
+}
+
 export const JOURNEYS = {
   'first-run': { about: 'boot, title, map, briefing, launch, first words', run: firstRun },
   impatient: { about: 'clicks through everything before it has loaded', run: impatient },
@@ -1835,6 +1933,7 @@ export const JOURNEYS = {
   expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions, model: true },
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
   crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast; the crew plays by the setting", run: crew },
+  saved: { about: 'save and leave from the pause menu, resume from the title after a reload, discard, a save of another version', run: saved },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },

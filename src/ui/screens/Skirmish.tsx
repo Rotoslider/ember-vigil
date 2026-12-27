@@ -9,7 +9,7 @@ import { Badge, Button, Field, IconButton, NumberTicker, Panel, Portrait, Screen
 import { EnemyIcon, Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
 import { crewNote } from '../lib/crew';
-import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav } from './parts';
+import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav, SavedBattle } from './parts';
 import { isUnset } from './services/model';
 import './skirmish.css';
 
@@ -120,7 +120,7 @@ export function Skirmish(): VNode {
   usePrimaryKey(() => { cmd.uiSound('confirm'); launch(); });
   useHotkey('r', () => { cmd.uiSound('click'); dice(); });
   return (
-    <ScreenShell title="Skirmish" kicker="A new world every time" veil="heavy" onBack={() => cmd.goto('title')}
+    <ScreenShell title="Skirmish" kicker="A new world every time" veil="heavy" onBack={() => cmd.goto('title')} aside={<SavedBattle only="skirmish" />}
       actions={<>
         <div class="ev-skir__sum">
           <span>{atlas ? 'ATLAS survey' : `Seed ${cfg.seed}`}, {cfg.biome === 'random' ? 'any biome' : BIOME[cfg.biome].name}, {cfg.waves ? `${cfg.waves} waves` : 'endless'}</span>

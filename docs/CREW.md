@@ -147,7 +147,10 @@ the mission's contract. A crew changes who speaks, not what the game allows.
 
 After a battle in which your crew spoke or played, the game writes a note for each member: the seat she held, how it went, what stood
 at the end, who carried Embers off and how many, and three things she said. A battle that you end yourself leaves a note too, once its first
-wave is over: it says that you ended it, in which wave of how many, and how many Embers were still kept. The notes of the last 30 battles are kept in the game's own
+wave is over: it says that you ended it, in which wave of how many, and how many Embers were still kept. A battle that you save and
+leave (the pause menu) leaves no note: the note is written when it ends. When you take it up again, the seats and who plays follow
+your setting as it is then, the comms log is back, so the note holds what was said before the save as well, and a crew that plays
+goes on counting its decisions and decides afresh for the field as it stands. The notes of the last 30 battles are kept in the game's own
 store on your computer (`crewNotes`).
 
 They go nowhere else unless you switch that on in the crew file:

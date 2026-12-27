@@ -749,10 +749,10 @@ describe('the crew plays', () => {
   const seats = (orders: unknown[] | null): Fake => fakeAi({
     reply: (req) => (req.tag !== 'council' ? undefined : orders === null ? '' : req.json ? { cue: 'steady', text: 'Sentry by the Hearth.', commands: orders } : '[quiet] Thin at the gate.'),
   });
-  function boot(ai: Fake, crewPlays = true) {
+  function boot(ai: Fake, crewPlays = true, carried?: Record<string, unknown>) {
     const sim = mkSim({ interWaveTime: 1e6 });
     const r = mkRuntime(sim, ai, mkMission(), 'skirmish');
-    (r.rt.launch as { crewPlays?: boolean }).crewPlays = crewPlays;
+    Object.assign(r.rt.launch, { crewPlays, ...(carried ? { carried } : {}) });
     const council = createCouncilModule(r.rt) as CouncilModule;
     /** As the session runs it: the sim steps unless a module holds the battle, and the module is updated every frame. */
     const frame = async (events: SimEvent[] = [], ms = 100): Promise<void> => {
@@ -769,6 +769,18 @@ describe('the crew plays', () => {
     return { ...r, sim, council, frame };
   }
   const cleared = ev({ type: 'waveClear', wave: 0, bonus: 155, flawless: true });
+
+  it('goes on counting where a saved battle stood, and gives its count to be carried over', async () => {
+    const m = boot(seats([SENTRY]), true, { council: { decided: 7, alarms: 2, orders: 19, fallbacks: 1 } });
+    await m.frame([], 30_000);
+    expect(m.council.tally).toEqual({ decided: 8, alarms: 2, orders: 20, fallbacks: 1 });
+    expect(m.council.carry?.()).toEqual({ council: { decided: 8, alarms: 2, orders: 20, fallbacks: 1 } });
+    m.council.dispose();
+    // Nothing that a store gave back is trusted.
+    const odd = boot(seats(null), true, { council: { decided: -3, alarms: 'many', orders: Number.NaN } });
+    expect(odd.council.tally).toEqual({ decided: 0, alarms: 0, orders: 0, fallbacks: 0 });
+    odd.council.dispose();
+  });
 
   it('holds the next wave back before it decides, not the battle, carries out the lead\'s orders and lets the wave come', async () => {
     const m = boot(seats([SENTRY]));

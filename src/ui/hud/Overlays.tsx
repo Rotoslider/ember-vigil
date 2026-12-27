@@ -92,11 +92,12 @@ export function PausedBanner(): VNode | null {
   );
 }
 
-type Confirm = 'restart' | 'quit' | 'rewind' | null;
+type Confirm = 'restart' | 'quit' | 'rewind' | 'save' | null;
 const CONFIRM: Record<Exclude<Confirm, null>, { title: string; text: string; go: string }> = {
   restart: { title: 'Restart the mission?', text: 'Every tower, core and wave so far is discarded.', go: 'Restart' },
   rewind: { title: 'Rewind to the checkpoint?', text: 'The field returns to the start of the wave. Everything since then is undone.', go: 'Rewind' },
   quit: { title: 'Abandon this Hearth?', text: 'The mission ends here and will not be scored.', go: 'Abandon' },
+  save: { title: 'Replace the saved battle?', text: 'One battle is kept at a time, and one is saved already. This one takes its place.', go: 'Save and leave' },
 };
 
 /** An endless run ends only like this or in defeat, so leaving one that has cleared a wave keeps its score (app/progress.ts). */
@@ -119,6 +120,7 @@ export function PauseMenu(): VNode {
       close();
     } else if (ask === 'restart') cmd.restartMission();
     else if (ask === 'quit') cmd.quitToMenu();
+    else if (ask === 'save') cmd.saveAndLeave();
     setAsk(null);
   };
   const c = ask ? CONFIRM[ask] : null;
@@ -135,12 +137,14 @@ export function PauseMenu(): VNode {
           <Button block icon={<Icon name="rewind" />} disabled={!h.cp} onClick={() => setAsk('rewind')}>{h.cp ? 'Rewind to checkpoint' : 'No checkpoint yet'}</Button>
           <Button block icon={<Icon name="restart" />} onClick={() => setAsk('restart')}>Restart mission</Button>
           <Button block icon={<Icon name="settings" />} onClick={() => cmd.goto('settings')}>Settings</Button>
+          {/* Kept as it stands and taken up again from the title: one at a time, so a second one asks before it replaces the first. */}
+          <Button block icon={<Icon name="clock" />} onClick={() => (state.saved.value ? setAsk('save') : cmd.saveAndLeave())}>Save and leave</Button>
           <Button block variant="danger" icon={<Icon name="exit" />} onClick={() => setAsk('quit')}>Abandon mission</Button>
         </div>
         <div class="ev-h-pmenu__foot"><Toggle checked={state.settings.value.showFps} onChange={(showFps) => cmd.updateSettings({ showFps })} label="Performance readout" /><Keycap k="F3" size="sm" /></div>
         {/* nested, so its Esc closes only the question */}
-      <Modal open={open && c != null} onClose={() => setAsk(null)} title={c?.title} tone={ask === 'rewind' ? 'amber' : 'red'} icon={<Icon name="warning" />} width={26} scrim="dim"
-        footer={<><span class="ev-grow" /><Button variant="ghost" keycap="Esc" sound="back" onClick={() => setAsk(null)}>Keep playing</Button><Button variant={ask === 'rewind' ? 'primary' : 'danger'} tone={ask === 'rewind' ? 'amber' : undefined} onClick={go}>{c?.go}</Button></>}>
+      <Modal open={open && c != null} onClose={() => setAsk(null)} title={c?.title} tone={ask === 'rewind' || ask === 'save' ? 'amber' : 'red'} icon={<Icon name="warning" />} width={26} scrim="dim"
+        footer={<><span class="ev-grow" /><Button variant="ghost" keycap="Esc" sound="back" onClick={() => setAsk(null)}>Keep playing</Button><Button variant={ask === 'rewind' || ask === 'save' ? 'primary' : 'danger'} tone={ask === 'rewind' || ask === 'save' ? 'amber' : undefined} onClick={go}>{c?.go}</Button></>}>
         {ask === 'quit' ? h.quit : c?.text}
       </Modal>
       </Modal>

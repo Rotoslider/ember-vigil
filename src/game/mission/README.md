@@ -45,8 +45,13 @@ What the caller must know
 - **Alerts**: core taken/dropped/lost and boss alerts come from the comms module; the session raises them only without modules.
   Modules that know a target cast `rt.hud` to `AlertHud` and pass it as the third argument of `pushAlert`.
 - **Environment**: `envEvents` are applied when their 0-based wave starts and recomputed on rewind. The Night Raid mutator is applied here.
-- **Resuming**: `hooks.resume` (a `SimSnapshot`, with `resumeLog`) continues a battle from another page, paused. See `src/game/app/rescue.ts`.
-  Modules see it as a `resync()` before their first `update()`.
+- **Resuming**: `hooks.resume` (a `SimSnapshot`, with `resumeLog`) continues a battle from another page or from a save, paused. See
+  `src/game/app/rescue.ts` and `saved.ts`. Modules see it as a `resync()` before their first `update()`. Whether the simulation takes
+  the snapshot is tried first, on a simulation of its own that is restored and stepped once: one that does not fit rejects with
+  `BattleDoesNotFit` before anything is built. The rewind then goes back to the moment of the snapshot until the next wave starts.
+- **Saved and left**: `session.carried()` gathers what the modules want to find again (`MissionModule.carry`, plain data under a name
+  of their own; it comes back as `launch.carried`), and `session.quit({ saved: true })` leaves without telling the modules that the
+  battle was abandoned.
 - **Hover**: `hud.hover` names the enemy or tower under the pointer; cloaked, burrowed and fogged units have no card.
 - **Ending**: `hooks.onVerdict` gets the result at once, to be saved; then a 4.5 s slow-motion orbit of the Hearth, in parallel with the
   modules' `onEnd` (22 s limit; comms ends it as soon as the last words are spoken); then `finished` brings the same result with the complete debrief.

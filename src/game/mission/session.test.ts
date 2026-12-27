@@ -6,7 +6,7 @@ import { SAMPLE_MAP_A } from '../../dev/sampleMaps';
 import { DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import type { MissionDef, Profile } from '../../core/types';
 import type { MissionHooks, MissionLaunch, MissionModule, MissionOutcome, MissionRuntime, Services } from '../types';
-import { createMissionSession } from './session';
+import { BattleDoesNotFit, createMissionSession } from './session';
 
 vi.mock('../../world', () => ({
   envForMap: () => ({ sky: 'clear', exposure: 1, weather: 'none', weatherIntensity: 0, windDir: { x: 1, z: 0 } }),
@@ -170,5 +170,53 @@ describe('a battle from another page', () => {
     expect(resync).toHaveBeenCalledTimes(1);
     expect(b.session.runtime.chorusLog).toEqual(log);
     b.session.dispose();
+  });
+});
+
+describe('a battle that is saved and left', () => {
+  it('is only left: nobody is told that it was abandoned, and what the modules carry over is handed out', async () => {
+    const calls: string[] = [];
+    const first = (): MissionModule => quietModule({ onAbandon: () => { calls.push('abandoned'); }, carry: () => ({ council: { decided: 3 } }), dispose: () => { calls.push('closed'); } });
+    const second = (): MissionModule => quietModule({ carry: () => ({ other: 'kept' }) });
+    const { session, frame } = await boot({ modules: [first, second, () => quietModule()] });
+    frame(20);
+    expect(session.carried()).toEqual({ council: { decided: 3 }, other: 'kept' });
+    session.quit({ saved: true });
+    expect(calls).toEqual(['closed']);
+    expect((await session.finished).reason).toBe('quit');
+    session.dispose();
+  });
+
+  it('goes on from what the store gave back, paused, and with the rewind at the moment it was saved', async () => {
+    const a = await boot();
+    for (let i = 0; i < 3000 && a.sim.state.wave.index < 1; i++) a.frame();
+    a.frame(40);
+    const before = { time: a.sim.state.time, flux: a.sim.state.flux, hash: a.sim.hash() };
+    // What a store keeps: text.
+    const snap = JSON.parse(JSON.stringify(a.sim.snapshot())) as ReturnType<typeof a.sim.snapshot>;
+    a.session.dispose();
+    const b = await boot({ resume: snap });
+    expect({ time: b.sim.state.time, flux: b.sim.state.flux, hash: b.sim.hash() }).toEqual(before);
+    b.frame(30);
+    expect(b.sim.state.time).toBe(before.time); // paused until the Warden resumes
+    b.session.commands.togglePause();
+    b.frame(30);
+    expect(b.sim.state.time).toBeGreaterThan(before.time);
+    b.session.commands.rewindCheckpoint();
+    expect(b.sim.state.time).toBe(before.time);
+    b.session.dispose();
+  });
+
+  it('refuses a battle that this simulation cannot take, before anything is built for it', async () => {
+    const a = await boot();
+    for (let i = 0; i < 3000 && a.sim.state.wave.index < 1; i++) a.frame();
+    const snap = a.sim.snapshot();
+    a.session.dispose();
+    const started = vi.fn();
+    // Of another version, of another map, and one whose state has lost what a step needs.
+    for (const bad of [{ ...snap, version: 0 }, { ...snap, mapId: 'elsewhere' }, { ...snap, state: { ...snap.state, towers: null } }]) {
+      await expect(boot({ modules: [() => { started(); return quietModule(); }], resume: bad as unknown as typeof snap })).rejects.toBeInstanceOf(BattleDoesNotFit);
+    }
+    expect(started).not.toHaveBeenCalled();
   });
 });

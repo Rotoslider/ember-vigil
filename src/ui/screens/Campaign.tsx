@@ -7,9 +7,7 @@ import { Badge, Button, Panel, ScreenShell, StatRow } from '../components';
 import { Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, fmtRoman, fmtTime, useBridge } from '../lib';
 import { DIFFICULTY, insightReward } from '../../data';
-import {
-  BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, menuMemory, missionBiome, missionStatus, nextMissionOf, openingOf, usePrimaryKey, useSpatialNav,
-} from './parts';
+import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, bestMedal, biomeStyle, chooseDifficulty, currentDifficulty, menuMemory, missionBiome, missionStatus, nextMissionOf, openingOf, usePrimaryKey, useSpatialNav, SavedBattle } from './parts';
 import type { MissionStatus } from './parts';
 import './campaign.css';
 
@@ -69,7 +67,7 @@ export function Campaign(): VNode {
     return a.chapter === b.chapter ? `M${a.x} ${a.y}L${b.x} ${b.y}` : `M${a.x} ${a.y}C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}`;
   };
   return (
-    <ScreenShell class="ev-camp" title={c.name} kicker="Campaign" subtitle={c.blurb} veil="heavy" onBack={() => cmd.goto('title')}
+    <ScreenShell class="ev-camp" title={c.name} kicker="Campaign" subtitle={c.blurb} veil="heavy" onBack={() => cmd.goto('title')} aside={<SavedBattle only="campaign" />}
       actions={<Button variant="primary" tone="amber" size="lg" keycap="Enter" iconRight={<Icon name="forward" />} disabled={!open} onClick={brief}>Open briefing</Button>}>
       <div class="ev-cols ev-camp__grid">
         <div class="ev-col ev-gap-4">

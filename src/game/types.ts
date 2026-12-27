@@ -49,6 +49,8 @@ export interface MissionLaunch {
   startSpeed?: number;
   /** The crew plays and the Warden watches (src/game/comms/council.ts). Never in the campaign. */
   crewPlays?: boolean;
+  /** A battle taken up from a save: what its modules gave to be carried over (MissionModule.carry), under their own names. */
+  carried?: Record<string, unknown>;
 }
 
 /** The in-mission subset of UiCommands, implemented by the session (askAdvisor/talk come from modules). */
@@ -111,6 +113,11 @@ export interface MissionModule {
   onEnd?(end: { victory: boolean; summary: SimSummary }): Promise<void> | void;
   /** The Warden ended a battle that was still being fought. Not awaited, and called before dispose(); onEnd is not called. */
   onAbandon?(end: { summary: SimSummary }): void;
+  /**
+   * The battle is being saved, to be taken up again later with new modules: what this one wants to find then, as plain data under
+   * a name of its own. It comes back as `launch.carried`.
+   */
+  carry?(): Record<string, unknown>;
   dispose(): void;
 }
 
@@ -143,8 +150,13 @@ export interface MissionSession {
   readonly commands: MissionCommands;
   /** Resolves when the mission ends (victory, defeat or quit). Never rejects. */
   readonly finished: Promise<MissionOutcome>;
-  /** Abandon the mission (resolves `finished` with reason 'quit'). */
-  quit(): void;
+  /**
+   * Abandon the mission (resolves `finished` with reason 'quit'). `saved`: it was saved and is only left, so nobody is told
+   * that it was abandoned.
+   */
+  quit(opts?: { saved?: boolean }): void;
+  /** What the modules give to be carried over into the battle when it is taken up from a save. */
+  carried(): Record<string, unknown>;
   dispose(): void;
 }
 

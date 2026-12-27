@@ -7,3 +7,5 @@ export { Planet } from './Planet';
 export { MapPreview } from './MapPreview';
 export { useNarration } from './narration';
 export { Incoming } from './Incoming';
+export { SavedBattle } from './SavedBattle';
+export { savedFacts, whenSaved } from './saved';
