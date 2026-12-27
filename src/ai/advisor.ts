@@ -37,7 +37,7 @@ export const COUNTERS: Record<EnemyKind, { tip: string; towers: readonly TowerKi
 };
 
 /** Situations the Advisor raises itself, on top of the bark situations. */
-export type AdvisorSituation = BarkSituation | 'weakLane' | 'towerIdle';
+export type AdvisorSituation = BarkSituation | 'weakLane' | 'towerIdle' | 'tauntHeard';
 
 interface Policy {
   speaker: 'vesta' | 'rook' | null; // null: either
@@ -90,7 +90,12 @@ const CREW_BRIEF: Partial<Record<string, string>> = {
   stratagem: 'The Chorus has just played a trick on us.',
   quietMoment: 'Nothing has happened for a while. One remark about the field as it stands.',
   rewind: 'The Warden has turned the clock back to try again from the last checkpoint.',
+  tauntHeard: 'Answer in a few words, as across a table in a game with someone you know well: a tease back, never unkind, nothing about what to build, and not a word to the Warden.',
 };
+
+/** Real seconds between two answers to the one who plays the other side: banter is the salt, not the meal. */
+const RETORT_GAP = 150;
+const RETORT_POLICY = (speaker: 'vesta' | 'rook'): Policy => ({ speaker, priority: 1, cooldown: RETORT_GAP });
 
 function crewBrief(s: string): string | undefined {
   if (s.startsWith('enemySeen.')) {
@@ -221,6 +226,7 @@ export class Advisor {
   private readonly lastRaised = new Map<string, number>();
   private lastSpoke = -1e9;
   private lastPriority = -1;
+  private lastRetort = -1e9;
   private pending: Pending | null = null;
   private inFlight: { abort: AbortController; priority: number } | null = null;
   private readonly recent: string[] = [];
@@ -258,6 +264,7 @@ export class Advisor {
     for (const k of known) this.seen.add(k);
     this.lastRaised.clear();
     this.lastSpoke = -1e9;
+    this.lastRetort = -1e9;
     this.lastPriority = -1;
     this.pending = null;
     this.recent.length = 0;
@@ -287,6 +294,26 @@ export class Advisor {
       for (const k of Object.keys(d.enemies) as EnemyKind[]) this.seen.add(k);
     }
     this.flush();
+  }
+
+  /**
+   * The one who plays the other side has just spoken to the crew over the radio. One of the others may answer, now and then: banter
+   * between people who know each other. Only where a member of the player's own crew holds that seat (the Cantor is not answered),
+   * never more often than every RETORT_GAP seconds, never while something graver is waiting, being written or has just been said.
+   * The answer is a line of the lowest priority that speaks at all, so an alert cuts it. True when an answer is on its way.
+   */
+  retort(taunt: string): boolean {
+    const enemy = crewMember('cantor');
+    const d = this.prev;
+    const t = this.now();
+    const able = (['vesta', 'rook'] as const).filter((s) => crewMember(s));
+    if (!enemy || !d || !able.length || t - this.lastRetort < RETORT_GAP) return false;
+    if (this.inFlight || (this.pending && policyOf(this.pending.situation).priority >= 2) || (this.lastPriority >= 3 && t - this.lastSpoke < GAP[1] / 2)) return false;
+    const speaker = able[this.rng.next() < 0.6 ? 0 : able.length - 1];
+    if (!this.useLlm && !ownLines('tauntHeard', speaker)) return false;
+    this.lastRetort = t;
+    void this.compose({ situation: 'tauntHeard', digest: d, detail: `${enemy.name}, who plays the other side tonight, has just said over the radio: "${plain(taunt, 200)}"`, expires: t + 8 }, RETORT_POLICY(speaker));
+    return true;
   }
 
   /** Raise a situation the digest cannot show (a stratagem, a refused placement, a boss phase...). */
@@ -429,6 +456,7 @@ export class Advisor {
       const mine = this.barks.pick(p.situation as BarkSituation, speaker, this.rng);
       if (mine) return mine;
     }
+    if (p.situation === 'tauntHeard') return null; // nothing is prepared for it: an answer is the member's own or the model's, or none
     if (p.situation === 'weakLane') {
       const lane = weakLane(p.digest);
       const where = lane ? gateName(p.digest, lane.id) : 'the far gate';

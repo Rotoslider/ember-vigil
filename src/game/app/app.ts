@@ -4,7 +4,7 @@
  */
 import { batch, signal } from '@preact/signals';
 import type { AiClient } from '../../core/ai';
-import { crewIsPlaying, crewPlays, setCrew } from '../../core/crew';
+import { battleCrew, crewIsPlaying, crewPlays, setCrew } from '../../core/crew';
 import type { AudioApi } from '../../core/engine';
 import type { CampaignDef, DifficultyId, GraphicsDevice, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
@@ -245,7 +245,7 @@ export async function startApp(): Promise<void> {
   function openBriefing(missionId: string, difficulty: DifficultyId): void {
     const ref = findMission(state.campaigns.peek(), missionId);
     if (!ref || !isUnlocked(ref, state.profile.peek())) { uiSound('error'); return; }
-    whoSpeaks(ref.campaign.origin !== 'core');
+    whoSpeaks(battleCrew(state.settings.peek().crewMode, { campaign: ref.campaign.origin === 'core' }).speaks);
     state.briefing.value = briefingFor(ref, difficulty, state.profile.peek());
     goMenu('briefing');
     // then the opening of the mission itself, so that launching does not wait for it
@@ -291,10 +291,11 @@ export async function startApp(): Promise<void> {
       const modules = await loadModules();
       const def = await resolving;
       if (my !== flow) return;
-      whoSpeaks(def.mode !== 'campaign');
-      // The crew plays, the Warden watches: outside the campaign only, as the crew itself. The result is recorded like any other,
-      // so that the missions of an expansion open one after the other.
-      if (params.crewPlays && def.mode !== 'campaign') def.crewPlays = true;
+      // Who holds the seats and who plays is the player's setting (Settings, Minds), outside the campaign only. A battle that
+      // the crew plays is recorded like any other, so that the missions of an expansion open one after the other.
+      const who = battleCrew(state.settings.peek().crewMode, { campaign: def.mode === 'campaign', flag: params.crewPlays });
+      whoSpeaks(who.speaks);
+      if (who.plays) def.crewPlays = true;
       if (params.speed !== 1) def.startSpeed = params.speed;
       feed.set({ title: def.mission.name, biome: def.mission.map.biome });
       feed.progress(req.share);
@@ -384,7 +385,7 @@ export async function startApp(): Promise<void> {
     const atlas = cfg.mapSource === 'atlas';
     void launch({
       title: atlas ? 'Uncharted' : 'Skirmish', subtitle: atlas ? 'ATLAS is charting a new world' : 'Reading the survey',
-      biome: cfg.biome === 'random' ? undefined : cfg.biome, share: atlas ? 0.35 : 0.03, back: 'skirmish', crew: true,
+      biome: cfg.biome === 'random' ? undefined : cfg.biome, share: atlas ? 0.35 : 0.03, back: 'skirmish', crew: state.settings.peek().crewMode !== 'cast',
       async resolve(feed) {
         const t0 = performance.now();
         const creep = atlas ? setInterval(() => feed.progress(0.33 * (1 - Math.exp(-(performance.now() - t0) / 7000))), 400) : undefined;
@@ -531,7 +532,7 @@ export async function startApp(): Promise<void> {
     mirror();
     try {
       await ready;
-      whoSpeaks(true); // an expansion is the crew's ground: it is written for whoever holds the seats
+      whoSpeaks(state.settings.peek().crewMode !== 'cast'); // an expansion is the crew's ground: it is written for whoever holds the seats
       const made = await createExpansion(ai, wish, {
         onLog: (line) => patch({ log: [...state.expansion.peek().log, line] }),
         onProgress: (f) => { if (f > state.expansion.peek().progress) patch({ progress: f }); },

@@ -919,14 +919,19 @@ async function crew(t) {
     t.check(!spoken.some((r) => JSON.parse(r.body ?? '{}').crew === true), "a line of the campaign went out as the crew's");
     t.check(!(await who()).includes(lead.toUpperCase()), `${lead} is named in the campaign's log`);
   });
-  await t.step('with crew=play the crew plays: the watcher cannot build, and without a model the station holds the stretch', async () => {
+  await t.step('set to "My crew plays, I watch", the launch says so, the watcher cannot build, and without a model the station holds the stretch', async () => {
     await t.abandon();
-    await t.goto(`${srv.url}/?seed=3&crew=play`);
-    await t.page.mouse.click(960, 540);
+    await t.press(/Settings/, t.view.getByRole('navigation'));
+    await t.onScreen('settings');
+    await sleep(500);
+    await t.view.getByRole('radio', { name: 'My crew plays, I watch' }).click();
+    t.check((await t.page.evaluate(() => window.__app.state.settings.peek().crewMode)) === 'watch', 'the choice was not taken');
+    await t.key('Escape');
     await t.onScreen('title');
     await t.press(/Skirmish/, t.view.getByRole('navigation'));
     await t.onScreen('skirmish');
     await sleep(600);
+    await t.sees(/play this battle\. You watch\./);
     await t.press('Roll a seed');
     await t.press(/^Launch/);
     await t.inMission();
@@ -1804,7 +1809,7 @@ export const JOURNEYS = {
   endless: { about: 'an endless run at 8× past wave 24, with frame times', run: endless },
   expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions, model: true },
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
-  crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast; crew=play", run: crew },
+  crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast; the crew plays by the setting", run: crew },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },

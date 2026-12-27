@@ -10,7 +10,9 @@ import { DEFAULT_SETTINGS } from '../../core/types';
 import { Button, Field, Modal, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, Toggle, toast } from '../components';
 import { Icon } from '../icons';
 import type { IconName } from '../icons';
+import { hasCrew } from '../../core/crew';
 import { backTarget, cx, fmtPct, useBridge } from '../lib';
+import { CREW_CHOICES } from '../lib/crew';
 import { cameFrom, isAdrift } from '../lib/nav';
 import type { SpeakerId } from '../theme';
 import { useSpatialNav } from './parts';
@@ -142,6 +144,11 @@ export function Settings(): VNode {
               <p class="ev-t-body-sm">{whereSummary(ai)}</p>
               <Button block elRef={toServices} tone="cyan" variant={nothing ? 'primary' : 'secondary'} class="ev-btn--center" icon={<Icon name="ai" />} onClick={() => cmd.goto('services')}>{nothing ? 'Set up AI services' : 'AI services'}</Button>
             </div>
+            {hasCrew() && (
+              <Field label="Who holds the seats" hint="In skirmishes and expansions. The campaign keeps its own cast and is yours to play.">
+                <SegmentedControl block value={s.crewMode} onChange={(crewMode) => set({ crewMode })} aria-label="Who holds the seats" options={CREW_CHOICES.map((c) => ({ ...c }))} />
+              </Field>
+            )}
             {mind('cantor', 'aiDirector', 'The Chorus thinks', 'Plans its waves live and remembers you.', 'Attacks by instinct only.', ai.llm, 'Model offline. Instinct has taken over.', noModel ? `${noModel} it attacks by instinct.` : undefined)}
             {mind('vesta', 'aiAdvisor', 'VESTA and ROOK answer', 'Ask anything, give orders in your own words.', 'They keep to prepared lines.', ai.llm, 'Model offline. They keep to prepared lines.', noModel ? `${noModel} they keep to prepared lines.` : undefined)}
             {mind('rook', 'aiVoices', 'Spoken voices', `Lines are voiced${voicedBy(ai)}.`, 'Text only.', ai.tts, 'Voices offline. Text only for now.', isUnset(ai, 'tts') ? 'Needs voices. Until then, text only.' : undefined)}

@@ -8,6 +8,7 @@ import { DIFFICULTY_SCORE_MULT, ENEMIES, challengeCode, dailyChallenge, dailyId,
 import { Badge, Button, Field, IconButton, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, SegmentedControl, Slider, TextInput, Toggle, toast } from '../components';
 import { EnemyIcon, Icon, MedalIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
+import { crewNote } from '../lib/crew';
 import { BIOME, DIFF_LIST, DIFF_TONE, MapPreview, Planet, biomeStyle, diffName, usePrimaryKey, useSpatialNav } from './parts';
 import { isUnset } from './services/model';
 import './skirmish.css';
@@ -125,6 +126,7 @@ export function Skirmish(): VNode {
           <span>{atlas ? 'ATLAS survey' : `Seed ${cfg.seed}`}, {cfg.biome === 'random' ? 'any biome' : BIOME[cfg.biome].name}, {cfg.waves ? `${cfg.waves} waves` : 'endless'}</span>
           <b class={cx('ev-t-num', mult >= 1 ? 'ev-tone-amber' : 'ev-tone-steel')}>×<NumberTicker value={mult} format={(v) => v.toFixed(2)} /></b><small>score</small>
         </div>
+        {crewNote(state.settings.value.crewMode) && <span class="ev-t-body-sm" data-crew-note>{crewNote(state.settings.value.crewMode)}</span>}
         <Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={launch}>Launch</Button>
       </>}>
       <div class="ev-cols ev-skir__grid">

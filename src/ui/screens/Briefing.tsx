@@ -7,6 +7,7 @@ import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
 import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, Tooltip, TypeText } from '../components';
 import { DamageIcon, EnemyIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
+import { crewNote } from '../lib/crew';
 import { SPEAKERS, speakerMeta } from '../theme';
 import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, keyboardFocused, menuMemory, openingOf, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './briefing.css';
@@ -65,10 +66,15 @@ export function Briefing(): VNode {
   const intel = b.newTowers.length + b.newEnemies.length > 0;
   const def = DIFFICULTY[b.difficulty];
   const opening = openingOf(m, b.difficulty, state.profile.value.tech);
+  // An expansion is the crew's ground; the campaign keeps its cast.
+  const ours = state.campaigns.value.some((c) => c.origin !== 'core' && c.missions.some((x) => x.id === m.id));
   return (
     <ScreenShell class="ev-brief" title={m.name} kicker="Mission briefing" subtitle={m.subtitle} onBack={back}
       hints={!last && <KeyHint k="Space" label={n.phase === 'read' ? 'Next line' : 'Show it all'} />}
-      actions={<Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={launch}>Launch mission</Button>}>
+      actions={<>
+        {ours && crewNote(state.settings.value.crewMode) && <span class="ev-t-body-sm" data-crew-note>{crewNote(state.settings.value.crewMode)}</span>}
+        <Button variant="primary" tone="amber" size="lg" keycap="Enter" icon={<Icon name="play" />} onClick={launch}>Launch mission</Button>
+      </>}>
       <div class="ev-brief__planet" style={biomeStyle(biome)}><Planet biome={biome} size={62} /></div>
       <div class="ev-cols ev-brief__grid" style={biomeStyle(biome)}>
         <section class="ev-brief__comms">

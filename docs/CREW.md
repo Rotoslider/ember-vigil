@@ -54,7 +54,22 @@ swap their keys on this one line; nothing else changes. One member holds one sea
 | `cues` | Up to six delivery cues of one to three words ("warm", "dry"). Empty: the seat's own. |
 | `samples` | Up to four lines that show the tone. The model is told not to reuse them. |
 | `voice` | A voice of your voice server, by its name there. With a voice bridge that has two engines: `{ "voice": "name", "engine": "expressive" }` or `"plain"`. Left out: the seat's own voice speaks. |
+| `others` | A line on each of the others, by their key: how this member talks to them, what the teasing is about. Up to six, 240 letters each. Only those who hold a seat in the battle are mentioned to the model. |
 | `lines` | Lines of their own, by situation: `coreLost`, `bossSpawn`, `waveClearFlawless`, `victory`... The situations are listed in `src/content/barks/situations.ts`. A line may begin with a cue in square brackets: `"[warm] Clean."` |
+
+## A crew that knows each other
+
+A member is not a character with a new name: the model is told that she is herself, playing a seat in a game with people she knows.
+Two things in the file carry that:
+
+- **`bond`**, at the top of the file: a few sentences that every member is told. Who they are to each other, that this is a game they
+  play together, that three hold the Hearth and one has drawn the other side. Up to 800 letters.
+- **`others`**, in each member: a line on each of the others (see the table above).
+
+The one across the table plays the enemy to the full and stays on her side until the battle is over: teasing, never hateful. Now and
+then one of the others answers her taunt over the radio, in a few words. That happens at most every two and a half minutes, never
+while something graver is waiting or being said, and an alert cuts it. A member can bring her own answer under `lines` as
+`tauntHeard`, and the one across the table her own teases as `taunt`.
 
 ## Who says what
 
@@ -72,10 +87,23 @@ swap their keys on this one line; nothing else changes. One member holds one sea
 - **Without a language model** the member says their own lines where they brought some. For the rest the game has only the original
   cast's prepared lines, and they are spoken under your crew's names. The more lines you write, the less of that.
 
+## Who holds the seats, and who plays
+
+With a crew file in place, Settings has one more choice under **Minds**, "Who holds the seats":
+
+| Choice | In skirmishes and expansions |
+|---|---|
+| The original cast | VESTA, ROOK, ATLAS and the Cantor, as without a crew file. You play. |
+| My crew, I play | Your crew holds the seats and advises. You play. This is where it starts. |
+| My crew plays, I watch | Your crew holds the seats and plays the battle. You watch. |
+
+The Skirmish screen and the briefing of an expansion say which of the three is on, so a battle that plays itself is no surprise.
+The campaign keeps its own cast and is always yours to play. The choice is kept like every other setting.
+
 ## Let the crew play
 
-Add `?crew=play` to the game's address (`http://127.0.0.1:8787/?crew=play`), then start a skirmish or a mission of an expansion.
-The crew plays and you watch. It works with the original cast too.
+Choose "My crew plays, I watch", then start a skirmish or a mission of an expansion. (`?crew=play` at the end of the game's address
+does the same for one visit, and lets the original cast play where there is no crew file.)
 
 - **Before every wave the battle stands still.** The surveyor says where the defence is thin, the engineer proposes what to build,
   the lead decides. The game carries out the lead's orders as it carries out yours: what cannot be paid for is not built, and the log

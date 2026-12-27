@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { soundOf } from '../audio/voicefx';
 import { BARKS, BarkPicker, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
-import { crewPlays, seatCrew, setCrew } from '../core/crew';
+import { crewPlays, readCrew, seatCrew, setCrew } from '../core/crew';
 import { Advisor } from './advisor';
 import { writeExpansion } from './atlas';
 import { LlmDirector } from './chorus';
@@ -50,12 +50,13 @@ afterEach(() => {
 describe('personas with a crew', () => {
   it('gives the seat to the member and keeps the job', () => {
     expect(persona('vesta')).toMatchObject({ name: 'Mara', role: 'Tactical lead', samples: ["North gate's thin."], cues: PERSONAS.vesta.cues });
-    expect(persona('vesta').bible).toMatch(/^Mara is the tactical lead of the Hearth .* Steady and quick/);
+    expect(persona('vesta').bible).toMatch(/^Mara is Mara, playing a seat in this game as Mara would, with people Mara knows\. Tonight Mara is the tactical lead of the Hearth .* Steady and quick/);
     expect(persona('rook')).toMatchObject({ name: 'Tobias', role: PERSONAS.rook.role, cues: ['flat'], samples: [] });
     expect(persona('atlas')).toBe(PERSONAS.atlas);
     expect(persona('system')).toBe(PERSONAS.system);
     const prompt = personaPrompt('vesta', 'rook');
-    expect(prompt).toContain('Mara: Mara is the tactical lead');
+    expect(prompt).toContain('Mara: Mara is Mara, playing a seat in this game');
+    expect(prompt).toContain('Tonight Mara is the tactical lead');
     expect(prompt).not.toMatch(/VESTA|ROOK/);
     expect(prompt.split('\n\n')[1]).not.toContain('Tone samples');
   });
@@ -109,7 +110,7 @@ describe('the adviser with a crew', () => {
     const ctx = CONTEXTS.adaptive();
     const line = await setup(client).intel(ctx, ctx.scripted!, 1);
     expect(line).toMatchObject({ speaker: 'vesta', cue: 'warm' });
-    expect(system(client)).toContain('Mara: Mara is the tactical lead');
+    expect(system(client)).toContain('Tonight Mara is the tactical lead');
     expect(system(client)).not.toContain('VESTA');
   });
 
@@ -234,7 +235,7 @@ describe('the other side with a crew', () => {
       const client = fakeClient('{}');
       await new LlmDirector(client).plan(ctx);
       const prompt = system(client);
-      expect(prompt).toContain('Ilse: Ilse is the enemy, in earnest: the voice of the Chorus');
+      expect(prompt).toContain('Tonight Ilse is the enemy, in earnest: the voice of the Chorus');
       expect(prompt).toContain('Never one of the defenders');
       expect(prompt).toContain('"taunt": "what Ilse says to the Warden"');
       expect(prompt).toContain('Contractions are fine.');
@@ -282,6 +283,59 @@ describe('an expansion with a crew', () => {
     expect(client.calls[0].messages[0].content).toContain('You are ATLAS, the survey AI.');
     expect(client.calls[0].messages[0].content).toContain("The Warden's crew: VESTA (tactics, warm and exact)");
     expect(log[0]).toBe('ATLAS is looking past the edge of the map.');
+  });
+});
+
+describe('a crew that knows each other', () => {
+  const sisters = (): ReturnType<typeof seatCrew> => seatCrew({
+    bond: 'Mara, Tobias and Ilse have played together for years. Tonight two defend and one plays the other side.',
+    seats: { vesta: 'mara', rook: 'tobias', cantor: 'ilse' },
+    members: {
+      mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', others: { tobias: 'Teases him for counting every shell.', ilse: 'Never lets her win an argument.', nobody: 'Not here.' } },
+      tobias: { name: 'Tobias', persona: 'Blunt, practical, fond of machines and suspicious of waste.' },
+      ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.', others: { mara: 'Likes to make her count.' } },
+    },
+  });
+
+  it('tells each member who the others are to her, by their names, and only of those at the table', () => {
+    const { crew, problems } = sisters();
+    expect(problems).toEqual([]);
+    expect(crew.vesta!.others).toEqual({ Tobias: 'Teases him for counting every shell.', Ilse: 'Never lets her win an argument.' });
+    expect(crew.rook!.others).toEqual({});
+    expect(crew.cantor!.bond).toBe(crew.vesta!.bond);
+    setCrew(crew);
+    const lead = persona('vesta').bible;
+    expect(lead).toContain('Mara is Mara, playing a seat in this game as Mara would, with people Mara knows. Mara, Tobias and Ilse have played together for years.');
+    expect(lead).toContain('Of the others at the table: Tobias: Teases him for counting every shell. Ilse: Never lets her win an argument.');
+    // The one across the table plays the enemy to the full, as one of them.
+    expect(persona('cantor').bible).toContain('The enemy is a part played to the full by one of the crew: across the table from the others, teasing, never hateful');
+    // A crew without a bond keeps the plain wording, and what reaches the browser is read again as it is.
+    expect(readCrew(JSON.parse(JSON.stringify(crew)))).toEqual(crew);
+  });
+
+  it('lets one of the three answer the one across the table now and then, and never when something graver waits', async () => {
+    setCrew(sisters().crew);
+    const client = fakeClient('[amused] Keep counting, Ilse. We are.');
+    const said: { text: string; priority: number }[] = [];
+    const clock = { t: 1000 };
+    const a = new Advisor(client, { onLine: (line, meta) => said.push({ text: line.text, priority: meta.priority }), now: () => clock.t, rng: { next: () => 0.1 } });
+    a.update(makeDigest());
+    expect(a.retort('You counted your towers. We counted the gaps.')).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(said).toEqual([{ text: 'Keep counting, Ilse. We are.', priority: 1 }]);
+    const asked = client.calls[0].messages.map((m) => m.content).join('\n');
+    expect(asked).toContain('Ilse, who plays the other side tonight, has just said over the radio: "You counted your towers. We counted the gaps."');
+    // Sparingly: not again for a while, however often she speaks.
+    clock.t += 30;
+    expect(a.retort('We are still counting.')).toBe(false);
+    clock.t += 200;
+    // Never over a grave moment: a core has just been lost.
+    a.update(makeDigest({ timeSec: 301, cores: { total: 10, home: 8, loose: 0, carried: 0, lost: 2 } }));
+    expect(a.retort('That one sings with us now.')).toBe(false);
+    // And only where a crew member holds the seat opposite: the Cantor is not answered.
+    setCrew(seatCrew({ seats: { vesta: 'mara' }, members: { mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.' } } }).crew);
+    clock.t += 500;
+    expect(a.retort('We listened to the last verse twice.')).toBe(false);
   });
 });
 

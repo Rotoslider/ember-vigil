@@ -487,6 +487,10 @@ export interface Profile {
   skirmishHistory: MissionResult[];
 }
 
+/** `cast`: the original characters. `crew`: the player's own crew advises and the player plays. `watch`: the crew plays and the player watches. */
+export type CrewMode = 'cast' | 'crew' | 'watch';
+export const CREW_MODES: readonly CrewMode[] = ['cast', 'crew', 'watch'];
+
 export interface Settings {
   quality: 'low' | 'medium' | 'high' | 'ultra';
   resolutionScale: number; // 0.5–2
@@ -498,6 +502,8 @@ export interface Settings {
   aiDirector: boolean; // use the LLM for the Chorus
   aiAdvisor: boolean; // use the LLM for VESTA/ROOK
   aiVoices: boolean; // use TTS
+  /** With a crew of the player's own (src/core/crew.ts): who holds the seats outside the campaign, and who plays. */
+  crewMode: CrewMode;
   cameraEdgePan: boolean;
   cameraShake: number; // 0–1
   showDamageNumbers: boolean;
@@ -533,6 +539,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiDirector: true,
   aiAdvisor: true,
   aiVoices: true,
+  crewMode: 'crew',
   cameraEdgePan: false,
   cameraShake: 0.6,
   showDamageNumbers: false,

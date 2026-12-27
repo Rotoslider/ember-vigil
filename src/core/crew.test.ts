@@ -1,6 +1,8 @@
 /** A crew of the player's own: what the file may say, who gets which seat, and when it speaks. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { CREW_LIMITS, crewIsPlaying, crewMember, crewPlays, readCrew, readMember, seatCrew, setCrew, toSeatNames } from './crew';
+import { sanitizeSettings } from '../game/app/persist';
+import { crewNote } from '../ui/lib/crew';
+import { CREW_LIMITS, battleCrew, crewIsPlaying, crewMember, crewNames, crewPlays, hasCrew, readCrew, readMember, seatCrew, setCrew, toSeatNames } from './crew';
 
 const mara = { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', voice: { voice: 'af_one', engine: 'plain' } };
 const tobias = { name: 'Tobias', persona: 'Blunt, practical, fond of machines and suspicious of waste.', voice: 'am_two', contractions: true };
@@ -16,7 +18,7 @@ describe('the crew file', () => {
     const { crew, voices, problems } = seatCrew(file);
     expect(problems).toEqual([]);
     expect(Object.keys(crew)).toEqual(['vesta', 'rook']);
-    expect(crew.vesta).toEqual({ name: 'Mara', role: '', persona: mara.persona, cues: [], samples: [], contractions: false, lines: {} });
+    expect(crew.vesta).toEqual({ name: 'Mara', role: '', persona: mara.persona, cues: [], samples: [], contractions: false, lines: {}, bond: '', others: {} });
     expect(crew.rook?.contractions).toBe(true);
     expect(voices).toEqual({ vesta: { voice: 'af_one', engine: 'plain' }, rook: { voice: 'am_two', engine: 'expressive' } });
   });
@@ -85,5 +87,42 @@ describe('the crew at hand', () => {
     expect(toSeatNames('Mara, sell the Lance')).toBe('vesta, sell the Lance');
     expect(toSeatNames('what does TOBIAS think, mara?')).toBe('what does rook think, vesta?');
     expect(toSeatNames('Tamara built a Sentry')).toBe('Tamara built a Sentry');
+  });
+});
+
+describe('who holds the seats, by the player\'s setting', () => {
+  it('gives the campaign its cast and its player, whatever is set', () => {
+    setCrew(seatCrew(file).crew);
+    for (const mode of ['cast', 'crew', 'watch'] as const) expect(battleCrew(mode, { campaign: true, flag: true })).toEqual({ speaks: false, plays: false });
+  });
+
+  it('seats the crew and lets it play as the setting says', () => {
+    setCrew(seatCrew(file).crew);
+    expect(hasCrew()).toBe(true);
+    expect(crewNames()).toEqual(['Mara', 'Tobias']);
+    expect(battleCrew('cast', { campaign: false })).toEqual({ speaks: false, plays: false });
+    expect(battleCrew('crew', { campaign: false })).toEqual({ speaks: true, plays: false });
+    expect(battleCrew('watch', { campaign: false })).toEqual({ speaks: true, plays: true });
+    // The address flag lets whoever holds the seats play, the cast too.
+    expect(battleCrew('cast', { campaign: false, flag: true })).toEqual({ speaks: false, plays: true });
+  });
+
+  it('never has a battle play itself for a setting that was left behind when the crew file went', () => {
+    expect(hasCrew()).toBe(false);
+    expect(battleCrew('watch', { campaign: false }).plays).toBe(false);
+  });
+
+  it('says at the launch what the battle will be, and nothing where there is no crew', () => {
+    expect(crewNote('watch')).toBeNull();
+    setCrew(seatCrew(file).crew);
+    expect(crewNote('cast')).toBe('The original cast holds the seats.');
+    expect(crewNote('crew')).toBe('Mara and Tobias are with you.');
+    expect(crewNote('watch')).toBe('Mara and Tobias play this battle. You watch.');
+  });
+
+  it('is kept like any other setting, and an unknown value is the default', () => {
+    expect(sanitizeSettings({ crewMode: 'watch' }).crewMode).toBe('watch');
+    expect(sanitizeSettings({ crewMode: 'everyone' }).crewMode).toBe('crew');
+    expect(sanitizeSettings({}).crewMode).toBe('crew');
   });
 });

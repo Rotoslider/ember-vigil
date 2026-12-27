@@ -2,7 +2,7 @@
  * Character bibles, delivery cues and system prompts. The only place where voices are defined.
  * A crew of the player's own (src/core/crew.ts) sits over the cast while it plays: prompts ask persona(), not PERSONAS.
  */
-import { crewMember, type Seat } from '../core/crew';
+import { SEATS, crewMember, type CrewMember, type Seat } from '../core/crew';
 import type { Speaker } from '../core/types';
 
 export interface Persona {
@@ -125,12 +125,27 @@ export function sidesWithWarden(text: string): boolean {
     || /\b(?:build|place|put|upgrade)\s+(?:a|an|another|the|more|two|three)\s+\w+\s+(?:there|here|by|at|near|on)\b/i.test(text);
 }
 
+/**
+ * A crew member is herself, playing a seat in a game with the others: not another character who has her name. So the text
+ * for the model begins with who she is to the others (the crew's bond, where the file gives one), then the seat she plays
+ * tonight, then her own words about herself, then a line on each of the others who is at the table.
+ */
+function crewBible(s: Seat, m: CrewMember): string {
+  const others = Object.entries(m.others).filter(([name]) => SEATS.some((seat) => seat !== s && crewMember(seat)?.name === name));
+  return [
+    `${m.name} is ${m.name}, playing a seat in this game as ${m.name} would, with people ${m.name} knows.${m.bond ? ` ${m.bond}` : ''}`,
+    `Tonight ${m.name} ${SEAT_JOB[s]}${s === 'cantor' && m.bond ? ' The enemy is a part played to the full by one of the crew: across the table from the others, teasing, never hateful, and never changing sides before the battle is over.' : ''}`,
+    m.persona,
+    others.length ? `Of the others at the table: ${others.map(([name, line]) => `${name}: ${line}`).join(' ')}` : '',
+  ].filter(Boolean).join(' ');
+}
+
 /** Who speaks for this character now: the crew member in the seat while a crew plays, else the cast. */
 export function persona(s: Speaker): Persona {
   const cast = PERSONAS[s];
   const m = crewMember(s);
   if (!m || s === 'system') return cast;
-  return { speaker: s, name: m.name, role: m.role || cast.role, bible: `${m.name} ${SEAT_JOB[s]} ${m.persona}`, cues: m.cues.length ? m.cues : cast.cues, samples: m.samples };
+  return { speaker: s, name: m.name, role: m.role || cast.role, bible: crewBible(s, m), cues: m.cues.length ? m.cues : cast.cues, samples: m.samples };
 }
 
 /** The name in the middle of a sentence: "the Cantor", or the crew member who holds the seat. */

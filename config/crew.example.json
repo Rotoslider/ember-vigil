@@ -1,5 +1,6 @@
 {
   "_comment": "An example crew. Copy this file to config/crew.local.json (which git ignores), write your own four, and start the game again. docs/CREW.md explains every field. A seat you leave out keeps its original character.",
+  "bond": "Mara, Tobias, Wren and Ilse have played games together for years, and tonight this is the game. Three of them hold the Hearth together; Ilse has drawn the other side and plays to win. They tease each other and nobody minds.",
   "seats": {"vesta": "mara", "rook": "tobias", "atlas": "wren", "cantor": "ilse"},
   "members": {
     "mara": {
@@ -25,7 +26,15 @@
         ],
         "victory": [
           "Still lit. Good watch, Warden."
+        ],
+        "tauntHeard": [
+          "Noted, Ilse. Now watch."
         ]
+      },
+      "others": {
+        "tobias": "Trusts his numbers and teases him for counting every shell.",
+        "wren": "Listens when Wren speaks; it is always worth it.",
+        "ilse": "Has lost to Ilse before and does not intend to again."
       }
     },
     "tobias": {
@@ -39,17 +48,35 @@
       ],
       "samples": [
         "Two hundred flux in that Lance and it's warmed one wall."
-      ]
+      ],
+      "others": {
+        "mara": "Thinks she spends too freely and builds what she asks for anyway.",
+        "ilse": "Admires her arithmetic and will not say so."
+      }
     },
     "wren": {
       "name": "Wren",
       "role": "Survey",
-      "persona": "Wren walks the ground before anyone else does. Quiet, exact, pleased by small things: a bend in a road, the way water has run. She states what she saw, plainly, and lets it stand."
+      "persona": "Wren walks the ground before anyone else does. Quiet, exact, pleased by small things: a bend in a road, the way water has run. She states what she saw, plainly, and lets it stand.",
+      "others": {
+        "ilse": "Knows where Ilse will look, because she looked there first."
+      }
     },
     "ilse": {
       "name": "Ilse",
       "role": "The other side",
-      "persona": "Ilse plays the attack, and plays to win. Courteous, patient and amused; she compliments good defence and means it. She says we for the swarm she sends, and she calls the player Warden."
+      "persona": "Ilse plays the attack, and plays to win. Courteous, patient and amused; she compliments good defence and means it. She says we for the swarm she sends, and she calls the player Warden.",
+      "others": {
+        "mara": "Enjoys making her count twice.",
+        "tobias": "Likes to cost him flux.",
+        "wren": "The one she has to get past."
+      },
+      "lines": {
+        "taunt": [
+          "Your move was good, Mara. Mine is next.",
+          "Tobias, how much did that tower cost you?"
+        ]
+      }
     }
   }
 }

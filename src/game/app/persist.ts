@@ -7,7 +7,7 @@
  */
 import type { AiClient } from '../../core/ai';
 import type { AbilityKind, MissionResult, Profile, Settings, SkirmishConfig, TowerKind } from '../../core/types';
-import { ABILITY_KINDS, DEFAULT_SETTINGS, DIFFICULTIES, TOWER_KINDS } from '../../core/types';
+import { ABILITY_KINDS, CREW_MODES, DEFAULT_SETTINGS, DIFFICULTIES, TOWER_KINDS } from '../../core/types';
 import { clamp } from '../../core/util';
 import { MISSION_SCRIPTS, STARTING_ABILITIES, STARTING_CODEX, STARTING_TOWERS } from '../../content';
 import { TECH_BY_ID } from '../../data';
@@ -42,6 +42,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     aiDirector: bool('aiDirector'),
     aiAdvisor: bool('aiAdvisor'),
     aiVoices: bool('aiVoices'),
+    crewMode: CREW_MODES.includes(r.crewMode as Settings['crewMode']) ? (r.crewMode as Settings['crewMode']) : d.crewMode,
     cameraEdgePan: bool('cameraEdgePan'),
     cameraShake: num(r.cameraShake, 0, 1, d.cameraShake),
     showDamageNumbers: bool('showDamageNumbers'),

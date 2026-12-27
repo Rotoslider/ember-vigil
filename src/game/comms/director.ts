@@ -151,7 +151,10 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
       planner.update(services.ui.hud.peek().speed);
       if (taunt && (taunt.wait -= dt) <= 0) {
         // A taunt that is ten seconds late is still a taunt. While the crew plays, its council may still be speaking when the wave starts.
-        void hub.say({ speaker: 'cantor', text: taunt.text }, { kind: 'taunt', priority: VOICE_PRIORITY.taunt, maxWaitMs: launch.crewPlays ? 45_000 : 9000, ttsWaitMs: 12_000, always: true });
+        const { text } = taunt;
+        void hub.say({ speaker: 'cantor', text }, { kind: 'taunt', priority: VOICE_PRIORITY.taunt, maxWaitMs: launch.crewPlays ? 45_000 : 9000, ttsWaitMs: 12_000, always: true })
+          // One of the crew may answer the one across the table, now and then (Advisor.retort keeps the bounds).
+          .then((outcome) => { if (!over && (outcome === 'voiced' || outcome === 'subtitled') && crewMember('cantor')) hub.advisor.retort(text); });
         taunt = null;
       }
     },
