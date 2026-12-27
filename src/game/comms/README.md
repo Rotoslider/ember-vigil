@@ -18,6 +18,7 @@ Either works alone. Everything works without the game server: plans, barks, orde
 | `beats.ts` | `BeatRunner`: `MissionDef.dialogue` against sim events (pure) |
 | `orders.ts`, `sites.ts` | `executeCommands()`: advisor commands against the sim; `chooseSite()`: where a tower goes |
 | `talk.ts` | `PushToTalk`: microphone, recorder, transcription |
+| `notes.ts` | Notes module: what each member of a crew of the player's own is told of the battle afterwards |
 | `digest.ts` | `GameDigest` from the sim: only what the player can see |
 | `hub.ts` | Shared by both modules: the only `VoiceDirector` of the mission, the `Advisor`, the current intel |
 | `dev/live.html` | The real session on the real services, with every AI call timed |
@@ -74,12 +75,29 @@ The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards 
 
 **The crew plays.** With `launch.crewPlays` (never in the campaign) the council module stands the battle still (`rt.hold`) before
 every wave and at an alarm in one (the first core taken in it, a boss, the last core; 20 mission seconds apart at least), asks
-`Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the lead alone), carries out the orders with
-`executeCommands()` and lets the battle run when the lines are said, or after 14 s. Lines are said as each is known, so one is heard
-while the next is thought of; above 2x only the lead is voiced. No usable answer: `rt.autoplay('competent')` until the next decision,
-a line in the log, and a count at the end (`CouncilTally`). A rewind drops what was being decided and decides again. The watcher's
-`selectBuild`, `aimAbility`, `upgradeSelected`, `sellSelected` and `callNextWave` are replaced by a notice; the council keeps the
-original `callNextWave`. The council may build, upgrade, fire abilities and call a wave; it does not sell.
+`Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the lead alone) and carries out the orders with
+`executeCommands()`. Every line is heard, in turn: each goes into the log and the voice queue as soon as it is known, whole (one take),
+with 30 s to wait for its speech when its turn comes and no time after which it is dropped, so the next one is fetched while this one is
+spoken. The battle runs again when the last has been spoken, or after 25 s a line (90 s at most) if the voices hang. Above 2x only the
+lead is voiced, and the battle waits 8 s for her at most. No usable answer: `rt.autoplay('competent')` until the next decision, a line in
+the log, and a count at the end (`CouncilTally`). A rewind drops what was being decided and decides again. The watcher's `selectBuild`,
+`aimAbility`, `upgradeSelected`, `sellSelected` and `callNextWave` are replaced by a notice; the council keeps the original
+`callNextWave`. The council may build, upgrade, fire abilities and call a wave; it does not sell. A tower that finds no ground where it
+was ordered goes on the best ground there is (`carryOut`).
+
+**Lines written a moment ago** (the model's comments, answers, council lines) have no speech yet. One of up to 170 letters is fetched
+whole, as the Test button and the recorded lines are: sentence by sentence it is two or three takes with a seam, and twice the requests
+at a voice server that makes one line at a time. A longer one is still cut up, so that its first sentence is heard sooner. How long a
+line waits for its speech once it is its turn is its own (`SpeakOptions.ttsWaitMs`): 9 s for a comment, 16 s for an answer, 12 s for a
+taunt, 30 s for the council; after that it goes out as text.
+
+**Hearing.** The first word of an order is its verb, and a recording that starts late loses it ("place a Scorch" with 150 ms missing
+is heard as "a scorch"). `PushToTalk` opens the microphone at the first press and keeps it open until the battle ends or five minutes
+pass without a press, starts the recorder before the recogniser has said that it is there (once it has been there before), and stops
+it a quarter of a second after the key comes up.
+
+**Notes.** `notes.ts`: after a battle in which a crew of the player's own spoke or played, a note for each member (the seat she held, how
+it went, what stood, what got away, three things she said) is added to the store under `crewNotes` (30 battles). Nothing is sent.
 
 ## Tests
 

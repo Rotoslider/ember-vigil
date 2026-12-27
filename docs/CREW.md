@@ -65,6 +65,10 @@ swap their keys on this one line; nothing else changes. One member holds one sea
   that line and the model take turns.
 - **The other side's taunts** are the member's when the model wrote them as the member. The prepared taunts are the Cantor's own
   words: a member in that seat says a line from `"taunt"` under `lines` instead, or nothing.
+- **The seat opposite is the enemy, in earnest.** Whoever sits there is told so in every prompt: "we" is the Chorus, the Warden and
+  the crew are "you", and she neither warns nor advises. A line that the model writes for her from the defenders' side of the field
+  ("we held", "our towers", "you should build a Lance") is not said. She keeps her own voice: the Cantor's many-voiced sound is the
+  Cantor's.
 - **Without a language model** the member says their own lines where they brought some. For the rest the game has only the original
   cast's prepared lines, and they are spoken under your crew's names. The more lines you write, the less of that.
 
@@ -82,6 +86,8 @@ The crew plays and you watch. It works with the original cast too.
   next decision. The log says so, and at the end it counts the crew's decisions, its orders and those stretches.
 - **You keep** the camera, the speed, the pause and the radio; you can talk to them. Building, upgrading, selling, abilities and
   calling a wave are theirs, and the game says so if you try. At 4× and faster only the lead is heard; the others are read.
+- At 1x and 2x every line of the council is heard, in turn, and the battle waits until the last one has been spoken (25 seconds a
+  line at most, if the voices hang).
 - It needs a language model, and it is not for the campaign. The result is recorded like any other battle.
 
 ## What it needs
@@ -93,6 +99,12 @@ The crew plays and you watch. It works with the original cast too.
 
 Everything the game checks: an order is carried out only as you gave it, nothing is sold that you did not say to sell, waves keep to
 the mission's contract. A crew changes who speaks, not what the game allows.
+
+## What each member is told afterwards
+
+After a battle in which your crew spoke or played, the game writes a note for each member: the seat she held, how it went, what stood
+at the end, what got away with an Ember, and three things she said. The notes of the last 30 battles are kept in the game's own
+store on your computer (`crewNotes`) and are sent nowhere; they are there for you to pass on.
 
 ## Where it is kept, and who sees it
 

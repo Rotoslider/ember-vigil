@@ -122,7 +122,7 @@ kept on your computer and never paid for again, as long as you keep the same pro
 |---|---|
 | The language model's provider | The state of the battle in words and numbers (map, towers, enemies, your resources), what you type or say to VESTA, a short record of your earlier battles, and what you ask ATLAS for |
 | The provider of the voices | The lines the characters speak, and a hint such as "dry" or "urgent" |
-| The provider of the hearing | The recording made while you hold `V`, and nothing else. The microphone is closed at all other times |
+| The provider of the hearing | The recording made while you hold `V` (and for a quarter of a second after you let go), and nothing else. The first time you hold `V` in a battle the microphone is opened, and it then stays open until the battle ends or nobody has spoken for five minutes: opening it anew each time cost the first word of every order. Nothing is recorded or sent while the key is up |
 
 Nothing else is sent: not your name, not your saved games. While the game is open, it asks an online provider every five minutes whether the
 key still works (every half minute while it does not); that request holds none of your text. Like any program on the internet, the provider sees your internet address. With programs
