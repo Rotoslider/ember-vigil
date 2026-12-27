@@ -142,6 +142,34 @@ Sound that dropped out (27 December)
   other. Nobody listened; the notice is there so that the next one says which it was. If it comes without the notice, the sound was
   lost after the browser: the sound server or the device.
 
+What a crew learns from (27 December)
+- **The first lessons made the crew play worse.** Measured with the example crew and a local model, crew-played skirmishes at 8× to
+  the end of wave 10: three seeds from an empty store, the lessons of those three battles merged as the game merges them, the same
+  three seeds again with them, and the first seed once more without, to see how much two runs differ by themselves. Three runs of
+  that, one for each state of the facts a member is given to learn from. Embers lost, of eight:
+
+  | The facts named | without lessons (seeds 11, 12, 13, and 11 again) | with lessons (seeds 11, 12, 13) |
+  |---|---|---|
+  | the bank after the last wave had paid out, and the kills of each kind of tower | 0, 0, 0, 2 | 8 (fell after wave 8), 3, 0 |
+  | the bank when the last wave began, and the kills of each kind of tower | 0, 0, 0, 3 | 8 (fell after wave 7), 2, 0 |
+  | which enemy took the Embers and what answers it; no kills | 0, 8 (fell after wave 7), 0, 1 | 0, 0, 1 |
+
+  In the first two runs the crew wrote "the bank sat unspent" (it was the last wave's payout) and "Sentry did the heavy lifting at
+  283 kills; Lance and Javelin barely fired", then did what it had told itself: more towers, mostly Sentries (10 of 11 and 16 of 21
+  in two battles), fewer upgrades, and two defeats in six battles where the twelve battles without lessons have one. A kill goes to
+  whichever tower fires last, and the cheap ones fire most: the figure says little about what a defence needs, and a model that is
+  asked for a lesson from a battle that lost nothing invents one from it.
+  Now the facts say which kinds of enemy came, which kind took the Embers in which wave, and what the game's own book says answers
+  that kind; a battle that lost nothing gives one lesson at most, or none; no lesson may tell to build one kind of tower and little
+  else; after a battle that lost Embers a member may strike an earlier lesson that the facts speak against; and what was written
+  from the old facts is not brought along (the store's document has a new name). In the third run the two clean battles gave no
+  lesson at all, the lost one gave "Eight Sentries and one Lance couldn't dent a single Husk; they need Rail or Quake" and "one
+  Arc tower would have broken the dome", and with those the seed that had fallen was held with all eight Embers.
+  What the numbers cannot show: that the lessons help. Fifteen battles without lessons lost between none and all eight Embers by
+  themselves, so three battles with the new lessons prove no gain; they show that the harm of the first two runs did not come
+  again, and that what the crew now writes down is about the enemy and its answer. Only the example crew and one local model were
+  measured, to wave 10 on Warden.
+
 ## Still open, by how much it would bother a player
 
 1. **No online AI provider was ever called.** There were no keys. What the game sends them follows their documentation and was tried
