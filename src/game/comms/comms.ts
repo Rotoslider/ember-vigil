@@ -1,5 +1,5 @@
 /** Comms module: scripted dialogue, live commentary, alerts, questions, orders and push-to-talk. */
-import { VOICE_PRIORITY, describeCommands, type AdvisorSituation } from '../../ai';
+import { VOICE_PRIORITY, describeCommands, mendHeard, type AdvisorSituation } from '../../ai';
 import { BARKS, enemySeen, towerBuilt, type BarkSituation } from '../../content';
 import type { DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, TowerKind } from '../../core/types';
 import { ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
@@ -10,7 +10,7 @@ import type { MissionModule, MissionRuntime } from '../types';
 import { BeatRunner, linesInOrder } from './beats';
 import { DigestBuilder, canNotice } from './digest';
 import { acquireHub, knownKinds, nextTask, releaseHub } from './hub';
-import { executeCommands } from './orders';
+import { announcement, executeCommands } from './orders';
 import { PushToTalk } from './talk';
 
 /** Real seconds between looks at the battlefield. */
@@ -178,7 +178,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
   const moment = (): Moment => ({ selected: rt.selectedTowerId(), timeline });
   let spoken: Moment | null = null;
 
-  async function converse(text: string, at: Moment): Promise<void> {
+  async function converse(text: string, at: Moment, byVoice = false): Promise<void> {
     if (over || stop.signal.aborted) return;
     const scene = (): ReturnType<typeof digest> => ({ ...digest(), selectedTowerId: at.selected || null });
     const reply = at.timeline === timeline ? await advisor.ask(text, scene()) : null;
@@ -189,13 +189,17 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       return;
     }
     let line: DialogueLine = { speaker: reply.speaker, text: reply.text, ...(reply.cue ? { cue: reply.cue } : {}) };
+    let confirmed = '';
     if (reply.commands.length) {
       const before = scene();
       const report = executeCommands(reply.commands, {
         sim, digest: before, request: text, commands: rt.commands,
         selectedTowerId: () => at.selected, selectTower: (id) => rt.selectTower(id), focusCamera: (p) => rt.focusCamera(p),
       });
-      if (report.done.length) hud.pushComms({ speaker: 'system', text: `Order carried out: ${report.done.join('. ')}.`, kind: 'system' });
+      if (report.done.length) {
+        hud.pushComms({ speaker: 'system', text: `Order carried out: ${report.done.join('. ')}.`, kind: 'system' });
+        confirmed = announcement(report.done, report.failed);
+      }
       if (report.failed.length) {
         // The reply was written as if all of it had worked: the game says what was done, and what was not.
         if (report.done.length) {
@@ -206,15 +210,18 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       }
     }
     hub.answer(line);
+    // An order that was given by voice is confirmed by voice: the station's announcer says so after the reply. A typed
+    // order has its line in the log, where the Warden is looking anyway.
+    if (byVoice && confirmed) hub.announce(confirmed);
   }
 
-  function askAdvisor(raw: string, at = moment()): void {
+  function askAdvisor(raw: string, at = moment(), byVoice = false): void {
     const text = raw.trim().slice(0, 400);
     if (!text) return;
     hud.pushComms({ speaker: 'warden', text, kind: 'player' });
     if (over) return;
     setBusy(1);
-    chain = chain.then(() => converse(text, at)).catch((e) => {
+    chain = chain.then(() => converse(text, at, byVoice)).catch((e) => {
       console.error('[comms] order failed', e);
       hud.pushComms({ speaker: 'system', text: 'The channel broke up. Say again.', kind: 'system' });
     }).finally(() => setBusy(-1));
@@ -228,7 +235,8 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       hub.setListening(on); // she stops talking when you start
       if (!on) spoken = moment();
     },
-    onText: (text) => askAdvisor(text, spoken ?? undefined),
+    // What the recogniser wrote for the game's own words is mended first: "a Century" was a Sentry.
+    onText: (text) => askAdvisor(mendHeard(text), spoken ?? undefined, true),
     onError(message) {
       hud.pushAlert(message, 'warn');
       hud.pushComms({ speaker: 'system', text: message, kind: 'system' });

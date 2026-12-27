@@ -36,6 +36,7 @@ const outline = await writeExpansion(ai, wish, { onLog });
 | `digest.ts` | `GameDigest`, `gateName`, `placeName`, `resolveNear`, `locate`, `towersAt`, `digestText` | The snapshot the game layer fills. |
 | `orders.ts` | `checkCommands`, `plainOrder`, `parseOrder`, `quickOrder`, `describeCommand`, `isQuestion`, `isOrder`, `isLook`, `fits`, `claimsDeed` | |
 | `council.ts` | `Council` (`decide`), `CouncilTurn`, `CouncilMoment` | The crew plays: three calls in turn, the orders checked with `checkCommands`. Null when nobody who gives orders answered. |
+| `heard.ts` | `mendHeard` | The game's own words as a recogniser mishears them ("Century", "Scotch", "the heart"), put right before a spoken order is read. |
 | `nemesis.ts` | `NemesisMemory` (`load`, `record`, `recall`, `all`, `clear`), `BattleSummary` | Store key `nemesis`, 30 entries. |
 | `voice.ts` | `VoiceDirector` (`speak`, `speakAll`, `prewarm`, `skip`, `clear`, `setVoices`, `speaking`), `VOICE_PRIORITY`; `withBuiltinSpeech`, `builtinSpeech`, `builtinEar`, `voicesChanged` | The second half is the browser's own speech, see below. |
 | `atlas.ts` | `writeExpansion`, `templateExpansion`, `ExpansionOutline` | |

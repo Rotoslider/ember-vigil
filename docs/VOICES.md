@@ -96,7 +96,7 @@ which git ignores):
 | **ROOK** | engineer | Dry, tired, deadpan. The jokes work only if the voice does not know that they are jokes | "One road in, one road out. If that turns out to be complicated, I can paint arrows." |
 | **ATLAS** | surveyor | Curious and light, a little quicker than the others, always slightly somewhere else | "The Skitters arrived at the third verse, exactly on the beat. I have been charting them for a year." |
 | **The Cantor** | voice of the Chorus | Soft, patient and courteous, without menace. The game layers it into many voices, so the source should be clean and dry | "Good evening, Warden. We heard your fire from very far away. May we come in?" |
-| system | alerts | Plain. It has no scripted lines | |
+| system | announcements | Plain. It has no scripted lines. In a battle it says one thing: after an order that the Warden gave by voice, once the character has answered, that the order was carried out | "Order carried out: Sentry placed by the Hearth for 100 flux." |
 
 British accents suit the writing. All four should be easy to tell apart with the eyes closed.
 

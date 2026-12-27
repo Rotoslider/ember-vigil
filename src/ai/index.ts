@@ -1,4 +1,5 @@
 /** Public surface of src/ai. See README.md. */
+export { mendHeard } from './heard';
 export { Council, type CouncilAsk, type CouncilMoment, type CouncilOptions, type CouncilTurn } from './council';
 export { createAiClient, extractJson, type AiClientOptions, type ThinkingChatRequest } from './client';
 export { LlmDirector, TAUNT_MAX_WORDS, adapts, buildDirectorPrompt, type DirectorTrace, type LlmDirectorOptions } from './chorus';

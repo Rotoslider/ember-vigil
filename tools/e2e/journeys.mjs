@@ -873,6 +873,8 @@ async function crew(t) {
   const file = path.join(ROOT, 'config', 'crew.example.json');
   const seats = JSON.parse(readFileSync(file, 'utf8'));
   const lead = seats.members[seats.seats.vesta].name;
+  // The stand-in recogniser hears an order that this skirmish can carry out, with a word of the game mistaken as recognisers do.
+  t.provider = await startProviders({ pace: 15, heard: 'Built a Century by the heart.' });
   const srv = await t.server({ voices: true, crew: file });
   await t.browser();
   const who = () => t.page.evaluate(() => [...document.querySelectorAll('.ev-h-log__who')].map((e) => e.textContent ?? '').join(' | '));
@@ -899,6 +901,29 @@ async function crew(t) {
     const names = await who();
     t.check(!/VESTA|ROOK/.test(names), `the cast is named in the log: ${names}`);
     return names;
+  });
+  await t.step('an order given by voice is mended, carried out, and confirmed by the announcer after the reply', async () => {
+    const n = await t.sim((s) => s.state.towers.length);
+    const before = t.requests.length;
+    await t.page.keyboard.down('v');
+    await t.sees(/Listening/, { timeout: 6000 });
+    await sleep(1200);
+    await t.page.keyboard.up('v');
+    await t.until('the tower', async () => (await t.sim((s) => s.state.towers.length)) === n + 1, { timeout: 20_000 });
+    t.check((await t.hud()).comms.some((l) => l.kind === 'player' && l.text === 'Build a Sentry by the Hearth.'), 'what was heard was not mended');
+    // Who is on the air, in order: the member who answers, then the station's announcer. (The reply's speech may come from memory,
+    // so the requests alone do not show the order.)
+    const onAir = [];
+    const order = await t.until('the announcer on the air after the reply', async () => {
+      const speaker = await t.page.evaluate(() => window.__app.services.audio.voice.current());
+      if (speaker && onAir.at(-1) !== speaker) onAir.push(speaker);
+      const at = onAir.indexOf('system');
+      return at > 0 && ['vesta', 'rook'].includes(onAir[at - 1]) ? onAir.join(', then ') : false;
+    }, { timeout: 30_000, every: 80 });
+    const asked = t.requests.slice(before).filter((r) => r.url.endsWith('/api/tts') && r.status === 200).map((r) => JSON.parse(r.body ?? '{}'));
+    const line = asked.find((b) => b.speaker === 'system' && /^Order carried out: Sentry placed/.test(b.text));
+    t.check(line, 'the announcement was not asked of the voices');
+    return `${order}: ${line.text}`;
   });
   await t.step("a line goes to the voices as the crew's", async () => {
     const said = await t.until('a line to be spoken', async () => t.requests.find((r) => r.url.endsWith('/api/tts') && r.status === 200 && JSON.parse(r.body ?? '{}').crew === true) ?? false, { timeout: 30_000 });

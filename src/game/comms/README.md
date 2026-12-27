@@ -46,7 +46,13 @@ line out 7 s after a wave ends if nobody else is talking and there is time.
 **The Cantor** is silent in `mode: 'campaign'` while `mission.index < CANTOR_SPEAKS_FROM_INDEX`: taunts are removed from the
 plans, so no other system can show them either. A taunt is skipped when the script gives the Cantor a line for that wave.
 
-**Who talks first.** Answers to the Warden, story lines, alerts, taunts, chatter, intel. Alerts cut chatter but never drop a story
+**The announcer.** An order that the Warden gave by voice is confirmed by voice: after the character's reply the `system` speaker
+("Announcements" on the cast list) says what the log says, "Order carried out: ...", or its count where that is longer than one short
+line ("Three orders carried out. One not done.", `announcement()` in `orders.ts`). It stands in the queue behind the reply and above
+chatter and taunts, below an alert, which cuts it (`ANNOUNCE_PRIORITY`). Not for a typed order, whose line the Warden is looking at,
+and not for the council's orders. Without voices it is only read.
+
+**Who talks first.** Answers to the Warden, story lines, alerts, the announcer, taunts, chatter, intel. Alerts cut chatter but never drop a story
 line. An answer's text appears at once and its voice follows. After a scripted beat the Advisor does not comment on the same event for 15 s.
 
 **Beats.** Each plays once per attempt, also across rewinds, unless `once: false`; without `once`, `coreLost`, `towerBuilt` and
@@ -94,7 +100,9 @@ taunt, 30 s for the council; after that it goes out as text.
 **Hearing.** The first word of an order is its verb, and a recording that starts late loses it ("place a Scorch" with 150 ms missing
 is heard as "a scorch"). `PushToTalk` opens the microphone at the first press and keeps it open until the battle ends or five minutes
 pass without a press, starts the recorder before the recogniser has said that it is there (once it has been there before), and stops
-it a quarter of a second after the key comes up.
+it a quarter of a second after the key comes up. A recogniser that was never told the game's words writes "Century" for a Sentry and
+"Scotch" for a Scorch: what was heard is mended for those few sound-alikes before it is read (`mendHeard()` in `src/ai/heard.ts`);
+what the Warden typed is not touched.
 
 **Notes.** `notes.ts`: after a battle in which a crew of the player's own spoke or played, a note for each member (the seat she held, how
 it went, what stood, what got away, three things she said) is added to the store under `crewNotes` (30 battles). Nothing is sent.

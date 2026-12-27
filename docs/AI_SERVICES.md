@@ -106,14 +106,17 @@ more time.
 
 1. Pick **ElevenLabs** or **Google Gemini** under *Voices*, and get a key as above.
 2. Press **Hear** beside each character. The voices were chosen from the providers' descriptions, without listening to them, so trust your ears
-   and change any you do not like.
+   and change any you do not like. The fifth voice on the list, *Announcements*, is the station's own. In a battle it speaks when you gave an
+   order by voice (hold `V`): after the character's reply it says that the order was carried out, as the comms log does in writing. An order
+   that you typed is confirmed in the log only.
 3. **Save**.
 
 The panel on the right says what is sent and to whom, and the strip at the bottom counts what has been sent so far.
 
 **Prepare lines ahead** is off for online voices, also for a server of your own choice on the internet. When it is on, the game fetches all lines of a mission when it starts, although you will hear
 only a part of them. That gives you less waiting, and costs about twice as much. When it is off, a line is fetched when it is needed: the
-voice starts a moment later, and a line that takes longer than five seconds appears as text only. Every line that has been spoken once is
+voice starts a moment later, and a line whose voice is not ready in time appears as text only (five seconds for a prepared line, nine for a
+comment written on the spot, sixteen for an answer to you). Every line that has been spoken once is
 kept on your computer and never paid for again, as long as you keep the same provider, model and voice.
 
 ## What is sent to whom

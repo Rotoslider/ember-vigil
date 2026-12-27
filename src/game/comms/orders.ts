@@ -29,6 +29,22 @@ export interface OrderReport {
   carried: AdvisorCommand[];
 }
 
+const COUNT_WORD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+/** Letters of a line that the announcer still says whole. */
+const SAID_WHOLE = 90;
+
+/**
+ * What the station's announcer says after an order that the Warden gave by voice: what the log says, where that is one
+ * short line ("Order carried out: Sentry placed by the Hearth for 100 flux."), and the count of it where it is not ("Three
+ * orders carried out. One not done."). The log keeps the full lines.
+ */
+export function announcement(done: readonly string[], failed: readonly string[] = []): string {
+  const orders = (n: number): string => `${COUNT_WORD[n] ?? n} ${n === 1 ? 'order' : 'orders'}`;
+  const whole = `Order carried out: ${done.join('. ')}.`;
+  if (!failed.length) return done.length === 1 && whole.length <= SAID_WHOLE ? whole : `${orders(done.length)} carried out.`;
+  return `${orders(done.length)} carried out. ${COUNT_WORD[failed.length] ?? failed.length} not done.`;
+}
+
 const MARK = ['Mk I', 'Mk II', 'Mk III'];
 /** Cells: how far from the tower named a new one may stand ("a Rail beside the Scorch"). */
 const NEAR_A_TOWER = 6;

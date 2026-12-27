@@ -25,6 +25,11 @@ export const bySentence = (text: string): boolean => text.length > WHOLE_LINE_CH
 const LIVE_WAIT_MS = 9000;
 /** An answer to the Warden is waited for. */
 const REPLY_WAIT_MS = 16_000;
+/**
+ * The station's announcer, after an order given by voice: behind the character's reply and before any chatter, and below an
+ * alert, which cuts it and takes its place in the queue. A grave line is never held up by an announcement.
+ */
+export const ANNOUNCE_PRIORITY = 2.2;
 
 export interface SayOptions extends SpeakOptions {
   kind?: LineKind;
@@ -133,6 +138,14 @@ export class CommsHub {
     this.rt.hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
     const priority = VOICE_PRIORITY.reply + Math.min(0.9, ++this.replies / 1000);
     void this.say(line, { priority, interrupt: this.stories === 0, fromAdvisor: true, shown: true, live: bySentence(line.text), ttsWaitMs: REPLY_WAIT_MS });
+  }
+
+  /**
+   * The station's own voice ("Announcements" on the cast list) says that an order given by voice was carried out. The text is in
+   * the log already. It waits its turn behind the reply for up to half a minute; without a voice service it is only read.
+   */
+  announce(text: string): void {
+    void this.say({ speaker: 'system', text }, { priority: ANNOUNCE_PRIORITY, shown: true, maxWaitMs: 30_000, ttsWaitMs: 10_000 });
   }
 
   /** Fetch speech that will be needed later, one line at a time, only while nobody waits for a voice (TTS is single-stream). */

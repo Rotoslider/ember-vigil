@@ -5,5 +5,5 @@ export { createCouncilModule, type CouncilModule, type CouncilTally } from './co
 export { createNotesModule, battleNote, battleNotes, CREW_NOTES_KEY, type BattleFacts, type BattleNotes } from './notes';
 export { WavePlanner, type PlannerOptions } from './planner';
 export { BeatRunner } from './beats';
-export { executeCommands, type ExecutorDeps, type OrderReport } from './orders';
+export { announcement, executeCommands, type ExecutorDeps, type OrderReport } from './orders';
 export { chooseSite } from './sites';

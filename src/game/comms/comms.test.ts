@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gateName } from '../../ai';
+import { VOICE_PRIORITY, gateName } from '../../ai';
 import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
 import { crewPlays, seatCrew, setCrew } from '../../core/crew';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
@@ -11,10 +11,10 @@ import type { Sim, SimEvent } from '../../sim';
 import { group, mkSandbox, mkSim, plan, run, runUntil, spawn } from '../../sim/testkit';
 import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
-import { acquireHub, releaseHub } from './hub';
+import { ALERT_PRIORITY, ANNOUNCE_PRIORITY, acquireHub, releaseHub } from './hub';
 import { carryOut } from './council';
 import { CREW_NOTES_KEY, battleNote, createNotesModule, type BattleFacts, type BattleNotes } from './notes';
-import { BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
+import { announcement, BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
 import { intelAccuracy } from './director';
@@ -989,6 +989,96 @@ describe('an order of which a part fails', () => {
 });
 
 // ───────────────────────────────────────────────────────────── push-to-talk
+describe('the announcer after an order given by voice', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('says the line whole where it is one short one, and the count of it where it is not', () => {
+    expect(announcement(['Sentry placed by the Hearth for 100 flux'])).toBe('Order carried out: Sentry placed by the Hearth for 100 flux.');
+    expect(announcement(['Sentry placed by the Hearth for 100 flux', 'Lance to Mk II upgrading', 'Wave 3 called in'])).toBe('Three orders carried out.');
+    expect(announcement([`Sentry placed ${'on the long road from the northwest gate '.repeat(3)}for 100 flux`])).toBe('One order carried out.');
+    expect(announcement(['Sentry placed by the Hearth for 100 flux'], ['there are no loose cores to recall'])).toBe('One order carried out. One not done.');
+    expect(announcement(['a', 'b'], ['x', 'y', 'z'])).toBe('Two orders carried out. Three not done.');
+    // Above chatter and taunts, below an alert: a grave line cuts it and is never held up by it.
+    expect(ANNOUNCE_PRIORITY).toBeGreaterThan(VOICE_PRIORITY.taunt);
+    expect(ANNOUNCE_PRIORITY).toBeLessThan(ALERT_PRIORITY);
+  });
+
+  /** A microphone and a recorder for a page that has none: the key goes down, 400 ms pass, it comes up. */
+  function microphone(): void {
+    class Recorder {
+      state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null;
+      static isTypeSupported(): boolean { return true; }
+      start(): void { this.state = 'recording'; }
+      stop(): void { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['xx']) }); this.onstop?.(); }
+    }
+    vi.stubGlobal('MediaRecorder', Recorder);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+  }
+  async function boot(heard: string, voices = true) {
+    const ai = fakeAi({ stt: true, tts: voices });
+    ai.stt = async () => heard;
+    const sim = mkSandbox();
+    const r = mkRuntime(sim, ai, mkMission());
+    const pending = Promise.all([createDirectorModule(r.rt), createCommsModule(r.rt)]);
+    await vi.advanceTimersByTimeAsync(20);
+    const mods = await pending;
+    const play = async (sec: number): Promise<void> => {
+      for (let t = 0; t < sec; t += 0.1) {
+        for (let i = 0; i < 3; i++) sim.step();
+        const events = sim.drainEvents();
+        for (const m of mods) { m.onEvents(events); m.update(0.1); }
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    const byVoice = async (): Promise<void> => { r.rt.commands.talk(true); await play(0.5); r.rt.commands.talk(false); await play(8); };
+    return { ...r, ai, sim, mods, play, byVoice };
+  }
+  const CONFIRMED = /^Order carried out: Sentry placed .* for 100 flux\.$/;
+
+  it('speaks the confirmation after the reply when the order was spoken', async () => {
+    microphone();
+    const m = await boot('build a sentry by the hearth');
+    await m.byVoice();
+    expect(m.sim.state.towers.map((t) => t.kind)).toEqual(['sentry']);
+    const reply = m.log.find((l) => l.kind === 'line' && (l.speaker === 'vesta' || l.speaker === 'rook'))!.text;
+    // (The stand-in voices return nothing, so each line is asked for more than once: the order of first asking is what counts.)
+    const asked = [...new Set(m.ai.spoken.filter((t) => t === reply || CONFIRMED.test(t)))];
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toBe(reply); // the character first
+    expect(asked[1]).toMatch(CONFIRMED); // then the announcer
+    // In the log once, as before: speaking it adds no second line.
+    expect(m.log.filter((l) => CONFIRMED.test(l.text))).toHaveLength(1);
+    m.mods.forEach((x) => x.dispose());
+  });
+
+  it('leaves a typed order to the log, and says nothing where nothing was carried out', async () => {
+    microphone();
+    const typed = await boot('unused');
+    typed.rt.commands.askAdvisor('build a sentry by the hearth');
+    await typed.play(8);
+    expect(typed.sim.state.towers).toHaveLength(1);
+    expect(typed.log.some((l) => CONFIRMED.test(l.text))).toBe(true);
+    expect(typed.ai.spoken.some((t) => t.startsWith('Order carried out'))).toBe(false);
+    typed.mods.forEach((x) => x.dispose());
+    // A question by voice orders nothing: there is nothing to confirm.
+    const asked = await boot('how are we doing?');
+    await asked.byVoice();
+    expect(asked.ai.spoken.some((t) => /carried out|not done/i.test(t))).toBe(false);
+    asked.mods.forEach((x) => x.dispose());
+  });
+
+  it('is only read where no voices are set up', async () => {
+    microphone();
+    const m = await boot('build a sentry by the hearth', false);
+    await m.byVoice();
+    expect(m.sim.state.towers).toHaveLength(1);
+    expect(m.ai.spoken).toEqual([]);
+    expect(m.log.filter((l) => CONFIRMED.test(l.text))).toHaveLength(1);
+    m.mods.forEach((x) => x.dispose());
+  });
+});
+
 describe('PushToTalk', () => {
   function mk(over: Partial<TalkDeps> = {}) {
     const out = { text: [] as string[], errors: [] as string[], listening: [] as boolean[], closed: 0 };
