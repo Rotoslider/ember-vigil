@@ -1,6 +1,7 @@
 /**
  * After a battle in which a crew of the player's own spoke or played: a note for each member, in plain words, of what happened
- * and what she said, so that she can be told of it and talk about it afterwards. This is the game's side only. The notes are
+ * and what she said, so that she can be told of it and talk about it afterwards. Also for a battle that the Warden ended
+ * while it was fought, once its first wave was over: the note then says so, and how far it had got. This is the game's side only. The notes are
  * kept in the game's own store (`crewNotes`, the last 30 battles). They are passed on only where the crew file switches that on
  * (`notes`, server/notes.ts).
  */
@@ -23,6 +24,8 @@ export interface BattleFacts {
   difficulty: string;
   /** The crew played and the Warden watched. */
   crewPlayed: boolean;
+  /** The Warden ended the battle while it was being fought: the wave it was in, counted from 1. */
+  abandonedInWave?: number;
   summary: Pick<SimSummary, 'victory' | 'coresKept' | 'coresTotal' | 'wavesCleared' | 'timeSec'>;
   waveCount: number;
   /** Towers standing at the end, and the kills of each kind. */
@@ -40,6 +43,8 @@ export interface BattleNotes {
   mission: string;
   victory: boolean;
   crewPlayed: boolean;
+  /** The Warden ended it before it was decided. */
+  abandoned?: true;
   /** One note a seat that a member held. */
   notes: Partial<Record<Seat, { name: string; text: string }>>;
 }
@@ -60,12 +65,14 @@ export function battleNote(seat: Seat, f: BattleFacts): string {
   const lost = s.coresTotal - s.coresKept;
   const out = [
     `Ember Vigil, ${f.date}. ${f.mission}, ${f.kind} on ${f.difficulty}. You held ${SEAT_WAS[seat]}. ${f.crewPlayed ? 'The crew played this battle itself and the Warden watched.' : 'The Warden played and the crew advised.'}`,
-    `${s.victory ? 'The Hearth held' : 'The Hearth fell'}: ${s.coresKept} of ${plural(s.coresTotal, 'Ember')} kept, ${s.wavesCleared} of ${plural(f.waveCount, 'wave')} cleared, in ${Math.max(1, Math.round(s.timeSec / 60))} minutes.${seat === 'cantor' ? ` For your side that is ${lost === 0 ? 'nothing taken' : `${plural(lost, 'Ember')} taken`}${s.victory ? ', and the battle lost' : ', and the battle won'}.` : ''}`,
+    f.abandonedInWave
+      ? `The Warden ended the battle in wave ${f.abandonedInWave} of ${f.waveCount}, before it was decided: ${s.coresKept} of ${plural(s.coresTotal, 'Ember')} were still kept, ${plural(s.wavesCleared, 'wave')} cleared, after ${Math.max(1, Math.round(s.timeSec / 60))} minutes.${seat === 'cantor' ? ` For your side that is ${lost === 0 ? 'nothing taken' : `${plural(lost, 'Ember')} taken`} so far, and no result.` : ''}`
+      : `${s.victory ? 'The Hearth held' : 'The Hearth fell'}: ${s.coresKept} of ${plural(s.coresTotal, 'Ember')} kept, ${s.wavesCleared} of ${plural(f.waveCount, 'wave')} cleared, in ${Math.max(1, Math.round(s.timeSec / 60))} minutes.${seat === 'cantor' ? ` For your side that is ${lost === 0 ? 'nothing taken' : `${plural(lost, 'Ember')} taken`}${s.victory ? ', and the battle lost' : ', and the battle won'}.` : ''}`,
   ];
   if (f.towers.length) {
     const best = [...f.towers].sort((a, b) => b.kills - a.kills)[0];
-    out.push(`Standing at the end: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.${best.kills > 0 ? ` The ${TOWERS[best.kind].name} did the most killing (${best.kills}).` : ''}`);
-  } else out.push('No tower stood at the end.');
+    out.push(`${f.abandonedInWave ? 'Standing when it ended' : 'Standing at the end'}: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.${best.kills > 0 ? ` The ${TOWERS[best.kind].name} did the most killing (${best.kills}).` : ''}`);
+  } else out.push(f.abandonedInWave ? 'No tower stood yet.' : 'No tower stood at the end.');
   if (f.thieves.length) out.push(`What got away with an Ember: ${list(f.thieves.map((t) => `${ENEMIES[t.kind].name} (${t.cores})`))}.`);
   if (f.crewPlayed && f.council) out.push(f.council);
   const mine = (f.said[seat] ?? []).slice(-QUOTES);
@@ -89,38 +96,46 @@ export function createNotesModule(rt: MissionRuntime): MissionModule {
   // Only where a crew of the player's own speaks: the cast has nobody to tell.
   if (!crewIsPlaying()) return IDLE;
   const { sim, launch } = rt;
+  /** The notes of this battle: kept, and passed on where the crew file says so. `abandonedInWave`: the Warden ended it there. */
+  async function write(summary: SimSummary, abandonedInWave?: number): Promise<void> {
+    const stats = sim.state.stats;
+    const standing = new Map<TowerKind, number>();
+    for (const t of sim.state.towers) standing.set(t.kind, (standing.get(t.kind) ?? 0) + 1);
+    const comms = rt.services.ui.hud.peek().comms;
+    const said: BattleFacts['said'] = {};
+    for (const c of comms) {
+      if (c.kind === 'system' || c.kind === 'player' || c.speaker === 'warden' || c.speaker === 'system') continue;
+      (said[c.speaker] ??= []).push(c.text);
+    }
+    const facts: BattleFacts = {
+      date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      mission: launch.mission.name, kind: launch.mode === 'skirmish' ? 'a skirmish' : 'a mission of an expansion', difficulty: launch.difficulty,
+      crewPlayed: launch.crewPlays === true, summary, waveCount: launch.waveCount || summary.wavesCleared,
+      ...(abandonedInWave ? { abandonedInWave } : {}),
+      towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
+      thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, cores: stats.byEnemy[kind].escapedWithCore })),
+      council: comms.find((c) => c.kind === 'system' && c.text.startsWith('The crew made '))?.text ?? '',
+      said,
+    };
+    const entry: BattleNotes = { at: new Date().toISOString(), mission: facts.mission, victory: !abandonedInWave && summary.victory, crewPlayed: facts.crewPlayed, ...(abandonedInWave ? { abandoned: true as const } : {}), notes: battleNotes(facts) };
+    try {
+      const { store } = rt.services.ai;
+      const before = await store.get(CREW_NOTES_KEY);
+      await store.set(CREW_NOTES_KEY, [entry, ...(Array.isArray(before) ? before : [])].slice(0, KEPT));
+    } catch {
+      // a note that could not be kept is no reason to hold the debrief
+    }
+    // Passed on to where the crew file says, if it says so (server/notes.ts). Not waited for, and nothing is said of it.
+    const pass = (rt.services.ai as { leaveNotes?: (notes: Record<string, string>) => Promise<void> }).leaveNotes;
+    if (pass) void pass(Object.fromEntries(Object.entries(entry.notes).map(([seat, n]) => [seat, n.text]))).catch(() => undefined);
+  }
   return {
     ...IDLE,
-    async onEnd({ summary }) {
-      const stats = sim.state.stats;
-      const standing = new Map<TowerKind, number>();
-      for (const t of sim.state.towers) standing.set(t.kind, (standing.get(t.kind) ?? 0) + 1);
-      const comms = rt.services.ui.hud.peek().comms;
-      const said: BattleFacts['said'] = {};
-      for (const c of comms) {
-        if (c.kind === 'system' || c.kind === 'player' || c.speaker === 'warden' || c.speaker === 'system') continue;
-        (said[c.speaker] ??= []).push(c.text);
-      }
-      const facts: BattleFacts = {
-        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-        mission: launch.mission.name, kind: launch.mode === 'skirmish' ? 'a skirmish' : 'a mission of an expansion', difficulty: launch.difficulty,
-        crewPlayed: launch.crewPlays === true, summary, waveCount: launch.waveCount || summary.wavesCleared,
-        towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
-        thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, cores: stats.byEnemy[kind].escapedWithCore })),
-        council: comms.find((c) => c.kind === 'system' && c.text.startsWith('The crew made '))?.text ?? '',
-        said,
-      };
-      const entry: BattleNotes = { at: new Date().toISOString(), mission: facts.mission, victory: summary.victory, crewPlayed: facts.crewPlayed, notes: battleNotes(facts) };
-      try {
-        const { store } = rt.services.ai;
-        const before = await store.get(CREW_NOTES_KEY);
-        await store.set(CREW_NOTES_KEY, [entry, ...(Array.isArray(before) ? before : [])].slice(0, KEPT));
-      } catch {
-        // a note that could not be kept is no reason to hold the debrief
-      }
-      // Passed on to where the crew file says, if it says so (server/notes.ts). Not waited for, and nothing is said of it.
-      const pass = (rt.services.ai as { leaveNotes?: (notes: Record<string, string>) => Promise<void> }).leaveNotes;
-      if (pass) void pass(Object.fromEntries(Object.entries(entry.notes).map(([seat, n]) => [seat, n.text]))).catch(() => undefined);
+    onEnd: ({ summary }) => write(summary),
+    // The Warden ended it. A battle that was left before its first wave was over is no battle to tell of.
+    onAbandon({ summary }) {
+      if (summary.wavesCleared < 1) return;
+      void write(summary, Math.max(1, sim.state.wave.index + 1));
     },
   };
 }

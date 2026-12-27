@@ -42,7 +42,8 @@ export interface Mixer {
   setDuck(amount: number): void;
   /** Music steps back by `amount` (0–1), the battlefield by half of that, for `holdSec` (core lost, horn, lance strike). */
   dip(amount: number, holdSec: number): void;
-  setPaused(paused: boolean): void;
+  /** `musicOpen`: the battle stands still without the player having paused it (AudioApi.setGameSpeed): no filter on the music, no step down. */
+  setPaused(paused: boolean, musicOpen?: boolean): void;
   /** Which impulse the 'env' send uses (outdoor biomes vs. the orbital station interior). */
   setEnvReverb(kind: IrKind): void;
   dispose(): void;
@@ -198,6 +199,8 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   voiceCathedral.connect(conv('cathedral')).connect(gain(1)).connect(voiceVol);
 
   let paused = false;
+  /** Paused, but not by the player: the music keeps its level and its top end. */
+  let musicOpen = false;
   let duck = 0;
   let dipUntil = 0;
   let dipDepth = 0;
@@ -205,7 +208,7 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
     const t = ctx.currentTime;
     const tc = duck > 0 ? 0.07 : 0.3;
     // Above 1 (a voice that the player turned up, voicefx.ts) the beds go further down, but never out: the battle stays audible.
-    musicDuck.gain.setTargetAtTime(Math.max(0.12, 1 - 0.7 * duck) * (paused ? 0.8 : 1), t, tc);
+    musicDuck.gain.setTargetAtTime(Math.max(0.12, 1 - 0.7 * duck) * (paused && !musicOpen ? 0.8 : 1), t, tc);
     sfxDuck.gain.setTargetAtTime(Math.max(0.25, 1 - 0.45 * duck) * (paused ? 0.6 : 1), t, tc);
     musicSpeech.gain.setTargetAtTime(-5 * duck, t, tc);
     sfxSpeech.gain.setTargetAtTime(-6 * duck, t, tc);
@@ -242,14 +245,16 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
         g.setTargetAtTime(1, dipUntil, 0.45);
       }
     },
-    setPaused(p) {
-      if (p === paused) return;
+    setPaused(p, open = false) {
+      if (p === paused && open === musicOpen) return;
       paused = p;
+      musicOpen = open;
       const t = ctx.currentTime;
+      const muffled = p && !open;
       sfxLp.frequency.cancelScheduledValues(t);
       musicLp.frequency.cancelScheduledValues(t);
       sfxLp.frequency.setTargetAtTime(p ? 520 : 20000, t, p ? 0.12 : 0.08);
-      musicLp.frequency.setTargetAtTime(p ? 900 : 20000, t, p ? 0.15 : 0.1);
+      musicLp.frequency.setTargetAtTime(muffled ? 900 : 20000, t, muffled ? 0.15 : 0.1);
       applyDuck();
     },
     setEnvReverb(kind) {

@@ -14,6 +14,7 @@ audio.cue('rail_charge', { until: t.cooldown, pos }); // a one-shot that is over
 audio.music.setBiome('glacier'); audio.music.setState('combat'); audio.music.setIntensity(0.6);
 audio.music.setThreat(0.5);                       // extra: Chorus motif creeps in as cores are threatened
 audio.voice.play(wavBytes, 'cantor', { interrupt: true }).done.then(...); // plus joined / more for the pieces of one transmission (no radio blips between)
+audio.setGameSpeed(0, true);                      // stood still by a module, not paused: effects wind down, the music stays open
 audio.setGameSpeed(0);                            // 0 = pause (low-pass + duck), 1/2/4
 ```
 

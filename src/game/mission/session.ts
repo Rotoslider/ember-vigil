@@ -110,6 +110,7 @@ export async function createMissionSession(services: Services, launch: MissionLa
   let userPaused = false;
   let speed = [1, 2, 4, 8].includes(launch.startSpeed ?? 1) ? launch.startSpeed ?? 1 : 1;
   let audioRate = -1;
+  let audioStandStill = false;
   let acc = 0;
   let clock = 0;
   let introAt = -1;
@@ -479,7 +480,12 @@ export async function createMissionSession(services: Services, launch: MissionLa
 
     const paused = !ended && isPaused();
     const rate = ended ? END_SLOWMO : paused ? 0 : speed;
-    if (rate !== audioRate) audio.setGameSpeed((audioRate = rate) === END_SLOWMO ? 1 : rate);
+    // A module holds the battle (the council at an alarm) and the player has not paused it: the music stays open.
+    const standStill = paused && held && !userPaused && uncovered();
+    if (rate !== audioRate || standStill !== audioStandStill) {
+      audioStandStill = standStill;
+      audio.setGameSpeed((audioRate = rate) === END_SLOWMO ? 1 : rate, standStill);
+    }
     if (!ended && !paused) {
       acc += dt * speed;
       let steps = 0;
@@ -545,6 +551,11 @@ export async function createMissionSession(services: Services, launch: MissionLa
     finished,
     quit() {
       if (settled) return;
+      // Still being fought: the modules are told that it was abandoned, and how far it got (a note for the crew, comms/notes.ts).
+      if (!ended && s.outcome === 'playing') {
+        const summary = sim.summary();
+        for (const m of modules) guard('onAbandon', () => m.onAbandon?.({ summary }));
+      }
       ended = true;
       left = true;
       settle('quit');

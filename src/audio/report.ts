@@ -28,7 +28,7 @@ export type LogEvent =
   | { t: number; k: 'state'; v: MusicState }
   | { t: number; k: 'biome'; v: string }
   | { t: number; k: 'mix'; intensity: number; threat: number }
-  | { t: number; k: 'speed'; v: number };
+  | { t: number; k: 'speed'; v: number; /** Stood still by a module, not paused by the player (AudioApi.setGameSpeed). */ standStill?: boolean };
 export interface BattleLog { name: string; seconds: number; events: LogEvent[]; simEvents: Record<string, number>; info: Record<string, unknown> }
 
 /** Deterministic randomness for the duration of a render (variation picks, jitter). */
@@ -309,7 +309,7 @@ export async function replay(log: BattleLog, o: ReplayOpts = {}): Promise<Replay
         case 'biome': music?.setBiome(e.v); g.mixer.setEnvReverb(e.v === 'orbital' ? 'room' : 'outdoor'); break;
         case 'mix': music?.setIntensity(e.intensity); music?.setThreat(e.threat); break;
         case 'speed':
-          g.mixer.setPaused(e.v <= 0);
+          g.mixer.setPaused(e.v <= 0, e.standStill === true);
           player.setGameSpeed(e.v);
           music?.setSpeed(e.v > 0 ? e.v : 1);
       }

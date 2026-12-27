@@ -967,6 +967,45 @@ describe('a note of the battle for each member of the crew', () => {
     expect(enemy).not.toContain('The crew made');
   });
 
+  it('says so when the Warden ended the battle, and how far it had got', () => {
+    const left = { ...facts, crewPlayed: false, abandonedInWave: 12, summary: { victory: false, coresKept: 6, coresTotal: 8, wavesCleared: 11, timeSec: 840 }, council: '' };
+    expect(battleNote('vesta', left).split('\n').slice(0, 3)).toEqual([
+      "Ember Vigil, 27 December 2026. Glass Shelf, a skirmish on warden. You held the lead's seat: tactics, and the voice in the Warden's ear. The Warden played and the crew advised.",
+      'The Warden ended the battle in wave 12 of 20, before it was decided: 6 of 8 Embers were still kept, 11 waves cleared, after 14 minutes.',
+      'Standing when it ended: 4 Sentry and 3 Lance. The Sentry did the most killing (153).',
+    ]);
+    expect(battleNote('vesta', left)).not.toMatch(/The Hearth (held|fell)/);
+    expect(battleNote('cantor', left)).toContain('For your side that is 2 Embers taken so far, and no result.');
+  });
+
+  it('is written for a battle that was abandoned after its first wave, kept and passed on like the others, and not for one left before that', async () => {
+    const member = (name: string) => ({ name, persona: 'Steady and quick, a little wry. Calls the player Warden.' });
+    setCrew(seatCrew({ seats: { vesta: 'mara' }, members: { mara: member('Mara') } }).crew);
+    crewPlays(true);
+    try {
+      const ai = fakeAi();
+      const passed: Record<string, string>[] = [];
+      (ai as Fake & { leaveNotes: (n: Record<string, string>) => Promise<void> }).leaveNotes = async (n) => { passed.push(n); };
+      const sim = mkSim();
+      const notes = createNotesModule(mkRuntime(sim, ai, mkMission({ name: 'Glass Shelf' }), 'skirmish').rt);
+      // Left in the first wave: no battle to tell of.
+      notes.onAbandon?.({ summary: sim.summary() });
+      await vi.waitFor(() => expect(ai.stored.has(CREW_NOTES_KEY)).toBe(false));
+      expect(passed).toEqual([]);
+      // Left later.
+      notes.onAbandon?.({ summary: { ...sim.summary(), wavesCleared: 3, coresKept: 7 } });
+      await vi.waitFor(() => expect(passed).toHaveLength(1));
+      const kept = ai.stored.get(CREW_NOTES_KEY) as BattleNotes[];
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toMatchObject({ mission: 'Glass Shelf', victory: false, abandoned: true });
+      expect(kept[0].notes.vesta!.text).toMatch(/The Warden ended the battle in wave \d+ of 8, before it was decided: 7 of \d+ Embers were still kept, 3 waves cleared/);
+      expect(passed[0].vesta).toBe(kept[0].notes.vesta!.text);
+    } finally {
+      setCrew(null);
+      crewPlays(false);
+    }
+  });
+
   it('is kept in the game\'s own store when a crew of the player\'s own spoke, and not otherwise', async () => {
     const member = (name: string) => ({ name, persona: 'Steady and quick, a little wry. Calls the player Warden.' });
     setCrew(seatCrew({ seats: { vesta: 'mara', cantor: 'ilse' }, members: { mara: member('Mara'), ilse: member('Ilse') } }).crew);

@@ -116,9 +116,9 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
       current: () => voice.current(),
       stopAll: () => voice.stopAll(),
     },
-    setGameSpeed(s: number) {
+    setGameSpeed(s: number, standStill = false) {
       speed = s;
-      mixer.setPaused(speed <= 0);
+      mixer.setPaused(speed <= 0, standStill);
       player.setGameSpeed(speed);
       music.setSpeed(speed > 0 ? speed : 1);
     },

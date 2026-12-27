@@ -84,7 +84,8 @@ in one (the first core taken in it, a boss, the last core; 20 mission seconds ap
 `waveClear` the countdown to the next wave is held (`sim.holdNextWave`: no countdown, no interest, the world runs on), the wave's end
 is given `SETTLE_S` mission seconds to play out (the last beam, the death, the reward text at the Hearth), and only then is the
 council asked; a `nextWave` among its orders is carried out when the lines have been spoken, and the hold ends with them. At an alarm
-the battle itself stands still (`rt.hold`). It asks `Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the
+the battle itself stands still (`rt.hold`); the session tells the audio that this is a stand-still and not the player's pause
+(`setGameSpeed(0, true)`), so the effects wind down and the music stays open instead of going under the pause filter. It asks `Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the
 lead alone) and carries out the orders with `executeCommands()`. Every line is heard, in turn: each goes into the log and the voice queue as soon as it is known, whole (one take),
 with 30 s to wait for its speech when its turn comes and no time after which it is dropped, so the next one is fetched while this one is
 spoken. The wave (or, at an alarm, the battle) goes on when the last has been spoken, or after 25 s a line (90 s at most) if the
@@ -108,7 +109,9 @@ it a quarter of a second after the key comes up. A recogniser that was never tol
 what the Warden typed is not touched.
 
 **Notes.** `notes.ts`: after a battle in which a crew of the player's own spoke or played, a note for each member (the seat she held, how
-it went, what stood, what got away, three things she said) is added to the store under `crewNotes` (30 battles). Nothing is sent.
+it went, what stood, what got away, three things she said) is added to the store under `crewNotes` (30 battles), and handed to the
+game server, which passes it on only where the crew file says so. A battle that the Warden ends while it is fought leaves a note as
+well, once its first wave is over (`MissionModule.onAbandon`, called by the session's `quit()`): it says so, and how far it had got.
 
 ## Tests
 

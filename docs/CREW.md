@@ -112,7 +112,8 @@ does the same for one visit, and lets the original cast play where there is no c
   cannot be paid for is not built, and the log says what was done and what was not. When they have been heard, the countdown to
   the next wave runs on. No interest is paid while it waits.
 - **At an alarm in a wave** (the first core taken in it, a boss, the last core) the battle itself stands still, since it must not run
-  while the lead decides. She decides alone, and may fire an ability.
+  while the lead decides. She decides alone, and may fire an ability. The effects wind down for those seconds and the music plays on,
+  open and at its level: this is not your pause, and it does not sound like one.
 - The crew builds, upgrades, fires abilities and calls waves in. It does not sell.
 - **Where the council gives no answer that can be used** (no language model, a timeout), the station's own routines play until the
   next decision. The log says so, and at the end it counts the crew's decisions, its orders and those stretches.
@@ -145,7 +146,8 @@ the mission's contract. A crew changes who speaks, not what the game allows.
 ## What each member is told afterwards
 
 After a battle in which your crew spoke or played, the game writes a note for each member: the seat she held, how it went, what stood
-at the end, what got away with an Ember, and three things she said. The notes of the last 30 battles are kept in the game's own
+at the end, what got away with an Ember, and three things she said. A battle that you end yourself leaves a note too, once its first
+wave is over: it says that you ended it, in which wave of how many, and how many Embers were still kept. The notes of the last 30 battles are kept in the game's own
 store on your computer (`crewNotes`).
 
 They go nowhere else unless you switch that on in the crew file:

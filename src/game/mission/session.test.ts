@@ -33,18 +33,20 @@ async function boot(hooks: MissionHooks = {}) {
   const frames = new Set<(dt: number, elapsed: number) => void>();
   const store = { profile: newProfile() };
   const audio: (number | 'silence')[] = [];
+  /** Speeds that the audio was given as a stand-still: stopped by a module, not paused by the player. */
+  const stood: number[] = [];
   const setWeather = vi.fn();
   const rig = { target: new THREE.Vector3(), setBounds() {}, setEnabled() {}, focus() {}, orbit: () => () => undefined };
   const canvas = Object.assign(new EventTarget(), { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1, height: 1 }) });
   const services = {
     engine: { canvas, camera: new THREE.PerspectiveCamera(), cameraRig: rig, postfx: { setDanger() {}, setPowerLoss() {} }, setEnvironment() {}, onUpdate: (f: (dt: number, elapsed: number) => void) => { frames.add(f); return () => frames.delete(f); } },
-    vfx: { setWeather, update() {}, clear() {} }, audio: { setGameSpeed: (v: number) => { audio.push(v); }, stopAllSfx: () => { audio.push('silence'); }, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
+    vfx: { setWeather, update() {}, clear() {} }, audio: { setGameSpeed: (v: number, standStill?: boolean) => { audio.push(v); if (standStill) stood.push(v); }, stopAllSfx: () => { audio.push('silence'); }, voice: { level: () => 0 } }, assets: {}, materials: { uniforms: { powerLevel: { value: 1 } } },
     ai: {}, ui: { hud: signal({}), screen: signal('mission'), pauseMenu: signal(false), campaigns: signal([]), voiceLevel: signal(0) },
     settings: () => DEFAULT_SETTINGS, profile: () => store.profile, uiSound() {},
   } as unknown as Services;
   const session = await createMissionSession(services, launch, hooks);
   const frame = (n = 1): void => { for (let i = 0; i < n; i++) for (const f of [...frames]) f(0.05, 0); };
-  return { session, sim: session.runtime.sim, frame, store, audio, setWeather, ui: services.ui };
+  return { session, sim: session.runtime.sim, frame, store, audio, stood, setWeather, ui: services.ui };
 }
 
 beforeEach(() => {
@@ -76,6 +78,42 @@ describe('the end of a battle', () => {
     expect(final).toMatchObject({ reason: 'victory', result: verdicts[0].result, debrief: { nemesisNote: 'We remember.', unlocked: verdicts[0].debrief.unlocked } });
     expect(verdicts[0].debrief.unlocked).toMatchObject({ towers: ['arc'] });
     expect(verdicts).toHaveLength(1);
+    session.dispose();
+  });
+  it('tells the modules of a battle that the Warden ends while it is fought, before they are closed, and not that it is over', async () => {
+    const calls: string[] = [];
+    const module = (): MissionModule => quietModule({ onEnd: () => { calls.push('end'); }, onAbandon: ({ summary }) => { calls.push(`abandoned after ${summary.wavesCleared} waves`); }, dispose: () => { calls.push('closed'); } });
+    const { session, frame } = await boot({ modules: [module] });
+    frame(20);
+    session.quit();
+    session.quit();
+    expect(calls).toEqual(['abandoned after 0 waves', 'closed']);
+    session.dispose();
+    // A battle that is decided has been told of as over: leaving its ending is no abandoning.
+    vi.useFakeTimers();
+    const later: string[] = [];
+    const second = await boot({ modules: [(): MissionModule => quietModule({ onEnd: () => { later.push('end'); }, onAbandon: () => { later.push('abandoned'); } })] });
+    for (let i = 0; i < 3000 && second.sim.state.outcome === 'playing'; i++) second.frame();
+    await vi.advanceTimersByTimeAsync(500);
+    second.session.quit();
+    expect(later).toEqual(['end']);
+    second.session.dispose();
+  });
+  it('leaves the music open when a module stands the battle still, and muffles it when the Warden pauses', async () => {
+    let rt!: MissionRuntime;
+    const { session, frame, audio, stood } = await boot({ modules: [(r: MissionRuntime): MissionModule => { rt = r; return quietModule(); }] });
+    frame(5);
+    rt.hold(true);
+    frame(2);
+    expect(audio.at(-1)).toBe(0); // the battle stands
+    expect(stood).toEqual([0]); // and the sound is told that nobody paused it
+    session.commands.togglePause();
+    frame(2);
+    expect([audio.at(-1), stood.length]).toEqual([0, 1]); // the Warden's own pause on top of it is a pause
+    session.commands.togglePause();
+    rt.hold(false);
+    frame(2);
+    expect(audio.at(-1)).toBeGreaterThan(0);
     session.dispose();
   });
   it('has no verdict when the Warden leaves', async () => {

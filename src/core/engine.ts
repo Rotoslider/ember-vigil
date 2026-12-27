@@ -223,7 +223,12 @@ export interface AudioApi {
     stopAll(): void;
   };
   /** Scale time-dependent sounds with game speed; duck/lowpass on pause. */
-  setGameSpeed(speed: number): void;
+  /**
+   * `standStill`: the battle stands at speed 0 because a module is deciding something (a council's alarm), not because the
+   * player paused it. The effects wind down as in a pause, but the music stays open and at its level: a pause filter over a
+   * heavy wave takes away nearly everything that is heard, and nobody asked for a pause.
+   */
+  setGameSpeed(speed: number, standStill?: boolean): void;
   /** Stop every sfx and loop (mission end). */
   stopAllSfx(fadeSec?: number): void;
   /** Resolves when the given sounds (or the whole bank) are rendered — for loading screens. */

@@ -109,6 +109,8 @@ export interface MissionModule {
   resync(): void;
   /** The battle is over; awaited (with a timeout) before the debrief is built. */
   onEnd?(end: { victory: boolean; summary: SimSummary }): Promise<void> | void;
+  /** The Warden ended a battle that was still being fought. Not awaited, and called before dispose(); onEnd is not called. */
+  onAbandon?(end: { summary: SimSummary }): void;
   dispose(): void;
 }
 
