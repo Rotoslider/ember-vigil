@@ -75,7 +75,7 @@ modes. A stand-in shows what the game does when Windows answers in that way. It 
 | `endless` | past wave 24 at 8×, frame time every five waves | 3.0 |
 | `expansions` | a campaign written live, its first mission, reload; the desk and ATLAS skirmishes without a model | 2.3 |
 | `vesta` | question, build order, impossible order, push to talk; prepared lines without a model | 1.0 |
-| `crew` | the example crew (docs/CREW.md) in a skirmish: the line to its lead, an order to a member by name, a line sent to the voices as the crew's; the campaign after it names and voices its own cast | 0.5 |
+| `crew` | the example crew (docs/CREW.md) in a skirmish: the line to its lead, an order to a member by name, a line sent to the voices as the crew's; the campaign after it names and voices its own cast; with `crew=play` the watcher cannot build and, without a model, the station's own routines do | 0.7 |
 | `settings` | every option acts, survives a reload and is restored to its default | 1.1 |
 | `services` | a fresh clone, a stand-in provider on localhost and a made-up key: lamps say "Not set up", wrong key, models, test, save; the key is in no page, field, storage, answer, console line or object that Preact keeps, before and after a reload; it is not sent before a button is pressed, and not lost by a look at another provider; leaving with something missing saves nothing; cast and sample, hearing, unsaved changes, switching off, removing the key; the browser's own voices and hearing (stand-ins) in c1m1 | 0.8 |
 | `resilience` | 1280×720 to 3840×2160 to 1024×768, hidden tab for 30 s, game server gone and back, graphics context lost | 1.9 |

@@ -12,7 +12,7 @@ import type { DialogueLine, EnemyKind } from '../core/types';
 import { ENEMIES, TOWERS } from '../data';
 import { COUNTERS } from './advisor';
 import { digestText, gateName, weakLane, type GameDigest } from './digest';
-import { checkCommands } from './orders';
+import { MAX_COMMANDS, checkCommands } from './orders';
 import { CUE_GUIDE, WORLD_PRIMER, persona, personaPrompt, speechRules } from './personas';
 import { isObject, toLine } from './text';
 
@@ -61,7 +61,7 @@ ${personaPrompt('vesta', 'rook', 'atlas')}
 
 Tonight these three hold the Hearth themselves: ${persona('vesta').name} leads and decides, ${persona('rook').name} builds, ${persona('atlas').name} reads the ground. The Warden watches and does not play. They talk to each other, briefly, as people who work together; they do not address the Warden.`;
 
-const ORDERS = `Orders are a JSON list of at most six, each one of:
+const ORDERS = `Orders are a JSON list of at most ${MAX_COMMANDS} (the station takes no more at a time, so put first what matters most), each one of:
 {"cmd":"build","tower":"<kind>","near":"north gate" | "gate A" | "hearth" | "<tower kind>"}   one per tower
 {"cmd":"upgrade","which":"id","id":12}   a tower from the list, by its id, where the list gives an upgrade price
 {"cmd":"ability","ability":"orbital_lance" | "overclock" | "recall_pulse"}   only one the report calls READY

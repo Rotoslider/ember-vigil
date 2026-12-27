@@ -919,6 +919,26 @@ async function crew(t) {
     t.check(!spoken.some((r) => JSON.parse(r.body ?? '{}').crew === true), "a line of the campaign went out as the crew's");
     t.check(!(await who()).includes(lead.toUpperCase()), `${lead} is named in the campaign's log`);
   });
+  await t.step('with crew=play the crew plays: the watcher cannot build, and without a model the station holds the stretch', async () => {
+    await t.abandon();
+    await t.goto(`${srv.url}/?seed=3&crew=play`);
+    await t.page.mouse.click(960, 540);
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await sleep(600);
+    await t.press('Roll a seed');
+    await t.press(/^Launch/);
+    await t.inMission();
+    const said = async () => (await t.hud()).comms.filter((l) => l.speaker === 'system').map((l) => l.text).join(' | ');
+    await t.until('the notice that the crew plays', async () => (await said()).includes('The crew holds this Hearth'), { timeout: 20_000 });
+    await t.until("the station's own routines to take the stretch", async () => (await said()).includes("The station's own routines hold this stretch"), { timeout: 30_000 });
+    await t.key('1');
+    await t.sees(/The crew is playing this one/, { timeout: 6000 });
+    t.check((await t.hud()).placing === null, 'the watcher could pick a tower to build');
+    await t.until('a tower built by the station', async () => (await t.sim((s) => s.state.towers.length)) > 0, { timeout: 60_000 });
+    return `${await t.sim((s) => s.state.towers.length)} built without the watcher`;
+  });
 }
 
 async function vesta(t) {
@@ -1784,7 +1804,7 @@ export const JOURNEYS = {
   endless: { about: 'an endless run at 8× past wave 24, with frame times', run: endless },
   expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions, model: true },
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
-  crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast", run: crew },
+  crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast; crew=play", run: crew },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },
