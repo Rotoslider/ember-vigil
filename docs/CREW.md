@@ -146,7 +146,7 @@ the mission's contract. A crew changes who speaks, not what the game allows.
 ## What each member is told afterwards
 
 After a battle in which your crew spoke or played, the game writes a note for each member: the seat she held, how it went, what stood
-at the end, what got away with an Ember, and three things she said. A battle that you end yourself leaves a note too, once its first
+at the end, who carried Embers off and how many, and three things she said. A battle that you end yourself leaves a note too, once its first
 wave is over: it says that you ended it, in which wave of how many, and how many Embers were still kept. The notes of the last 30 battles are kept in the game's own
 store on your computer (`crewNotes`).
 

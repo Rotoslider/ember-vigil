@@ -945,7 +945,7 @@ describe('a note of the battle for each member of the crew', () => {
   const facts: BattleFacts = {
     date: '27 December 2026', mission: 'Glass Shelf', kind: 'a skirmish', difficulty: 'warden', crewPlayed: true,
     summary: { victory: true, coresKept: 7, coresTotal: 8, wavesCleared: 20, timeSec: 1290 }, waveCount: 20,
-    towers: [{ kind: 'sentry', count: 4, kills: 153 }, { kind: 'lance', count: 3, kills: 61 }], thieves: [{ kind: 'cantor', cores: 1 }],
+    towers: [{ kind: 'sentry', count: 4, kills: 153 }, { kind: 'lance', count: 3, kills: 61 }], thieves: [{ kind: 'cantor', carriers: 1 }], embersGone: 1,
     council: 'The crew made 22 decisions and gave 63 orders that were carried out.',
     said: { vesta: ['One.', 'Two.', 'Three.', 'Do it. I am right here.'], cantor: ['We will ask again.'] },
   };
@@ -955,7 +955,7 @@ describe('a note of the battle for each member of the crew', () => {
       "Ember Vigil, 27 December 2026. Glass Shelf, a skirmish on warden. You held the lead's seat: tactics, and the voice in the Warden's ear. The crew played this battle itself and the Warden watched.",
       'The Hearth held: 7 of 8 Embers kept, 20 of 20 waves cleared, in 22 minutes.',
       'Standing at the end: 4 Sentry and 3 Lance. The Sentry did the most killing (153).',
-      'What got away with an Ember: Cantor (1).',
+      'Who carried Embers off the field: 1 Cantor, with 1 Ember.',
       'The crew made 22 decisions and gave 63 orders that were carried out.',
       'Some of what you said: "Two." "Three." "Do it. I am right here."',
     ].join('\n'));
@@ -965,6 +965,13 @@ describe('a note of the battle for each member of the crew', () => {
     expect(enemy).toContain('For your side that is 1 Ember taken, and the battle lost.');
     expect(enemy).toContain('Some of what you said: "We will ask again."');
     expect(enemy).not.toContain('The crew made');
+  });
+
+  it('counts carriers as carriers, and the Embers they took beside them', () => {
+    // A Crusher leaves with two Embers and a Cantor with three: four carriers took all eight.
+    const fell = { ...facts, summary: { victory: false, coresKept: 0, coresTotal: 8, wavesCleared: 14, timeSec: 1380 }, thieves: [{ kind: 'skitter' as const, carriers: 1 }, { kind: 'crusher' as const, carriers: 2 }, { kind: 'cantor' as const, carriers: 1 }], embersGone: 8 };
+    expect(battleNote('vesta', fell)).toContain('Who carried Embers off the field: 1 Skitter, 2 Crushers and 1 Cantor, 8 Embers between them.');
+    expect(battleNote('vesta', fell)).toContain('The Hearth fell: 0 of 8 Embers kept');
   });
 
   it('says so when the Warden ended the battle, and how far it had got', () => {
