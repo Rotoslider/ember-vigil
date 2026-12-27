@@ -33,6 +33,11 @@ export interface CrewMember {
   bond: string;
   /** A line on each of the others, by their name: how this member talks to them, what the teasing is about. */
   others: Record<string, string>;
+  /**
+   * Decibels up or down for this member's voice, by the player's ear: 0 is the level every voice is brought to. A voice that
+   * is turned up also pushes the battle a little further down while it speaks (src/audio/voicefx.ts).
+   */
+  volume: number;
 }
 
 export type Crew = Partial<Record<Seat, CrewMember>>;
@@ -52,7 +57,7 @@ export interface SeatedCrew {
   problems: string[];
 }
 
-export const CREW_LIMITS = { name: 24, role: 60, persona: 1500, cue: 30, cues: 6, sample: 200, samples: 4, line: 200, lines: 8, situations: 60, voice: 80, bond: 800, other: 240, others: 6 } as const;
+export const CREW_LIMITS = { name: 24, role: 60, persona: 1500, cue: 30, cues: 6, sample: 200, samples: 4, line: 200, lines: 8, situations: 60, voice: 80, bond: 800, other: 240, others: 6, volume: 6 } as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Characters that print nothing: out of everything that reaches a prompt or the screen. */
@@ -85,8 +90,9 @@ export function readMember(raw: unknown): CrewMember | string {
       if (tidy(who) && tidy(who).length <= 40 && said && said.length <= CREW_LIMITS.other) others[tidy(who)] = said;
     }
   }
+  const volume = typeof raw.volume === 'number' && Number.isFinite(raw.volume) ? Math.max(-CREW_LIMITS.volume, Math.min(CREW_LIMITS.volume, Math.round(raw.volume * 10) / 10)) : 0;
   return {
-    name, persona, lines, others,
+    name, persona, lines, others, volume,
     bond: tidy(raw.bond).slice(0, CREW_LIMITS.bond),
     role: tidy(raw.role).slice(0, CREW_LIMITS.role),
     cues: texts(raw.cues, CREW_LIMITS.cues, CREW_LIMITS.cue).map((c) => c.toLowerCase()).filter((c) => /^[a-z]+(?: [a-z]+){0,2}$/.test(c)),

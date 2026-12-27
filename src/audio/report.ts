@@ -233,6 +233,8 @@ export interface ReplayOpts {
   ids?: readonly string[];
   /** Force the duck on during [a, b). */
   duck?: [number, number];
+  /** How deep: 1 by default (mixer.setDuck). */
+  duckDepth?: number;
   /** Called once the graph exists (voice lines). */
   extra?: (g: Rig) => void;
 }
@@ -338,7 +340,7 @@ export async function replay(log: BattleLog, o: ReplayOpts = {}): Promise<Replay
     }
     if (o.duck) {
       const [a, b] = o.duck;
-      g.at(a - from, () => g.mixer.setDuck(1));
+      g.at(a - from, () => g.mixer.setDuck(o.duckDepth ?? 1));
       g.at(b - from, () => g.mixer.setDuck(0));
     }
     o.extra?.(g);
@@ -552,7 +554,8 @@ export interface VoiceRow {
   /** Seconds until the bed has dropped by 80 % of the duck / come back by 80 % after the line. */
   attack: number; release: number; truePeak: number; limiterP95: number;
 }
-export async function measureVoice(log: BattleLog, at: number, wav: ArrayBuffer, speaker: Speaker): Promise<{ row: VoiceRow; channels: Float32Array[] }> {
+/** `level`: the trim and the duck of a crew member whose voice the player turned up or down (voicefx.ts crewLevel). */
+export async function measureVoice(log: BattleLog, at: number, wav: ArrayBuffer, speaker: Speaker, level: { trimDb?: number; duck?: number } = {}): Promise<{ row: VoiceRow; channels: Float32Array[] }> {
   const decoded = await new OfflineAudioContext(1, 1, SR).decodeAudioData(wav.slice(0));
   const probe = new OfflineAudioContext(2, 1, SR);
   const buf = prepareVoiceBuffer(probe, decoded, speaker);
@@ -561,18 +564,19 @@ export async function measureVoice(log: BattleLog, at: number, wav: ArrayBuffer,
   const talk = (g: Rig): void => {
     g.at(start, () => {
       if (speaker !== 'cantor') g.player.play('comms_open');
-      const chain = buildVoiceChain(g.ctx, speaker, { dry: g.mixer.voiceIn, room: g.mixer.voiceRoom, cathedral: g.mixer.voiceCathedral });
+      const chain = buildVoiceChain(g.ctx, speaker, { dry: g.mixer.voiceIn, room: g.mixer.voiceRoom, cathedral: g.mixer.voiceCathedral }, level.trimDb ?? 0);
       const src = g.ctx.createBufferSource();
       src.buffer = buf;
       src.connect(chain.input);
       src.start(g.ctx.currentTime + 0.09);
     });
   };
+  const duckDepth = level.duck ?? 1;
   const duck: [number, number] = [from + start, from + start + buf.duration + 0.27];
   const win = (ch: Float32Array[]): Float32Array[] => slice(ch, start + 0.2, start + buf.duration);
   const open = await replay(log, { from, to });
-  const ducked = await replay(log, { from, to, duck });
-  const both = await replay(log, { from, to, duck, extra: talk });
+  const ducked = await replay(log, { from, to, duck, duckDepth });
+  const both = await replay(log, { from, to, duck, duckDepth, extra: talk });
   const solo = await replay({ ...log, events: [] }, { from, to, sfx: false, music: false, extra: talk });
   const env = (r: Replay): number[] => envelope(r.channels.map(speech), 0.05);
   const eo = env(open), ed = env(ducked), ev = env(solo);

@@ -1,6 +1,6 @@
 /** A crew of the player's own in the prompts: their names and characters while they play, the cast otherwise. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { soundOf } from '../audio/voicefx';
+import { DEEPEST_DUCK, crewLevel } from '../audio/voicefx';
 import { BARKS, BarkPicker, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, readCrew, seatCrew, setCrew } from '../core/crew';
@@ -368,13 +368,22 @@ describe('the enemy\'s seat is the enemy', () => {
   });
 });
 
-describe('how a crew member sounds', () => {
-  it('gives a member in the Cantor\'s seat a voice of her own, and the Cantor its many', () => {
-    expect(soundOf('cantor')).toBe('cantor');
-    setCrew(seatCrew({ seats: { cantor: 'ilse' }, members: { ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.' } } }).crew);
-    expect(soundOf('cantor')).toBe('atlas');
-    expect(soundOf('vesta')).toBe('vesta');
+describe('how loud a crew member is', () => {
+  const withVolume = (volume: unknown) => seatCrew({ seats: { cantor: 'ilse' }, members: { ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.', volume } } }).crew;
+
+  it('is the level of every voice unless the crew file turns her up or down, within bounds', () => {
+    expect(crewLevel('cantor')).toEqual({ trimDb: 0, duck: 1 });
+    setCrew(withVolume(3));
+    expect(crewLevel('cantor')).toEqual({ trimDb: 3, duck: 1.25 }); // turned up: the battle steps a little further back as well
+    expect(crewLevel('vesta')).toEqual({ trimDb: 0, duck: 1 });
+    setCrew(withVolume(-4));
+    expect(crewLevel('cantor')).toEqual({ trimDb: -4, duck: 1 }); // turned down: the duck every voice gets
+    setCrew(withVolume(40));
+    expect(crewLevel('cantor')).toEqual({ trimDb: 6, duck: DEEPEST_DUCK });
+    setCrew(withVolume('loud'));
+    expect(crewLevel('cantor').trimDb).toBe(0);
+    setCrew(withVolume(3));
     crewPlays(false);
-    expect(soundOf('cantor')).toBe('cantor');
+    expect(crewLevel('cantor')).toEqual({ trimDb: 0, duck: 1 }); // the cast is not touched
   });
 });

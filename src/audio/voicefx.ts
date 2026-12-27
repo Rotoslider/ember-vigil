@@ -56,19 +56,23 @@ function series(nodes: AudioNode[]): [AudioNode, AudioNode] {
 }
 
 /**
- * Whose sound a speaker is given. The Cantor is many voices: layers a fourth and an octave below the voice, throat formants, a
- * cathedral. A member of the player's own crew in that seat (src/core/crew.ts) is one person with a voice of her own. Under the
- * layers a dark voice turns muddy and seems quieter than the rest of the crew (measured on one: its spectral centre lay at 450 Hz,
- * the Cantor's own voice at 750 Hz, at the same level). She is heard on the survey seat's chain, as clear as the others.
- * To give her the Cantor's sound all the same, return `speaker` here.
+ * How a member of the player's own crew is heard, by the trim that the crew file gives her (`volume`, decibels): her level,
+ * and how far the battle steps back while she speaks. A voice that the player turned up is one that the battle covered, so
+ * the music and the effects are pushed down a little further for it as well: a third of the way to the deepest duck for
+ * every 2 dB. A voice that was turned down, or left alone, gets the duck that every voice gets.
  */
-export const soundOf = (speaker: Speaker): Speaker => (speaker === 'cantor' && crewMember('cantor') ? 'atlas' : speaker);
+export function crewLevel(speaker: Speaker): { trimDb: number; duck: number } {
+  const trimDb = crewMember(speaker)?.volume ?? 0;
+  return { trimDb, duck: 1 + Math.min(DEEPEST_DUCK - 1, Math.max(0, trimDb) / 12) };
+}
+/** The mixer takes a duck up to this (mixer.ts); 1 is what a voice line gets. */
+export const DEEPEST_DUCK = 1.5;
 
 /**
  * Build one speaker's chain. Comms voices (vesta / rook / atlas) are clean and intimate with slightly
  * different band-shaping and grit; `system` is a narrow PA voice; `cantor` gets throat formants and the cathedral.
  */
-export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: VoiceOutputs): { input: AudioNode; stop(): void } {
+export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: VoiceOutputs, trimDb = 0): { input: AudioNode; stop(): void } {
   const stops: (() => void)[] = [];
   let first: AudioNode, last: AudioNode;
   // levels are matched on real TTS output: every speaker lands at −16…−18 dBFS loudness (offline.ts renderVoiceOffline)
@@ -129,7 +133,8 @@ export function buildVoiceChain(ctx: BaseAudioContext, speaker: Speaker, out: Vo
       level = 1.5;
     }
   }
-  const post = gain(ctx, level);
+  // The trim sits after the chain's own compressor and before the sends, so that level, room and cathedral move together.
+  const post = gain(ctx, level * 10 ** (trimDb / 20));
   last.connect(post);
   post.connect(out.dry);
   if (room > 0) post.connect(gain(ctx, room)).connect(out.room);
@@ -172,8 +177,6 @@ export type OffThread = (mono: Float32Array, sampleRate: number, speaker: Speake
 
 interface Line {
   speaker: Speaker;
-  /** soundOf(speaker): whose preparation and chain the line gets. */
-  sound: Speaker;
   buffer: Promise<AudioBuffer | null>;
   resolve: () => void;
   finished: boolean;
@@ -210,19 +213,18 @@ export class VoiceManager {
   play(data: ArrayBuffer, speaker: Speaker, opts?: { interrupt?: boolean; joined?: boolean; more?: boolean }): VoicePlayback {
     let resolve!: () => void;
     const done = new Promise<void>((r) => (resolve = r));
-    const sound = soundOf(speaker);
     const buffer = this.ctx
       .decodeAudioData(data.slice(0))
       .then(async (d) => {
         // the Cantor's layers take 0.1 s, usually in the middle of a wave
-        const chans = await this.offThread?.(toMono(d), d.sampleRate, sound);
-        return chans ? toBuffer(this.ctx, chans, d.sampleRate) : prepareVoiceBuffer(this.ctx, d, sound);
+        const chans = await this.offThread?.(toMono(d), d.sampleRate, speaker);
+        return chans ? toBuffer(this.ctx, chans, d.sampleRate) : prepareVoiceBuffer(this.ctx, d, speaker);
       })
       .catch((e: unknown) => {
         console.warn('[audio] could not decode voice line', e);
         return null;
       });
-    const line: Line = { speaker, sound, buffer, resolve, finished: false, joined: opts?.joined === true, more: opts?.more === true, src: null, chain: null, fade: null };
+    const line: Line = { speaker, buffer, resolve, finished: false, joined: opts?.joined === true, more: opts?.more === true, src: null, chain: null, fade: null };
     if (opts?.interrupt) this.stopAll();
     this.queue.push(line);
     if (!this.now) void this.next();
@@ -247,13 +249,14 @@ export class VoiceManager {
       return;
     }
     const ctx = this.ctx;
-    this.mixer.setDuck(1);
+    const { trimDb, duck } = crewLevel(line.speaker);
+    this.mixer.setDuck(duck);
     const comms = line.speaker !== 'cantor';
     const opens = comms && !line.joined;
     if (opens) this.blip('comms_open');
     const fade = ctx.createGain();
     fade.connect(this.tap);
-    const chain = buildVoiceChain(ctx, line.sound, { dry: fade, room: this.mixer.voiceRoom, cathedral: this.mixer.voiceCathedral });
+    const chain = buildVoiceChain(ctx, line.speaker, { dry: fade, room: this.mixer.voiceRoom, cathedral: this.mixer.voiceCathedral }, trimDb);
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(chain.input);

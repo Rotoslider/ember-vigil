@@ -55,6 +55,7 @@ swap their keys on this one line; nothing else changes. One member holds one sea
 | `samples` | Up to four lines that show the tone. The model is told not to reuse them. |
 | `voice` | A voice of your voice server, by its name there. With a voice bridge that has two engines: `{ "voice": "name", "engine": "expressive" }` or `"plain"`. Left out: the seat's own voice speaks. |
 | `others` | A line on each of the others, by their key: how this member talks to them, what the teasing is about. Up to six, 240 letters each. Only those who hold a seat in the battle are mentioned to the model. |
+| `volume` | Decibels up or down for this member's voice, from -6 to 6; 0 or left out is the level every voice is brought to. Turn a voice up that the battle covers: besides being louder, it then pushes music and effects a little further down while it speaks. 2 or 3 is a clear step. |
 | `lines` | Lines of their own, by situation: `coreLost`, `bossSpawn`, `waveClearFlawless`, `victory`... The situations are listed in `src/content/barks/situations.ts`. A line may begin with a cue in square brackets: `"[warm] Clean."` |
 
 ## A crew that knows each other
@@ -82,8 +83,8 @@ while something graver is waiting or being said, and an alert cuts it. A member 
   words: a member in that seat says a line from `"taunt"` under `lines` instead, or nothing.
 - **The seat opposite is the enemy, in earnest.** Whoever sits there is told so in every prompt: "we" is the Chorus, the Warden and
   the crew are "you", and she neither warns nor advises. A line that the model writes for her from the defenders' side of the field
-  ("we held", "our towers", "you should build a Lance") is not said. She keeps her own voice: the Cantor's many-voiced sound is the
-  Cantor's.
+  ("we held", "our towers", "you should build a Lance") is not said. She speaks through the seat's own sound, the many voices of the
+  Chorus, as she does on the Test button.
 - **Without a language model** the member says their own lines where they brought some. For the rest the game has only the original
   cast's prepared lines, and they are spoken under your crew's names. The more lines you write, the less of that.
 

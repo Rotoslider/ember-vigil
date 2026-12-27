@@ -18,7 +18,7 @@ describe('the crew file', () => {
     const { crew, voices, problems } = seatCrew(file);
     expect(problems).toEqual([]);
     expect(Object.keys(crew)).toEqual(['vesta', 'rook']);
-    expect(crew.vesta).toEqual({ name: 'Mara', role: '', persona: mara.persona, cues: [], samples: [], contractions: false, lines: {}, bond: '', others: {} });
+    expect(crew.vesta).toEqual({ name: 'Mara', role: '', persona: mara.persona, cues: [], samples: [], contractions: false, lines: {}, bond: '', others: {}, volume: 0 });
     expect(crew.rook?.contractions).toBe(true);
     expect(voices).toEqual({ vesta: { voice: 'af_one', engine: 'plain' }, rook: { voice: 'am_two', engine: 'expressive' } });
   });
@@ -48,6 +48,7 @@ describe('the crew file', () => {
     expect(readMember({ ...mara, name: 'Ma\u0007ra\u202e' })).toMatchObject({ name: 'Ma ra' });
     expect(readMember({ ...mara, name: '<b>Mara</b>' })).toMatch(/needs a "name"/);
     expect(readMember({ ...mara, name: 'M'.repeat(CREW_LIMITS.name + 1) })).toMatch(/needs a "name"/);
+    expect([2.5, -9, 9, 'x', undefined].map((volume) => (readMember({ ...mara, volume }) as { volume: number }).volume)).toEqual([2.5, -CREW_LIMITS.volume, CREW_LIMITS.volume, 0, 0]);
     const m = readMember({ ...mara, cues: ['Warm', 'very long cue indeed', 'x1'], samples: ['One.', 7, 'x'.repeat(300)], lines: { coreLost: ['Gone.', ''], 'bad key!': ['x'], victory: 'no list' } });
     expect(m).toMatchObject({ cues: ['warm'], samples: ['One.'], lines: { coreLost: ['Gone.'] } });
     // What looks like a key is no voice. Made up, and written in parts so that secret scanners do not take it for a real one.

@@ -38,7 +38,7 @@ export interface Mixer {
   readonly glue: DynamicsCompressorNode;
   readonly limiter: DynamicsCompressorNode;
   setVolumes(v: Volumes): void;
-  /** 0 = no ducking … 1 = full duck of music + sfx under a voice line. */
+  /** 0 = no ducking … 1 = the duck of music + sfx under a voice line … 1.5 = the deepest, for a voice that was turned up. */
   setDuck(amount: number): void;
   /** Music steps back by `amount` (0–1), the battlefield by half of that, for `holdSec` (core lost, horn, lance strike). */
   dip(amount: number, holdSec: number): void;
@@ -204,11 +204,12 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   const applyDuck = (): void => {
     const t = ctx.currentTime;
     const tc = duck > 0 ? 0.07 : 0.3;
-    musicDuck.gain.setTargetAtTime((1 - 0.7 * duck) * (paused ? 0.8 : 1), t, tc);
-    sfxDuck.gain.setTargetAtTime((1 - 0.45 * duck) * (paused ? 0.6 : 1), t, tc);
+    // Above 1 (a voice that the player turned up, voicefx.ts) the beds go further down, but never out: the battle stays audible.
+    musicDuck.gain.setTargetAtTime(Math.max(0.12, 1 - 0.7 * duck) * (paused ? 0.8 : 1), t, tc);
+    sfxDuck.gain.setTargetAtTime(Math.max(0.25, 1 - 0.45 * duck) * (paused ? 0.6 : 1), t, tc);
     musicSpeech.gain.setTargetAtTime(-5 * duck, t, tc);
     sfxSpeech.gain.setTargetAtTime(-6 * duck, t, tc);
-    stageDuck.gain.setTargetAtTime(1 - 0.5 * duck, t, tc);
+    stageDuck.gain.setTargetAtTime(Math.max(0.25, 1 - 0.5 * duck), t, tc);
     stageSpeech.gain.setTargetAtTime(-6 * duck, t, tc);
   };
 
@@ -225,7 +226,7 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
       voiceVol.gain.setTargetAtTime(c(v.voice) ** 2 * 1.3, t, 0.03);
     },
     setDuck(amount) {
-      duck = Math.max(0, Math.min(1, amount));
+      duck = Math.max(0, Math.min(1.5, amount));
       applyDuck();
     },
     dip(amount, holdSec) {
