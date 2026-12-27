@@ -1920,6 +1920,71 @@ async function saved(t) {
   });
 }
 
+// ═════════════════════════════════════════════════════════════ the crew learns from its battles
+/** The example crew (docs/CREW.md) and the language model of this computer: lessons written after a battle, shown, and brought along. */
+async function lessons(t) {
+  const file = path.join(ROOT, 'config', 'crew.example.json');
+  const seats = JSON.parse(readFileSync(file, 'utf8'));
+  const names = Object.fromEntries(Object.entries(seats.seats).map(([seat, key]) => [seat, seats.members[key].name]));
+  const srv = await t.server({ llm: true, crew: file });
+  await t.browser();
+  const stored = async (key) => { const r = await fetch(`${srv.url}/api/store/${key}`); return r.status === 200 ? (await r.json()).value : null; };
+  const skirmish = async () => {
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await sleep(600);
+    await t.press('Roll a seed');
+    await t.press(/^Launch/);
+    await t.inMission();
+  };
+  let doc = null;
+  await t.step('a skirmish with the crew: two waves, then the Warden ends it', async () => {
+    await t.goto(`${srv.url}/?seed=3`);
+    await t.page.mouse.click(960, 540);
+    await t.onScreen('title');
+    await skirmish();
+    await t.key(']'); await t.key(']');
+    await t.bot();
+    await t.until('two waves to be cleared', async () => (await t.sim((s) => s.summary().wavesCleared)) >= 2, { timeout: 240_000, every: 500 });
+    await t.bot(false);
+    await t.abandon();
+    return `${Object.values(names).join(', ')} at the table`;
+  }, { must: true });
+  await t.step('each member writes a lesson or two as herself, on the model of her seat', async () => {
+    doc = await t.until('the lessons to be in the store', async () => { const d = await stored('crewLessons'); return d && Object.keys(d).length >= 4 ? d : null; }, { timeout: 240_000, every: 1500 });
+    const asked = t.requests.filter((r) => r.url.endsWith('/api/chat')).map((r) => JSON.parse(r.body ?? '{}')).filter((b) => b.tag === 'lessons');
+    t.check(asked.length === 4 && asked.map((b) => b.as).join() === 'advisor,advisor,atlas,director', `asked ${asked.map((b) => b.as).join()}`);
+    for (const [seat, name] of Object.entries(names)) {
+      const m = doc[name.toLowerCase()];
+      const side = seat === 'cantor' ? 'chorus' : 'hearth';
+      t.check(m?.name === name && m[side].length >= 1 && m[side].length <= 2 && !m[side === 'chorus' ? 'hearth' : 'chorus'].length, `${name}: ${JSON.stringify(m)}`);
+      for (const l of m[side]) t.check(l.text.length <= 221 && !/[\[\]{}<>*]/.test(l.text) && l.text.split(' ').length >= 4, `${name} wrote: ${l.text}`);
+    }
+    return Object.entries(names).map(([seat, name]) => `${name}: ${doc[name.toLowerCase()][seat === 'cantor' ? 'chorus' : 'hearth'][0].text}`).join(' | ');
+  }, { skip: needsModel(srv) });
+  await t.step('Settings shows what they have learned', async () => {
+    await t.press(/Settings/, t.view.getByRole('navigation'));
+    await t.onScreen('settings');
+    const shown = t.view.locator('[data-crew-learned]');
+    await shown.scrollIntoViewIfNeeded();
+    const text = await shown.innerText();
+    for (const [seat, name] of Object.entries(names)) t.check(text.includes(name) && text.includes(doc[name.toLowerCase()][seat === 'cantor' ? 'chorus' : 'hearth'][0].text), `Settings does not show ${name}'s: ${text.slice(0, 300)}`);
+    t.check(text.includes('In the chair opposite:'), 'the lesson from the enemy\'s seat is not marked as such');
+    await t.key('Escape');
+    await t.onScreen('title');
+  }, { skip: needsModel(srv) });
+  await t.step('the next battle has them at the table: the model is given her own words after who she is', async () => {
+    const before = t.requests.length;
+    await skirmish();
+    await t.bot();
+    const lead = doc[names.vesta.toLowerCase()].hearth[0].text;
+    await t.until('a request that carries the lead\'s lesson', async () => t.requests.slice(before).filter((r) => r.url.endsWith('/api/chat')).map((r) => JSON.parse(r.body ?? '{}'))
+      .some((b) => b.tag !== 'lessons' && b.messages[0].content.includes(`What ${names.vesta} wrote down after earlier battles`) && b.messages[0].content.includes(lead)), { timeout: 180_000, every: 1000 });
+    await t.bot(false);
+    await t.abandon();
+  }, { skip: needsModel(srv) });
+}
+
 export const JOURNEYS = {
   'first-run': { about: 'boot, title, map, briefing, launch, first words', run: firstRun },
   impatient: { about: 'clicks through everything before it has loaded', run: impatient },
@@ -1934,6 +1999,7 @@ export const JOURNEYS = {
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
   crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast; the crew plays by the setting", run: crew },
   saved: { about: 'save and leave from the pause menu, resume from the title after a reload, discard, a save of another version', run: saved },
+  lessons: { about: 'the example crew learns from a battle: a lesson or two from each member by the live model, shown in Settings, brought to the next battle', run: lessons, model: true },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },

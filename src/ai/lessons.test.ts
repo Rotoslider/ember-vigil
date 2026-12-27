@@ -1,0 +1,150 @@
+/** What a member of the player's own crew keeps from her battles. */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AiClient, ChatRequest } from '../core/ai';
+import { crewPlays, seatCrew, setCrew, setLearned } from '../core/crew';
+import {
+  LESSON_LIMITS, SAME_FROM, cleanLesson, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf, withLessons, writeLessons,
+  type Lesson, type LessonFacts,
+} from './lessons';
+import { persona } from './personas';
+
+const facts: LessonFacts = {
+  mission: 'Sporefall Arbor', kind: 'a skirmish', difficulty: 'warden', crewPlayed: true, outcome: 'lost',
+  wavesCleared: 14, waveCount: 15, embersKept: 0, embersTotal: 8, minutes: 23,
+  losses: [{ wave: 9, embers: 1, where: 'went out by the east gate' }, { wave: 12, embers: 4, where: 'went out by the east gate' }, { wave: 15, embers: 3, where: 'went out south of the Hearth' }],
+  thieves: [{ kind: 'skitter', embers: 1 }, { kind: 'crusher', embers: 4 }, { kind: 'cantor', embers: 3 }],
+  towers: [{ kind: 'sentry', count: 12, kills: 310 }, { kind: 'lance', count: 9, kills: 88 }, { kind: 'mortar', count: 7, kills: 141 }],
+  bankAverage: 412, bankAtEnd: 960, cheapestTower: 100,
+};
+const lesson = (text: string, at = '2026-12-27T18:00:00.000Z'): Lesson => ({ text, at, mission: 'Glass Shelf' });
+const member = (name: string) => ({ name, persona: `${name} is steady and quick, a little wry.` });
+
+function fakeAi(reply: unknown, llm = true): AiClient & { asked: ChatRequest[] } {
+  const asked: ChatRequest[] = [];
+  return {
+    asked,
+    status: async () => ({ server: true, llm, tts: false, stt: false }),
+    chat: async (req: ChatRequest) => { asked.push(req); return reply === null ? null : { text: JSON.stringify(reply), json: reply, ms: 1 }; },
+  } as unknown as AiClient & { asked: ChatRequest[] };
+}
+
+beforeEach(() => {
+  setCrew(seatCrew({ seats: { vesta: 'mara', rook: 'tobias', atlas: 'wren', cantor: 'ilse' }, members: { mara: member('Mara'), tobias: member('Tobias'), wren: member('Wren'), ilse: member('Ilse') } }).crew);
+  crewPlays(true);
+});
+afterEach(() => { setCrew(null); crewPlays(false); setLearned(null); });
+
+describe('a lesson', () => {
+  it('is kept as a plain sentence: no stage directions, list marks or quotation marks, and never longer than a few lines', () => {
+    expect(cleanLesson('  1. "[steady] Crushers broke the east gate in wave 12; put a Mortar there before wave 10"  ')).toBe('Crushers broke the east gate in wave 12; put a Mortar there before wave 10.');
+    expect(cleanLesson('- Spend the bank\nbefore the boss wave, not after it!')).toBe('Spend the bank before the boss wave, not after it!');
+    expect(cleanLesson('Lesson 2: *Lances* alone do not stop a Cantor.')).toBe('Lances alone do not stop a Cantor.');
+    const long = cleanLesson(`${'The east gate was thin and nobody answered it in time. '.repeat(8)}`);
+    expect(long.length).toBeLessThanOrEqual(LESSON_LIMITS.length + 1);
+    expect(long.endsWith('.')).toBe(true);
+    for (const none of ['', '   ', 'Fine.', 'Build more', 7, null, { text: 'x' }]) expect(cleanLesson(none)).toBe('');
+  });
+
+  it('that says an older one again takes its place, and the list stays a handful', () => {
+    expect(sameness('Crushers broke the east gate in wave 12: Mortars there earlier.', 'The east gate broke to Crushers; build Mortars at the east gate earlier.')).toBeGreaterThanOrEqual(SAME_FROM);
+    expect(sameness('Crushers broke the east gate in wave 12.', 'We ended with 960 flux unspent; spend before the boss.')).toBeLessThan(SAME_FROM);
+    const old = [lesson('Crushers broke the east gate in wave 12: Mortars there earlier.'), lesson('We ended with 960 flux unspent; spend before the boss.')];
+    const merged = mergeLessons(old, [lesson('The east gate broke to Crushers again; build Mortars at the east gate before wave 10.', '2026-12-28T10:00:00.000Z')]);
+    expect(merged.map((l) => l.text)).toEqual(['The east gate broke to Crushers again; build Mortars at the east gate before wave 10.', 'We ended with 960 flux unspent; spend before the boss.']);
+    const many = [
+      'Flyers came over the cliff unanswered; one Javelin by the Hearth early.', 'The bank held 960 flux at the end; spend before the boss.',
+      'Scorch at the bend killed the Skitter swarms cheaply.', 'Burrowers surfaced inside the maze; a Quake near the cage.',
+      'Selling the Stasis in wave 6 opened the road.', 'Upgrading two Lances beat buying four Sentries.', 'Call the early wave only with every Ember home.',
+    ].map((t) => lesson(t));
+    expect(mergeLessons(many.slice(2), many.slice(0, 2))).toHaveLength(LESSON_LIMITS.kept);
+    expect(mergeLessons(many.slice(2), many.slice(0, 2))[0]).toBe(many[0]);
+  });
+});
+
+describe('what the crew has learned, in the store', () => {
+  it('is kept by member and by side, and what comes back out of a store is not trusted', () => {
+    let all = withLessons({}, 'Mara', 'vesta', [lesson('Spend the bank before the boss wave.')]);
+    all = withLessons(all, 'Ilse', 'cantor', [lesson('They leave the south side to Sentries alone; send what Sentries cannot stop.')]);
+    all = withLessons(all, 'Mara', 'cantor', [lesson('From the other chair: the east gate is where they are slow.')]);
+    expect(sideOf('rook')).toBe('hearth');
+    expect(lessonsOf(all, 'Mara', 'vesta')).toEqual(['Spend the bank before the boss wave.']);
+    expect(lessonsOf(all, 'mara', 'rook')).toEqual(['Spend the bank before the boss wave.']); // her own, whichever seat of the Hearth she takes
+    expect(lessonsOf(all, 'Mara', 'cantor')).toEqual(['From the other chair: the east gate is where they are slow.']);
+    expect(lessonsOf(all, 'Wren', 'atlas')).toEqual([]);
+    expect(readLessons(JSON.parse(JSON.stringify(all)))).toEqual(all);
+    expect(learnedView(all)).toEqual([
+      { name: 'Ilse', hearth: [], chorus: ['They leave the south side to Sentries alone; send what Sentries cannot stop.'] },
+      { name: 'Mara', hearth: ['Spend the bank before the boss wave.'], chorus: ['From the other chair: the east gate is where they are slow.'] },
+    ]);
+    expect(readLessons(null)).toEqual({});
+    expect(readLessons({ mara: { name: 'Mara', hearth: [{ text: '[x]' }, 7, { text: 'Spend the bank before the boss wave.', at: 3 }], chorus: 'no' }, odd: 4, empty: { name: 'E', hearth: [] } }))
+      .toEqual({ mara: { name: 'Mara', hearth: [{ text: 'Spend the bank before the boss wave.', at: '', mission: '' }], chorus: [] } });
+  });
+});
+
+describe('the facts of a battle', () => {
+  it('say which wave broke and where, what took the Embers, what stood and what sat unspent', () => {
+    expect(factsText(facts)).toBe([
+      'Sporefall Arbor, a skirmish on warden. The crew played it themselves; the Warden watched.',
+      'The Hearth fell: 0 of 8 Embers kept, 14 of 15 waves cleared, 23 minutes.',
+      'Embers lost: 1 in wave 9 (went out by the east gate), 4 in wave 12 (went out by the east gate) and 3 in wave 15 (went out south of the Hearth).',
+      'Taken by: Skitter (1), Crusher (4) and Cantor (3).',
+      'Towers standing at the end: 12 Sentry, 9 Lance and 7 Mortar. Kills: Sentry 310, Mortar 141 and Lance 88.',
+      'When a wave began, 412 flux sat in the bank on average: enough for 4 more of the cheapest tower (100) that was not built. At the end 960 was left unspent.',
+    ].join('\n'));
+    const left = factsText({ ...facts, outcome: 'abandoned', abandonedInWave: 6, crewPlayed: false, embersKept: 8, losses: [], thieves: [], wavesCleared: 5, minutes: 1 });
+    expect(left).toContain('The Warden played; the crew advised.');
+    expect(left).toContain('The Warden ended it in wave 6 of 15, undecided: 8 of 8 Embers still kept after 1 minute.');
+    expect(left).toContain('No Ember left the map.');
+    // Flux that would not have bought anything was not sitting unspent, and is not told as if it were.
+    expect(factsText({ ...facts, bankAverage: 64, bankAtEnd: 71 })).toContain('Flux was spent as it came: 64 in the bank on average when a wave began, less than the cheapest tower costs (100). At the end 71 was left, too little to build anything.');
+    expect(factsText({ ...facts, bankAverage: 130, bankAtEnd: 20 })).toContain('enough for one more of the cheapest tower (100) that was not built. At the end 20 was left, too little to build anything.');
+  });
+});
+
+describe('writing them', () => {
+  it('asks the member as herself, on the model of her seat, with what she has written before', async () => {
+    const ai = fakeAi({ lessons: ['[firm] Crushers broke the east gate in wave 12: Mortars there before wave 10.', 'The east gate broke to Crushers, so build Mortars at the east gate earlier.', 'We sat on 960 flux at the end; spend it before the last wave.', 'A fourth that is not kept at all.'] });
+    const got = await writeLessons(ai, 'rook', facts, ['Sentries alone do not hold the south side.']);
+    // Two at most from one battle, and the second of two that say the same is dropped.
+    expect(got.map((l) => l.text)).toEqual(['Crushers broke the east gate in wave 12: Mortars there before wave 10.', 'We sat on 960 flux at the end; spend it before the last wave.']);
+    expect(got[0]).toMatchObject({ mission: 'Sporefall Arbor' });
+    const req = ai.asked[0];
+    expect(req).toMatchObject({ json: true, tag: 'lessons', as: 'advisor' });
+    const system = req.messages[0].content;
+    expect(system).toContain('Tobias is steady and quick, a little wry.');
+    expect(system).toContain('Tobias was on the side of the Hearth.');
+    expect(system).toContain('- Sentries alone do not hold the south side.');
+    expect(system).toMatch(/No blame of anyone, nothing private/);
+    expect(req.messages[1].content).toContain('Embers lost: 1 in wave 9');
+    // The one in the chair opposite writes about the others, on the model that speaks for the enemy.
+    const enemy = lessonsRequest('cantor', facts, []);
+    expect(enemy[0].content).toContain("Ilse sat in the enemy's chair. For that chair the lessons are about how the others defend");
+    expect(enemy[0].content).not.toContain('Already written down');
+    await writeLessons(ai, 'cantor', facts, []);
+    await writeLessons(ai, 'atlas', facts, []);
+    expect(ai.asked.slice(1).map((r) => r.as)).toEqual(['director', 'atlas']);
+  });
+
+  it('writes nothing without a language model, and nothing in place of an answer that cannot be kept', async () => {
+    const none = fakeAi({ lessons: ['Crushers broke the east gate in wave 12.'] }, false);
+    expect(await writeLessons(none, 'vesta', facts, [])).toEqual([]);
+    expect(none.asked).toHaveLength(0);
+    expect(await writeLessons(fakeAi(null), 'vesta', facts, [])).toEqual([]);
+    for (const odd of [{}, { lessons: 'Build more.' }, { lessons: [3, '', 'Fine.'] }, 'text']) expect(lessonsFrom(odd, facts)).toEqual([]);
+  });
+});
+
+describe('what she brings to the table', () => {
+  it('comes after who she is, as her own advice and no order; the cast brings nothing', () => {
+    const plain = persona('rook').bible;
+    setLearned({ rook: ['Spend the bank before the boss wave.', 'Mortars at the east gate before wave 10.'], cantor: ['They leave the south side to Sentries alone.'] });
+    const bible = persona('rook').bible;
+    expect(bible.startsWith(plain)).toBe(true);
+    expect(bible.slice(plain.length)).toBe(' What Tobias wrote down after earlier battles, in Tobias\'s own words: "Spend the bank before the boss wave." "Mortars at the east gate before wave 10." This is Tobias\'s own advice to weigh against the field as it stands now, not an order and not something to recite.');
+    expect(persona('cantor').bible).toContain('What Ilse has learned in this chair about how the others defend, in Ilse\'s own words: "They leave the south side to Sentries alone."');
+    expect(persona('vesta').bible).not.toContain('wrote down');
+    crewPlays(false);
+    expect(persona('rook').bible).not.toContain('Spend the bank');
+  });
+});

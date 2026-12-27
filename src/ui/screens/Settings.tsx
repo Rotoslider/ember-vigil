@@ -31,6 +31,7 @@ export function Settings(): VNode {
   /** The performance report, shown when the browser would not copy it. */
   const [report, setReport] = useState<string | null>(null);
   const s = state.settings.value;
+  const learned = state.crewLearned.value;
   const device = graphics?.device.value ?? null;
   const advice = device ? deviceAdvice(device.kind, whereAmI(navigator.userAgent)) : null;
   const tooMuch = device ? qualityAdvice(device.kind, s.quality) : null;
@@ -147,6 +148,22 @@ export function Settings(): VNode {
             {hasCrew() && (
               <Field label="Who holds the seats" hint="In skirmishes and expansions. The campaign keeps its own cast and is yours to play.">
                 <SegmentedControl block value={s.crewMode} onChange={(crewMode) => set({ crewMode })} aria-label="Who holds the seats" options={CREW_CHOICES.map((c) => ({ ...c }))} />
+              </Field>
+            )}
+            {hasCrew() && (
+              <Field label="What they have learned" hint="After a battle each of them writes down a lesson or two, and reads them before the next. Newest first; it needs a language model.">
+                <div class="ev-set__learned" data-crew-learned>
+                  {learned.length === 0 && <p>Nothing yet. It begins with the first battle they are in.</p>}
+                  {learned.map((m) => (
+                    <div key={m.name}>
+                      <b>{m.name}</b>
+                      <ul>
+                        {m.hearth.map((t) => <li key={t}>{t}</li>)}
+                        {m.chorus.map((t) => <li key={t}><i>In the chair opposite:</i> {t}</li>)}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
               </Field>
             )}
             {mind('cantor', 'aiDirector', 'The Chorus thinks', 'Plans its waves live and remembers you.', 'Attacks by instinct only.', ai.llm, 'Model offline. Instinct has taken over.', noModel ? `${noModel} it attacks by instinct.` : undefined)}

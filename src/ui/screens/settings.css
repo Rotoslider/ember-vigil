@@ -30,3 +30,10 @@
 .ev-mind:not(.is-live) > :first-child { filter: grayscale(0.9) brightness(0.55); }
 .ev-mind b { font: 600 1.125rem/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--text); }
 .ev-mind p { margin-top: 0.25rem; font: 400 1rem/1.35 var(--font-ui); color: var(--text-dim); }
+
+/* what the player's own crew has written down after its battles */
+.ev-set__learned { display: flex; flex-direction: column; gap: var(--sp-3); font: 400 var(--fs-sm)/1.45 var(--font-label); color: var(--text-dim); }
+.ev-set__learned p { margin: 0; }
+.ev-set__learned b { color: var(--text); font-weight: 600; letter-spacing: 0.04em; }
+.ev-set__learned ul { margin: 0.25rem 0 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.ev-set__learned i { font-style: normal; color: var(--text-mute); }

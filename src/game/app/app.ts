@@ -9,7 +9,7 @@ import type { AudioApi } from '../../core/engine';
 import type { CampaignDef, DifficultyId, GraphicsDevice, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import type { GraphicsDesk, Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
-import { NEMESIS_KEY, NemesisMemory, createAiClient, mergeMemories } from '../../ai';
+import { LESSONS_KEY, NEMESIS_KEY, NemesisMemory, createAiClient, learnedView, mergeMemories, readLessons } from '../../ai';
 import { builtinEar, builtinSpeech, voicesChanged, withBuiltinSpeech } from '../../ai/voice';
 import { createAssetStore } from '../../assets';
 import { createAudio } from '../../audio';
@@ -95,7 +95,8 @@ async function loadModules(): Promise<MissionModuleFactory[]> {
     const load = Object.values(COMMS)[0];
     if (!load) return [];
     const m = await withTimeout(load(), 15_000, {});
-    return [m.createDirectorModule, m.createCommsModule, m.createCouncilModule, m.createNotesModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
+    // The lessons first: every later module then speaks with what the crew has learned at hand (comms/lessons.ts).
+    return [m.createLessonsModule, m.createDirectorModule, m.createCommsModule, m.createCouncilModule, m.createNotesModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
   } catch (e) {
     console.error('[app] comms modules failed to load; playing without them', e);
     return [];
@@ -842,6 +843,8 @@ export async function startApp(): Promise<void> {
   state.profile.value = profile;
   void refreshNemesis().catch(() => undefined);
   void ai.store.get(SAVED_KEY).then((raw) => { state.saved.value = readSaved(raw)?.about ?? null; }, () => undefined);
+  // What the player's own crew has written down after its battles, for Settings; a battle brings it up to date (comms/lessons.ts).
+  void ai.store.get(LESSONS_KEY).then((raw) => { state.crewLearned.value = learnedView(readLessons(raw)); }, () => undefined);
   void loadExpansions(ai).then((list) => {
     if (list.length) state.campaigns.value = [...state.campaigns.peek(), ...list.filter((c) => !findCampaign(c.id))];
   }, (e) => console.warn('[app] expansions could not be listed', e));

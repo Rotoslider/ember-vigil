@@ -165,6 +165,26 @@ of yours that takes the same will do. It is sent from
 the computer that runs the game, only for a battle played at that computer, and only to the address in the file. If nothing
 answers there, the game goes on and says nothing; the server's log has a line.
 
+## What the crew learns
+
+A crew gets better the way people do: by remembering what happened. After a battle (won, lost, or ended by you once its first wave
+was over) each member writes down one or two lessons, as herself and from her seat, out of the facts of that battle: in which wave
+Embers were lost and where they went out, which kinds of enemy took them, what stood at the end and what it killed, and how much flux
+sat in the bank. One request for each member, on the language model of her seat, after the battle: the debrief does not wait for it.
+
+The game keeps a short list for each member (`crewLessons` in its own store on your computer): the newest first, a lesson that says
+an older one again takes its place, and never more than five. Before the next battle each member gets her list back after her
+character text, as her own advice to herself: when the crew plays, when it advises and answers you, and in the enemy's seat, where
+the lessons are about how the others defend and are kept apart from the ones she has on the side of the Hearth. It is advice and
+no order: whatever is ordered in a battle is checked exactly as before.
+
+You can read what they have written under **Settings, What they have learned**, and so watch them change. To make a member forget,
+delete her entry from `crewLessons` in the data folder's store, or the whole document.
+
+Nothing is written without a language model. Whether the lessons change how a crew plays depends on the model: a small local one
+takes its own advice some of the time. The lessons journey (`npm run e2e lessons`) plays a battle with the example crew and shows
+what your model writes.
+
 ## Where it is kept, and who sees it
 
 Only in `config/crew.local.json` on the computer that runs the game (or in the file that `EV_CREW_FILE` names; `EV_CREW_FILE=off`

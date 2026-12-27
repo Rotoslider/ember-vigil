@@ -17,7 +17,7 @@
 import { batch, signal } from '@preact/signals';
 import type { AiStatus } from '../../core/ai';
 import type {
-  BriefingData, CommsEntry, DebriefData, ExpansionState, GraphicsDesk, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, LoadingState, SavedBattleInfo, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
+  BriefingData, CommsEntry, DebriefData, ExpansionState, GraphicsDesk, HudAbility, HudAlert, HudSelection, HudState, HudTowerOption, CrewLearned, LoadingState, SavedBattleInfo, Screen, SkirmishForecast, UiBridge, UiCommands, UiState,
 } from '../../core/ui';
 import type {
   AbilityKind, CampaignDef, DifficultyId, GraphicsDevice, MapDef, MissionResult, MutatorDef, Profile, Settings, SkirmishConfig, Speaker, TargetingMode, TechDef, TowerKind,
@@ -310,6 +310,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       variant === 'failed' ? { status: 'failed', progress: 0.4, prompt: 'A frozen moon the Chorus reached first', log: ATLAS_LOG.slice(0, 3), error: 'ATLAS lost the thread. Try again, or ask for something else.' }
         : variant === 'writing' ? { status: 'writing', progress: 0.42, log: ATLAS_LOG.slice(0, 4), error: null, prompt: 'A frozen moon the Chorus reached first' } : { status: 'idle', progress: 0, log: [], error: null }),
     forecast: signal<SkirmishForecast | null>(mockForecast(campaign.missions[4]?.map ?? null)),
+    crewLearned: signal<CrewLearned[]>([]),
     // A battle that was saved and left, so that the strip can be looked at on the title and on the Skirmish screen.
     saved: signal<SavedBattleInfo | null>({ mission: campaign.missions[4]?.name ?? 'Glass Shelf', mode: 'skirmish', difficulty: 'warden', wave: 12, waves: 15, embersKept: 6, embersTotal: 8, timeSec: 1085, savedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }),
   };

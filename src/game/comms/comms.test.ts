@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { VOICE_PRIORITY, gateName } from '../../ai';
+import { LESSONS_KEY, VOICE_PRIORITY, gateName, persona, type CrewLessons } from '../../ai';
 import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
-import { crewPlays, seatCrew, setCrew } from '../../core/crew';
+import { crewPlays, learnedBy, seatCrew, setCrew, setLearned } from '../../core/crew';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
 import { TOWERS } from '../../data';
@@ -14,6 +14,7 @@ import type { MissionCommands, MissionRuntime } from '../types';
 import { ALERT_PRIORITY, ANNOUNCE_PRIORITY, acquireHub, releaseHub } from './hub';
 import { SETTLE_S, carryOut } from './council';
 import { CREW_NOTES_KEY, battleNote, createNotesModule, type BattleFacts, type BattleNotes } from './notes';
+import { createLessonsModule, lessonsWritten } from './lessons';
 import { announcement, BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
@@ -1319,5 +1320,100 @@ describe('PushToTalk', () => {
     open({ getTracks: () => [{ stop: () => { out.closed++; } }] } as unknown as MediaStream);
     await p;
     expect(out).toMatchObject({ closed: 1, listening: [], errors: [] });
+  });
+});
+
+describe('the crew learns from its battles', () => {
+  const member = (name: string) => ({ name, persona: `${name} is steady and quick, a little wry.` });
+  const WRITTEN: Record<string, string[]> = {
+    advisor: ['The east side went first: a Mortar there before the third wave.', 'We ended with flux in the bank; spend it before the last wave.'],
+    director: ['They answer the road and leave the air to chance; send what flies.'],
+  };
+  const writer = (llm = true): Fake => fakeAi({ llm, reply: (req) => (req.tag === 'lessons' ? { lessons: WRITTEN[req.as ?? ''] ?? [] } : undefined) });
+  /** A battle with a crew at the table, and a place where the menus read what it has learned. */
+  function boot(ai: Fake, carried?: Record<string, unknown>) {
+    const sim = mkSim();
+    const r = mkRuntime(sim, ai, mkMission({ name: 'Glass Shelf' }), 'skirmish');
+    const shown = { value: [] as unknown[] };
+    Object.assign(r.rt.services.ui, { crewLearned: shown });
+    if (carried) Object.assign(r.rt.launch, { carried });
+    return { ...r, sim, shown };
+  }
+  beforeEach(() => {
+    setCrew(seatCrew({ seats: { vesta: 'mara', cantor: 'ilse' }, members: { mara: member('Mara'), ilse: member('Ilse') } }).crew);
+    crewPlays(true);
+  });
+  afterEach(() => { setCrew(null); crewPlays(false); setLearned(null); });
+
+  it('brings what was written before to the table, and after a battle each member writes on the model of her seat', async () => {
+    const ai = writer();
+    ai.stored.set(LESSONS_KEY, { mara: { name: 'Mara', hearth: [{ text: 'Sentries alone do not hold the south side.', at: '2026-12-26T10:00:00.000Z', mission: 'Old Field' }], chorus: [] } });
+    const m = boot(ai);
+    const lessons = await createLessonsModule(m.rt);
+    expect(learnedBy('vesta')).toEqual(['Sentries alone do not hold the south side.']);
+    expect(learnedBy('cantor')).toEqual([]);
+    expect(persona('vesta').bible).toContain('What Mara wrote down after earlier battles, in Mara\'s own words: "Sentries alone do not hold the south side."');
+    expect(m.shown.value).toEqual([{ name: 'Mara', hearth: ['Sentries alone do not hold the south side.'], chorus: [] }]);
+    // The battle: a wave begins with flux in the bank, and an Ember leaves through the exit.
+    lessons.onEvents([ev({ type: 'waveStart', wave: 0 }), ev({ type: 'coreLost', coreId: 1, exitId: 'X', remaining: 7 })]);
+    void lessons.onEnd?.({ victory: false, summary: { ...m.sim.summary(), wavesCleared: 3 } });
+    await lessonsWritten();
+    const asked = ai.asked.filter((r) => r.tag === 'lessons');
+    expect(asked.map((r) => r.as)).toEqual(['advisor', 'director']);
+    expect(asked[0].messages[0].content).toContain('- Sentries alone do not hold the south side.');
+    expect(asked[0].messages[1].content).toMatch(/Embers lost: 1 in wave 1 \(went out [a-z ]+\)\./);
+    expect(asked[0].messages[1].content).toContain(`When a wave began, ${Math.round(m.sim.state.flux)} flux sat in the bank on average`);
+    const kept = ai.stored.get(LESSONS_KEY) as CrewLessons;
+    expect(kept.mara.hearth.map((l) => l.text)).toEqual([...WRITTEN.advisor, 'Sentries alone do not hold the south side.']);
+    expect(kept.mara.hearth[0]).toMatchObject({ mission: 'Glass Shelf' });
+    expect(kept.ilse).toMatchObject({ name: 'Ilse', hearth: [], chorus: [{ text: WRITTEN.director[0] }] });
+    expect(m.shown.value).toHaveLength(2);
+    // The next battle has them at hand, the enemy's seat too.
+    await createLessonsModule(boot(ai).rt);
+    expect(learnedBy('vesta')[0]).toBe(WRITTEN.advisor[0]);
+    expect(persona('cantor').bible).toContain('What Ilse has learned in this chair about how the others defend');
+  });
+
+  it('writes nothing without a language model, nothing of a battle left in its first wave, and the cast learns nothing', async () => {
+    const none = writer(false);
+    const a = boot(none);
+    const quiet = await createLessonsModule(a.rt);
+    void quiet.onEnd?.({ victory: true, summary: a.sim.summary() });
+    await lessonsWritten();
+    expect(none.stored.has(LESSONS_KEY)).toBe(false);
+    expect(none.asked).toHaveLength(0);
+    const ai = writer();
+    const b = boot(ai);
+    const left = await createLessonsModule(b.rt);
+    left.onAbandon?.({ summary: b.sim.summary() });
+    await lessonsWritten();
+    expect(ai.asked).toHaveLength(0);
+    left.onAbandon?.({ summary: { ...b.sim.summary(), wavesCleared: 2 } });
+    await lessonsWritten();
+    expect(ai.asked.filter((r) => r.tag === 'lessons')).toHaveLength(2);
+    expect(ai.asked[0].messages[1].content).toMatch(/The Warden ended it in wave \d+ of 8, undecided/);
+    // The cast: nothing is read, nothing is brought along, nothing is written.
+    crewPlays(false);
+    setLearned({ vesta: ['Left over from a crew.'] });
+    const cast = writer();
+    const c = boot(cast);
+    const idle = await createLessonsModule(c.rt);
+    void idle.onEnd?.({ victory: true, summary: c.sim.summary() });
+    await lessonsWritten();
+    expect(cast.asked).toHaveLength(0);
+    crewPlays(true);
+    expect(learnedBy('vesta')).toEqual([]);
+  });
+
+  it('keeps its count over a save, and forgets what a rewind undid', async () => {
+    const ai = writer();
+    const m = boot(ai, { lessons: { losses: [{ wave: 2, embers: 2, where: 'went out by the gate' }, { wave: 'x' }], banks: [{ wave: 1, flux: 300 }, { wave: 2, flux: 500 }] } });
+    const lessons = await createLessonsModule(m.rt);
+    lessons.onEvents([ev({ type: 'coreLost', coreId: 3, exitId: 'X', remaining: 5 })]);
+    expect(lessons.carry?.()).toMatchObject({ lessons: { banks: [{ wave: 1, flux: 300 }, { wave: 2, flux: 500 }] } });
+    expect((lessons.carry?.() as { lessons: { losses: unknown[] } }).lessons.losses).toHaveLength(3);
+    // The simulation stands before its first wave: whatever was counted from that wave on did not happen.
+    lessons.resync();
+    expect(lessons.carry?.()).toEqual({ lessons: { losses: [], banks: [] } });
   });
 });

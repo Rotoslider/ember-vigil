@@ -1,0 +1,245 @@
+/**
+ * What a member of the player's own crew has learned from her battles.
+ *
+ * After a battle each member writes one or two lessons as herself, from the facts of that battle: which wave broke and where,
+ * what took the Embers, what flux sat unspent, what worked. The game keeps a short list for each member (`crewLessons` in its
+ * store): the newest first, a lesson that says an older one again takes its place, and never more than a handful. Before the
+ * next battle the list is given to her after her persona (personas.ts, `crewBible`), as her own advice to herself: to the
+ * council when the crew plays, to her comments and answers when the player plays, and to the one in the enemy's seat as what
+ * she has learned about how the others defend. It is advice and no order: every check on commands stays as it is.
+ *
+ * A member has two lists, one for the Hearth's side and one for the chair opposite, because what the enemy's seat teaches is
+ * about the others. Nothing is written without a language model, and nothing here is spoken.
+ */
+import type { AiClient, AiRole, ChatMessage } from '../core/ai';
+import { modelReady } from '../core/ai';
+import type { Seat } from '../core/crew';
+import type { EnemyKind, TowerKind } from '../core/types';
+import type { CrewLearned } from '../core/ui';
+import { ENEMIES, TOWERS } from '../data';
+import { WORLD_PRIMER, personaPrompt, persona } from './personas';
+
+export const LESSONS_KEY = 'crewLessons';
+/** Lessons kept for one member on one side; lessons taken from one battle; the length of one, in characters. */
+export const LESSON_LIMITS = { kept: 5, perBattle: 2, length: 220, words: 4 } as const;
+
+export type Side = 'hearth' | 'chorus';
+export const sideOf = (seat: Seat): Side => (seat === 'cantor' ? 'chorus' : 'hearth');
+/** Whose model writes for a seat: the one that speaks for it in a battle. */
+export const SEAT_MODEL: Record<Seat, AiRole> = { vesta: 'advisor', rook: 'advisor', atlas: 'atlas', cantor: 'director' };
+
+export interface Lesson {
+  text: string;
+  /** ISO time it was written. */
+  at: string;
+  /** The battle it came from. */
+  mission: string;
+}
+export interface MemberLessons { name: string; hearth: Lesson[]; chorus: Lesson[] }
+/** By the member's name in lower case. */
+export type CrewLessons = Record<string, MemberLessons>;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const keyOf = (name: string): string => name.trim().toLowerCase();
+
+/**
+ * One lesson as it is kept: a sentence or two of plain text. Stage directions, brackets, list marks and quotation marks around
+ * it go; what is left has to be a few words at least. Returns '' for what is no lesson.
+ */
+export function cleanLesson(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let t = raw.replace(/\[[^\]]*\]|\{[^}]*\}|<[^>]*>|\*+|`+|#+/g, ' ').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(?:[-•–—]|\d+[.)]|lesson\s*\d*\s*[:.)-])\s*/i, '').replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+  if (t.length > LESSON_LIMITS.length) {
+    const cut = t.slice(0, LESSON_LIMITS.length);
+    const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+    t = (stop > LESSON_LIMITS.length * 0.5 ? cut.slice(0, stop + 1) : cut.slice(0, cut.lastIndexOf(' '))).trim();
+  }
+  if (t.split(' ').length < LESSON_LIMITS.words) return '';
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
+const STOP = new Set(['the', 'and', 'that', 'this', 'with', 'for', 'was', 'were', 'are', 'not', 'but', 'had', 'has', 'have', 'next', 'time', 'when', 'then', 'they', 'them', 'our', 'was', 'too', 'more', 'before', 'after', 'from', 'into', 'will', 'should', 'must', 'again', 'there', 'their', 'what', 'which', 'wave', 'waves']);
+const words = (t: string): Set<string> => new Set(t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(?:ies|es|s|ed|ing)$/, '')));
+/** How much two lessons say the same, 0 to 1: the share of the smaller one's words that the other has too. */
+export function sameness(a: string, b: string): number {
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return 0;
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  return both / Math.min(x.size, y.size);
+}
+/** From here on a new lesson is the old one said again, and takes its place. */
+export const SAME_FROM = 0.6;
+
+/** The list after a battle: the new lessons first, older ones that they say again dropped, never more than `kept`. */
+export function mergeLessons(old: readonly Lesson[], fresh: readonly Lesson[], kept: number = LESSON_LIMITS.kept): Lesson[] {
+  const out: Lesson[] = [];
+  for (const l of [...fresh, ...old]) {
+    if (!l.text || out.some((o) => sameness(o.text, l.text) >= SAME_FROM)) continue;
+    out.push(l);
+  }
+  return out.slice(0, kept);
+}
+
+/** What the store holds, with nothing in it trusted. */
+export function readLessons(raw: unknown): CrewLessons {
+  const out: CrewLessons = {};
+  if (!isObj(raw)) return out;
+  const list = (v: unknown): Lesson[] => (Array.isArray(v) ? v : []).flatMap((l) => {
+    const text = isObj(l) ? cleanLesson(l.text) : '';
+    return text && isObj(l) ? [{ text, at: typeof l.at === 'string' ? l.at : '', mission: typeof l.mission === 'string' ? l.mission.slice(0, 80) : '' }] : [];
+  }).slice(0, LESSON_LIMITS.kept);
+  for (const [key, m] of Object.entries(raw)) {
+    if (!isObj(m) || typeof m.name !== 'string' || !m.name.trim()) continue;
+    const member: MemberLessons = { name: m.name.trim().slice(0, 40), hearth: list(m.hearth), chorus: list(m.chorus) };
+    if (member.hearth.length || member.chorus.length) out[keyOf(key)] = member;
+  }
+  return out;
+}
+
+/** What the menus show: every member who has written something down, by name. */
+export function learnedView(all: CrewLessons): CrewLearned[] {
+  return Object.values(all).map((m) => ({ name: m.name, hearth: m.hearth.map((l) => l.text), chorus: m.chorus.map((l) => l.text) })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What a member holds for the side her seat is on, newest first. */
+export function lessonsOf(all: CrewLessons, name: string, seat: Seat): string[] {
+  return (all[keyOf(name)]?.[sideOf(seat)] ?? []).map((l) => l.text);
+}
+
+/** The store's document with one member's new lessons in it. The old document is left as it is. */
+export function withLessons(all: CrewLessons, name: string, seat: Seat, fresh: readonly Lesson[]): CrewLessons {
+  const key = keyOf(name);
+  const before = all[key] ?? { name, hearth: [], chorus: [] };
+  const side = sideOf(seat);
+  return { ...all, [key]: { ...before, name, [side]: mergeLessons(before[side], fresh) } };
+}
+
+// ───────────────────────────────────────────────────────────── the facts of a battle
+
+export interface LessonFacts {
+  mission: string;
+  /** "a skirmish", "a mission of an expansion". */
+  kind: string;
+  difficulty: string;
+  /** The crew played and the player watched. */
+  crewPlayed: boolean;
+  outcome: 'won' | 'lost' | 'abandoned';
+  /** Counted from 1: the wave in which the player ended it. */
+  abandonedInWave?: number;
+  wavesCleared: number;
+  /** 0: endless. */
+  waveCount: number;
+  embersKept: number;
+  embersTotal: number;
+  minutes: number;
+  /** Waves in which Embers left the map: the wave (from 1), how many, and where they went out. */
+  losses: { wave: number; embers: number; where: string }[];
+  /** Embers by the kind of enemy that took them. */
+  thieves: { kind: EnemyKind; embers: number }[];
+  /** Towers standing at the end, with the kills of each kind. */
+  towers: { kind: TowerKind; count: number; kills: number }[];
+  /** Flux in the bank when a wave began, on average over the waves, and at the end. */
+  bankAverage: number;
+  bankAtEnd: number;
+  /** The price of the cheapest tower, so that "unspent" means something. */
+  cheapestTower: number;
+}
+
+const list = (items: string[]): string => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The bank, said so that it cannot be misread: flux that would not have bought the cheapest tower was not sitting unspent, and a
+ * model that reads "71 unspent" writes three lessons about it.
+ */
+function bankText(f: Pick<LessonFacts, 'bankAverage' | 'bankAtEnd' | 'cheapestTower'>): string {
+  const avg = Math.round(f.bankAverage), end = Math.round(f.bankAtEnd), cheap = f.cheapestTower;
+  const buys = (flux: number): number => (cheap > 0 ? Math.floor(flux / cheap) : 0);
+  const during = buys(avg) >= 1
+    ? `When a wave began, ${avg} flux sat in the bank on average: enough for ${buys(avg) === 1 ? 'one more of the cheapest tower' : `${buys(avg)} more of the cheapest tower`} (${cheap}) that was not built.`
+    : `Flux was spent as it came: ${avg} in the bank on average when a wave began, less than the cheapest tower costs (${cheap}).`;
+  const after = buys(end) >= 1 ? ` At the end ${end} was left unspent.` : ` At the end ${end} was left, too little to build anything.`;
+  return during + after;
+}
+
+/** The battle in plain lines, the same for every seat. */
+export function factsText(f: LessonFacts): string {
+  const of = f.waveCount ? ` of ${f.waveCount}` : '';
+  const lost = f.embersTotal - f.embersKept;
+  const out = [
+    `${f.mission}, ${f.kind} on ${f.difficulty}. ${f.crewPlayed ? 'The crew played it themselves; the Warden watched.' : 'The Warden played; the crew advised.'}`,
+    f.outcome === 'abandoned'
+      ? `The Warden ended it in wave ${f.abandonedInWave ?? f.wavesCleared + 1}${of}, undecided: ${f.embersKept} of ${plural(f.embersTotal, 'Ember')} still kept after ${plural(f.minutes, 'minute')}.`
+      : `${f.outcome === 'won' ? 'The Hearth held' : 'The Hearth fell'}: ${f.embersKept} of ${plural(f.embersTotal, 'Ember')} kept, ${f.wavesCleared}${of} waves cleared, ${plural(f.minutes, 'minute')}.`,
+  ];
+  if (f.losses.length) out.push(`Embers lost: ${list(f.losses.map((l) => `${l.embers} in wave ${l.wave} (${l.where})`))}.`);
+  else if (lost === 0) out.push('No Ember left the map.');
+  if (f.thieves.length) out.push(`Taken by: ${list(f.thieves.map((t) => `${ENEMIES[t.kind].name} (${t.embers})`))}.`);
+  if (f.towers.length) {
+    const byKills = [...f.towers].sort((a, b) => b.kills - a.kills);
+    out.push(`Towers standing at the end: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}. Kills: ${list(byKills.filter((t) => t.kills > 0).slice(0, 4).map((t) => `${TOWERS[t.kind].name} ${t.kills}`)) || 'none'}.`);
+  } else out.push('No tower stood at the end.');
+  out.push(bankText(f));
+  return out.join('\n');
+}
+
+// ───────────────────────────────────────────────────────────── writing them
+
+const SIDE_TASK: Record<Side, (name: string) => string> = {
+  hearth: (name) => `${name} was on the side of the Hearth.`,
+  chorus: (name) => `${name} sat in the enemy's chair. For that chair the lessons are about how the others defend: where they were thin, what they were slow to answer, what got through and what did not.`,
+};
+
+/** The request for one member's lessons. */
+export function lessonsRequest(seat: Seat, f: LessonFacts, known: readonly string[]): ChatMessage[] {
+  const name = persona(seat).name;
+  return [
+    {
+      role: 'system',
+      content: `${WORLD_PRIMER}\n\n${personaPrompt(seat)}\n\n`
+        + `The battle is over. ${name} writes down, for nobody but ${name}, what to remember for the next battle of this game. ${SIDE_TASK[sideOf(seat)](name)}\n`
+        + `Write one or two lessons, each a single sentence of at most 28 words, in ${name}'s own words and from ${name}'s seat. Each is concrete and about this game: which wave broke and where, what took the Embers, flux that sat unspent, what worked and is worth doing again. `
+        + 'Only what the facts below show. No blame of anyone, nothing private, nothing about anything outside the game, no stage directions.'
+        + (known.length ? `\nAlready written down after earlier battles (do not say these again; write what this battle adds or corrects):\n${known.map((k) => `- ${k}`).join('\n')}` : '')
+        + '\nAnswer with JSON only: {"lessons": ["...", "..."]}',
+    },
+    { role: 'user', content: `THE BATTLE\n${factsText(f)}` },
+  ];
+}
+
+/** The lessons in a model's answer: cleaned, no two that say the same, at most two. */
+export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission'>, now = new Date()): Lesson[] {
+  const raw = isObj(json) && Array.isArray(json.lessons) ? json.lessons : [];
+  const out: Lesson[] = [];
+  for (const r of raw) {
+    const text = cleanLesson(r);
+    if (text && !out.some((o) => sameness(o.text, text) >= SAME_FROM)) out.push({ text, at: now.toISOString(), mission: f.mission });
+    if (out.length >= LESSON_LIMITS.perBattle) break;
+  }
+  return out;
+}
+
+/**
+ * One member's lessons from one battle, written by the model of her seat. Empty without a model, or when it gave nothing that
+ * can be kept: nothing is made up in its place.
+ */
+export function writeLessons(ai: AiClient, seat: Seat, f: LessonFacts, known: readonly string[], signal?: AbortSignal): Promise<Lesson[]> {
+  return askLessons(ai, seat, lessonsRequest(seat, f, known), f.mission, signal);
+}
+
+/**
+ * The same with a request that was made earlier: the requests of a whole crew are written while the crew still holds its
+ * seats, and asked one after the other, by which time the player may be in a menu where the cast speaks again.
+ */
+export async function askLessons(ai: AiClient, seat: Seat, messages: ChatMessage[], mission: string, signal?: AbortSignal): Promise<Lesson[]> {
+  try {
+    if (!modelReady(await ai.status(), SEAT_MODEL[seat])) return [];
+    const res = await ai.chat({ messages, json: true, maxTokens: 220, temperature: 0.6, timeoutMs: 45_000, tag: 'lessons', as: SEAT_MODEL[seat], signal });
+    return res ? lessonsFrom(res.json, { mission }) : [];
+  } catch {
+    return [];
+  }
+}

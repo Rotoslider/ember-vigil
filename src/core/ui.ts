@@ -211,6 +211,15 @@ export interface SkirmishForecast {
   rhythm: string;
 }
 
+/** What a member of the player's own crew has written down after her battles (src/ai/lessons.ts), newest first. */
+export interface CrewLearned {
+  name: string;
+  /** On the side of the Hearth. */
+  hearth: string[];
+  /** In the enemy's seat: about how the others defend. */
+  chorus: string[];
+}
+
 /** A battle that was saved and left (the pause menu's "Save and leave"): what the menus say of it. */
 export interface SavedBattleInfo {
   mission: string;
@@ -254,6 +263,8 @@ export interface UiState {
   forecast: Signal<SkirmishForecast | null>;
   /** The battle that was saved and left, if there is one. */
   saved: Signal<SavedBattleInfo | null>;
+  /** What the player's own crew has learned from its battles, by member; empty without one. */
+  crewLearned: Signal<CrewLearned[]>;
 }
 
 export interface UiCommands {

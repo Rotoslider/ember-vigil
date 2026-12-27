@@ -1,5 +1,9 @@
 /** Public surface of src/ai. See README.md. */
 export { mendHeard } from './heard';
+export {
+  LESSONS_KEY, LESSON_LIMITS, SEAT_MODEL, askLessons, cleanLesson, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf,
+  withLessons, writeLessons, type CrewLessons, type Lesson, type LessonFacts, type MemberLessons,
+} from './lessons';
 export { Council, type CouncilAsk, type CouncilMoment, type CouncilOptions, type CouncilTurn } from './council';
 export { createAiClient, extractJson, type AiClientOptions, type ThinkingChatRequest } from './client';
 export { LlmDirector, TAUNT_MAX_WORDS, adapts, buildDirectorPrompt, type DirectorTrace, type LlmDirectorOptions } from './chorus';

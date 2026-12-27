@@ -204,6 +204,21 @@ export function crewMember(who: string): CrewMember | undefined {
   return playing && Object.hasOwn(seated, who) ? seated[who as Seat] : undefined;
 }
 
+// ------------------------------------------------------------------------------------------------ what a member brings to the table
+
+let learned: Partial<Record<Seat, string[]>> = {};
+
+/**
+ * What the members told themselves after earlier battles (src/ai/lessons.ts), by the seat each holds now: set before a battle,
+ * and given to the language model after the member's persona. Null: nobody has learned anything, or the cast plays.
+ */
+export function setLearned(by: Partial<Record<Seat, string[]>> | null): void {
+  learned = by ?? {};
+}
+
+/** The lessons of the member in this seat, newest first; none without a member there. */
+export const learnedBy = (seat: Seat): string[] => (crewMember(seat) ? learned[seat] ?? [] : []);
+
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

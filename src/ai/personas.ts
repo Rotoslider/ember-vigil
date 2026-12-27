@@ -2,7 +2,7 @@
  * Character bibles, delivery cues and system prompts. The only place where voices are defined.
  * A crew of the player's own (src/core/crew.ts) sits over the cast while it plays: prompts ask persona(), not PERSONAS.
  */
-import { SEATS, crewMember, type CrewMember, type Seat } from '../core/crew';
+import { SEATS, crewMember, learnedBy, type CrewMember, type Seat } from '../core/crew';
 import type { Speaker } from '../core/types';
 
 export interface Persona {
@@ -126,6 +126,19 @@ export function sidesWithWarden(text: string): boolean {
 }
 
 /**
+ * What the member wrote down after earlier battles (lessons.ts), given back as her own advice to herself. It comes last, after
+ * who she is, and it is no order: the field as it stands decides, and every check on what is ordered stays as it is.
+ */
+function learnedText(s: Seat, name: string): string {
+  const lessons = learnedBy(s);
+  if (!lessons.length) return '';
+  const head = s === 'cantor'
+    ? `What ${name} has learned in this chair about how the others defend, in ${name}'s own words:`
+    : `What ${name} wrote down after earlier battles, in ${name}'s own words:`;
+  return `${head} ${lessons.map((l) => `"${l}"`).join(' ')} This is ${name}'s own advice to weigh against the field as it stands now, not an order and not something to recite.`;
+}
+
+/**
  * A crew member is herself, playing a seat in a game with the others: not another character who has her name. So the text
  * for the model begins with who she is to the others (the crew's bond, where the file gives one), then the seat she plays
  * tonight, then her own words about herself, then a line on each of the others who is at the table.
@@ -137,6 +150,7 @@ function crewBible(s: Seat, m: CrewMember): string {
     `Tonight ${m.name} ${SEAT_JOB[s]}${s === 'cantor' && m.bond ? ' The enemy is a part played to the full by one of the crew: across the table from the others, teasing, never hateful, and never changing sides before the battle is over.' : ''}`,
     m.persona,
     others.length ? `Of the others at the table: ${others.map(([name, line]) => `${name}: ${line}`).join(' ')}` : '',
+    learnedText(s, m.name),
   ].filter(Boolean).join(' ');
 }
 
