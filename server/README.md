@@ -40,7 +40,7 @@ Players choose services on the AI services screen (player's guide: [docs/AI_SERV
 | `EV_PORT`, `EV_HOST` | `server.port` (8787), `server.host` (127.0.0.1) |
 | `EV_HOST_NAMES` | `server.names`: names on the internet under which other devices open the game, separated by commas (see below) |
 | `EV_DATA_DIR` | where `cache/`, `store/`, `services.json` and `usage.json` live (default `data/`) |
-| `EV_CREW_FILE` | the file of the player's own crew (default `config/crew.local.json`, ignored by git; [docs/CREW.md](../docs/CREW.md)) |
+| `EV_CREW_FILE` | the file of the player's own crew (default `config/crew.local.json`, ignored by git; [docs/CREW.md](../docs/CREW.md)); `off` seats nobody |
 
 `off` or an empty value in a URL variable disables that service. In the files, `llm.provider`, `tts.provider` and `stt.provider` name a
 preset of `presets.ts` (`lmstudio`, `kokoro`, `groq`...); the address may then be left out if the preset has one. Without a provider, an

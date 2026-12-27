@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateName } from '../../ai';
 import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
+import { crewPlays, seatCrew, setCrew } from '../../core/crew';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
 import { TOWERS } from '../../data';
@@ -468,6 +469,30 @@ describe('modules', () => {
     expect(m.rt.nemesisNote).toBeTruthy();
     expect(ai.stored.has('nemesis')).toBe(true);
     m.mods.forEach((x) => x.dispose());
+  });
+
+  it("lets a crew member in the Cantor's seat say what the model wrote as them or a line of their own, never the Cantor's", async () => {
+    const ilse = { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.' };
+    const taunts = async (ai: Fake, lines: Record<string, string[]>): Promise<string[]> => {
+      setCrew(seatCrew({ seats: { cantor: 'ilse' }, members: { ilse: { ...ilse, lines } } }).crew);
+      const m = await boot(ai, mkMission());
+      m.sim.callNextWave();
+      await m.play(12);
+      m.mods.forEach((x) => x.dispose());
+      return m.log.filter((l) => l.kind === 'taunt').map((l) => l.text);
+    };
+    crewPlays(true);
+    try {
+      expect(await taunts(fakeAi(), {})).toEqual([LLM_PLAN.taunt]);
+      // Without a model the wave is the game's own, and so would its taunt be.
+      expect(await taunts(fakeAi({ llm: false }), { taunt: ['My move, Warden.'] })).toEqual(['My move, Warden.']);
+      expect(await taunts(fakeAi({ llm: false }), {})).toEqual([]);
+      crewPlays(false);
+      expect(await taunts(fakeAi({ llm: false }), { taunt: ['My move, Warden.'] })).not.toContain('My move, Warden.');
+    } finally {
+      setCrew(null);
+      crewPlays(false);
+    }
   });
 
   it('keeps the Cantor silent early in the campaign', async () => {

@@ -868,6 +868,59 @@ async function expansions(t) {
 }
 
 // ═════════════════════════════════════════════════════════════ 8. talking to VESTA
+/** The example crew (docs/CREW.md) in the four seats. The cast's own lines stand in for a language model: none is needed here. */
+async function crew(t) {
+  const file = path.join(ROOT, 'config', 'crew.example.json');
+  const seats = JSON.parse(readFileSync(file, 'utf8'));
+  const lead = seats.members[seats.seats.vesta].name;
+  const srv = await t.server({ voices: true, crew: file });
+  await t.browser();
+  const who = () => t.page.evaluate(() => [...document.querySelectorAll('.ev-h-log__who')].map((e) => e.textContent ?? '').join(' | '));
+  await t.step('a skirmish is theirs', async () => {
+    await t.goto(`${srv.url}/?seed=3`);
+    await t.page.mouse.click(960, 540);
+    await t.onScreen('title');
+    await t.press(/Skirmish/, t.view.getByRole('navigation'));
+    await t.onScreen('skirmish');
+    await sleep(600);
+    await t.press('Roll a seed');
+    await t.press(/^Launch/);
+    await t.inMission();
+    await t.view.getByRole('textbox', { name: `Message ${lead.toUpperCase()}` }).waitFor({ state: 'visible' });
+    return `the line to ${lead.toUpperCase()}`;
+  }, { must: true });
+  await t.step('an order to a member by name is carried out, and the member answers', async () => {
+    const n = await t.sim((s) => s.state.towers.length);
+    await t.key('Enter');
+    await t.page.keyboard.type(`${lead}, build a Sentry by the Hearth`, { delay: 12 });
+    await t.key('Enter');
+    await t.until('the tower', async () => (await t.sim((s) => s.state.towers.length)) === n + 1, { timeout: 20_000 });
+    await t.until(`${lead} to answer`, async () => (await who()).includes(lead.toUpperCase()), { timeout: 20_000 });
+    const names = await who();
+    t.check(!/VESTA|ROOK/.test(names), `the cast is named in the log: ${names}`);
+    return names;
+  });
+  await t.step("a line goes to the voices as the crew's", async () => {
+    const said = await t.until('a line to be spoken', async () => t.requests.find((r) => r.url.endsWith('/api/tts') && r.status === 200 && JSON.parse(r.body ?? '{}').crew === true) ?? false, { timeout: 30_000 });
+    return `${JSON.parse(said.body).speaker}: ${JSON.parse(said.body).text.slice(0, 60)}`;
+  });
+  await t.step('the campaign keeps its cast', async () => {
+    await t.abandon();
+    await t.press(/Campaign/, t.view.getByRole('navigation'));
+    await t.onScreen('campaign');
+    await t.press(/Open briefing/);
+    await t.onScreen('briefing');
+    await t.press(/Launch mission/);
+    await t.inMission();
+    await t.view.getByRole('textbox', { name: 'Message VESTA' }).waitFor({ state: 'visible' });
+    const before = t.requests.length;
+    await sleep(6000); // the first words of the mission
+    const spoken = t.requests.slice(before).filter((r) => r.url.endsWith('/api/tts'));
+    t.check(!spoken.some((r) => JSON.parse(r.body ?? '{}').crew === true), "a line of the campaign went out as the crew's");
+    t.check(!(await who()).includes(lead.toUpperCase()), `${lead} is named in the campaign's log`);
+  });
+}
+
 async function vesta(t) {
   const srv = await t.server({ llm: true, voices: true });
   await t.browser();
@@ -1731,6 +1784,7 @@ export const JOURNEYS = {
   endless: { about: 'an endless run at 8× past wave 24, with frame times', run: endless },
   expansions: { about: 'a campaign written by the live model; the desk without one', run: expansions, model: true },
   vesta: { about: 'questions, orders and push to talk, with and without a mind', run: vesta, model: true },
+  crew: { about: "a crew of the player's own in a skirmish: their names, an order by name, their voices; the campaign keeps its cast", run: crew },
   settings: { about: 'every option acts and survives a reload', run: settings },
   services: { about: 'a fresh clone, a made-up key, a stand-in provider: choose, test, save, switch off', run: services },
   resilience: { about: 'window sizes, hidden tab, server gone, graphics context lost', run: resilience },

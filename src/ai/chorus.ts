@@ -15,7 +15,7 @@ import {
   totalEnemies, usableStratagems, validateAdaptation, validateWavePlan,
 } from '../director';
 import { ELITE, ENEMIES, STRATAGEMS, TOWERS, availableEnemies, towerCanTarget, unitThreat } from '../data';
-import { PERSONAS, SPEECH_RULES, WORLD_PRIMER } from './personas';
+import { WORLD_PRIMER, calledAs, persona, speechRules } from './personas';
 import { clampSentences, compass, finite, isObject, oneOf, pct, plain, splitCue, wordCount, type JsonObject } from './text';
 
 export const TAUNT_MAX_WORDS = 22;
@@ -235,14 +235,15 @@ export function buildDirectorPrompt(ctx: WaveContext, recentTaunts: readonly str
   return sections.join('\n\n');
 }
 
-const TAUNT_RULES = `THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It never mentions cells or distances. It may hint at the plan but never lists units or numbers of what is coming.
-${SPEECH_RULES}`;
+/** Functions, not constants: who holds the Cantor's seat is known when the wave is planned (src/core/crew.ts). */
+const TAUNT_RULES = (): string => `THE TAUNT: one or two short sentences, at most 20 words in all, addressed to the Warden. It must refer to something specific that really happened or stands on this map (a tower kind, a gate, a kind of ours that nearly made it, cores we took, an old battle). Polite, observant, unsettling. Write numbers as words. It never mentions cells or distances. It may hint at the plan but never lists units or numbers of what is coming.
+${speechRules('cantor')}`;
 
 /** The model writes the whole wave. */
-const SYSTEM = `${WORLD_PRIMER}
+const SYSTEM = (): string => `${WORLD_PRIMER}
 You are the mind of the Chorus, planning its next attack to win: steal cores.
 
-${PERSONAS.cantor.name}: ${PERSONAS.cantor.bible}
+${persona('cantor').name}: ${persona('cantor').bible}
 
 HOW TO PLAN
 1. Read what killed us and what got through. Do not repeat what failed. Find what these towers cannot answer: wrong damage type, no anti-air, one unguarded gate, a tight cluster, slow guns.
@@ -256,16 +257,16 @@ Reply with one JSON object, keys in this order:
  "groups": [{"kind": "unit id", "share": 45, "interval": 0.8, "delay": 0, "entrance": "gate or air lane id", "elite": false}],
  "stratagems": [{"kind": "stratagem id", "time": 20, "entrance": "id if needed", "cell": {"x": 0, "z": 0}, "towerId": 0}],
  "intent": "label of the idea, at most 8 words",
- "taunt": "what the Cantor says to the Warden"}
+ "taunt": "what ${calledAs('cantor')} says to the Warden"}
 interval = seconds between units of a group; delay = seconds until its first unit. Leave out stratagem fields that are not needed.
 
-${TAUNT_RULES}`;
+${TAUNT_RULES()}`;
 
 /** The wave is written; the model bends a part of it against this Warden. */
-const SYSTEM_ADAPT = `${WORLD_PRIMER}
+const SYSTEM_ADAPT = (): string => `${WORLD_PRIMER}
 You are the mind of the Chorus. The next attack is already composed; you bend a part of it against this Warden to steal cores.
 
-${PERSONAS.cantor.name}: ${PERSONAS.cantor.bible}
+${persona('cantor').name}: ${persona('cantor').bible}
 
 HOW TO ADAPT
 1. Read what killed us and what got through. Find what these towers cannot answer: wrong damage type, no anti-air, one unguarded gate, a tight cluster, slow guns.
@@ -280,10 +281,10 @@ Reply with one JSON object, keys in this order:
  "groups": [{"kind": "unit id", "share": 100, "interval": 0.8, "delay": 0, "entrance": "gate or air lane id", "elite": false}],
  "stratagems": [{"kind": "stratagem id", "time": 20, "entrance": "id if needed", "cell": {"x": 0, "z": 0}, "towerId": 0}],
  "intent": "label of the whole attack, at most 8 words",
- "taunt": "what the Cantor says to the Warden"}
+ "taunt": "what ${calledAs('cantor')} says to the Warden"}
 interval = seconds between units of a group; delay = seconds until its first unit. Leave out stratagem fields that are not needed.
 
-${TAUNT_RULES}`;
+${TAUNT_RULES()}`;
 
 /**
  * Models divide a budget well and multiply badly, so they give each group a `share` and the counts are
@@ -415,7 +416,7 @@ export class LlmDirector implements Director {
   private ask(ctx: WaveContext, signal?: AbortSignal): Promise<ChatResult | null> {
     const req = {
       messages: [
-        { role: 'system' as const, content: adapts(ctx) ? SYSTEM_ADAPT : SYSTEM },
+        { role: 'system' as const, content: adapts(ctx) ? SYSTEM_ADAPT() : SYSTEM() },
         { role: 'user' as const, content: buildDirectorPrompt(ctx, this.recent.slice(-4)) },
       ],
       json: true,

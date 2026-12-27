@@ -180,7 +180,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = pat
   cfg.llm.baseUrl = fill('llm', cfg.llm.provider, cfg.llm.baseUrl, llmUrl !== undefined);
   cfg.tts.baseUrl = fill('tts', cfg.tts.provider, cfg.tts.baseUrl, ttsUrl !== undefined);
   cfg.stt.url = fill('stt', cfg.stt.provider, cfg.stt.url, sttUrl !== undefined);
-  cfg.crew = loadCrew(env.EV_CREW_FILE ? path.resolve(env.EV_CREW_FILE) : path.join(configDir, 'crew.local.json'));
+  // "off" seats nobody: for a recording or a test that wants the cast although this computer has a crew.
+  const crewFile = env.EV_CREW_FILE?.trim();
+  cfg.crew = crewFile && /^(off|none|false|0)$/i.test(crewFile) ? seatCrew(undefined) : loadCrew(crewFile ? path.resolve(crewFile) : path.join(configDir, 'crew.local.json'));
   return cfg;
 }
 

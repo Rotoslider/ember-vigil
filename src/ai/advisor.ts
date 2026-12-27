@@ -9,7 +9,7 @@ import { modelReady, type AdvisorCommand, type AdvisorReply, type AiClient } fro
 import { crewMember, toSeatNames } from '../core/crew';
 import type { DialogueLine, EnemyKind, Speaker, TowerKind, WaveContext, WavePlan } from '../core/types';
 import { Rng, clamp } from '../core/util';
-import { BarkPicker, enemySeen, type BarkSituation, type RandomSource } from '../content/barks';
+import { BarkPicker, enemySeen, ownLines, type BarkSituation, type RandomSource } from '../content/barks';
 import { ENEMIES, TOWERS } from '../data';
 import { previewOf, type PreviewEntry } from '../director';
 import { areaOf, canHitAir, digestText, enemyCount, gateName, idleTower, locate, markName, placeName, weakLane, type GameDigest } from './digest';
@@ -69,6 +69,40 @@ const POLICY: Partial<Record<string, Policy>> = {
   towerJammed: { speaker: 'rook', priority: 2, cooldown: 45 },
 };
 const SEEN_POLICY: Policy = { speaker: 'vesta', priority: 2, cooldown: 1e9 };
+
+/**
+ * What a crew member is told about a moment for which the cast has only prepared lines. Those lines are the cast's own words,
+ * so a member who brought none for the moment is asked instead, where there is time to ask.
+ */
+const CREW_BRIEF: Partial<Record<string, string>> = {
+  missionStart: 'The battle is about to begin; no wave has started. A few words to the Warden before it does, and one thing about this ground.',
+  earlyCall: 'The Warden has called the next wave in early.',
+  killStreak: 'Many of them died in a few seconds. Say which tower did it, if the report shows it.',
+  coreDropped: 'A carrier was killed and the core it held is drifting home.',
+  coreReturned: 'A core that was taken has come home to the Hearth.',
+  bossKilled: 'The boss is dead.',
+  towerUpgraded: 'A tower has just been upgraded.',
+  towerMaxed: 'A tower has just reached its last mark.',
+  towerSold: 'A tower has just been sold.',
+  towerJammed: 'Some of our towers have been jammed and are not firing.',
+  placementRefused: 'The Warden tried to build where it would seal the road, which the station does not allow. Say so kindly.',
+  notEnoughFlux: 'The Warden tried to buy something we cannot pay for yet.',
+  stratagem: 'The Chorus has just played a trick on us.',
+  quietMoment: 'Nothing has happened for a while. One remark about the field as it stands.',
+  rewind: 'The Warden has turned the clock back to try again from the last checkpoint.',
+};
+
+function crewBrief(s: string): string | undefined {
+  if (s.startsWith('enemySeen.')) {
+    const kind = s.slice('enemySeen.'.length) as EnemyKind;
+    return ENEMIES[kind] ? `The first ${ENEMIES[kind].name} of this battle is in sight. Say what it is and what answers it: ${COUNTERS[kind].tip}.` : undefined;
+  }
+  if (s.startsWith('towerBuilt.')) {
+    const kind = s.slice('towerBuilt.'.length) as TowerKind;
+    return TOWERS[kind] ? `The first ${TOWERS[kind].name} of this battle has just been built. One remark on it.` : undefined;
+  }
+  return CREW_BRIEF[s];
+}
 
 const policyOf = (s: string): Policy => POLICY[s] ?? (s.startsWith('enemySeen.') ? SEEN_POLICY : s.startsWith('towerBuilt.') ? { ...DEFAULT_POLICY, speaker: 'rook', cooldown: 120 } : DEFAULT_POLICY);
 
@@ -175,6 +209,8 @@ export class Advisor {
   private readonly timeoutMs: number;
   private useLlm: boolean;
   private barks = new BarkPicker();
+  /** How often a crew member's own line had its turn, by situation: it alternates with the model. */
+  private ownTurns = new Map<string, number>();
   private prev: GameDigest | null = null;
   private readonly seen = new Set<EnemyKind>();
   private readonly lastRaised = new Map<string, number>();
@@ -211,6 +247,7 @@ export class Advisor {
     this.inFlight?.abort.abort();
     this.inFlight = null;
     this.barks = new BarkPicker();
+    this.ownTurns.clear();
     this.prev = null;
     this.seen.clear();
     for (const k of known) this.seen.add(k);
@@ -342,7 +379,15 @@ export class Advisor {
       this.opts.onLine(line, { situation: p.situation, priority: policy.priority, source });
     };
     const bark = (): DialogueLine | null => this.fallbackLine(p, speaker);
-    if (!policy.brief || !this.useLlm) {
+    // A crew member (src/core/crew.ts) says a line of their own where they brought one: always when there is no time to ask the
+    // model, and every other time where there is. Where they brought none, the model is asked as them, also for the moments
+    // that otherwise have only prepared lines: those are the cast's words. A grave moment never waits.
+    const member = crewMember(speaker);
+    const own = !!member && !!ownLines(p.situation, speaker);
+    const brief = policy.brief ?? (member && !own && policy.priority < 3 ? crewBrief(p.situation) : undefined);
+    const turns = own ? this.ownTurns.get(p.situation) ?? 0 : 0;
+    if (own) this.ownTurns.set(p.situation, turns + 1);
+    if (!brief || !this.useLlm || (own && turns % 2 === 0)) {
       const line = bark();
       if (line) emit(line, 'bark');
       return;
@@ -355,7 +400,7 @@ export class Advisor {
         const reply = await this.client.chat({
           messages: [
             { role: 'system', content: COMMS_SYSTEM(speaker) },
-            { role: 'user', content: `${digestText(p.digest)}\n${this.hint(p.digest)}\n${this.recentText()}\nSITUATION: ${policy.brief} ${p.detail}` },
+            { role: 'user', content: `${digestText(p.digest)}\n${this.hint(p.digest)}\n${this.recentText()}\nSITUATION: ${brief} ${p.detail}` },
           ],
           maxTokens: 120, temperature: 0.8, timeoutMs: this.timeoutMs, tag: 'advisor', signal: job.abort.signal,
         });

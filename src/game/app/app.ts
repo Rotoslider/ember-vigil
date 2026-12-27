@@ -81,6 +81,8 @@ interface LaunchRequest {
   resolve(feed: LoadingFeed): Promise<MissionLaunch> | MissionLaunch;
   /** A battle to go on with, instead of starting it. */
   resume?: RescuedBattle;
+  /** Known before resolve(): a crew of the player's own speaks in this battle (a skirmish picks its closing lines while it is made). */
+  crew?: boolean;
 }
 
 /** The director and comms modules, or whichever of them exists. */
@@ -283,6 +285,7 @@ export async function startApp(): Promise<void> {
       void audio.resume().catch(() => undefined);
       menuMusic(audio.music, 'briefing');
       narrator.stopPrewarm();
+      if (req.crew !== undefined) whoSpeaks(req.crew);
       const resolving = Promise.resolve(req.resolve(feed));
       resolving.catch(() => undefined); // reported when awaited below
       const modules = await loadModules();
@@ -378,7 +381,7 @@ export async function startApp(): Promise<void> {
     const atlas = cfg.mapSource === 'atlas';
     void launch({
       title: atlas ? 'Uncharted' : 'Skirmish', subtitle: atlas ? 'ATLAS is charting a new world' : 'Reading the survey',
-      biome: cfg.biome === 'random' ? undefined : cfg.biome, share: atlas ? 0.35 : 0.03, back: 'skirmish',
+      biome: cfg.biome === 'random' ? undefined : cfg.biome, share: atlas ? 0.35 : 0.03, back: 'skirmish', crew: true,
       async resolve(feed) {
         const t0 = performance.now();
         const creep = atlas ? setInterval(() => feed.progress(0.33 * (1 - Math.exp(-(performance.now() - t0) / 7000))), 400) : undefined;

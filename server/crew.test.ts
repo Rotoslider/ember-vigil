@@ -101,6 +101,7 @@ describe('the crew file', () => {
     const elsewhere = path.join(dir, 'other.json');
     await writeFile(elsewhere, JSON.stringify({ ...file, seats: { rook: 'ilse' } }));
     expect(Object.keys(loadConfig({ EV_CREW_FILE: elsewhere }, dir).crew!.crew)).toEqual(['rook']);
+    expect(loadConfig({ EV_CREW_FILE: 'off' }, dir).crew).toEqual({ crew: {}, voices: {}, problems: [] });
     await writeFile(elsewhere, '{ not json');
     expect(loadCrew(elsewhere)).toEqual({ crew: {}, voices: {}, problems: ['It is not valid JSON.'] });
     expect(vi.mocked(console.warn).mock.calls.at(-1)![0]).toBe(`[crew] ${elsewhere}: It is not valid JSON.`);

@@ -119,6 +119,9 @@ export function persona(s: Speaker): Persona {
   return { speaker: s, name: m.name, role: m.role || cast.role, bible: `${m.name} ${SEAT_JOB[s]} ${m.persona}`, cues: m.cues.length ? m.cues : cast.cues, samples: m.samples };
 }
 
+/** The name in the middle of a sentence: "the Cantor", or the crew member who holds the seat. */
+export const calledAs = (s: Speaker): string => crewMember(s)?.name ?? (s === 'cantor' ? 'the Cantor' : PERSONAS[s].name);
+
 /** The voice section of a system prompt. */
 export function personaPrompt(...speakers: Speaker[]): string {
   return speakers

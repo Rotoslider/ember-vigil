@@ -1,5 +1,6 @@
 /** Director module: the Chorus plans, VESTA reads it, the Cantor gloats, and the Chorus remembers. */
 import { NemesisMemory, VOICE_PRIORITY, placeName, type BattleSummary } from '../../ai';
+import { crewMember } from '../../core/crew';
 import { ENEMY_KINDS } from '../../core/types';
 import type { DifficultyId, WaveContext, WavePlan } from '../../core/types';
 import type { HudWave } from '../../core/ui';
@@ -77,7 +78,19 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
       if (services.ui.hud.peek().speed <= 2) void hub.voice.prewarm([line]);
     });
     // Fetched now, spoken when the wave starts.
-    if (plan.taunt) void hub.voice.prewarm([{ speaker: 'cantor', text: plan.taunt }]);
+    if (plan.taunt && tauntOf(plan.taunt, plan.source) === plan.taunt) void hub.voice.prewarm([{ speaker: 'cantor', text: plan.taunt }]);
+  };
+
+  /**
+   * What is said for this taunt. A crew member in the Cantor's seat (src/core/crew.ts) says what the model wrote as them, or else
+   * a line they brought under "taunt", or nothing: the prepared taunts are the Cantor's own words.
+   */
+  const tauntOf = (text: string, source: WavePlan['source'], stale = false): string | null => {
+    const member = crewMember('cantor');
+    if (!member) return stale ? pickTaunt('generic', mission.id, sim.state.wave.index) : text;
+    if (source === 'llm' && !stale) return text;
+    const own = member.lines.taunt ?? [];
+    return own.length ? own[Math.floor(Math.random() * own.length)] : null;
   };
 
   const blank = (text: string): void => {
@@ -125,7 +138,8 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
           if (e.taunt && !hub.cantorMuted && !scriptedCantor(e.wave)) {
             // Written while the platform was still empty: by now it would be wrong.
             const stale = plannedEmpty.has(e.wave) && sim.state.towers.length > 0 && !mission.waves.some((w) => w.taunt === e.taunt);
-            taunt = { text: stale ? pickTaunt('generic', mission.id, e.wave) : e.taunt, wait: TAUNT_DELAY };
+            const text = crewMember('cantor') ? tauntOf(e.taunt, e.source, stale) : stale ? pickTaunt('generic', mission.id, e.wave) : e.taunt;
+            if (text) taunt = { text, wait: TAUNT_DELAY };
           }
           planner.next();
         }

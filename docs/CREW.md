@@ -52,12 +52,23 @@ swap their keys on this one line; nothing else changes. One member holds one sea
 | `cues` | Up to six delivery cues of one to three words ("warm", "dry"). Empty: the seat's own. |
 | `samples` | Up to four lines that show the tone. The model is told not to reuse them. |
 | `voice` | A voice of your voice server, by its name there. With a voice bridge that has two engines: `{ "voice": "name", "engine": "expressive" }` or `"plain"`. Left out: the seat's own voice speaks. |
-| `lines` | Lines of their own for moments that never wait for a model, by situation: `coreLost`, `bossSpawn`, `waveClearFlawless`, `victory`... The situations are listed in `src/content/barks/situations.ts`. |
+| `lines` | Lines of their own, by situation: `coreLost`, `bossSpawn`, `waveClearFlawless`, `victory`... The situations are listed in `src/content/barks/situations.ts`. A line may begin with a cue in square brackets: `"[warm] Clean."` |
+
+## Who says what
+
+- **Grave moments** (a core taken, a core lost, the last core, a boss) never wait for a language model. The member says a line of
+  their own if they brought one for that moment, else the seat's prepared line.
+- **Everything else** is asked of the language model as the member: comments on a wave, the intel, answers to you, the first sight
+  of an enemy, the words before the battle, the other side's taunts. Where the member brought a line of their own for the moment,
+  that line and the model take turns.
+- **The other side's taunts** are the member's when the model wrote them as the member. The prepared taunts are the Cantor's own
+  words: a member in that seat says a line from `"taunt"` under `lines` instead, or nothing.
+- **Without a language model** the member says their own lines where they brought some. For the rest the game has only the original
+  cast's prepared lines, and they are spoken under your crew's names. The more lines you write, the less of that.
 
 ## What it needs
 
-- **A language model** (Settings, AI services) for the character to show: without one the game speaks its prepared lines, which are
-  the original cast's, under your crew's names. Lines you give under `lines` are spoken either way.
+- **A language model** (Settings, AI services) for the character to show in more than the lines you wrote.
 - **A voice server** for the voices. The browser's own voices cannot be given to a member; pick those on the AI services screen.
 
 ## What stays the same
@@ -67,6 +78,7 @@ the mission's contract. A crew changes who speaks, not what the game allows.
 
 ## Where it is kept, and who sees it
 
-Only in `config/crew.local.json` on the computer that runs the game (or in the file that `EV_CREW_FILE` names). The game server
+Only in `config/crew.local.json` on the computer that runs the game (or in the file that `EV_CREW_FILE` names; `EV_CREW_FILE=off`
+starts the game with the original cast, for a recording or a stream that should not show your crew). The game server
 sends names, characters and lines to the page that plays; it never sends the voices. Other devices that open your game get the same.
 Lines that were spoken are kept in the voice cache in the data folder, like all others.

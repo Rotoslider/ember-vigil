@@ -51,9 +51,10 @@ export async function buildGame(outDir) {
  * A game server of our own on a free port with an empty store. `ai: false` = language model, speech and hearing off.
  * `clone: true` = as in a fresh clone: nothing of this computer's config/ai.local.json, environment or voice cache.
  * `standIn` = address of a stand-in (providers.mjs) that speaks and hears, whatever this computer has.
+ * `crew` = a crew file (docs/CREW.md). Without it the cast plays, whatever crew this computer has: the journeys look for the cast.
  * The server's `llm` says whether it has a language model.
  */
-export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai, clone = false, standIn = null }) {
+export async function startServer({ dist, dataDir, ai = false, port = 0, llm = ai, tts = ai, stt = ai, clone = false, standIn = null, crew = null }) {
   const { createGameServer, loadConfig } = await import('../../server/index.ts');
   const neutral = path.join(dataDir, 'config');
   if (clone) {
@@ -63,6 +64,7 @@ export async function startServer({ dist, dataDir, ai = false, port = 0, llm = a
   const cfg = clone ? loadConfig({ EV_DATA_DIR: dataDir }, neutral) : loadConfig({ ...process.env, EV_DATA_DIR: dataDir });
   cfg.server = { host: '127.0.0.1', port };
   cfg.distDir = dist;
+  cfg.crew = crew ? (await import('../../server/config.ts')).loadCrew(crew) : undefined;
   if (!llm) cfg.llm.baseUrl = '';
   if (!tts) cfg.tts.baseUrl = '';
   if (!stt) cfg.stt.url = '';

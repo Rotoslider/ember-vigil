@@ -4,6 +4,7 @@ import { BARKS, BarkPicker, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, seatCrew, setCrew } from '../core/crew';
 import { Advisor } from './advisor';
+import { LlmDirector } from './chorus';
 import { extractJson } from './client';
 import { CONTEXTS, makeDigest } from './fixtures';
 import { PERSONAS, SPEECH_RULES, persona, personaPrompt, speechRules } from './personas';
@@ -145,5 +146,91 @@ describe('prepared lines with a crew', () => {
     crewPlays(false);
     expect(ownLines('coreLost', 'vesta')).toBeNull();
     expect(BARKS.coreLost.vesta!.map((l) => l.text)).toContain(new BarkPicker().pick('coreLost', 'vesta', rng)!.text);
+  });
+});
+
+describe('live comms with a crew', () => {
+  const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const members = (lines: Record<string, string[]> = {}) => seatCrew({
+    seats: { vesta: 'mara', rook: 'tobias' },
+    members: {
+      mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', lines },
+      tobias: { name: 'Tobias', persona: 'Blunt, practical, fond of machines and suspicious of waste.', lines },
+    },
+  }).crew;
+  const setup = (client: AiClient) => {
+    const said: { text: string; source: string }[] = [];
+    const clock = { t: 100 };
+    const a = new Advisor(client, { onLine: (line, meta) => said.push({ text: line.text, source: meta.source }), now: () => clock.t, rng: { next: () => 0.1 } });
+    return { a, said, clock };
+  };
+
+  it('asks the model as the member for a moment that has only prepared lines of the cast', async () => {
+    setCrew(members());
+    const client = fakeClient('[warm] Two gates and nothing on them yet. Shall we?');
+    const { a, said } = setup(client);
+    a.notify('missionStart', makeDigest());
+    await tick();
+    expect(said).toEqual([{ text: 'Two gates and nothing on them yet. Shall we?', source: 'llm' }]);
+    expect(client.calls[0].messages[1].content).toContain('SITUATION: The battle is about to begin');
+    // The cast has its line at once, and no model is asked.
+    crewPlays(false);
+    const cast = fakeClient('[warm] Not asked.');
+    const second = setup(cast);
+    second.a.notify('missionStart', makeDigest());
+    await tick();
+    expect(second.said.map((l) => l.source)).toEqual(['bark']);
+    expect(cast.calls).toHaveLength(0);
+  });
+
+  it('never waits for a model at a grave moment, and says the member\'s own line there', async () => {
+    setCrew(members({ coreLost: ['We lost one.'] }));
+    const client = fakeClient('[grave] Too slow.');
+    const { a, said } = setup(client);
+    a.update(makeDigest());
+    a.update(makeDigest({ timeSec: 301, cores: { total: 10, home: 8, loose: 0, carried: 0, lost: 2 } }));
+    await tick();
+    expect(said).toEqual([{ text: 'We lost one.', source: 'bark' }]);
+    expect(client.calls).toHaveLength(0);
+  });
+
+  it('takes turns between the member\'s own line and the model where there is time for both', async () => {
+    setCrew(members({ waveClearFlawless: ['Clean. Nothing left the Hearth.'] }));
+    const client = fakeClient('[warm] The Lance by the gate did that.');
+    const { a, said, clock } = setup(client);
+    const wave = (inProgress: boolean, index: number, timeSec: number) => makeDigest({ timeSec, wave: { index, total: 12, inProgress, countdown: inProgress ? 0 : 18, enemiesAlive: inProgress ? 5 : 0 } });
+    let now = 300;
+    for (let i = 0; i < 2; i++) {
+      a.update(wave(true, 6 + i, (now += 1)));
+      a.update(wave(true, 6 + i, (now += 1)));
+      await tick();
+      clock.t += 200;
+      a.update(wave(false, 6 + i, (now += 1)));
+      await tick();
+      clock.t += 200;
+    }
+    const cleared = said.filter((l) => l.text.startsWith('Clean.') || l.text.startsWith('The Lance'));
+    expect(cleared.slice(0, 2)).toEqual([{ text: 'Clean. Nothing left the Hearth.', source: 'bark' }, { text: 'The Lance by the gate did that.', source: 'llm' }]);
+    expect(cleared.every((l, i) => l.source === (i % 2 ? 'llm' : 'bark'))).toBe(true);
+  });
+});
+
+describe('the other side with a crew', () => {
+  it('plans and taunts as the member in the Cantor\'s seat, whole waves and bent ones', async () => {
+    setCrew(seatCrew({ seats: { cantor: 'ilse' }, members: { ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous, patient and amused.', contractions: true } } }).crew);
+    for (const ctx of [CONTEXTS.sentries(), CONTEXTS.adaptive()]) {
+      const client = fakeClient('{}');
+      await new LlmDirector(client).plan(ctx);
+      const prompt = system(client);
+      expect(prompt).toContain('Ilse: Ilse speaks for the Chorus');
+      expect(prompt).toContain('"taunt": "what Ilse says to the Warden"');
+      expect(prompt).toContain('Contractions are fine.');
+      expect(prompt).not.toContain('THE CANTOR');
+    }
+    crewPlays(false);
+    const client = fakeClient('{}');
+    await new LlmDirector(client).plan(CONTEXTS.sentries());
+    expect(system(client)).toContain('THE CANTOR: THE CANTOR speaks for the Chorus');
+    expect(system(client)).toContain('"taunt": "what the Cantor says to the Warden"');
   });
 });

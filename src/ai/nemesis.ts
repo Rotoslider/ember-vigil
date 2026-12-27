@@ -5,7 +5,7 @@
 import { modelReady, type AiClient } from '../core/ai';
 import type { BiomeId, DamageType, DifficultyId, EnemyKind, TowerKind } from '../core/types';
 import { ENEMIES, TOWERS } from '../data';
-import { PERSONAS, SPEECH_RULES, WORLD_PRIMER } from './personas';
+import { WORLD_PRIMER, persona, speechRules } from './personas';
 import { clampSentences, isObject, pct, plain, plural, wordCount } from './text';
 
 export const NEMESIS_KEY = 'nemesis';
@@ -116,15 +116,16 @@ function weigh(s: BattleSummary): number {
   return Math.min(1, 0.2 + 0.3 * played + 0.2 * (1 - kept) + level);
 }
 
-const SYSTEM = `${WORLD_PRIMER}
+/** A function: who holds the Cantor's seat is known when the memory is written (src/core/crew.ts). */
+const SYSTEM = (): string => `${WORLD_PRIMER}
 
-${PERSONAS.cantor.name}: ${PERSONAS.cantor.bible}
+${persona('cantor').name}: ${persona('cantor').bible}
 
 After each battle the Chorus stores one memory of HOW this Warden plays, so that it can counter the habit next time.
 Write that memory: one or two sentences, at most 38 words, in our voice ("we"), past tense, calling the player "the Warden" or "it".
 Name the place, the habit (tower names, where they stood, what was neglected) and what worked against it. Concrete and useful for planning, with one quiet, unsettling touch.
 Use only what the report says; never guess at what was not reported. Name no tower and no kind of ours that the report does not name, and speak of flying or the sky only if the report does. Do not address the Warden. Do not mention waves as "waves"; we call them verses.
-${SPEECH_RULES}
+${speechRules('cantor')}
 Reply with the memory only.`;
 
 function facts(s: BattleSummary): string {
@@ -276,7 +277,7 @@ export class NemesisMemory {
       if (!modelReady(await this.client.status(), 'memory')) return null;
       const report = facts(s);
       const reply = await this.client.chat({
-        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: report }],
+        messages: [{ role: 'system', content: SYSTEM() }, { role: 'user', content: report }],
         maxTokens: 160, temperature: 0.7, timeoutMs: this.opts.timeoutMs ?? 10_000, tag: 'memory',
       });
       if (!reply) return null;
