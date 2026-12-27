@@ -9,7 +9,7 @@
  */
 import { modelReady, type AdvisorCommand, type AiClient } from '../core/ai';
 import type { DialogueLine, EnemyKind } from '../core/types';
-import { ENEMIES } from '../data';
+import { ENEMIES, TOWERS } from '../data';
 import { COUNTERS } from './advisor';
 import { digestText, gateName, weakLane, type GameDigest } from './digest';
 import { checkCommands } from './orders';
@@ -39,6 +39,8 @@ export interface CouncilAsk {
   signal?: AbortSignal;
   /** Each line as soon as it is known, so that it can be heard while the next one is being thought of. */
   onLine?: (line: DialogueLine) => void;
+  /** What the report cannot show and the council should know: what became of its last orders. */
+  notes?: string;
 }
 
 const WORDS = 34;
@@ -65,7 +67,8 @@ const ORDERS = `Orders are a JSON list of at most six, each one of:
 {"cmd":"ability","ability":"orbital_lance" | "overclock" | "recall_pulse"}   only one the report calls READY
 {"cmd":"nextWave"}   call the next wave in now; only when nothing is left to build and waiting gains nothing
 Build only kinds listed under "Can build", never one marked TOO EXPENSIVE NOW, and place them at a gate or the Hearth as the report names them. All orders together must cost no more than the flux we have. Flux that stays in the box defends nothing: if a useful tower or upgrade can be paid for, order it. With nothing useful to order, send [].
-Do no arithmetic in what you say. Never mention ids or JSON in what you say.`;
+Order only what the line "We can pay for now" lists, and remember that each order is paid from the same box.
+Do no arithmetic in what you say. Never mention ids or JSON in what you say. Never speak to yourself or of yourself by name.`;
 
 const SPOKEN = (who: 'vesta' | 'rook'): string => `${speechRules(who)}
 Reply with one JSON object: {"cue": "one to three words", "text": "what you say to the others", "commands": []}`;
@@ -77,6 +80,10 @@ function facts(d: GameDigest): string {
   if (lane) out.push(`They got furthest from ${gateName(d, lane.id)}.`);
   const coming = [...new Set([...d.preview.map((e) => e.kind), ...(Object.keys(d.enemies) as EnemyKind[]).filter((k) => (d.enemies[k] ?? 0) > 0)])].slice(0, 5);
   if (coming.length) out.push(`What answers them: ${coming.map((k) => `${ENEMIES[k].name}: ${COUNTERS[k].tip}`).join('. ')}.`);
+  // A model reads "upgrade 260" and "Flux: 221" and orders the upgrade all the same: say outright what the box can pay for.
+  const builds = d.allowedTowers.filter((t) => t.cost <= d.flux).map((t) => `build ${t.kind} (${t.cost})`);
+  const upgrades = d.towers.filter((t) => !t.busy && t.upgradeCost != null && t.upgradeCost <= d.flux).slice(0, 12).map((t) => `upgrade id ${t.id}, the ${TOWERS[t.kind].name} (${t.upgradeCost})`);
+  out.push(`We can pay for now, with ${Math.floor(d.flux)} flux in the box: ${[...builds, ...upgrades].join('; ') || 'nothing'}.`);
   return out.join('\n');
 }
 
@@ -90,10 +97,10 @@ export class Council {
   }
 
   /** One round. Null: no model, or nothing usable came back from anyone who gives orders. */
-  async decide(moment: CouncilMoment, d: GameDigest, { signal, onLine }: CouncilAsk = {}): Promise<CouncilTurn | null> {
+  async decide(moment: CouncilMoment, d: GameDigest, { signal, onLine, notes }: CouncilAsk = {}): Promise<CouncilTurn | null> {
     try {
       if (!modelReady(await this.client.status(), 'advisor')) return null;
-      const report = `REPORT\n${digestText(d)}\n${facts(d)}`.trim();
+      const report = `REPORT\n${digestText(d)}\n${facts(d)}${notes ? `\n${notes}` : ''}`.trim();
       const say = (line: DialogueLine | null | undefined, lines: DialogueLine[]): void => {
         if (!line) return;
         lines.push(line);
@@ -135,10 +142,12 @@ export class Council {
     ], signal);
     say(decision?.line, lines);
 
-    // The lead's word stands. Where the lead sent nothing that can be used, the engineer's proposal is carried out.
-    const final = decision ?? proposal;
+    // The lead's word stands. Where the lead sent nothing that can be used, or only orders that cannot be carried out (which is
+    // a slip, not a decision to hold), the engineer's proposal is carried out.
+    const slipped = !!decision && !decision.commands.length && decision.refused.length > 0 && !!proposal?.commands.length;
+    const final = decision && !slipped ? decision : proposal;
     if (!final) return null;
-    return { lines, commands: final.commands, refused: final.refused, by: decision ? 'vesta' : 'rook' };
+    return { lines, commands: final.commands, refused: slipped ? [...decision.refused, `so ${names.engineer}'s proposal is carried out instead`] : final.refused, by: final === decision ? 'vesta' : 'rook' };
   }
 
   private async alarm(moment: Exclude<CouncilMoment, 'build'>, d: GameDigest, report: string, say: Say, signal?: AbortSignal): Promise<CouncilTurn | null> {

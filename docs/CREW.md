@@ -68,6 +68,22 @@ swap their keys on this one line; nothing else changes. One member holds one sea
 - **Without a language model** the member says their own lines where they brought some. For the rest the game has only the original
   cast's prepared lines, and they are spoken under your crew's names. The more lines you write, the less of that.
 
+## Let the crew play
+
+Add `?crew=play` to the game's address (`http://127.0.0.1:8787/?crew=play`), then start a skirmish or a mission of an expansion.
+The crew plays and you watch. It works with the original cast too.
+
+- **Before every wave the battle stands still.** The surveyor says where the defence is thin, the engineer proposes what to build,
+  the lead decides. The game carries out the lead's orders as it carries out yours: what cannot be paid for is not built, and the log
+  says what was done and what was not. Then the battle runs.
+- **At an alarm in a wave** (the first core taken in it, a boss, the last core) the lead decides alone, and may fire an ability.
+- The crew builds, upgrades, fires abilities and calls waves in. It does not sell.
+- **Where the council gives no answer that can be used** (no language model, a timeout), the station's own routines play until the
+  next decision. The log says so, and at the end it counts the crew's decisions, its orders and those stretches.
+- **You keep** the camera, the speed, the pause and the radio; you can talk to them. Building, upgrading, selling, abilities and
+  calling a wave are theirs, and the game says so if you try. At 4× and faster only the lead is heard; the others are read.
+- It needs a language model, and it is not for the campaign. The result is recorded like any other battle.
+
 ## What it needs
 
 - **A language model** (Settings, AI services) for the character to show in more than the lines you wrote.

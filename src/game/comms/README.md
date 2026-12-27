@@ -14,6 +14,7 @@ Either works alone. Everything works without the game server: plans, barks, orde
 | `director.ts` | Director module: publishes intel, taunts, `rt.chorusLog`, nemesis memory (`rt.nemesisNote`) |
 | `planner.ts` | `WavePlanner`: which director, when to ask, when to stop waiting |
 | `comms.ts` | Comms module: dialogue beats, alerts, live commentary, questions and orders |
+| `council.ts` | Council module: the crew plays and the Warden watches (`launch.crewPlays`, `?crew=play`): pause, decide, run |
 | `beats.ts` | `BeatRunner`: `MissionDef.dialogue` against sim events (pure) |
 | `orders.ts`, `sites.ts` | `executeCommands()`: advisor commands against the sim; `chooseSite()`: where a tower goes |
 | `talk.ts` | `PushToTalk`: microphone, recorder, transcription |
@@ -70,6 +71,15 @@ Orbital Lance is not fired at an empty field.
 
 **Ending.** `onEnd` waits up to 8.5 s for the last words and then stops the voice, so the debrief can use its own.
 The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards if a menu shows it.
+
+**The crew plays.** With `launch.crewPlays` (never in the campaign) the council module stands the battle still (`rt.hold`) before
+every wave and at an alarm in one (the first core taken in it, a boss, the last core; 20 mission seconds apart at least), asks
+`Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the lead alone), carries out the orders with
+`executeCommands()` and lets the battle run when the lines are said, or after 14 s. Lines are said as each is known, so one is heard
+while the next is thought of; above 2x only the lead is voiced. No usable answer: `rt.autoplay('competent')` until the next decision,
+a line in the log, and a count at the end (`CouncilTally`). A rewind drops what was being decided and decides again. The watcher's
+`selectBuild`, `aimAbility`, `upgradeSelected`, `sellSelected` and `callNextWave` are replaced by a notice; the council keeps the
+original `callNextWave`. The council may build, upgrade, fire abilities and call a wave; it does not sell.
 
 ## Tests
 

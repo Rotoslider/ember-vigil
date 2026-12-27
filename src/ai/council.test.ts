@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, seatCrew, setCrew } from '../core/crew';
+import { Advisor } from './advisor';
 import { extractJson } from './client';
 import { Council } from './council';
 import { makeDigest } from './fixtures';
@@ -87,6 +88,22 @@ describe('the council between waves', () => {
     expect(turn!.refused.join(' | ')).toContain('the council does not sell');
   });
 
+  it('says outright what the box can pay for, and carries out the proposal when none of the lead\'s orders can be done', async () => {
+    const { client, asked } = table({
+      surveyor: null,
+      engineer: reply('Sentry by the Hearth.', [SENTRY]),
+      lead: reply('No. A Rail at the Hearth.', [{ cmd: 'build', tower: 'rail', near: 'hearth' }]),
+    });
+    const turn = await new Council(client).decide('build', makeDigest({ flux: 150 }));
+    expect(asked[1].req.messages[1].content).toMatch(/We can pay for now, with 150 flux in the box: build sentry \(\d+\); build scorch \(\d+\)/);
+    expect(asked[1].req.messages[1].content).not.toMatch(/We can pay for now[^\n]*build rail/);
+    expect(turn).toMatchObject({ by: 'rook', commands: [{ cmd: 'build', tower: 'sentry' }] });
+    expect(turn!.refused.at(-1)).toBe("so ROOK's proposal is carried out instead");
+    // A lead who orders nothing has decided to hold: that stands.
+    const hold = table({ surveyor: null, engineer: reply('Sentry by the Hearth.', [SENTRY]), lead: reply('Hold. We save for the Lance.', []) });
+    expect(await new Council(hold.client).decide('build', makeDigest({ flux: 150 }))).toMatchObject({ by: 'vesta', commands: [], refused: [] });
+  });
+
   it('is asked as the members of a crew of the player\'s own', async () => {
     setCrew(seatCrew({
       seats: { vesta: 'mara', rook: 'tobias', atlas: 'wren' },
@@ -115,5 +132,27 @@ describe('the council at an alarm', () => {
     expect(asked.map((a) => a.seat)).toEqual(['lead']);
     expect(asked[0].req.messages[0].content).toContain('ALARM: The first core has just been taken');
     expect(turn).toMatchObject({ by: 'vesta', commands: [{ cmd: 'ability', ability: 'recall_pulse' }] });
+  });
+});
+
+describe('the adviser while the crew plays', () => {
+  it('speaks as one who is doing the work, not to a Warden who should', async () => {
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    const systems: string[] = [];
+    const client: AiClient = {
+      status: async () => ({ server: true, llm: true, tts: false, stt: false }),
+      chat: async (req) => { systems.push(req.messages[0].content); return { text: '[warm] The Lance held the gate.', ms: 1 }; },
+      tts: async () => null, stt: async () => null,
+      store: { get: async () => null, set: async () => false, list: async () => [], remove: async () => false },
+    };
+    for (const crewPlays of [true, false]) {
+      const a = new Advisor(client, { onLine: () => undefined, now: () => 100, rng: { next: () => 0.1 }, crewPlays });
+      a.update(makeDigest({ wave: { index: 6, total: 12, inProgress: true, countdown: 0, enemiesAlive: 4 } }));
+      a.update(makeDigest({ timeSec: 301 }));
+      await tick();
+    }
+    expect(systems).toHaveLength(2);
+    expect(systems[0]).toContain('the Warden only watches');
+    expect(systems[1]).not.toContain('the Warden only watches');
   });
 });

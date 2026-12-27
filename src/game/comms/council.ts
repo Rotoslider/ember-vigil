@@ -11,13 +11,14 @@
  * wave are the crew's.
  */
 import { Council, VOICE_PRIORITY, type CouncilMoment } from '../../ai';
+import type { AdvisorCommand } from '../../core/ai';
 import type { DialogueLine } from '../../core/types';
 import { ENEMIES } from '../../data';
 import type { SimEvent } from '../../sim';
 import type { MissionCommands, MissionModule, MissionRuntime } from '../types';
 import { DigestBuilder } from './digest';
 import { acquireHub, releaseHub } from './hub';
-import { executeCommands } from './orders';
+import { executeCommands, type OrderReport } from './orders';
 
 /** Real seconds the battle waits for the council's last words once the orders are out. */
 const LAST_WORDS_MS = 14_000;
@@ -39,6 +40,26 @@ export interface CouncilTally {
 export type CouncilModule = MissionModule & { readonly tally: CouncilTally };
 
 const IDLE: MissionModule = { onEvents() {}, update() {}, resync() {}, dispose() {} };
+
+/** What stands in the way of a tower at the place that was named, not of the tower itself. */
+const NO_GROUND = /^no [^:]+: (?:there is no good ground|what it was to stand beside)/;
+
+/**
+ * The council's orders through the game's own hands. A Warden's tower is built on the ground that was named or not at all; the
+ * council wants the tower more than the spot, and flux in the box defends nothing: a tower that finds no ground where it was
+ * ordered goes on the best ground there is, and the log says so.
+ */
+export function carryOut(commands: readonly AdvisorCommand[], run: (list: AdvisorCommand[]) => OrderReport): { done: string[]; failed: string[]; carried: number } {
+  const first = run([...commands]);
+  const moved = commands.filter((c) => c.cmd === 'build' && !!c.near && !first.carried.includes(c));
+  if (!moved.length || !first.failed.some((t) => NO_GROUND.test(t))) return { done: first.done, failed: first.failed, carried: first.carried.length };
+  const second = run(moved.map((c): AdvisorCommand => ({ cmd: 'build', tower: (c as { tower: string }).tower } as AdvisorCommand)));
+  return {
+    done: [...first.done, ...second.done.map((t) => `${t}, as there was no ground where it was ordered`)],
+    failed: [...new Set([...first.failed.filter((t) => !NO_GROUND.test(t)), ...second.failed])],
+    carried: first.carried.length + second.carried.length,
+  };
+}
 
 export function createCouncilModule(rt: MissionRuntime): MissionModule {
   if (!rt.launch.crewPlays) return IDLE;
@@ -67,6 +88,8 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
   let lastAlarm = -1e9;
   const alarmed = new Set<CouncilMoment>();
   let told = false;
+  /** What became of the last orders, for the next council to hear. */
+  let notDone: string[] = [];
 
   const system = (text: string): void => hud.pushComms({ speaker: 'system', text, kind: 'system' });
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -104,11 +127,12 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
     const quick = rt.services.ui.hud.peek().speed > 2;
     const said: Promise<unknown>[] = [];
     const turn = await council.decide(moment, before, {
-      signal: abort.signal,
+      signal: abort.signal, notes: notDone.length ? `Of the last orders the station could not do: ${notDone.join('; ')}.` : '',
       onLine: (line: DialogueLine) => {
         if (mine !== era) return;
-        if (quick && line.speaker !== 'vesta') hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
-        else said.push(hub.say(line, { priority: VOICE_PRIORITY.dialogue, always: true, live: true, maxWaitMs: LAST_WORDS_MS }));
+        // In the log at once and in the order they were said; the voice follows as it comes free.
+        hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
+        if (!quick || line.speaker === 'vesta') said.push(hub.say(line, { priority: VOICE_PRIORITY.dialogue, shown: true, live: true, maxWaitMs: LAST_WORDS_MS }));
       },
     });
     if (mine !== era) return;
@@ -120,13 +144,14 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
     } else {
       tally.decided++;
       if (moment !== 'build') tally.alarms++;
-      const report = executeCommands(turn.commands, {
-        sim, digest: before, request: 'Carry out the orders of the council.', commands: hands,
+      const report = carryOut(turn.commands, (list) => executeCommands(list, {
+        sim, digest: digests.build(hub.preview), request: 'Carry out the orders of the council.', commands: hands,
         selectedTowerId: () => 0, selectTower: () => undefined, focusCamera: () => undefined,
-      });
-      tally.orders += report.carried.length;
+      }));
+      tally.orders += report.carried;
       if (report.done.length) system(`The crew's orders: ${report.done.join('. ')}.`);
       const not = [...turn.refused, ...report.failed];
+      notDone = not.slice(0, 4);
       if (not.length) system(`Not done: ${not.slice(0, 3).join('. ')}.`);
       if (!report.done.length && !not.length) system('The crew orders nothing for now.');
       // The battle waits for their words, but not for ever.

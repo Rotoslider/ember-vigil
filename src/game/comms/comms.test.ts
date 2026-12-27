@@ -12,6 +12,7 @@ import { group, mkSandbox, mkSim, plan, run, runUntil, spawn } from '../../sim/t
 import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
 import { acquireHub, releaseHub } from './hub';
+import { carryOut } from './council';
 import { BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
@@ -818,6 +819,28 @@ describe('the crew plays', () => {
     await m.frame([], 30_000);
     expect(m.council.tally.decided).toBe(3); // decided again for the field as it stands, once
     m.council.dispose();
+  });
+
+  it('puts a tower on the best ground there is when the place it was ordered at has none', () => {
+    const scorch = { cmd: 'build', tower: 'scorch', near: 'gate C' } as const;
+    const sentry = { cmd: 'build', tower: 'sentry', near: 'hearth' } as const;
+    const rail = { cmd: 'build', tower: 'rail', near: 'gate A' } as const;
+    const runs: unknown[][] = [];
+    const out = carryOut([scorch, sentry, rail], (list) => {
+      runs.push(list);
+      return runs.length === 1
+        ? { done: ['Sentry placed by the Hearth for 100 flux'], failed: ['no Scorch: there is no good ground for it by gate C', 'a Rail costs 300 flux and we have 120'], carried: [sentry] }
+        : { done: ['Scorch placed by the Hearth for 150 flux'], failed: ['a Rail costs 300 flux and we have 120'], carried: [list[0]] };
+    });
+    expect(runs[1]).toEqual([{ cmd: 'build', tower: 'scorch' }, { cmd: 'build', tower: 'rail' }]);
+    expect(out).toEqual({
+      done: ['Sentry placed by the Hearth for 100 flux', 'Scorch placed by the Hearth for 150 flux, as there was no ground where it was ordered'],
+      failed: ['a Rail costs 300 flux and we have 120'], carried: 2,
+    });
+    // Nothing is tried twice when the ground was not what stood in the way.
+    const once: unknown[][] = [];
+    carryOut([rail], (list) => { once.push(list); return { done: [], failed: ['a Rail costs 300 flux and we have 120'], carried: [] }; });
+    expect(once).toHaveLength(1);
   });
 
   it('is not there unless the crew plays', async () => {

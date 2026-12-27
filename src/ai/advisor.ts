@@ -123,15 +123,20 @@ export interface AdvisorOptions {
   useLlm?: boolean;
   /** Deadline for comms lines; ask() allows three times as long. Default 5 s. */
   timeoutMs?: number;
+  /** The crew plays and the Warden watches (src/ai/council.ts): the lines are those of people doing the work themselves. */
+  crewPlays?: boolean;
 }
 
 interface Pending { situation: AdvisorSituation; digest: GameDigest; detail: string; expires: number }
 
 const LINE_WORDS = 26;
 const REPLY_WORDS = 48;
-const COMMS_SYSTEM = (who: Speaker): string => `${WORLD_PRIMER}
+/** For the lines that are said while the crew plays: nobody is told to build who is only watching. */
+const WATCHED = 'Tonight the crew holds the Hearth itself and the Warden only watches. Speak as one of those doing the work: of what we built and what we will do next. Never tell the Warden to build, fix or change anything.';
 
-${personaPrompt(who)}
+const COMMS_SYSTEM = (who: Speaker, crewPlays = false): string => `${WORLD_PRIMER}
+
+${personaPrompt(who)}${crewPlays ? `\n${WATCHED}` : ''}
 
 You write one line of radio comms for this character, reacting to the situation.
 At most 22 words, one or two sentences. Useful or characterful, never generic. Do not repeat or paraphrase recent lines.
@@ -193,9 +198,9 @@ const CONFIRM = / Say it once more to confirm\.$/;
 /** When nothing was understood: an empty message, or a model that was asked and did not answer. */
 const SAY_AGAIN = 'I did not catch that, Warden. Say it again?';
 
-const INTEL_SYSTEM = (): string => `${WORLD_PRIMER}
+const INTEL_SYSTEM = (crewPlays = false): string => `${WORLD_PRIMER}
 
-${personaPrompt('vesta')}
+${personaPrompt('vesta')}${crewPlays ? `\n${WATCHED}` : ''}
 
 You give the pre-wave intel: one line, at most 24 words, saying what is coming and the one thing to have ready. Use the report's names and rough numbers in words. If the report is uncertain, say so in passing. Two kinds at most. Never add numbers together. Only kinds marked as flyers fly.
 ${speechRules('vesta')}
@@ -399,7 +404,7 @@ export class Advisor {
       if (modelReady(await this.client.status(), 'advisor') && this.inFlight === job) {
         const reply = await this.client.chat({
           messages: [
-            { role: 'system', content: COMMS_SYSTEM(speaker) },
+            { role: 'system', content: COMMS_SYSTEM(speaker, this.opts.crewPlays) },
             { role: 'user', content: `${digestText(p.digest)}\n${this.hint(p.digest)}\n${this.recentText()}\nSITUATION: ${brief} ${p.detail}` },
           ],
           maxTokens: 120, temperature: 0.8, timeoutMs: this.timeoutMs, tag: 'advisor', signal: job.abort.signal,
@@ -467,7 +472,7 @@ export class Advisor {
       const kinds = [...new Set(ctx.towers.map((t) => TOWERS[t.kind].name))];
       const reply = await this.client.chat({
         messages: [
-          { role: 'system', content: INTEL_SYSTEM() },
+          { role: 'system', content: INTEL_SYSTEM(this.opts.crewPlays) },
           {
             role: 'user',
             content: `Wave ${ctx.waveIndex + 1}. Report confidence: ${acc >= 0.85 ? 'high' : acc >= 0.5 ? 'fair' : 'poor'}.\nSeen: ${top.map((e) => `${enemyCount(e)} (${ENEMIES[e.kind].flying ? 'flyer' : 'on foot'})`).join(', ')}.\n` +

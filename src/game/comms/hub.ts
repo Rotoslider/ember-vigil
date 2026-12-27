@@ -67,7 +67,7 @@ export class CommsHub {
       },
     });
     this.advisor = new Advisor(services.ai, {
-      useLlm: s.aiAdvisor,
+      useLlm: s.aiAdvisor, crewPlays: launch.crewPlays === true,
       onLine: (line, meta) => {
         if (this.filter && !this.filter(meta)) return;
         const urgent = meta.priority >= 3;
