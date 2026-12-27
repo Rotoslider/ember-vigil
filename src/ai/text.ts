@@ -1,4 +1,5 @@
 /** Cleaning of LLM prose before it is shown or spoken. Internal to src/ai. */
+import { crewMember } from '../core/crew';
 import type { DialogueLine, Speaker } from '../core/types';
 
 export type JsonObject = Record<string, unknown>;
@@ -82,9 +83,15 @@ function bracketCue(raw: unknown): unknown {
 export function toLine(raw: unknown, speaker: Speaker, maxWords: number, cue?: unknown): DialogueLine | null {
   let s = plain(bracketCue(raw));
   const label = /^(?:the )?(vesta|rook|atlas|cantor|system)\s*:\s*/i;
-  s = s.replace(label, '');
+  // A crew member's own name in front of the line ("Mara: Clear."), which a model writes as readily as the seat's.
+  const own = crewMember(speaker)?.name;
+  const unlabel = (t: string): string => {
+    const cut = t.replace(label, '');
+    return own && cut.toLowerCase().startsWith(`${own.toLowerCase()}:`) ? cut.slice(own.length + 1).trim() : cut;
+  };
+  s = unlabel(s);
   const parts = splitCue(s);
-  let text = parts.text.replace(label, '').trim();
+  let text = unlabel(parts.text).trim();
   if (/^".*"$/.test(text)) text = text.slice(1, -1).trim();
   text = clampWords(text, maxWords);
   if (!/[a-z]{2}/i.test(text)) return null;

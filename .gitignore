@@ -12,6 +12,9 @@ __pycache__/
 # This machine's own service addresses and voices (may hold a key)
 /config/ai.local.json
 
+# This player's own crew: names, characters and voices in the four seats (docs/CREW.md)
+/config/crew.local.json
+
 # Working files that stay on this machine: model preview renders (rebuilt by `npm run models`),
 # build briefs, progress pictures, recorded videos
 /assets/previews/

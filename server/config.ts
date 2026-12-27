@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ServicesConfig } from '../src/core/ai';
+import { seatCrew, type SeatedCrew } from '../src/core/crew';
 import { keepToOwner } from './files';
 import { presetOf } from './presets';
 
@@ -53,6 +54,8 @@ export interface ServerConfig {
   distDir: string;
   /** Fields fixed by an environment variable. */
   locked: ServicesConfig['locked'];
+  /** The player's own crew in the four seats (config/crew.local.json, docs/CREW.md). Missing: the cast as it is. */
+  crew?: SeatedCrew;
 }
 
 export const DEFAULT_CONFIG: ServerConfig = {
@@ -177,5 +180,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = pat
   cfg.llm.baseUrl = fill('llm', cfg.llm.provider, cfg.llm.baseUrl, llmUrl !== undefined);
   cfg.tts.baseUrl = fill('tts', cfg.tts.provider, cfg.tts.baseUrl, ttsUrl !== undefined);
   cfg.stt.url = fill('stt', cfg.stt.provider, cfg.stt.url, sttUrl !== undefined);
+  cfg.crew = loadCrew(env.EV_CREW_FILE ? path.resolve(env.EV_CREW_FILE) : path.join(configDir, 'crew.local.json'));
   return cfg;
+}
+
+/** The crew file, if there is one. What cannot be used is named in the log and left out; the seat keeps its own character. */
+export function loadCrew(file: string): SeatedCrew {
+  let raw: string;
+  try {
+    raw = readFileSync(file, 'utf8');
+  } catch {
+    return seatCrew(undefined); // optional file
+  }
+  let seated: SeatedCrew;
+  try {
+    seated = seatCrew(JSON.parse(raw));
+  } catch {
+    seated = { crew: {}, voices: {}, problems: ['It is not valid JSON.'] };
+  }
+  for (const p of seated.problems) console.warn(`[crew] ${file}: ${p}`);
+  return seated;
 }

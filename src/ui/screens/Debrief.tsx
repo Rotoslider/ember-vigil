@@ -6,7 +6,7 @@ import { ABILITIES, DIFFICULTY_SCORE_MULT, TOWERS, challengeCode, dailyStreak } 
 import { Badge, Button, NumberTicker, Panel, Portrait, ScreenShell, ScrollArea, StatRow, TypeText } from '../components';
 import { AbilityIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtCompact, fmtInt, fmtTime, useBridge } from '../lib';
-import { MEDAL_COLORS, SPEAKERS } from '../theme';
+import { MEDAL_COLORS, speakerMeta } from '../theme';
 import { DIFF_TONE, EmberField, cap, diffName, menuMemory, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './debrief.css';
 
@@ -19,7 +19,7 @@ function Lines({ d }: { d: DebriefData }): VNode | null {
   const n = useNarration({ screen: 'debrief', id: d, lines: d.lines, delay: 1500, loop: true });
   const { line } = n;
   if (!line) return null;
-  const s = SPEAKERS[line.speaker];
+  const s = speakerMeta(line.speaker);
   return (
     <button type="button" class={cx('ev-debrief__line ev-hit', `ev-tone-${s.tone}`)} aria-label="Next line"
       onClick={() => { cmd.uiSound('click'); n.next(); }}>

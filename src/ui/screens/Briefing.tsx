@@ -7,7 +7,7 @@ import { DIFFICULTY, ENEMIES, TOWERS } from '../../data';
 import { Badge, Button, KeyHint, Panel, Portrait, ScreenShell, ScrollArea, Tooltip, TypeText } from '../components';
 import { DamageIcon, EnemyIcon, Icon, MedalIcon, TowerIcon } from '../icons';
 import { cx, fmtInt, useBridge, useHotkey } from '../lib';
-import { SPEAKERS } from '../theme';
+import { SPEAKERS, speakerMeta } from '../theme';
 import { BIOME, DIFF_TONE, MapPreview, Planet, biomeStyle, cap, keyboardFocused, menuMemory, openingOf, useNarration, Incoming, usePrimaryKey, useSpatialNav } from './parts';
 import './briefing.css';
 
@@ -60,7 +60,7 @@ export function Briefing(): VNode {
   if (!b) return <ScreenShell title="Briefing" onBack={() => cmd.goto('campaign')} />;
   const m = b.mission;
   const biome = m.map.biome;
-  const sp = line ? SPEAKERS[line.speaker] : SPEAKERS.system;
+  const sp = line ? speakerMeta(line.speaker) : SPEAKERS.system;
   const muts = (m.mutators ?? []).map((id) => state.mutators.value.find((x) => x.id === id) ?? { id, name: cap(id), description: '' });
   const intel = b.newTowers.length + b.newEnemies.length > 0;
   const def = DIFFICULTY[b.difficulty];
@@ -87,7 +87,7 @@ export function Briefing(): VNode {
             <ScrollArea stickBottom>
               {lines.slice(0, at).map((l, i) => (
                 <div key={i} class={cx('ev-brief__past', `ev-tone-${SPEAKERS[l.speaker].tone}`)}>
-                  <span>{SPEAKERS[l.speaker].name}</span><p>{l.text}</p>
+                  <span>{speakerMeta(l.speaker).name}</span><p>{l.text}</p>
                 </div>
               ))}
             </ScrollArea>

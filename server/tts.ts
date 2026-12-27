@@ -25,6 +25,8 @@ export interface SpeakOptions {
   background?: boolean;
   /** Ask the provider even if the line is in the cache: a test has to reach it. */
   fresh?: boolean;
+  /** The player's own crew is speaking: the member in the speaker's seat says it in their own voice, if they brought one. */
+  crew?: boolean;
 }
 
 const MAX_TEXT = 2000;
@@ -90,6 +92,8 @@ export class TtsService {
   private refused: { error: ServiceError; until: number } | null = null;
   readonly dir: string;
   readonly casting: Casting;
+  /** The same with the voices that the crew brought. */
+  private readonly crewCasting: Casting;
   readonly upstream: Upstream;
   private readonly lane: Lane;
   private readonly cfg: ServerConfig['tts'];
@@ -97,6 +101,7 @@ export class TtsService {
   constructor(cfg: ServerConfig, readonly setup: Setup['tts'], private readonly deps: TtsDeps, before?: TtsService) {
     this.dir = path.join(cfg.dataDir, 'cache', 'tts');
     this.casting = castingOf(cfg, setup);
+    this.crewCasting = castingOf(cfg, setup, cfg.crew?.voices);
     this.cfg = this.casting.bridge;
     this.upstream = new Upstream({
       address: setup.address, key: setup.key, keyOrigin: setup.keyOrigin, label: setup.preset.label, failStatus: 503, ...(setup.preset.keyHeader ? { keyHeader: setup.preset.keyHeader } : {}), fixed: !setup.preset.addressEditable,
@@ -161,7 +166,7 @@ export class TtsService {
     if (this.setup.preset.kind === 'browser') throw new ServiceError('browser', 'This browser speaks the lines itself.', { status: 503 });
     // Before anything looks at the text: some of what follows takes time in the square of its length.
     if (text.length > MAX_TEXT || (cue ?? '').length > MAX_TEXT) throw new HttpError(400, `text is longer than ${MAX_TEXT} characters`);
-    const cast = utterance(this.casting, speaker, text, cue);
+    const cast = utterance(opts.crew ? this.crewCasting : this.casting, speaker, text, cue);
     if (!cast) {
       if (!this.enabled) throw new ServiceError('off', 'No voices are set up.', { status: 503 });
       throw new ServiceError('voice', `No voice is picked for ${speaker.toUpperCase().slice(0, 20)} yet. Pick one from the list.`, { status: 400 });

@@ -4,12 +4,13 @@
  */
 import { batch, signal } from '@preact/signals';
 import type { AiClient } from '../../core/ai';
+import { crewIsPlaying, crewPlays, setCrew } from '../../core/crew';
 import type { AudioApi } from '../../core/engine';
 import type { CampaignDef, DifficultyId, GraphicsDevice, MapDef, Profile, Settings, SkirmishConfig } from '../../core/types';
 import { ABILITY_KINDS, DEFAULT_SETTINGS, TOWER_KINDS } from '../../core/types';
 import type { GraphicsDesk, Screen, UiBridge, UiCommands, UiState } from '../../core/ui';
 import { NEMESIS_KEY, NemesisMemory, createAiClient, mergeMemories } from '../../ai';
-import { builtinEar, builtinSpeech, withBuiltinSpeech } from '../../ai/voice';
+import { builtinEar, builtinSpeech, voicesChanged, withBuiltinSpeech } from '../../ai/voice';
 import { createAssetStore } from '../../assets';
 import { createAudio } from '../../audio';
 import { createMaterialLibrary } from '../../materials';
@@ -106,6 +107,14 @@ export async function startApp(): Promise<void> {
   // Progress made in a browser that could not reach the saved profile joins it later instead of replacing it.
   const realAi = createAiClient(undefined, { reconcile: { [PROFILE_KEY]: mergeProfiles, [NEMESIS_KEY]: mergeMemories }, restore: [PROFILE_KEY] });
   const ai: AiClient = withBuiltinSpeech(params.save && !params.unlockAll ? realAi : { ...realAi, store: memoryStore() });
+  // A crew of the player's own (docs/CREW.md). It speaks wherever the lines are made as the battle goes: skirmishes and
+  // expansions. The published campaign keeps its cast, whose lines are written and recorded for them.
+  void realAi.crew().then(setCrew);
+  const whoSpeaks = (crew: boolean): void => {
+    const before = crewIsPlaying();
+    crewPlays(crew);
+    if (crewIsPlaying() !== before) voicesChanged(); // lines in memory were spoken by whoever held the seat before
+  };
   const state: UiState = createUiState(newProfile(), { ...DEFAULT_SETTINGS });
   const profileSaver = createSaver<Profile>(ai.store, PROFILE_KEY);
   const settingsSaver = createSaver<SavedSettings>(ai.store, SETTINGS_KEY);
@@ -234,6 +243,7 @@ export async function startApp(): Promise<void> {
   function openBriefing(missionId: string, difficulty: DifficultyId): void {
     const ref = findMission(state.campaigns.peek(), missionId);
     if (!ref || !isUnlocked(ref, state.profile.peek())) { uiSound('error'); return; }
+    whoSpeaks(ref.campaign.origin !== 'core');
     state.briefing.value = briefingFor(ref, difficulty, state.profile.peek());
     goMenu('briefing');
     // then the opening of the mission itself, so that launching does not wait for it
@@ -278,6 +288,7 @@ export async function startApp(): Promise<void> {
       const modules = await loadModules();
       const def = await resolving;
       if (my !== flow) return;
+      whoSpeaks(def.mode !== 'campaign');
       if (params.speed !== 1) def.startSpeed = params.speed;
       feed.set({ title: def.mission.name, biome: def.mission.map.biome });
       feed.progress(req.share);

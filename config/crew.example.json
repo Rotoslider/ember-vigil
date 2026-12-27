@@ -1,0 +1,55 @@
+{
+  "_comment": "An example crew. Copy this file to config/crew.local.json (which git ignores), write your own four, and start the game again. docs/CREW.md explains every field. A seat you leave out keeps its original character.",
+  "seats": {"vesta": "mara", "rook": "tobias", "atlas": "wren", "cantor": "ilse"},
+  "members": {
+    "mara": {
+      "name": "Mara",
+      "role": "Tactical lead",
+      "persona": "Mara has stood this watch for years and still enjoys it. Steady and quick, a little wry. She gives the fact first and the feeling after, and she calls the player Warden. She never lectures and never panics.",
+      "contractions": true,
+      "cues": [
+        "warm",
+        "wry",
+        "urgent"
+      ],
+      "samples": [
+        "North gate's thin. One more Sentry there and I'll stop mentioning it.",
+        "That held. I'd still not turn my back on the east road."
+      ],
+      "lines": {
+        "waveClearFlawless": [
+          "Clean. Nothing left the Hearth."
+        ],
+        "coreLost": [
+          "That one's gone. Let's keep the rest."
+        ],
+        "victory": [
+          "Still lit. Good watch, Warden."
+        ]
+      }
+    },
+    "tobias": {
+      "name": "Tobias",
+      "role": "Engineering",
+      "persona": "Tobias keeps the hardware running and the books honest. Blunt, practical, fond of machines and suspicious of waste. Short sentences. He counts everything and says so.",
+      "contractions": true,
+      "cues": [
+        "dry",
+        "flat"
+      ],
+      "samples": [
+        "Two hundred flux in that Lance and it's warmed one wall."
+      ]
+    },
+    "wren": {
+      "name": "Wren",
+      "role": "Survey",
+      "persona": "Wren walks the ground before anyone else does. Quiet, exact, pleased by small things: a bend in a road, the way water has run. She states what she saw, plainly, and lets it stand."
+    },
+    "ilse": {
+      "name": "Ilse",
+      "role": "The other side",
+      "persona": "Ilse plays the attack, and plays to win. Courteous, patient and amused; she compliments good defence and means it. She says we for the swarm she sends, and she calls the player Warden."
+    }
+  }
+}

@@ -40,6 +40,7 @@ Players choose services on the AI services screen (player's guide: [docs/AI_SERV
 | `EV_PORT`, `EV_HOST` | `server.port` (8787), `server.host` (127.0.0.1) |
 | `EV_HOST_NAMES` | `server.names`: names on the internet under which other devices open the game, separated by commas (see below) |
 | `EV_DATA_DIR` | where `cache/`, `store/`, `services.json` and `usage.json` live (default `data/`) |
+| `EV_CREW_FILE` | the file of the player's own crew (default `config/crew.local.json`, ignored by git; [docs/CREW.md](../docs/CREW.md)) |
 
 `off` or an empty value in a URL variable disables that service. In the files, `llm.provider`, `tts.provider` and `stt.provider` name a
 preset of `presets.ts` (`lmstudio`, `kokoro`, `groq`...); the address may then be left out if the preset has one. Without a provider, an
@@ -108,6 +109,7 @@ sentence for the player, `detail` the provider's own words.
 | `/api/services`, `/api/services/test`, `sample`, `models`, `voices` | Choosing the services. Drafts are tried without being stored. |
 | `POST /api/stt` | Raw audio body with its `audio/*` type. |
 | `/api/store`, `/api/store/:key` | URL-encode the key. One JSON file per key in `data/store/`; no key can name a file outside it, and none gives a file the name of a Windows device (`text.ts` `keyToFile()`). An unreadable file answers 422 and is copied to `<file>.damaged`. |
+| `GET /api/crew` | The player's own crew as it is seated (`src/core/crew.ts`): names, characters and lines, never the voices. `{crew: {}}` without a crew file. A line sent to `/api/tts` with `crew: true` is said in the voice that the member in the speaker's seat brought, if any. |
 | `GET /api/metrics` | LLM calls per `tag`: outcomes, average and p95 latency, tokens. Not in the contract. |
 | anything else | `dist/`, with `index.html` for extensionless paths. Refused with 400 on every system: a path that leaves `dist/`, and one with a backslash, a colon, a Windows device name (`nul`, `con.txt`) or a name that ends in a dot or a space. On Windows a backslash and a colon lead to another file than the one they spell. The device names and the names that end in a dot or a space are a precaution: see below. The game has no such file (`static.ts` `resolveStatic()`). |
 

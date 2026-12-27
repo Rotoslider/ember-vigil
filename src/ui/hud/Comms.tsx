@@ -8,7 +8,7 @@ import type { CommsEntry } from '../../core/ui';
 import { IconButton, Keycap, Panel, Portrait, ScrollArea, TextInput, ThinkingDots, TypeText } from '../components';
 import { Icon } from '../icons';
 import { cx, fmtTime, useBridge } from '../lib';
-import { SPEAKERS } from '../theme';
+import { speakerMeta } from '../theme';
 import { isUnset } from '../screens/services/model';
 import { logOpen, showTalkHint, talkHint, useHud } from './local';
 
@@ -23,7 +23,7 @@ export function featuredLine(comms: readonly CommsEntry[], id?: number | null): 
 }
 
 const LogLine = memo(({ c }: { c: CommsEntry }): VNode => {
-  const s = SPEAKERS[c.speaker];
+  const s = speakerMeta(c.speaker);
   return (
     <div class={cx('ev-h-log__line', `ev-h-log__line--${c.kind}`, `ev-tone-${s.tone}`)}>
       {c.kind !== 'system' && (
@@ -40,7 +40,7 @@ const LogLine = memo(({ c }: { c: CommsEntry }): VNode => {
   );
 }, (a, b) => a.c.id === b.c.id && a.c.text === b.c.text);
 
-const whyDeaf = (ai: AiStatus): string => (isUnset(ai, 'stt') ? 'Talking needs a hearing service: Settings, AI services' : 'Voice input is offline. You can type to VESTA instead');
+const whyDeaf = (ai: AiStatus): string => (isUnset(ai, 'stt') ? 'Talking needs a hearing service: Settings, AI services' : `Voice input is offline. You can type to ${speakerMeta('vesta').name} instead`);
 
 function Ask(): VNode {
   const { state, commands: cmd } = useBridge();
@@ -70,7 +70,7 @@ function Ask(): VNode {
       {listening
         ? <div class="ev-h-ask__live ev-cb ev-tone-red"><span class="ev-h-ask__bars"><i /><i /><i /><i /><i /><i /><i /></span>Listening — release to send</div>
         : (
-          <TextInput block size="sm" value={text} onInput={setText} maxLength={240} aria-label="Message VESTA" placeholder={busy ? 'VESTA is thinking…' : 'Ask VESTA, or give an order'}
+          <TextInput block size="sm" value={text} onInput={setText} maxLength={240} aria-label={`Message ${speakerMeta('vesta').name}`} placeholder={busy ? `${speakerMeta('vesta').name} is thinking…` : `Ask ${speakerMeta('vesta').name}, or give an order`}
             onSubmit={(v) => {
               const t = v.trim();
               if (t) {
@@ -100,7 +100,7 @@ export function Comms(): VNode {
   const open = logOpen.value;
   const line = featuredLine(comms, onAir);
   const who = speaking ?? line?.speaker ?? 'vesta';
-  const s = SPEAKERS[who];
+  const s = speakerMeta(who);
   // lines that were already there when the HUD mounted appear complete; new ones type out
   const seen = useRef(comms.length ? comms[comms.length - 1].id : 0);
   const fresh = line != null && line.id > seen.current;
@@ -137,7 +137,7 @@ export function Comms(): VNode {
         </div>
         <ScrollArea stickBottom class="ev-h-log" viewClass="ev-h-log__view">
           {log.map((c) => <LogLine key={c.id} c={c} />)}
-          {busy && <div class="ev-h-log__line ev-h-log__line--busy ev-tone-cyan"><span class="ev-h-log__who">VESTA</span><span class="ev-h-log__said">Thinking <ThinkingDots /></span></div>}
+          {busy && <div class="ev-h-log__line ev-h-log__line--busy ev-tone-cyan"><span class="ev-h-log__who">{speakerMeta('vesta').name}</span><span class="ev-h-log__said">Thinking <ThinkingDots /></span></div>}
         </ScrollArea>
         {!online && (isUnset(state.ai.value, 'llm') ? <div class="ev-h-comms__off ev-h-comms__off--calm"><Icon name="info" />Prepared lines: no language model is set up</div>
           : <div class="ev-h-comms__off ev-tone-amber"><Icon name="offline" />Language model offline. Prepared lines only</div>)}

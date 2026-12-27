@@ -2,6 +2,7 @@
  * Browser side of the local game server (server/). Nothing here throws: every call resolves to a
  * value, or to null/false when the server or the service behind it is unavailable.
  */
+import { crewMember, readCrew, type Crew } from '../core/crew';
 import {
   API_BASE, type AiClient, type AiStatus, type ChatRequest, type ChatResult, type ModelList, type SampleResult, type ServiceId, type ServiceOutcome, type ServiceProblem,
   type ServicesClient, type ServicesConfig, type ServiceStatus, type ServiceTestResult, type TtsRequest, type VoiceList,
@@ -36,6 +37,8 @@ export interface AiClientOptions {
 /** What createAiClient gives: the game's client, and the methods behind the AI services screen. */
 export interface GameAiClient extends AiClient {
   services: ServicesClient;
+  /** The player's own crew, as the game server seats it (src/core/crew.ts). Empty without a server or a crew file. */
+  crew(): Promise<Crew>;
 }
 
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
@@ -467,7 +470,8 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
     },
 
     tts(req: SpeechRequest): Promise<ArrayBuffer | null> {
-      const init = jsonInit('POST', { text: req.text, speaker: req.speaker, cue: req.cue, background: req.background });
+      // A crew member in the speaker's seat says it in their own voice; the server knows which.
+      const init = jsonInit('POST', { text: req.text, speaker: req.speaker, cue: req.cue, background: req.background, ...(crewMember(req.speaker) ? { crew: true } : {}) });
       const read = async (res: Response): Promise<ArrayBuffer | null> => (res.ok && res.headers.get('content-type')?.startsWith('audio/') ? res.arrayBuffer() : null);
       return call('/tts', init, TTS_TIMEOUT_MS, read, req.signal);
     },
@@ -476,6 +480,11 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
       const init = { method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm' }, body: audio };
       const reply = await call('/stt', init, STT_TIMEOUT_MS, readJson);
       return reply?.status === 200 && typeof reply.body.text === 'string' ? reply.body.text : null;
+    },
+
+    async crew(): Promise<Crew> {
+      const reply = await call('/crew', { method: 'GET' }, STATUS_TIMEOUT_MS, readJson);
+      return reply?.status === 200 ? readCrew(reply.body.crew) : {};
     },
 
     store,

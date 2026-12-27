@@ -121,6 +121,9 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
     switch (`${req.method} ${route}`) {
       case 'GET /status':
         return sendJson(res, 200, isAtTheMachine(req) ? await services.status(query.has('refresh')) : forOthers(await services.status(query.has('refresh'))));
+      case 'GET /crew':
+        // Names, characters and lines. The voices stay here: which voice a member has is nobody's business on another device.
+        return sendJson(res, 200, { crew: cfg.crew?.crew ?? {} });
       case 'GET /metrics':
         return sendJson(res, 200, { llm: services.metrics.table() });
       case 'POST /chat': {
@@ -128,9 +131,9 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
         return sendJson(res, 200, await services.llm.chat(params, gone.signal));
       }
       case 'POST /tts': {
-        const { text, speaker, cue, background } = await readJsonBody(req, MB);
+        const { text, speaker, cue, background, crew } = await readJsonBody(req, MB);
         if (typeof text !== 'string' || typeof speaker !== 'string') throw new HttpError(400, 'text and speaker are required');
-        const speech = await services.tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, { background: background === true });
+        const speech = await services.tts.speak(text, speaker, typeof cue === 'string' ? cue : undefined, gone.signal, { background: background === true, crew: crew === true });
         if (res.destroyed) return;
         res.writeHead(200, {
           'Content-Type': 'audio/wav',

@@ -1,4 +1,8 @@
-/** Character bibles, delivery cues and system prompts. The only place where voices are defined. */
+/**
+ * Character bibles, delivery cues and system prompts. The only place where voices are defined.
+ * A crew of the player's own (src/core/crew.ts) sits over the cast while it plays: prompts ask persona(), not PERSONAS.
+ */
+import { crewMember, type Seat } from '../core/crew';
 import type { Speaker } from '../core/types';
 
 export interface Persona {
@@ -13,12 +17,20 @@ export interface Persona {
   samples: readonly string[];
 }
 
-/** Rules every spoken line follows: the TTS reads them evenly and they match the authored script. */
-export const SPEECH_RULES = [
-  'Spoken aloud: plain English, British spelling, no contractions ("do not", never "don\'t").',
+const NO_CONTRACTIONS = 'Spoken aloud: plain English, British spelling, no contractions ("do not", never "don\'t").';
+const OWN_WORDS = 'Spoken aloud: plain English, the way this character talks. Contractions are fine.';
+const RULES_AFTER = [
   'No emoji, markdown, lists, stage directions, dashes, or cell coordinates. Say "the north gate", not "cell 3,0".',
   'Only state facts and numbers that are in the report. Never invent units, places or events.',
-].join('\n');
+];
+
+/** Rules every spoken line follows: the TTS reads them evenly and they match the authored script. */
+export const SPEECH_RULES = [NO_CONTRACTIONS, ...RULES_AFTER].join('\n');
+
+/** The same for these speakers: a crew member may talk in contractions, the cast never does. */
+export function speechRules(...speakers: Speaker[]): string {
+  return [speakers.some((s) => crewMember(s)?.contractions) ? OWN_WORDS : NO_CONTRACTIONS, ...RULES_AFTER].join('\n');
+}
 
 export const CUE_GUIDE =
   'A delivery cue is one to three plain words describing how the line is said (for example "urgent", "dry", "warm", "amused"). One cue per line, or none.';
@@ -91,13 +103,30 @@ export const PERSONAS: Record<Speaker, Persona> = {
   },
 };
 
+/** What a seat does, whoever sits in it. Leads the character text of a crew member. */
+const SEAT_JOB: Record<Seat, string> = {
+  vesta: 'is the tactical lead of the Hearth and the voice in the ear of the Warden (the player): reads the field, says what is coming, takes the orders.',
+  rook: 'runs engineering and stores: the towers, what they cost, what to upgrade, what is wasted.',
+  atlas: 'is the surveyor: maps, ground, routes, and the worlds past the edge of the map.',
+  cantor: 'speaks for the Chorus, the enemy that comes for the Embers: the chair opposite the Warden, courteous, never crude.',
+};
+
+/** Who speaks for this character now: the crew member in the seat while a crew plays, else the cast. */
+export function persona(s: Speaker): Persona {
+  const cast = PERSONAS[s];
+  const m = crewMember(s);
+  if (!m || s === 'system') return cast;
+  return { speaker: s, name: m.name, role: m.role || cast.role, bible: `${m.name} ${SEAT_JOB[s]} ${m.persona}`, cues: m.cues.length ? m.cues : cast.cues, samples: m.samples };
+}
+
 /** The voice section of a system prompt. */
 export function personaPrompt(...speakers: Speaker[]): string {
   return speakers
     .map((s) => {
-      const p = PERSONAS[s];
+      const p = persona(s);
       const cues = p.cues.length ? ` Usual cues: ${p.cues.join(', ')}.` : '';
-      return `${p.name}: ${p.bible}${cues}\nTone samples (never reuse them): ${p.samples.map((x) => `"${x}"`).join(' ')}`;
+      const samples = p.samples.length ? `\nTone samples (never reuse them): ${p.samples.map((x) => `"${x}"`).join(' ')}` : '';
+      return `${p.name}: ${p.bible}${cues}${samples}`;
     })
     .join('\n\n');
 }

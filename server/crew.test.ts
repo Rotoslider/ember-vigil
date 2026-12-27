@@ -1,0 +1,108 @@
+/** The player's own crew on the server: the file, what the browser is told, and whose voice says a line. */
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAiClient } from '../src/ai/client';
+import { crewPlays, seatCrew, setCrew } from '../src/core/crew';
+import { createGameServer, type GameServer } from './app';
+import { DEFAULT_CONFIG, loadConfig, loadCrew, type ServerConfig } from './config';
+import { GONE, WAV } from './testkit';
+
+const file = {
+  seats: { vesta: 'mara', cantor: 'ilse' },
+  members: {
+    mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', voice: { voice: 'her-own', engine: 'plain' } },
+    ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.' },
+  },
+};
+
+let upstream: Server;
+let sent: { url: string; body: Record<string, unknown> }[];
+let game: GameServer;
+let dir: string;
+let cfg: ServerConfig;
+const post = (route: string, body: unknown): Promise<Response> =>
+  fetch(`${game.url}/api${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+beforeEach(async () => {
+  for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
+  sent = [];
+  upstream = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      sent.push({ url: req.url ?? '', body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown> });
+      res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(WAV);
+    });
+  });
+  await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
+  dir = await mkdtemp(path.join(tmpdir(), 'ev-crew-'));
+  cfg = structuredClone(DEFAULT_CONFIG);
+  Object.assign(cfg, { dataDir: path.join(dir, 'data'), distDir: path.join(dir, 'dist') });
+  cfg.server.port = 0;
+  cfg.tts = { ...cfg.tts, baseUrl: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`, voices: { vesta: { voice: 'v', engine: 'expressive' }, cantor: { voice: 'c', engine: 'expressive' }, system: { voice: 's', engine: 'plain' } } };
+  cfg.crew = seatCrew(file);
+  game = await createGameServer(cfg);
+});
+
+afterEach(async () => {
+  setCrew(null);
+  crewPlays(false);
+  await game.close();
+  upstream.closeAllConnections();
+  await new Promise((r) => upstream.close(r));
+  await rm(dir, GONE);
+  vi.restoreAllMocks();
+});
+
+describe('the crew on the server', () => {
+  it('tells the browser who sits where, and no voice', async () => {
+    const body = await (await fetch(`${game.url}/api/crew`)).json() as { crew: Record<string, Record<string, unknown>> };
+    expect(Object.keys(body.crew)).toEqual(['vesta', 'cantor']);
+    expect(body.crew.vesta).toMatchObject({ name: 'Mara', contractions: false });
+    expect(JSON.stringify(body)).not.toContain('her-own');
+    expect(await createAiClient(`${game.url}/api`).crew()).toEqual(cfg.crew!.crew);
+  });
+
+  it('says a line in the member\'s voice when the crew speaks, and in the seat\'s own otherwise', async () => {
+    const line = { text: 'Hold.', speaker: 'vesta', cue: 'urgent' };
+    expect((await post('/tts', line)).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ url: '/drama/v1/audio/speech', body: { input: '[urgent] Hold.', voice: 'v' } });
+    const own = await post('/tts', { ...line, crew: true });
+    expect(own.headers.get('x-cache')).toBe('miss'); // another voice is another line
+    expect(sent.at(-1)).toEqual({ url: '/v1/audio/speech', body: { input: 'Hold.', voice: 'her-own' } });
+    // A member without a voice of their own speaks with the seat's.
+    await post('/tts', { text: 'We heard you.', speaker: 'cantor', crew: true });
+    expect(sent.at(-1)!.body.voice).toBe('c');
+    expect(sent).toHaveLength(3);
+  });
+
+  it('marks a line as the crew\'s from the browser only while the crew plays', async () => {
+    const ai = createAiClient(`${game.url}/api`);
+    setCrew(await ai.crew());
+    await ai.tts({ text: 'Clear.', speaker: 'vesta' });
+    expect(sent.at(-1)!.body.voice).toBe('v');
+    crewPlays(true);
+    await ai.tts({ text: 'Clear.', speaker: 'vesta' });
+    expect(sent.at(-1)!.body.voice).toBe('her-own');
+    await ai.tts({ text: 'Core lost.', speaker: 'system' });
+    expect(sent.at(-1)!.body.voice).toBe('s');
+  });
+});
+
+describe('the crew file', () => {
+  it('is optional, is found beside the other local settings or where EV_CREW_FILE says, and says what is wrong with it', async () => {
+    expect(loadConfig({}, dir).crew).toEqual({ crew: {}, voices: {}, problems: [] });
+    await writeFile(path.join(dir, 'crew.local.json'), JSON.stringify(file));
+    expect(Object.keys(loadConfig({}, dir).crew!.crew)).toEqual(['vesta', 'cantor']);
+    const elsewhere = path.join(dir, 'other.json');
+    await writeFile(elsewhere, JSON.stringify({ ...file, seats: { rook: 'ilse' } }));
+    expect(Object.keys(loadConfig({ EV_CREW_FILE: elsewhere }, dir).crew!.crew)).toEqual(['rook']);
+    await writeFile(elsewhere, '{ not json');
+    expect(loadCrew(elsewhere)).toEqual({ crew: {}, voices: {}, problems: ['It is not valid JSON.'] });
+    expect(vi.mocked(console.warn).mock.calls.at(-1)![0]).toBe(`[crew] ${elsewhere}: It is not valid JSON.`);
+  });
+});

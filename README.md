@@ -690,6 +690,9 @@ only to the provider they belong to. The online providers have not been tried wi
 What is sent to whom, step-by-step setups and how much a mission uses:
 [docs/AI_SERVICES.md](docs/AI_SERVICES.md). Configuration by file or environment variable: [server/README.md](server/README.md).
 
+The four seats can be given to a crew of your own, with their names, characters, lines and voices, for skirmishes and expansions:
+[docs/CREW.md](docs/CREW.md).
+
 ## Settings worth knowing
 
 ![The settings screen](docs/media/settings.jpg)

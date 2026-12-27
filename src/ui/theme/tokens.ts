@@ -2,6 +2,7 @@
  * TypeScript mirror of the palette in tokens.css — for canvas-drawn UI (portraits, charts) and for
  * choosing a tone from game data. Keep in sync with tokens.css.
  */
+import { crewMember } from '../../core/crew';
 import type { DamageType, Medal, Speaker } from '../../core/types';
 
 export const TONES = ['cyan', 'amber', 'violet', 'red', 'green', 'steel'] as const;
@@ -77,6 +78,13 @@ export const SPEAKERS: Record<SpeakerId, SpeakerMeta> = {
 };
 
 export const speakerTone = (s: SpeakerId): Tone => SPEAKERS[s].tone;
+
+/** Name, role and tone as they are shown now: a member of the player's own crew brings a name and a role to the seat. */
+export function speakerMeta(who: SpeakerId): SpeakerMeta {
+  const meta = SPEAKERS[who];
+  const member = crewMember(who);
+  return member ? { ...meta, name: member.name.toUpperCase(), role: member.role || meta.role } : meta;
+}
 
 export const DAMAGE_TONE: Record<DamageType, Tone> = {
   kinetic: 'steel',

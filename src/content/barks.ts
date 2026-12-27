@@ -7,7 +7,11 @@
  *
  * Every line is self-contained: no placeholders, no contractions (the TTS reads them more evenly and
  * it is the house style), short enough for one breath or two.
+ *
+ * A member of the player's own crew (src/core/crew.ts) may bring lines for a situation: while the crew plays, those are the
+ * pool of the member's seat there. Where the member brings none, the seat's own lines stand.
  */
+import { crewMember } from '../core/crew';
 import type { DialogueLine, EnemyKind, TowerKind } from '../core/types';
 import { ENEMY_KINDS, TOWER_KINDS } from '../core/types';
 import { ATLAS_BARKS } from './barks/atlas';
@@ -66,6 +70,12 @@ export function speakersFor(situation: BarkSituation): BarkSpeaker[] {
   return BARK_SPEAKERS.filter((s) => (BARKS[situation][s]?.length ?? 0) > 0);
 }
 
+/** The lines that the crew member in this seat brought for the situation, if the crew plays and brought any. */
+export function ownLines(situation: string, speaker: BarkSpeaker): readonly string[] | null {
+  const lines = crewMember(speaker)?.lines;
+  return lines && Object.hasOwn(lines, situation) && lines[situation].length ? lines[situation] : null;
+}
+
 /** Remembers what was said. Make one per mission, or use the shared pickBark(). */
 export class BarkPicker {
   private readonly recent = new Map<string, number[]>();
@@ -78,10 +88,13 @@ export class BarkPicker {
   pick(
     situation: BarkSituation, speaker: BarkSpeaker | null, rng: RandomSource, exclude: readonly BarkSpeaker[] = [],
   ): BarkLine | null {
-    const who = speaker ?? choose(speakersFor(situation).filter((s) => !exclude.includes(s)), rng);
-    const pool = who && BARKS[situation][who];
+    // Among several who could speak, a crew member with a line of their own for this moment goes first.
+    const withOwn = BARK_SPEAKERS.filter((s) => !exclude.includes(s) && ownLines(situation, s));
+    const who = speaker ?? choose(withOwn.length ? withOwn : speakersFor(situation).filter((s) => !exclude.includes(s)), rng);
+    const own = who && ownLines(situation, who);
+    const pool = own ? own.map((raw) => parse(who, raw)) : who && BARKS[situation][who];
     if (!pool?.length) return null;
-    const key = `${situation}:${who}`;
+    const key = `${situation}:${who}${own ? ':own' : ''}`;
     const recent = this.recent.get(key) ?? [];
     const fresh = pool.map((_, i) => i).filter((i) => !recent.includes(i));
     const index = choose(fresh, rng) ?? 0;

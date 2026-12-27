@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { VoiceList } from '../src/core/ai';
 import type { Speaker } from '../src/core/types';
-import type { ServerConfig, TtsEngine } from './config';
+import type { ServerConfig, TtsEngine, VoiceConfig } from './config';
 import { ServiceError } from './errors';
 import { MOST, MOST_LISTED, type Upstream } from './net';
 import { ELEVEN_VOICES, GEMINI_VOICES, MANNER } from './presets';
@@ -33,11 +33,19 @@ const isSpeaker = (s: string): s is Speaker => (SPEAKERS as readonly string[]).i
 /** The part of the configuration that decides what a line sounds like. */
 export type Casting = Pick<Setup['tts'], 'provider' | 'preset' | 'address' | 'model' | 'cast'> & { bridge: ServerConfig['tts'] };
 
-export function castingOf(cfg: ServerConfig, tts: Setup['tts']): Casting {
+export function castingOf(cfg: ServerConfig, tts: Setup['tts'], crew: Partial<Record<Speaker, VoiceConfig>> = {}): Casting {
   const voices = { ...cfg.tts.voices };
   // The cast decides the voice; the file knows the engine.
   if (tts.preset.kind === 'choom') for (const s of SPEAKERS) if (tts.cast[s]) voices[s] = { voice: tts.cast[s], engine: voices[s]?.engine ?? (s === 'system' ? 'plain' : 'expressive') };
-  return { provider: tts.provider, preset: tts.preset, address: tts.address, model: tts.model, cast: tts.cast, bridge: { ...cfg.tts, baseUrl: tts.preset.kind === 'choom' ? tts.address : '', voices } };
+  // A crew member brings a voice of their own to the seat, and with it the engine.
+  const cast = { ...tts.cast };
+  for (const s of SPEAKERS) {
+    const own = crew[s];
+    if (!own) continue;
+    voices[s] = own;
+    cast[s] = own.voice;
+  }
+  return { provider: tts.provider, preset: tts.preset, address: tts.address, model: tts.model, cast, bridge: { ...cfg.tts, baseUrl: tts.preset.kind === 'choom' ? tts.address : '', voices } };
 }
 
 /** Null when nobody is cast for the speaker. */

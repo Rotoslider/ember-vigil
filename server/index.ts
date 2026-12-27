@@ -13,6 +13,8 @@ async function main(): Promise<void> {
     const server = await createGameServer(cfg);
     console.log(`[server] listening on ${server.url}`);
     console.log(`[server] ${server.services}`);
+    const seats = Object.keys(cfg.crew?.crew ?? {});
+    if (seats.length) console.log(`[server] a crew of your own holds ${seats.length === 1 ? 'the seat' : 'the seats'} ${seats.join(', ')} outside the campaign (docs/CREW.md)`);
     process.send?.({ type: 'listening', port: server.port, url: server.url });
     const stop = (): void => {
       void server.close().then(() => process.exit(0));

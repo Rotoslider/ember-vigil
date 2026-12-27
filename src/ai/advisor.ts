@@ -6,6 +6,7 @@
  * cooldowns and a single pending slot, so the two never talk over a fight.
  */
 import { modelReady, type AdvisorCommand, type AdvisorReply, type AiClient } from '../core/ai';
+import { crewMember, toSeatNames } from '../core/crew';
 import type { DialogueLine, EnemyKind, Speaker, TowerKind, WaveContext, WavePlan } from '../core/types';
 import { Rng, clamp } from '../core/util';
 import { BarkPicker, enemySeen, type BarkSituation, type RandomSource } from '../content/barks';
@@ -13,7 +14,7 @@ import { ENEMIES, TOWERS } from '../data';
 import { previewOf, type PreviewEntry } from '../director';
 import { areaOf, canHitAir, digestText, enemyCount, gateName, idleTower, locate, markName, placeName, weakLane, type GameDigest } from './digest';
 import { ASKS, atLimit, checkCommands, claimsAim, claimsDeed, claimsNow, leans, numberSaid, towerKind, upgradesThem, describeCommand, describeCommands, fits, hedgedSale, isOrder, isQuestion, isRemark, missesSelected, moreThanNamed, namesSeveral, oneOfSeveral, parseOrder, plainOrder, quickOrder, speaksOfAnother, speaksOfAnotherPlace, towerOf, whichOne, type CheckedCommands } from './orders';
-import { CUE_GUIDE, SPEECH_RULES, WORLD_PRIMER, personaPrompt } from './personas';
+import { CUE_GUIDE, WORLD_PRIMER, persona, personaPrompt, speechRules } from './personas';
 import { finite, isObject, oneOf, pct, plain, plural, toLine } from './text';
 
 /** What beats each kind, from the Warden's side. Also the ground truth given to the LLM. */
@@ -101,25 +102,29 @@ ${personaPrompt(who)}
 You write one line of radio comms for this character, reacting to the situation.
 At most 22 words, one or two sentences. Useful or characterful, never generic. Do not repeat or paraphrase recent lines.
 Judge towers only by the report. Do no arithmetic: quote numbers from the report or leave them out. Never suggest anything we cannot afford or build.
-${SPEECH_RULES}
+${speechRules(who)}
 ${CUE_GUIDE}
 Reply with the line only, on one line, starting with the cue in square brackets, like this:
 [warm] The road is quiet, Warden.`;
 
-const ASK_SYSTEM = `${WORLD_PRIMER}
+/** With a crew in the seats, the reply still names the seat: the ids are the game's, the names are theirs. */
+const seatNote = (): string => (crewMember('vesta') || crewMember('rook') ? `\n"vesta" is the seat of ${persona('vesta').name}, "rook" the seat of ${persona('rook').name}.` : '');
+
+/** A function, as the two below: who sits in the seats is known when the question comes, not when this file loads. */
+const ASK_SYSTEM = (): string => `${WORLD_PRIMER}
 
 ${personaPrompt('vesta', 'rook')}
 
-The Warden speaks to you on the radio. Decide who answers: VESTA for tactics, enemies, orders and status; ROOK for tower choice, hardware, cost, upgrades and selling, or when addressed.
+The Warden speaks to you on the radio. Decide who answers: ${persona('vesta').name} for tactics, enemies, orders and status; ${persona('rook').name} for tower choice, hardware, cost, upgrades and selling, or when addressed.
 Answer in at most 35 words, in character, with the useful fact first. For advice, name one concrete tower and place, and why.
 If the Warden gives an order, issue commands for exactly that order and confirm it briefly. If it is a question, commands must be []. Never do more than was asked. If an order cannot be carried out (not enough flux, not available, no such tower), say why and send [].
 If it has nothing to do with the mission, answer in one short in-character sentence and turn back to the work.
-${SPEECH_RULES}
+${speechRules('vesta', 'rook')}
 Do no arithmetic: never say what is left over, what things add up to or what a sale returns. Quote prices and counts from the report or leave numbers out.
 Never mention tower ids or JSON.
 
 Reply with one JSON object:
-{"speaker": "vesta" | "rook", "cue": "one to three words", "text": "the reply", "commands": []}
+{"speaker": "vesta" | "rook", "cue": "one to three words", "text": "the reply", "commands": []}${seatNote()}
 Commands:
 {"cmd":"build","tower":"<kind>","near":"north gate" | "gate A" | "hearth" | "<tower kind>"}   one per tower
 {"cmd":"upgrade","which":"id" | "kind" | "all" | "selected","id":12,"tower":"<kind>"}
@@ -154,12 +159,12 @@ const CONFIRM = / Say it once more to confirm\.$/;
 /** When nothing was understood: an empty message, or a model that was asked and did not answer. */
 const SAY_AGAIN = 'I did not catch that, Warden. Say it again?';
 
-const INTEL_SYSTEM = `${WORLD_PRIMER}
+const INTEL_SYSTEM = (): string => `${WORLD_PRIMER}
 
 ${personaPrompt('vesta')}
 
 You give the pre-wave intel: one line, at most 24 words, saying what is coming and the one thing to have ready. Use the report's names and rough numbers in words. If the report is uncertain, say so in passing. Two kinds at most. Never add numbers together. Only kinds marked as flyers fly.
-${SPEECH_RULES}
+${speechRules('vesta')}
 ${CUE_GUIDE}
 Reply with the line only, on one line, starting with the cue in square brackets, like this:
 [warm] The road is quiet, Warden.`;
@@ -179,7 +184,8 @@ export class Advisor {
   private inFlight: { abort: AbortController; priority: number } | null = null;
   private readonly recent: string[] = [];
   /** The last exchanges with the Warden, as they were answered: who spoke, and the commands that went to the game. */
-  private history: { q: string; reply: AdvisorReply }[] = [];
+  /** `said`: the Warden's words as they were, where a crew member was called by name (`q` has the seat's name there). */
+  private history: { q: string; said?: string; reply: AdvisorReply }[] = [];
   /** The order the Warden is being asked about, in the Warden's words: "Sell the Scorch", while "Which one?" is unanswered. */
   private open = '';
   private lostAtWaveStart = 0;
@@ -416,7 +422,7 @@ export class Advisor {
       const kinds = [...new Set(ctx.towers.map((t) => TOWERS[t.kind].name))];
       const reply = await this.client.chat({
         messages: [
-          { role: 'system', content: INTEL_SYSTEM },
+          { role: 'system', content: INTEL_SYSTEM() },
           {
             role: 'user',
             content: `Wave ${ctx.waveIndex + 1}. Report confidence: ${acc >= 0.85 ? 'high' : acc >= 0.5 ? 'fair' : 'poor'}.\nSeen: ${top.map((e) => `${enemyCount(e)} (${ENEMIES[e.kind].flying ? 'flyer' : 'on foot'})`).join(', ')}.\n` +
@@ -439,7 +445,9 @@ export class Advisor {
 
   /** Answer what the Warden typed or said. Always resolves; commands are checked and ready to execute. */
   async ask(text: string, d: GameDigest): Promise<AdvisorReply> {
-    const q = plain(text, 400);
+    const said = plain(text, 400);
+    // The readers below know the cast by name: "Mara, sell the Lance" reads "vesta, sell the Lance" to them. The model gets the words as said.
+    const q = toSeatNames(said);
     if (!q) return { speaker: 'vesta', text: SAY_AGAIN, commands: [] };
     const generation = this.generation;
     this.noteSpeech();
@@ -448,7 +456,7 @@ export class Advisor {
     const lost = !!quick && this.useLlm && quick.some((c) => c.cmd === 'focus' && c.what === 'entrance') && !checkCommands(quick, d, q).commands.length;
     const earlier = this.unanswered(q);
     let reply: AdvisorReply | null = quick && !lost ? this.answer(q, d, quick) : null;
-    const model = !reply && this.useLlm ? await this.askLlm(q, d, earlier) : 'none';
+    const model = !reply && this.useLlm ? await this.askLlm(q, d, earlier, said) : 'none';
     if (model !== 'none' && model !== 'silent') reply = model;
     // The keyword reader is for a game without a model. Where a model was asked and did not answer (it timed out, or wrote
     // nothing that can be used), only an order in so many words is carried out, and anything else is asked for again.
@@ -459,7 +467,7 @@ export class Advisor {
     reply ??= this.answer(q, d, isQuestion(q) ? [] : parseOrder(q, d));
     if (generation === this.generation) {
       this.noteSpeech(reply.text);
-      this.history = [...this.history, { q, reply }].slice(-3);
+      this.history = [...this.history, said === q ? { q, reply } : { q, said, reply }].slice(-3);
       // A question back leaves the order open, through as many answers as it takes. The answer to the game's own "Shall I sell
       // the Lance?" is an order to sell it, whatever the words were that led to the question.
       this.open = /\?|I need to know/.test(reply.text) && !reply.commands.some((c) => c.cmd === 'sell') ? (CONFIRM.test(reply.text) ? 'sell it' : earlier || q) : '';
@@ -469,7 +477,7 @@ export class Advisor {
 
   /** The game could not carry out all of an answer (flux went elsewhere, a site was taken): remember what was said and done in its place. */
   amend(reply: AdvisorReply, text: string, commands: AdvisorCommand[]): void {
-    this.history = this.history.map((h) => (h.reply === reply ? { q: h.q, reply: { ...reply, text, commands } } : h));
+    this.history = this.history.map((h) => (h.reply === reply ? { ...h, reply: { ...reply, text, commands } } : h));
   }
 
   /** A rewind: what was ordered since the checkpoint did not happen, and its towers' ids may be in use again. */
@@ -480,7 +488,7 @@ export class Advisor {
   }
 
   /** 'none': there is no model to ask. 'silent': it was asked and gave nothing that can be used. */
-  private async askLlm(q: string, d: GameDigest, earlier: string): Promise<AdvisorReply | 'none' | 'silent'> {
+  private async askLlm(q: string, d: GameDigest, earlier: string, said = q): Promise<AdvisorReply | 'none' | 'silent'> {
     let asked = false;
     try {
       if (!modelReady(await this.client.status(), 'advisor')) return 'none';
@@ -489,13 +497,13 @@ export class Advisor {
       const facts = about.length ? `\nWhat beats them: ${about.map((k) => `${ENEMIES[k].name}: ${COUNTERS[k].tip}`).join('. ')}.` : '';
       const res = await this.client.chat({
         messages: [
-          { role: 'system', content: ASK_SYSTEM },
+          { role: 'system', content: ASK_SYSTEM() },
           { role: 'user', content: `REPORT\n${digestText(d)}${facts}\n${this.hint(d)}` },
           ...this.history.flatMap((h) => [
-            { role: 'user' as const, content: `WARDEN: ${h.q}` },
+            { role: 'user' as const, content: `WARDEN: ${h.said ?? h.q}` },
             { role: 'assistant' as const, content: JSON.stringify({ speaker: h.reply.speaker, text: h.reply.text, commands: h.reply.commands }) },
           ]),
-          { role: 'user', content: `WARDEN: ${q}` },
+          { role: 'user', content: `WARDEN: ${said}` },
         ],
         json: true, maxTokens: 320, temperature: 0.6, timeoutMs: this.timeoutMs * 3, tag: 'advisor',
       });

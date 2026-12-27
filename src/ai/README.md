@@ -38,7 +38,7 @@ const outline = await writeExpansion(ai, wish, { onLog });
 | `nemesis.ts` | `NemesisMemory` (`load`, `record`, `recall`, `all`, `clear`), `BattleSummary` | Store key `nemesis`, 30 entries. |
 | `voice.ts` | `VoiceDirector` (`speak`, `speakAll`, `prewarm`, `skip`, `clear`, `setVoices`, `speaking`), `VOICE_PRIORITY`; `withBuiltinSpeech`, `builtinSpeech`, `builtinEar`, `voicesChanged` | The second half is the browser's own speech, see below. |
 | `atlas.ts` | `writeExpansion`, `templateExpansion`, `ExpansionOutline` | |
-| `personas.ts` | `PERSONAS`, `personaPrompt`, `CUE_GUIDE`, `SPEECH_RULES` | The only place where voices are defined. |
+| `personas.ts` | `PERSONAS`, `persona`, `personaPrompt`, `speechRules`, `CUE_GUIDE`, `SPEECH_RULES` | The only place where voices are defined. `PERSONAS` is the cast; `persona()` is who holds the seat now: a member of the player's own crew while it plays (`src/core/crew.ts`, [docs/CREW.md](../../docs/CREW.md)). Prompts ask `persona()`. |
 
 `text.ts` and `fixtures.ts` are internal.
 
