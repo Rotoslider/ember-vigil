@@ -1,5 +1,0 @@
-- quake Mk I-III finished and exported (43k / 52k / 60k tris): tripod pile-driver. anim_hammer is MODELLED RAISED with a negative dist (view.ts: pose 1-u), lands exactly on the anvil. Mk III adds anim_ram1..3 thumpers. No yaw node (turnRate 0).
-- mortar Mk I-III finished and exported (37k / 41k / 47k tris): one wide-bore tube, because attackLob never advances the muzzle index. The tube is horizontal in the GLB (contract); the AO bake and contact sheet use a 50 deg pose (_posed in mortar.py). Mk III looked at with full 0.5 m recoil at 35 and 60 deg, Mk I at 60 deg: no visible collisions.
-- Both families seen in the engine viewer (scale, facing, on the ground). Hammer drop posed and rendered on quake Mk III only.
-- mortar hoist: anim_hoist1 (+ anim_hoist2 on Mk III) slides +Z, dist 0.40-0.56, lifting a shell to trunnion height. spin_magazine on Mk III.
-- _towers_c_kit.py imports _towers_b_kit.py: keep both.

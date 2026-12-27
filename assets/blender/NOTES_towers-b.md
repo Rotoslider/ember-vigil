@@ -1,3 +1,0 @@
-- stasis Mk I-III finished and exported (44k / 49k / 59k tris): dish + pancake coil, 3 claw arms, levitating core with 1/2/3 gimbal rings, Mk III tusks.
-- rail Mk I-III finished and exported (40k / 46k / 52k tris): ring-track mount with spade trail, twin open rails in yokes, capacitor breech, slab counterweight.
-- rail: cradle shortened, barrel1 has 0.20 m free recoil; breech bottom grazes the elevation post between the cheeks from about +10 deg (hidden from outside), heavy overlap with the deck beyond about +35 deg.

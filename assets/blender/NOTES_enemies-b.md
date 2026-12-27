@@ -1,3 +1,0 @@
-- **enemy_warder** done (17.8k tris): tuning fork + spin_node resonator (fx_main) over a broad carapace, pauldrons, core cradle behind the fork. Shared helpers in enemies/_enemies_b_kit.py (curve_loft, crystal_beam, bipyramid, chain, polar_shell).
-- **enemy_mender** done (13.8k tris): single-wall translucent bell (membrane, open mesh, relies on doubleSided), glow_heart + spin_halo inside, mouth arm tail1-3, six rim tendrils tail<k>1-3 (two-digit names, each chain parented to body).
-- **enemy_hexer** done (11.9k tris): gimbal_ring/spin_ring jamming coil, hinged anim_vane_L/R antennas, tendrils tail<k>1-3, glow_core in the chest.

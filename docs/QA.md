@@ -335,11 +335,6 @@ Not tested
 - The newer HTML parser that `overrides` in `package.json` asks for was installed, built with and tested on Linux with Node 24 only. The
   check on GitHub runs Windows, macOS and Node 22.12 at the next push.
 
-For whoever makes the videos
-- `F3` now shows the graphics device under the frame rate. A clip that shows the badge shows this computer's card by name, also where
-  the recorder pretends that the card is slow.
-- The panel is called "Graphics and controls", not "Picture and controls".
-
 ## Trying it by hand: a checklist
 
 1. `npm run build`, `npm start`, open http://127.0.0.1:8787. If you use AI services, set them up first under **Settings, Minds, AI services** and test them there;

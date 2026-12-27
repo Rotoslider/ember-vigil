@@ -63,13 +63,12 @@ Nightmare is now what it says: the competent bot loses it and the expert wins ab
 - On Nightmare the adaptive director re-spends 57% of a wave and keeps buying a kind once it is introduced, which multiplies Burrowers
   in chapter 4. A cap per kind on counter-picks would let authors write Burrower waves there without cutting their own groups (not done).
 
-Each mission file's header holds its designer's own table (16 to 32 seeds on seeds 1 to 64) and what each difficulty adds;
-`src/content/missions/authored/NOTES_ch1..5.md` list every change with its reason and what was tried and dropped.
+Each mission file's header holds its designer's own table (16 to 32 seeds on seeds 1 to 64) and what each difficulty adds.
 
 ## With the live LLM director
 
 Measured before the second tuning pass (2026-12-23). During the pass each designer played two or three Veteran games per mission with
-the live director: every one was won, and the waves kept each mission's shape. See the NOTES files for the per-mission numbers.
+the live director: every one was won, and the waves kept each mission's shape.
 
 A local language model with 35 billion parameters through the real server, competent bot, two runs at a time. The offline column uses the same seeds (1 to 3).
 

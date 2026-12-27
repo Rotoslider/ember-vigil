@@ -1,3 +1,0 @@
-- drone_warden finished and exported (21.7k tris): quad-fan drone, origin 0.30 m above its skids (matches the engine's dock offset), tow_anchor, muzzle1/2, 4 spin_* empties with rotor_* meshes.
-- beacon Mk I-III finished and exported (~41k / 51k / 60k tris): buttress-leg lattice mast, slewing head with 1/2/3 dishes, caged lantern, 1/2/3 holo rings (anim_holo slide -> spin_holo -> glow_holo).
-- dronebay Mk I-III finished and exported (41k / 49k / 59k tris): iris hatch = anim_iris1..8 (hinge Z 60), anim_lift, fx_pad0..N-1, control tower, spin_radar (Mk II+). Preview sheets show parked drones (render only); BAY_OPEN=1 renders the hatch open.

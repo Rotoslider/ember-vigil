@@ -1,7 +1,6 @@
 # render notes
-- done: engine, post chain, sky, camera, quality levels; dev page; 6 look rounds; functional checks (rig input, transitions, tiers, postfx, resize); 4K bench; tests; README.
-- in progress: nothing.
-- optional next: TAA.
+
+What each pass over the renderer changed, what was measured, and what is still open.
 
 ## Look-dev pass (atmosphere, terrain palettes, platform, effects, framing)
 - done: distance fog starts behind the focus distance (`FOG_CLEAR` in Engine.ts, `MISC.y` in globals.ts) and saturates (`FOG_SOFT` in
