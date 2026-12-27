@@ -6,6 +6,7 @@
 **Videos**
 - [They are not here for you. They are here for the cores.](https://youtu.be/sNEjgvJp7ps) The core that floats home, in 45 seconds.
 - [Ask this tower defense anything. It answers.](https://youtu.be/ceIIYW52Nb0) Talking to the station's minds, in 41 seconds.
+- [Good morning, Warden. Your first briefing](https://youtu.be/DFbQn_ynCO8) The station, the cores and the Chorus, in four and a half minutes.
 
 Aliens come to steal your energy cores. Shoot the thief and the core floats home by itself, unless another one grabs it on the way.
 
