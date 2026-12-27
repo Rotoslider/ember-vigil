@@ -65,6 +65,50 @@ Nightmare is now what it says: the competent bot loses it and the expert wins ab
 
 Each mission file's header holds its designer's own table (16 to 32 seeds on seeds 1 to 64) and what each difficulty adds.
 
+## Measured again with 100 seeds (2026-12-27): a note for a later retune
+
+The game as published, nothing retuned since the ladder above. 100 seeds a cell (101 to 200), 6,500 runs, 21 minutes on six threads,
+so one game moves a cell by one point. Wins of 100, then cores kept; **high** is easier than the target, **low** harder.
+
+```
+npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 100 --seed0 101 --threads 6 --quiet --json out.json
+npx tsx tools/balance/report.ts out.json --seeds
+```
+
+| mission | Recruit, novice | Warden, competent | Veteran, competent | Nightmare, competent | Nightmare, expert |
+|---|---|---|---|---|---|
+| *target* | *wins ≥ 95%, kept ≥ 70%* | *wins ≥ 95%, kept 80 to 95%* | *wins 75 to 90%, kept 50 to 70%* | *wins < 50%* | *wins 60 to 80%, kept < 50%* |
+| c1m1 | 100, 100% | 100, 100% **high** | 94 **high**, 87% **high** | 8, 4% | 73, 56% **high** |
+| c1m2 | 100, 100% | 100, 98% **high** | 81, 66% | 17, 8% | 52 **low**, 38% |
+| c1m3 | 100, 99% | 100, 93% | 84, 48% **low** | 0, 0% | 79, 40% |
+| c2m1 | 100, 100% | 100, 97% **high** | 96 **high**, 63% | 3, 0% | 75, 45% |
+| c2m2 | 99, 92% | 100, 95% **high** | 90, 65% | 26, 12% | 56 **low**, 28% |
+| c2m3 | 100, 84% | 100, 92% | 93 **high**, 65% | 18, 9% | 57 **low**, 31% |
+| c3m1 | 100, 93% | 100, 91% | 87, 54% | 4, 1% | 69, 40% |
+| c3m2 | 97, 72% | 100, 96% **high** | 93 **high**, 74% **high** | 20, 8% | 83 **high**, 50% **high** |
+| c3m3 | 100, 89% | 100, 96% **high** | 95 **high**, 59% | 13, 3% | 59 **low**, 20% |
+| c4m1 | 100, 95% | 100, 93% | 88, 56% | 31, 15% | 47 **low**, 25% |
+| c4m2 | 100, 82% | 100, 97% **high** | 98 **high**, 69% | 22, 5% | 37 **low**, 14% |
+| c4m3 | 100, 68% **low** | 100, 90% | 92 **high**, 52% | 15, 5% | 70, 27% |
+| c5m1 | 100, 86% | 100, 98% **high** | 94 **high**, 48% **low** | 7, 1% | 65, 19% |
+| all | 100% wins, 89% kept | 100% wins, 95% kept | 91% wins, 62% kept | 14% wins, 5% kept | 63% wins, 34% kept |
+
+87 marks met, 21 high, 9 low. The first 20 of these seeds alone gave 83, 21 and 13: with 16 or 20 seeds a
+cell, most single marks are within one game of their line, so judge a mission on 100.
+
+What holds, and it is the step between difficulties, not single missions:
+- **Warden is never lost** (1,300 of 1,300), and in 8 of 13 missions more cores are kept than its target allows.
+- **Veteran is won too often** in 8 of 13 missions (91% overall); the cores kept are in band in most of them.
+- **Nightmare is won too seldom by the expert bot** in 6 of 13 missions, and too often in c3m2.
+- **c1m3 on Veteran is in band and not a wall**: 84 of 100 won. In 80 games the first core is lost by wave 3, to the single
+  Husk the mission is built around, and 64 of those are still won; the other 20 are all won. All 16 losses begin with that
+  core, and 13 of them fall on the last wave.
+- No seed stands out: wins per seed over the 65 cells run from 40 to 55.
+
+Left as it is for now. These are bots: the competent one is steadier than a new player, and Warden is where most people start. If it
+is retuned, the lever is the step between the difficulties in `src/data/difficulty.ts`, not the waves. Try a step without changing
+the game with `--set` (the commands at the top of the README), on `--mission study` first and then on the campaign with 100 seeds, and compare with this table.
+
 ## With the live LLM director
 
 Measured before the second tuning pass (2026-12-23). During the pass each designer played two or three Veteran games per mission with
