@@ -1,0 +1,200 @@
+[
+ {
+  "id": "t01",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "You can talk to me, Warden. Type it, or say it aloud. I will show you how."
+ },
+ {
+  "id": "t02",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Three services help. A language model, so that we answer in our own words. Voices, so that you hear us. Hearing, so that you can speak."
+ },
+ {
+  "id": "t06",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "With none of them, typing still works. Call a tower by its name, and the order is carried out."
+ },
+ {
+  "id": "t07",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A question gets a short, prepared answer."
+ },
+ {
+  "id": "t08",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Begin with Space. The battle waits, and I still answer."
+ },
+ {
+  "id": "t09",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Press Enter, and the line to me opens. Ask in your own words. Then Enter again."
+ },
+ {
+  "id": "t10",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "You asked for me. If it has a price, it is mine. Towers, upgrades, and what to sell."
+ },
+ {
+  "id": "t11",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A question never spends your flux. Ask as many as you like."
+ },
+ {
+  "id": "t12",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Now read the log. Order carried out, and what was really done. That line is your receipt."
+ },
+ {
+  "id": "t13",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "I answer from the report in front of me. Your flux, the Ember cores, the gates, and what intel says is coming."
+ },
+ {
+  "id": "t14",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "And every tower, with what it has done."
+ },
+ {
+  "id": "t15",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "An order is the same line, said plainly. Name the tower, and name the place."
+ },
+ {
+  "id": "t16",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "The places I know. A gate, by its direction when there are several. The Hearth. And beside a tower you already have."
+ },
+ {
+  "id": "t17",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "I choose the pad myself. Near the place you named, where the tower can do its work."
+ },
+ {
+  "id": "t18",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Say this one, and I take the tower you have selected."
+ },
+ {
+  "id": "t19",
+  "speaker": "rook",
+  "cue": "dry",
+  "text": "I cannot undo a sale, so name the tower. If there are two of a kind, I ask which one."
+ },
+ {
+  "id": "t19b",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Two orders fit in one line. I take up to four at a time."
+ },
+ {
+  "id": "t20",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "A few orders need no thinking. Pause. Resume. Faster. Send the next wave. Those happen at once."
+ },
+ {
+  "id": "t20b",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Say show me, and name a place. The view goes there."
+ },
+ {
+  "id": "t21",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Now say it instead. Hold V, speak, and let go."
+ },
+ {
+  "id": "t22",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "What I heard appears under the word You. From there, it is the same as a typed line."
+ },
+ {
+  "id": "t23",
+  "speaker": "vesta",
+  "cue": "dry",
+  "text": "I can mishear a name. Read what I heard before you trust what I did."
+ },
+ {
+  "id": "t24",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "What I will not do. I will not build what this station does not stock."
+ },
+ {
+  "id": "t25",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "I will not spend flux you do not have. You are told the price, and what you hold."
+ },
+ {
+  "id": "t26",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "While a wave is on the road, I cannot call the next one."
+ },
+ {
+  "id": "t27",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Targeting, rewinding, restarting, the settings. Those stay under your own hands."
+ },
+ {
+  "id": "t28",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "How do you know what was done? The log names what was carried out. For the rest, you are given the reason."
+ },
+ {
+  "id": "t28b",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "An order is for now. I keep none for later. If in doubt, trust the log."
+ },
+ {
+  "id": "t29",
+  "speaker": "vesta",
+  "cue": "calm",
+  "text": "Two of us answer on this channel. ROOK, and I."
+ },
+ {
+  "id": "t30",
+  "speaker": "atlas",
+  "cue": "curious",
+  "text": "I am not on that channel. Write me a wish for a map instead. It is on the Skirmish screen."
+ },
+ {
+  "id": "t31",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Here is a list to begin with. Each of these has worked for us."
+ },
+ {
+  "id": "t32",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "Start with a question. I am listening, Warden."
+ },
+ {
+  "id": "t33",
+  "speaker": "vesta",
+  "cue": "warm",
+  "text": "It is free, and the source is open. The link is in the description."
+ }
+]
