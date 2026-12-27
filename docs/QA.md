@@ -165,7 +165,7 @@ What a crew learns from (27 December)
   from the old facts is not brought along (the store's document has a new name). In the third run the two clean battles gave no
   lesson at all, the lost one gave "Eight Sentries and one Lance couldn't dent a single Husk; they need Rail or Quake" and "one
   Arc tower would have broken the dome", and with those the seed that had fallen was held with all eight Embers.
-  What the numbers cannot show: that the lessons help. Fifteen battles without lessons lost between none and all eight Embers by
+  What the numbers cannot show: that the lessons help. The twelve battles without lessons lost between none and all eight Embers by
   themselves, so three battles with the new lessons prove no gain; they show that the harm of the first two runs did not come
   again, and that what the crew now writes down is about the enemy and its answer. Only the example crew and one local model were
   measured, to wave 10 on Warden.
