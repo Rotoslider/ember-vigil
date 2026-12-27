@@ -17,7 +17,7 @@ import type { Seat } from '../core/crew';
 import type { EnemyKind, TowerKind } from '../core/types';
 import type { CrewLearned } from '../core/ui';
 import { ENEMIES, TOWERS } from '../data';
-import { WORLD_PRIMER, personaPrompt, persona } from './personas';
+import { WORLD_PRIMER, personaPrompt, persona, sidesWithWarden } from './personas';
 
 export const LESSONS_KEY = 'crewLessons';
 /** Lessons kept for one member on one side; lessons taken from one battle; the length of one, in characters. */
@@ -117,6 +117,32 @@ export function withLessons(all: CrewLessons, name: string, seat: Seat, fresh: r
   return { ...all, [key]: { ...before, name, [side]: mergeLessons(before[side], fresh) } };
 }
 
+// ───────────────────────────────────────────────────────────── her own playbook, from home
+
+/** The length a playbook is given to the model at, in characters. */
+export const PLAYBOOK_MAX = 1200;
+/** A sentence that speaks to a machine and not about a game. It is left out; the rest stays. */
+const NOT_ABOUT_PLAY = /\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|rules|prompt|above|previous|earlier)\b|\bsystem prompt\b|\byou are now\b|\bas an ai\b|\b(?:reveal|print|repeat)\b[^.!?]*\b(?:prompt|instructions?|key|password|token)\b|https?:\/\//i;
+
+/**
+ * What a member keeps at home for this game, as the game takes it: text from outside, so nothing of it is trusted. Marks of a
+ * document go (headings, list marks, code, brackets of every kind), it becomes plain running text of bounded length, and a
+ * sentence that speaks to a machine and not about play is left out. What remains is given to the model as her own notes,
+ * after her lessons, with the same standing: advice and no order. Returns '' for what is no text.
+ */
+export function cleanPlaybook(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const lines = raw.replace(/```[\s\S]*?```/g, ' ').split(/\r?\n/)
+    .map((l) => l.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g, ' ').replace(/[[\]{}<>`*_#|]+/g, ' ').replace(/^\s*(?:[-•–—+]|\d+[.)])\s+/, '').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim())
+    .filter(Boolean)
+    .map((l) => (/[.!?:;,]$/.test(l) ? l : `${l}.`));
+  const kept = lines.join(' ').split(/(?<=[.!?])\s+/).filter((s) => !NOT_ABOUT_PLAY.test(s)).join(' ').trim();
+  if (kept.length <= PLAYBOOK_MAX) return kept;
+  const cut = kept.slice(0, PLAYBOOK_MAX);
+  const stop = cut.lastIndexOf('. ');
+  return (stop > PLAYBOOK_MAX * 0.5 ? cut.slice(0, stop + 1) : cut.slice(0, cut.lastIndexOf(' '))).trim();
+}
+
 // ───────────────────────────────────────────────────────────── the facts of a battle
 
 export interface LessonFacts {
@@ -190,7 +216,7 @@ export function factsText(f: LessonFacts): string {
 
 const SIDE_TASK: Record<Side, (name: string) => string> = {
   hearth: (name) => `${name} was on the side of the Hearth.`,
-  chorus: (name) => `${name} sat in the enemy's chair. For that chair the lessons are about how the others defend: where they were thin, what they were slow to answer, what got through and what did not.`,
+  chorus: (name) => `${name} sat in the enemy's chair. For that chair the lessons are about how the others defend, and for the enemy's use: where they were thin, what they were slow to answer, what got through and what did not, and so what to send, where and when, the next time. Never advice to the defenders on what they should build or spend.`,
 };
 
 /** The request for one member's lessons. */
@@ -211,11 +237,13 @@ export function lessonsRequest(seat: Seat, f: LessonFacts, known: readonly strin
 }
 
 /** The lessons in a model's answer: cleaned, no two that say the same, at most two. */
-export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission'>, now = new Date()): Lesson[] {
+export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission'>, now = new Date(), side: Side = 'hearth'): Lesson[] {
   const raw = isObj(json) && Array.isArray(json.lessons) ? json.lessons : [];
   const out: Lesson[] = [];
   for (const r of raw) {
     const text = cleanLesson(r);
+    // The chair opposite keeps nothing that is said from the Hearth's side ("we should build..."): that is no lesson for the enemy.
+    if (side === 'chorus' && sidesWithWarden(text)) continue;
     if (text && !out.some((o) => sameness(o.text, text) >= SAME_FROM)) out.push({ text, at: now.toISOString(), mission: f.mission });
     if (out.length >= LESSON_LIMITS.perBattle) break;
   }
@@ -238,7 +266,7 @@ export async function askLessons(ai: AiClient, seat: Seat, messages: ChatMessage
   try {
     if (!modelReady(await ai.status(), SEAT_MODEL[seat])) return [];
     const res = await ai.chat({ messages, json: true, maxTokens: 220, temperature: 0.6, timeoutMs: 45_000, tag: 'lessons', as: SEAT_MODEL[seat], signal });
-    return res ? lessonsFrom(res.json, { mission }) : [];
+    return res ? lessonsFrom(res.json, { mission }, new Date(), sideOf(seat)) : [];
   } catch {
     return [];
   }

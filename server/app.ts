@@ -8,6 +8,7 @@ import { errorText, HttpError, readBody, readJsonBody, sendJson } from './http';
 import { parseChatParams } from './llm';
 import { hostReach } from './net';
 import { leaveNotes } from './notes';
+import { readPlaybooks } from './playbook';
 import { forOthers, isAtTheMachine, isOwnPage, Services } from './services';
 import { serveStatic } from './static';
 import { JsonStore } from './store';
@@ -132,6 +133,11 @@ export async function createGameServer(cfg: ServerConfig): Promise<GameServer> {
         const { notes } = await readJsonBody(req, MB);
         return sendJson(res, 200, await leaveNotes(cfg.crew, notes));
       }
+      case 'GET /crew/playbooks':
+        // Before a battle: what each seated member keeps at home for this game, from the address the crew file names, if the
+        // file switches that on. Only for the computer that runs the game: it is hers, and it stays in the house.
+        if (!isAtTheMachine(req)) throw new HttpError(403, 'only on the computer that runs the game');
+        return sendJson(res, 200, await readPlaybooks(cfg.crew));
       case 'GET /metrics':
         return sendJson(res, 200, { llm: services.metrics.table() });
       case 'POST /chat': {

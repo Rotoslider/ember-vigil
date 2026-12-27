@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LESSONS_KEY, VOICE_PRIORITY, gateName, persona, type CrewLessons } from '../../ai';
 import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
-import { crewPlays, learnedBy, seatCrew, setCrew, setLearned } from '../../core/crew';
+import { crewPlays, learnedBy, playbookOf, seatCrew, setCrew, setLearned, setPlaybooks } from '../../core/crew';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
 import { TOWERS } from '../../data';
@@ -1343,7 +1343,7 @@ describe('the crew learns from its battles', () => {
     setCrew(seatCrew({ seats: { vesta: 'mara', cantor: 'ilse' }, members: { mara: member('Mara'), ilse: member('Ilse') } }).crew);
     crewPlays(true);
   });
-  afterEach(() => { setCrew(null); crewPlays(false); setLearned(null); });
+  afterEach(() => { setCrew(null); crewPlays(false); setLearned(null); setPlaybooks(null); });
 
   it('brings what was written before to the table, and after a battle each member writes on the model of her seat', async () => {
     const ai = writer();
@@ -1403,6 +1403,24 @@ describe('the crew learns from its battles', () => {
     expect(cast.asked).toHaveLength(0);
     crewPlays(true);
     expect(learnedBy('vesta')).toEqual([]);
+  });
+
+  it('asks for what each member keeps at home, holds it for this battle only, and goes on without an answer', async () => {
+    const ai = writer();
+    let calls = 0;
+    (ai as Fake & { playbooks: () => Promise<Record<string, string>> }).playbooks = async () => { calls++; return { vesta: 'Mortars at the east gate first.', rook: 'Nobody of the crew sits here.' }; };
+    await createLessonsModule(boot(ai).rt);
+    expect(calls).toBe(1);
+    expect(playbookOf('vesta')).toBe('Mortars at the east gate first.');
+    expect(playbookOf('rook')).toBe('');
+    expect(persona('vesta').bible).toContain('What Mara keeps at home for this game, in Mara\'s own words: "Mortars at the east gate first."');
+    // The next battle asks again; a home that does not answer leaves her with her lessons alone.
+    (ai as Fake & { playbooks: () => Promise<Record<string, string>> }).playbooks = async () => { throw new Error('nobody home'); };
+    await createLessonsModule(boot(ai).rt);
+    expect(playbookOf('vesta')).toBe('');
+    // A game client that knows nothing of playbooks (an older server): nothing is asked, nothing breaks.
+    await createLessonsModule(boot(writer()).rt);
+    expect(playbookOf('vesta')).toBe('');
   });
 
   it('keeps its count over a save, and forgets what a rewind undid', async () => {

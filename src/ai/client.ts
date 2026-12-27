@@ -2,7 +2,8 @@
  * Browser side of the local game server (server/). Nothing here throws: every call resolves to a
  * value, or to null/false when the server or the service behind it is unavailable.
  */
-import { crewMember, readCrew, type Crew } from '../core/crew';
+import { SEATS, crewMember, readCrew, type Crew, type Seat } from '../core/crew';
+import { cleanPlaybook } from './lessons';
 import {
   API_BASE, type AiClient, type AiStatus, type ChatRequest, type ChatResult, type ModelList, type SampleResult, type ServiceId, type ServiceOutcome, type ServiceProblem,
   type ServicesClient, type ServicesConfig, type ServiceStatus, type ServiceTestResult, type TtsRequest, type VoiceList,
@@ -41,11 +42,18 @@ export interface GameAiClient extends AiClient {
   crew(): Promise<Crew>;
   /** After a battle: each member's note, by seat, for the server to pass on if the crew file says so. Never fails, says nothing. */
   leaveNotes(notes: Partial<Record<string, string>>): Promise<void>;
+  /**
+   * Before a battle: what each seated member keeps at home for this game, by seat, where the crew file has the server read it
+   * (server/playbook.ts). Empty where it does not, or when nothing answers. Cleaned again here: nothing from outside is trusted.
+   */
+  playbooks(): Promise<Partial<Record<Seat, string>>>;
 }
 
 const OFFLINE: AiStatus = { server: false, llm: false, tts: false, stt: false };
 const STATUS_TTL_MS = 10_000;
 const STATUS_TIMEOUT_MS = 6_000;
+/** The server gives every member's home three seconds; a little more than that for all of them together. */
+const PLAYBOOK_TIMEOUT_MS = 5_000;
 const CHAT_TIMEOUT_MS = 20_000;
 /** Covers a queue of earlier lines plus a slow expressive attempt followed by the plain engine. */
 const TTS_TIMEOUT_MS = 60_000;
@@ -491,6 +499,17 @@ export function createAiClient(base: string = API_BASE, opts: AiClientOptions = 
 
     async leaveNotes(notes): Promise<void> {
       await call('/crew/notes', jsonInit('POST', { notes }), STATUS_TIMEOUT_MS * 2, readJson);
+    },
+
+    async playbooks(): Promise<Partial<Record<Seat, string>>> {
+      const reply = await call('/crew/playbooks', { method: 'GET' }, PLAYBOOK_TIMEOUT_MS, readJson);
+      const given = reply?.status === 200 && typeof reply.body.playbooks === 'object' && reply.body.playbooks !== null ? (reply.body.playbooks as Record<string, unknown>) : {};
+      const out: Partial<Record<Seat, string>> = {};
+      for (const seat of SEATS) {
+        const text = cleanPlaybook(given[seat]);
+        if (text) out[seat] = text;
+      }
+      return out;
     },
 
     store,

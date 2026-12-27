@@ -10,6 +10,10 @@ import { SEATS, type SeatedCrew } from '../src/core/crew';
 const TIMEOUT_MS = 5000;
 const MAX_TEXT = 1500;
 
+/** The last line of a note when the crew file has the members' own playbooks read before a battle (server/playbook.ts). */
+export const playbookLine = (where: string): string =>
+  `If you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words and as short as you like: ${where.replace(/[.\s]+$/, '')}. The game reads it before a battle and gives it back to you there; nothing has to be written.`;
+
 export interface NotesLeft {
   /** The crew file does not switch the notes on. */
   off?: true;
@@ -24,8 +28,10 @@ export async function leaveNotes(crew: SeatedCrew | undefined, notes: unknown, s
   const out: NotesLeft = { sent: 0, failed: 0 };
   await Promise.all(SEATS.map(async (seat) => {
     const member = crew.crew[seat];
-    const text = typeof given[seat] === 'string' ? (given[seat] as string).trim().slice(0, MAX_TEXT) : '';
-    if (!member || !text) return;
+    const note = typeof given[seat] === 'string' ? (given[seat] as string).trim().slice(0, MAX_TEXT) : '';
+    if (!member || !note) return;
+    // Where the file has the playbooks read as well, the note ends by telling her that she may keep one, and where. Nothing has to be written.
+    const text = crew.playbook?.where ? `${note}\n${playbookLine(crew.playbook.where)}` : note;
     try {
       const res = await send(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choom: member.name, text }), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' });
       await res.body?.cancel();

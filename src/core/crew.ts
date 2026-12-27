@@ -53,11 +53,17 @@ export interface SeatedCrew {
    * "url": "..." }`). Missing: the notes stay in the game's own store. Never sent to the browser.
    */
   notes?: { url: string };
+  /**
+   * Where a member's own playbook for this game is read before a battle, when the file switches that on (`"playbook":
+   * { "read": true, "url": "...", "where": "..." }`): something she keeps at home, in her own words (src/ai/lessons.ts).
+   * `where` is what her note of a battle tells her about the place to keep it. Never sent to the browser.
+   */
+  playbook?: { url: string; where: string };
   /** What was left out, and why: one sentence each, for the log. */
   problems: string[];
 }
 
-export const CREW_LIMITS = { name: 24, role: 60, persona: 1500, cue: 30, cues: 6, sample: 200, samples: 4, line: 200, lines: 8, situations: 60, voice: 80, bond: 800, other: 240, others: 6, volume: 6 } as const;
+export const CREW_LIMITS = { name: 24, role: 60, persona: 1500, cue: 30, cues: 6, sample: 200, samples: 4, line: 200, lines: 8, situations: 60, voice: 80, bond: 800, other: 240, others: 6, volume: 6, where: 200 } as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Characters that print nothing: out of everything that reaches a prompt or the screen. */
@@ -121,6 +127,12 @@ export function seatCrew(file: unknown): SeatedCrew {
     const url = tidy(file.notes.url);
     if (/^https?:\/\/[^\s/]+\/\S*$/i.test(url) && url.length <= 300 && !isKeyShaped(url)) out.notes = { url };
     else out.problems.push('The notes are switched on, but "url" is not a web address; none will be sent.');
+  }
+  if (isRecord(file.playbook) && file.playbook.read === true) {
+    const url = tidy(file.playbook.url);
+    const where = tidy(file.playbook.where).replace(/[[\]{}<>]/g, '').slice(0, CREW_LIMITS.where);
+    if (/^https?:\/\/[^\s/]+\/\S*$/i.test(url) && url.length <= 300 && !isKeyShaped(url)) out.playbook = { url, where };
+    else out.problems.push('The playbooks are switched on, but "url" is not a web address; none will be read.');
   }
   const taken = new Map<string, Seat>();
   for (const seat of SEATS) {
@@ -218,6 +230,19 @@ export function setLearned(by: Partial<Record<Seat, string[]>> | null): void {
 
 /** The lessons of the member in this seat, newest first; none without a member there. */
 export const learnedBy = (seat: Seat): string[] => (crewMember(seat) ? learned[seat] ?? [] : []);
+
+let playbooks: Partial<Record<Seat, string>> = {};
+
+/**
+ * What the members keep at home for this game, in their own words, by the seat each holds now: read before a battle where the
+ * crew file switches that on, kept for that battle only, and given to the language model after the lessons. Null: none.
+ */
+export function setPlaybooks(by: Partial<Record<Seat, string>> | null): void {
+  playbooks = by ?? {};
+}
+
+/** The playbook of the member in this seat; '' without one. */
+export const playbookOf = (seat: Seat): string => (crewMember(seat) ? playbooks[seat] ?? '' : '');
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

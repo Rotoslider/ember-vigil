@@ -8,15 +8,20 @@
  * writes one or two lessons on the model of her seat, one after the other, and the store is written. The debrief does not
  * wait for that, and without a language model nothing is written.
  *
+ * It also asks for what each member keeps at home for this game, where the crew file has that read (server/playbook.ts), and
+ * holds it for this battle only.
+ *
  * It is the first module of a battle, so that every later one already speaks with the lessons at hand.
  */
-import { SEATS, crewIsPlaying, crewMember, setLearned, type Seat } from '../../core/crew';
+import { SEATS, crewIsPlaying, crewMember, setLearned, setPlaybooks, type Seat } from '../../core/crew';
 import type { TowerKind } from '../../core/types';
 import { LESSONS_KEY, askLessons, learnedView, lessonsOf, lessonsRequest, placeName, readLessons, withLessons, type CrewLessons, type LessonFacts } from '../../ai';
 import type { SimEvent, SimSummary } from '../../sim';
 import type { MissionModule, MissionRuntime } from '../types';
 
 const IDLE: MissionModule = { onEvents() {}, update() {}, resync() {}, dispose() {} };
+/** How long a battle waits for the members' own playbooks from home. */
+const PLAYBOOK_WAIT_MS = 6000;
 /** How long a new battle waits for the lessons of the one before, which may still be being written. */
 const WAIT_FOR_LAST_MS = 8000;
 
@@ -39,7 +44,7 @@ function carriedTally(raw: unknown): Tally {
 
 export async function createLessonsModule(rt: MissionRuntime): Promise<MissionModule> {
   // Only where a crew of the player's own speaks: the cast learns nothing, and brings nothing along.
-  if (!crewIsPlaying()) { setLearned(null); return IDLE; }
+  if (!crewIsPlaying()) { setLearned(null); setPlaybooks(null); return IDLE; }
   const { sim, launch } = rt;
   const { ai, ui } = rt.services;
   const map = launch.mission.map;
@@ -61,6 +66,17 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
     show();
   };
   hand();
+
+  // What each of them keeps at home for this game, where the crew file has it read (server/playbook.ts): for this battle only,
+  // beside her lessons. No answer in time: the battle goes on with the lessons alone.
+  setPlaybooks(null);
+  const ask = (ai as { playbooks?: () => Promise<Partial<Record<Seat, string>>> }).playbooks;
+  if (ask) {
+    try {
+      const books = await Promise.race([ask.call(ai), new Promise<null>((r) => setTimeout(() => r(null), PLAYBOOK_WAIT_MS))]);
+      if (books) setPlaybooks(Object.fromEntries(SEATS.flatMap((seat) => (crewMember(seat) && books[seat] ? [[seat, books[seat]]] : []))));
+    } catch { /* none, then */ }
+  }
 
   const tally = carriedTally(launch.carried?.lessons);
   /** Counted from 1. */

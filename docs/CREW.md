@@ -185,6 +185,27 @@ Nothing is written without a language model. Whether the lessons change how a cr
 takes its own advice some of the time. The lessons journey (`npm run e2e lessons`) plays a battle with the example crew and shows
 what your model writes.
 
+## A playbook of her own
+
+The lessons above are kept by the game. A member who has a home of her own (a companion program of yours that keeps her memory and
+her files) can also bring what she herself chose to remember: a playbook for this game that she writes there, in her own words and
+with her own tools, whenever she likes. The game only reads it. Switch that on in the crew file:
+
+```json
+"playbook": { "read": true, "url": "http://127.0.0.1:3000/api/game/playbook", "where": "a file named ember_vigil_playbook.md in your own folder" }
+```
+
+Before a battle the game server asks that address once for each seated member, `GET <url>?choom=<her name>`, and expects
+`{ "text": "..." }`, with an empty text when she keeps none; any program of yours that answers so will do. What comes back is
+cleaned like any text from outside: headings, list marks, code and brackets go, a sentence that speaks to a machine and not about
+play is left out, and at most 1,200 characters are kept. It is held for that battle only and given to her after her lessons, with
+the same standing: her own advice, no order. It is asked for from the computer that runs the game, only for a battle played at that
+computer, and only at the address in the file. If nothing answers within three seconds, the battle goes on with what she has
+learned in the game.
+
+`where` is how she comes to know of it: when the notes are sent (above), each note ends with one sentence that says she may keep
+such a playbook, and where. Nothing has to be written, and nothing makes her write.
+
 ## Where it is kept, and who sees it
 
 Only in `config/crew.local.json` on the computer that runs the game (or in the file that `EV_CREW_FILE` names; `EV_CREW_FILE=off`
