@@ -298,6 +298,11 @@ export interface WaveStatus {
   canCallEarly: boolean;
   /** Flux paid if the next wave were called right now. */
   earlyBonus: number;
+  /**
+   * The countdown to the next wave stands still (Sim.holdNextWave): whoever plays is deciding what to build. Everything else
+   * runs on: towers, effects, cores drifting home. Interest is not paid meanwhile, so that waiting earns nothing.
+   */
+  held?: boolean;
 }
 
 export interface CoreCounts { total: number; home: number; loose: number; carried: number; lost: number }

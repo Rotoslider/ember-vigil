@@ -1,9 +1,11 @@
 /**
- * The crew plays and the Warden watches (`launch.crewPlays`): pause, decide, run.
+ * The crew plays and the Warden watches (`launch.crewPlays`): wait, decide, run.
  *
- * Before every wave, and at an alarm in one (the first core taken in it, a boss, the last core), the battle stands still
- * (`rt.hold`), the council decides (src/ai/council.ts), the game carries out its orders the way it carries out the Warden's
- * (`executeCommands`), and the battle runs again when the lead has had her say. Where the council gives no usable answer, the
+ * Between waves nothing is frozen. A wave's end plays out first (the last beam, the death, the reward at the Hearth), then the
+ * council decides (src/ai/council.ts) while the world runs on: towers idle, effects finish, cores drift home. What waits is
+ * the next wave: its countdown is held (`sim.holdNextWave`) until the council has spoken. At an alarm inside a wave (the
+ * first core taken in it, a boss, the last core) the battle itself stands still (`rt.hold`), because it must not run while
+ * the lead decides. Either way the game carries out the orders the way it carries out the Warden's (`executeCommands`). Where the council gives no usable answer, the
  * station's own routines (the bot of the balance harness, `rt.autoplay`) play until the next decision, and the log says so:
  * a battle always goes on, and what the crew decided is told apart from what it did not.
  *
@@ -30,6 +32,12 @@ const PER_LINE_MS = 25_000;
 const LONGEST_HOLD_MS = 90_000;
 /** Above 2x only the lead is heard, and the battle waits this long for her at most. */
 const QUICK_WORDS_MS = 8000;
+/**
+ * Mission seconds that a wave's end is given before the council starts on the next one: the reward text at the Hearth stays
+ * 1.5 s and its second shockwave 1.8 s (src/view/feedback/economy.ts), a beam fades, a death plays. The council's first word
+ * then comes two or three seconds later still, when its first answer is there.
+ */
+export const SETTLE_S = 3;
 /** Mission seconds between two alarms: a boss that takes a core at once is one moment, not two. */
 const ALARM_GAP = 20;
 /** Who plays when the council does not answer. */
@@ -92,7 +100,9 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
   let deciding = false;
   let over = false;
   let onBot = false;
-  let pending: CouncilMoment | null = 'build'; // the opening
+  let pending: CouncilMoment | null = null;
+  /** Mission time before which a council between waves does not start. */
+  let notBefore = 0;
   let lastAlarm = -1e9;
   const alarmed = new Set<CouncilMoment>();
   let told = false;
@@ -100,7 +110,15 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
   let notDone: string[] = [];
 
   const system = (text: string): void => hud.pushComms({ speaker: 'system', text, kind: 'system' });
-  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  /** A council before the next wave: the wave waits from now on, the council starts once the field has settled. */
+  const beforeWave = (settle: number): void => {
+    pending = 'build';
+    notBefore = rt.time() + settle;
+    sim.holdNextWave(true);
+  };
+  beforeWave(0); // the opening
 
   const alarm = (moment: CouncilMoment): void => {
     if (alarmed.has(moment) || rt.time() - lastAlarm < ALARM_GAP || pending === 'build') return;
@@ -115,12 +133,16 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
     abort = new AbortController();
     deciding = false;
     rt.hold(false);
+    sim.holdNextWave(false);
   };
 
   async function decide(moment: CouncilMoment): Promise<void> {
     const mine = ++era;
     deciding = true;
-    rt.hold(true);
+    // An alarm stops the battle. Between waves only the next wave waits.
+    const hard = moment !== 'build';
+    const wait = (on: boolean): void => (hard ? rt.hold(on) : sim.holdNextWave(on));
+    wait(true);
     if (onBot) {
       rt.autoplay(false);
       onBot = false;
@@ -145,6 +167,10 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
       },
     });
     if (mine !== era) return;
+    const carry = (list: AdvisorCommand[]): OrderReport => executeCommands(list, {
+      sim, digest: digests.build(hub.preview), request: 'Carry out the orders of the council.', commands: hands,
+      selectedTowerId: () => 0, selectTower: () => undefined, focusCamera: () => undefined,
+    });
     if (!turn) {
       tally.fallbacks++;
       onBot = true;
@@ -153,22 +179,26 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
     } else {
       tally.decided++;
       if (moment !== 'build') tally.alarms++;
-      const report = carryOut(turn.commands, (list) => executeCommands(list, {
-        sim, digest: digests.build(hub.preview), request: 'Carry out the orders of the council.', commands: hands,
-        selectedTowerId: () => 0, selectTower: () => undefined, focusCamera: () => undefined,
-      }));
+      // The wave is called in when they have been heard, not while they still speak: the world is not standing still.
+      const callIn = !hard && turn.commands.some((c) => c.cmd === 'nextWave');
+      const report = carryOut(callIn ? turn.commands.filter((c) => c.cmd !== 'nextWave') : turn.commands, carry);
       tally.orders += report.carried;
       if (report.done.length) system(`The crew's orders: ${report.done.join('. ')}.`);
       const not = [...turn.refused, ...report.failed];
       notDone = not.slice(0, 4);
       if (not.length) system(`Not done: ${not.slice(0, 3).join('. ')}.`);
-      if (!report.done.length && !not.length) system('The crew orders nothing for now.');
+      if (!report.done.length && !not.length && !callIn) system('The crew orders nothing for now.');
       // The battle waits until they have been heard, but not for ever.
-      await Promise.race([Promise.allSettled(said), wait(quick ? QUICK_WORDS_MS : Math.min(LONGEST_HOLD_MS, PER_LINE_MS * said.length + 5000))]);
+      await Promise.race([Promise.allSettled(said), sleep(quick ? QUICK_WORDS_MS : Math.min(LONGEST_HOLD_MS, PER_LINE_MS * said.length + 5000))]);
       if (mine !== era) return;
+      if (callIn && sim.state.outcome === 'playing' && !sim.state.wave.inProgress) {
+        const called = carry([{ cmd: 'nextWave' }]);
+        tally.orders += called.carried.length;
+        if (called.done.length) system(`The crew's orders: ${called.done.join('. ')}.`);
+      }
     }
     deciding = false;
-    rt.hold(false);
+    wait(false);
   }
 
   const module: CouncilModule = {
@@ -184,7 +214,8 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
           system(`The crew made ${tally.decided} ${tally.decided === 1 ? 'decision' : 'decisions'} and gave ${tally.orders} ${tally.orders === 1 ? 'order' : 'orders'} that were carried out.${tally.fallbacks ? ` The station's own routines played ${tally.fallbacks} ${tally.fallbacks === 1 ? 'stretch' : 'stretches'}.` : ''}`);
         } else if (e.type === 'waveClear') {
           alarmed.clear();
-          if (sim.state.outcome === 'playing') pending = 'build';
+          // The wave's end plays out first: the council starts when the field has settled, and the next wave waits for it.
+          if (sim.state.outcome === 'playing') beforeWave(SETTLE_S);
         } else if (e.type === 'coreGrabbed' && e.from === 'hearth') alarm('firstCoreTaken');
         else if (e.type === 'enemySpawn' && ENEMIES[e.kind].size === 'boss') alarm('bossSpawn');
         else if (e.type === 'coreLost' && e.remaining === 1) alarm('lastCore');
@@ -193,6 +224,7 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
     update() {
       // Not behind the loading screen: the watcher should see the field that is being talked about.
       if (!pending || deciding || over || sim.state.outcome !== 'playing' || rt.services.ui.screen.peek() !== 'mission') return;
+      if (pending === 'build' && rt.time() < notBefore) return;
       const moment = pending;
       pending = null;
       void decide(moment);
@@ -201,7 +233,8 @@ export function createCouncilModule(rt: MissionRuntime): MissionModule {
       // What was decided since the checkpoint did not happen: decide again for the field as it stands now.
       drop();
       alarmed.clear();
-      pending = sim.state.wave.inProgress ? null : 'build';
+      pending = null;
+      if (!sim.state.wave.inProgress) beforeWave(0);
     },
     dispose() {
       over = true;

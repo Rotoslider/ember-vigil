@@ -42,6 +42,11 @@ export interface Sim {
   /** x/z world metres. dirX/dirZ only matter for orbital_lance (strip direction). */
   useAbility(kind: AbilityKind, x: number, z: number, dirX?: number, dirZ?: number): boolean;
   callNextWave(): boolean;
+  /**
+   * Hold the countdown to the next wave, or let it run again. For a player that decides between waves without stopping the
+   * world (the council, src/game/comms/council.ts). No effect while a wave is running; a wave that starts ends the hold.
+   */
+  holdNextWave(on: boolean): void;
 
   getWaveContext(waveIndex: number): SimWaveContext;
   /** Supply/replace the plan of a future wave (ignored for waves that already started). Used verbatim. */
@@ -197,7 +202,8 @@ export function createSim(opts: SimOptions): Sim {
     // economy
     const priv = ctx.priv;
     const cc = state.coreCounts;
-    priv.interestT -= SIM_DT;
+    // No interest while the next wave is held back: a long council must not pay.
+    if (!state.wave.held) priv.interestT -= SIM_DT;
     if (priv.interestT <= 1e-9) {
       priv.interestT += INTEREST.tick;
       const rate = interestRate(diff, cc.home, cc.total, fx.interestMult);
@@ -265,6 +271,9 @@ export function createSim(opts: SimOptions): Sim {
     },
     useAbility: (kind, x, z, dirX, dirZ) => useAbility(ctx, kind, x, z, dirX, dirZ),
     callNextWave: () => callNextWave(ctx),
+    holdNextWave(on) {
+      if (!state.wave.inProgress) state.wave.held = on;
+    },
     getWaveContext: (waveIndex) => waveContext(ctx, Math.max(0, Math.floor(waveIndex))),
     setWavePlan: (plan) => setWavePlan(ctx, plan),
     getWavePlan(waveIndex) {

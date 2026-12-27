@@ -106,16 +106,19 @@ The campaign keeps its own cast and is always yours to play. The choice is kept 
 Choose "My crew plays, I watch", then start a skirmish or a mission of an expansion. (`?crew=play` at the end of the game's address
 does the same for one visit, and lets the original cast play where there is no crew file.)
 
-- **Before every wave the battle stands still.** The surveyor says where the defence is thin, the engineer proposes what to build,
-  the lead decides. The game carries out the lead's orders as it carries out yours: what cannot be paid for is not built, and the log
-  says what was done and what was not. Then the battle runs.
-- **At an alarm in a wave** (the first core taken in it, a boss, the last core) the lead decides alone, and may fire an ability.
+- **Before every wave the next wave waits; nothing is frozen.** A wave plays out to its end first: the last creature falls, the
+  reward appears at the Hearth and fades. Then the surveyor says where the defence is thin, the engineer proposes what to build, the
+  lead decides, while towers idle and Embers drift home. The game carries out the lead's orders as it carries out yours: what
+  cannot be paid for is not built, and the log says what was done and what was not. When they have been heard, the countdown to
+  the next wave runs on. No interest is paid while it waits.
+- **At an alarm in a wave** (the first core taken in it, a boss, the last core) the battle itself stands still, since it must not run
+  while the lead decides. She decides alone, and may fire an ability.
 - The crew builds, upgrades, fires abilities and calls waves in. It does not sell.
 - **Where the council gives no answer that can be used** (no language model, a timeout), the station's own routines play until the
   next decision. The log says so, and at the end it counts the crew's decisions, its orders and those stretches.
 - **You keep** the camera, the speed, the pause and the radio; you can talk to them. Building, upgrading, selling, abilities and
   calling a wave are theirs, and the game says so if you try. At 4× and faster only the lead is heard; the others are read.
-- At 1x and 2x every line of the council is heard, in turn, and the battle waits until the last one has been spoken (25 seconds a
+- At 1x and 2x every line of the council is heard, in turn, and the next wave waits until the last one has been spoken (25 seconds a
   line at most, if the voices hang).
 - It needs a language model, and it is not for the campaign. The result is recorded like any other battle.
 

@@ -79,13 +79,16 @@ Orbital Lance is not fired at an empty field.
 **Ending.** `onEnd` waits up to 8.5 s for the last words and then stops the voice, so the debrief can use its own.
 The nemesis entry is written to the store here; refresh `ui.nemesis` afterwards if a menu shows it.
 
-**The crew plays.** With `launch.crewPlays` (never in the campaign) the council module stands the battle still (`rt.hold`) before
-every wave and at an alarm in one (the first core taken in it, a boss, the last core; 20 mission seconds apart at least), asks
-`Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the lead alone) and carries out the orders with
-`executeCommands()`. Every line is heard, in turn: each goes into the log and the voice queue as soon as it is known, whole (one take),
+**The crew plays.** With `launch.crewPlays` (never in the campaign) the council module decides before every wave and at an alarm
+in one (the first core taken in it, a boss, the last core; 20 mission seconds apart at least). Between waves nothing is frozen: at
+`waveClear` the countdown to the next wave is held (`sim.holdNextWave`: no countdown, no interest, the world runs on), the wave's end
+is given `SETTLE_S` mission seconds to play out (the last beam, the death, the reward text at the Hearth), and only then is the
+council asked; a `nextWave` among its orders is carried out when the lines have been spoken, and the hold ends with them. At an alarm
+the battle itself stands still (`rt.hold`). It asks `Council.decide()` (src/ai/council.ts: surveyor, engineer, lead; at an alarm the
+lead alone) and carries out the orders with `executeCommands()`. Every line is heard, in turn: each goes into the log and the voice queue as soon as it is known, whole (one take),
 with 30 s to wait for its speech when its turn comes and no time after which it is dropped, so the next one is fetched while this one is
-spoken. The battle runs again when the last has been spoken, or after 25 s a line (90 s at most) if the voices hang. Above 2x only the
-lead is voiced, and the battle waits 8 s for her at most. No usable answer: `rt.autoplay('competent')` until the next decision, a line in
+spoken. The wave (or, at an alarm, the battle) goes on when the last has been spoken, or after 25 s a line (90 s at most) if the
+voices hang. Above 2x only the lead is voiced, and it waits 8 s for her at most. No usable answer: `rt.autoplay('competent')` until the next decision, a line in
 the log, and a count at the end (`CouncilTally`). A rewind drops what was being decided and decides again. The watcher's `selectBuild`,
 `aimAbility`, `upgradeSelected`, `sellSelected` and `callNextWave` are replaced by a notice; the council keeps the original
 `callNextWave`. The council may build, upgrade, fire abilities and call a wave; it does not sell. A tower that finds no ground where it

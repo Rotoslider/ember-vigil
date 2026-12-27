@@ -172,6 +172,7 @@ export function wavePreview(ctx: Ctx, index: number): WavePreviewEntry[] | null 
 export function startWave(ctx: Ctx, early: boolean): void {
   const s = ctx.state;
   const w = s.wave;
+  w.held = false;
   const index = w.index + 1;
   const plan = deepClone(resolvePlan(ctx, index));
   plan.index = index;
@@ -383,6 +384,7 @@ export function updateWaves(ctx: Ctx): void {
   const rt = ctx.priv.wave;
   if (!w.inProgress) {
     if (!hasNextWave(ctx)) return;
+    if (w.held) return; // the next wave waits for whoever is deciding; the countdown and the bonus for calling it stand
     w.countdown -= SIM_DT;
     const sec = Math.ceil(w.countdown - 1e-6);
     if (sec !== rt.lastCountdown) {

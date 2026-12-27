@@ -12,7 +12,7 @@ import { group, mkSandbox, mkSim, plan, run, runUntil, spawn } from '../../sim/t
 import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
 import { ALERT_PRIORITY, ANNOUNCE_PRIORITY, acquireHub, releaseHub } from './hub';
-import { carryOut } from './council';
+import { SETTLE_S, carryOut } from './council';
 import { CREW_NOTES_KEY, battleNote, createNotesModule, type BattleFacts, type BattleNotes } from './notes';
 import { announcement, BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
@@ -754,21 +754,34 @@ describe('the crew plays', () => {
     const r = mkRuntime(sim, ai, mkMission(), 'skirmish');
     (r.rt.launch as { crewPlays?: boolean }).crewPlays = crewPlays;
     const council = createCouncilModule(r.rt) as CouncilModule;
+    /** As the session runs it: the sim steps unless a module holds the battle, and the module is updated every frame. */
     const frame = async (events: SimEvent[] = [], ms = 100): Promise<void> => {
       council.onEvents(events);
-      council.update(0.1);
-      await vi.advanceTimersByTimeAsync(ms);
+      for (let t = 0; t < ms; t += 100) {
+        if (!r.stage.held) {
+          for (let i = 0; i < 3; i++) sim.step();
+          council.onEvents(sim.drainEvents());
+        }
+        council.update(0.1);
+        await vi.advanceTimersByTimeAsync(Math.min(100, ms - t));
+      }
     };
     return { ...r, sim, council, frame };
   }
+  const cleared = ev({ type: 'waveClear', wave: 0, bonus: 155, flawless: true });
 
-  it('stands the battle still before the wave, carries out the lead\'s orders and lets it run', async () => {
+  it('holds the next wave back before it decides, not the battle, carries out the lead\'s orders and lets the wave come', async () => {
     const m = boot(seats([SENTRY]));
+    const countdown = m.sim.state.wave.countdown;
     await m.frame([], 5);
-    expect(m.stage.held).toBe(true);
+    expect(m.stage.held).toBe(false); // the world runs on
+    expect(m.sim.state.wave.held).toBe(true); // the wave waits
     expect(m.sim.state.towers).toHaveLength(0);
     await m.frame([], 30_000);
+    expect(m.sim.state.wave.held).toBe(false);
     expect(m.stage.held).toBe(false);
+    expect(m.sim.state.wave.countdown).toBeLessThan(countdown); // and its countdown has only now begun to run
+    expect(m.sim.state.wave.countdown).toBeGreaterThan(countdown - 30);
     expect(m.sim.state.towers.map((t) => t.kind)).toEqual(['sentry']);
     expect(m.council.tally).toEqual({ decided: 1, alarms: 0, orders: 1, fallbacks: 0 });
     const said = m.log.map((l) => `${l.speaker}: ${l.text}`);
@@ -782,7 +795,34 @@ describe('the crew plays', () => {
     m.council.dispose();
   });
 
-  it('stands still until the council has been heard, each line in its turn, and not for ever', async () => {
+  it('lets a wave\'s end play out before the council speaks: nothing is frozen, and the reward text has had its time', async () => {
+    const ai = seats([SENTRY]);
+    const m = boot(ai);
+    await m.frame([], 30_000); // the opening council
+    const asked = ai.asked.length;
+    const lines = m.log.length;
+    const t0 = m.sim.state.time;
+    // The last creature of the wave has just died: the sim says the wave is clear.
+    await m.frame([cleared], 2000);
+    expect(m.sim.state.wave.held).toBe(true); // the next wave waits from this moment
+    expect(m.stage.held).toBe(false); // the battle does not: beam, death and reward run on
+    expect(ai.asked.length).toBe(asked); // and nobody has been asked anything yet
+    expect(m.log.length).toBe(lines);
+    expect(m.sim.state.time - t0).toBeGreaterThan(1.5); // the reward text at the Hearth lasts a second and a half: it is gone
+    await m.frame([], 2500);
+    expect(ai.asked.length).toBeGreaterThan(asked); // now the council begins
+    const first = m.sim.state.time;
+    expect(first - t0).toBeGreaterThanOrEqual(SETTLE_S);
+    await m.frame([], 30_000);
+    // While it decided and spoke, mission time went on and the battle was never stood still.
+    expect(m.sim.state.time - first).toBeGreaterThan(5);
+    expect(m.stage.held).toBe(false);
+    expect(m.sim.state.wave.held).toBe(false);
+    expect(m.council.tally).toMatchObject({ decided: 2, alarms: 0 });
+    m.council.dispose();
+  });
+
+  it('keeps the next wave waiting until the council has been heard, each line in its turn, and not for ever', async () => {
     // A voice server that needs eight seconds a line and makes one at a time.
     const slow = (ms: number): Fake => {
       const ai = seats([SENTRY]);
@@ -800,19 +840,19 @@ describe('the crew plays', () => {
     const m = boot(ai);
     await m.frame([], 20_000);
     expect(m.sim.state.towers).toHaveLength(1); // the orders are out
-    expect(m.stage.held).toBe(true); // and the battle still waits for the second and third voice
+    expect(m.sim.state.wave.held).toBe(true); // and the wave still waits for the second and third voice
     await m.frame([], 30_000);
-    expect(m.stage.held).toBe(false);
+    expect(m.sim.state.wave.held).toBe(false);
     expect(m.council.tally.decided).toBe(1);
     // All three were asked of the voices, whole and in the order said.
     expect(ai.spoken).toEqual(['Thin at the gate.', 'Sentry by the Hearth.', 'Sentry by the Hearth.']);
     m.council.dispose();
-    // A voice server that never answers holds the battle for a bounded time only.
+    // A voice server that never answers keeps the wave waiting for a bounded time only.
     const stuck = boot(slow(1e9));
     await stuck.frame([], 60_000);
-    expect(stuck.stage.held).toBe(true);
+    expect(stuck.sim.state.wave.held).toBe(true);
     await stuck.frame([], 40_000);
-    expect(stuck.stage.held).toBe(false);
+    expect(stuck.sim.state.wave.held).toBe(false);
     stuck.council.dispose();
   });
 
@@ -822,7 +862,7 @@ describe('the crew plays', () => {
     expect(m.stage).toEqual({ held: false, bot: ['competent'] });
     expect(m.council.tally).toMatchObject({ decided: 0, fallbacks: 1 });
     expect(m.log.some((l) => l.speaker === 'system' && l.text.startsWith('The crew gave no answer that can be used.'))).toBe(true);
-    await m.frame([ev({ type: 'waveClear', wave: 0, bonus: 0, flawless: true })], 20_000);
+    await m.frame([cleared], 20_000);
     expect(m.stage.bot).toEqual(['competent', false, 'competent']);
     expect(m.council.tally.fallbacks).toBe(2);
     m.council.dispose();
@@ -834,9 +874,11 @@ describe('the crew plays', () => {
     m.rt.commands.callNextWave();
     expect(m.alerts.filter((a) => a.startsWith('The crew is playing this one.'))).toHaveLength(2);
     expect(m.sim.state.wave.inProgress).toBe(false);
+    await m.frame([], 2000);
+    expect(m.sim.state.wave.inProgress).toBe(false); // decided, but they have not been heard yet: the wave is not called in while they speak
     await m.frame([], 30_000);
-    for (let i = 0; i < 3; i++) m.sim.step();
     expect(m.sim.state.wave.inProgress).toBe(true); // the crew called it in
+    expect(m.log.some((l) => /^The crew's orders: .*called in/.test(l.text))).toBe(true);
     m.council.dispose();
   });
 
@@ -846,17 +888,23 @@ describe('the crew plays', () => {
     await m.frame([], 30_000);
     const grabbed = ev({ type: 'coreGrabbed', coreId: 1, enemyId: 1, from: 'hearth', x: 0, y: 0, z: 0 });
     const before = ai.asked.length;
-    await m.frame([grabbed], 30_000);
+    await m.frame([grabbed], 300);
+    expect(m.stage.held).toBe(true); // an alarm does stop the battle: it must not run while the lead decides
+    const frozen = m.sim.state.time;
+    await m.frame([], 30_000);
+    expect(m.stage.held).toBe(false);
+    expect(m.sim.state.time - frozen).toBeLessThan(30); // and it stood still for a part of that time
     expect(ai.asked.length - before).toBe(1); // the lead alone
     expect(m.council.tally).toMatchObject({ decided: 2, alarms: 1 });
     await m.frame([grabbed], 30_000);
     expect(m.council.tally.decided).toBe(2);
-    await m.frame([ev({ type: 'waveClear', wave: 0, bonus: 0, flawless: false })], 5);
-    expect(m.stage.held).toBe(true);
+    await m.frame([cleared], 2000);
+    expect([m.stage.held, m.sim.state.wave.held]).toEqual([false, true]); // between waves again: the wave waits, the battle runs
     m.council.resync();
-    expect(m.stage.held).toBe(false);
+    expect(m.sim.state.wave.held).toBe(true); // the field of the checkpoint is decided for anew, and its wave waits for that
     await m.frame([], 30_000);
     expect(m.council.tally.decided).toBe(3); // decided again for the field as it stands, once
+    expect(m.sim.state.wave.held).toBe(false);
     m.council.dispose();
   });
 

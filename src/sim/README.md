@@ -64,6 +64,7 @@ interface Sim {
   setTargeting(towerId, mode: TargetingMode): void;
   useAbility(kind, x, z, dirX?, dirZ?): boolean;   // world metres; dir only for orbital_lance
   callNextWave(): boolean;                  // only during a countdown; pays the early bonus
+  holdNextWave(on: boolean): void;          // the countdown stands, the world runs, no interest is paid; ends when a wave starts
 
   getWaveContext(waveIndex): SimWaveContext; // WaveContext + flyersSent (whole mission; enemyPerformance is one wave)
   setWavePlan(plan: WavePlan): void;        // future waves only; used verbatim (no scaling)
