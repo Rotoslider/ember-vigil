@@ -1,0 +1,179 @@
+/**
+ * The crew plays and the Warden watches (`launch.crewPlays`): pause, decide, run.
+ *
+ * Before every wave, and at an alarm in one (the first core taken in it, a boss, the last core), the battle stands still
+ * (`rt.hold`), the council decides (src/ai/council.ts), the game carries out its orders the way it carries out the Warden's
+ * (`executeCommands`), and the battle runs again when the lead has had her say. Where the council gives no usable answer, the
+ * station's own routines (the bot of the balance harness, `rt.autoplay`) play until the next decision, and the log says so:
+ * a battle always goes on, and what the crew decided is told apart from what it did not.
+ *
+ * The watcher keeps the camera, the speed, the pause and the radio. Building, upgrading, selling, abilities and calling a
+ * wave are the crew's.
+ */
+import { Council, VOICE_PRIORITY, type CouncilMoment } from '../../ai';
+import type { DialogueLine } from '../../core/types';
+import { ENEMIES } from '../../data';
+import type { SimEvent } from '../../sim';
+import type { MissionCommands, MissionModule, MissionRuntime } from '../types';
+import { DigestBuilder } from './digest';
+import { acquireHub, releaseHub } from './hub';
+import { executeCommands } from './orders';
+
+/** Real seconds the battle waits for the council's last words once the orders are out. */
+const LAST_WORDS_MS = 14_000;
+/** Mission seconds between two alarms: a boss that takes a core at once is one moment, not two. */
+const ALARM_GAP = 20;
+/** Who plays when the council does not answer. */
+const FALLBACK = 'competent';
+
+export interface CouncilTally {
+  /** Decisions the council made, and those among them that were alarms. */
+  decided: number;
+  alarms: number;
+  /** Orders of the council that the game carried out. */
+  orders: number;
+  /** Stretches the station's own routines played because the council gave no usable answer. */
+  fallbacks: number;
+}
+
+export type CouncilModule = MissionModule & { readonly tally: CouncilTally };
+
+const IDLE: MissionModule = { onEvents() {}, update() {}, resync() {}, dispose() {} };
+
+export function createCouncilModule(rt: MissionRuntime): MissionModule {
+  if (!rt.launch.crewPlays) return IDLE;
+  const { sim, hud } = rt;
+  const hub = acquireHub(rt);
+  const council = new Council(rt.services.ai);
+  const digests = new DigestBuilder(rt);
+  const tally: CouncilTally = { decided: 0, alarms: 0, orders: 0, fallbacks: 0 };
+  // The crew's own hands, taken before the watcher's are tied.
+  const hands: Pick<MissionCommands, 'setSpeed' | 'callNextWave' | 'focusHearth'> = {
+    setSpeed: () => undefined, callNextWave: rt.commands.callNextWave, focusHearth: () => undefined,
+  };
+  const watching = (): void => hud.pushAlert('The crew is playing this one. You are watching.', 'info');
+  rt.registerCommands({
+    selectBuild: (kind) => { if (kind) watching(); }, aimAbility: (kind) => { if (kind) watching(); },
+    upgradeSelected: watching, sellSelected: watching, callNextWave: watching,
+  });
+
+  /** Counts up whenever what is being decided no longer matters: a rewind, the end, the module going away. */
+  let era = 0;
+  let abort = new AbortController();
+  let deciding = false;
+  let over = false;
+  let onBot = false;
+  let pending: CouncilMoment | null = 'build'; // the opening
+  let lastAlarm = -1e9;
+  const alarmed = new Set<CouncilMoment>();
+  let told = false;
+
+  const system = (text: string): void => hud.pushComms({ speaker: 'system', text, kind: 'system' });
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  const alarm = (moment: CouncilMoment): void => {
+    if (alarmed.has(moment) || rt.time() - lastAlarm < ALARM_GAP || pending === 'build') return;
+    alarmed.add(moment);
+    lastAlarm = rt.time();
+    pending = moment;
+  };
+
+  const drop = (): void => {
+    era++;
+    abort.abort();
+    abort = new AbortController();
+    deciding = false;
+    rt.hold(false);
+  };
+
+  async function decide(moment: CouncilMoment): Promise<void> {
+    const mine = ++era;
+    deciding = true;
+    rt.hold(true);
+    if (onBot) {
+      rt.autoplay(false);
+      onBot = false;
+    }
+    if (!told) {
+      told = true;
+      system('The crew holds this Hearth. You are watching: the camera, the speed and the radio are yours.');
+    }
+    hud.pushAlert(moment === 'build' ? 'The crew confers' : 'Alarm: the crew decides', 'info');
+    const before = digests.build(hub.preview);
+    // At speed, only the lead is heard: three voices a wave would stand the battle still for longer than it runs.
+    const quick = rt.services.ui.hud.peek().speed > 2;
+    const said: Promise<unknown>[] = [];
+    const turn = await council.decide(moment, before, {
+      signal: abort.signal,
+      onLine: (line: DialogueLine) => {
+        if (mine !== era) return;
+        if (quick && line.speaker !== 'vesta') hud.pushComms({ speaker: line.speaker, text: line.text, kind: 'line' });
+        else said.push(hub.say(line, { priority: VOICE_PRIORITY.dialogue, always: true, live: true, maxWaitMs: LAST_WORDS_MS }));
+      },
+    });
+    if (mine !== era) return;
+    if (!turn) {
+      tally.fallbacks++;
+      onBot = true;
+      rt.autoplay(FALLBACK);
+      system("The crew gave no answer that can be used. The station's own routines hold this stretch.");
+    } else {
+      tally.decided++;
+      if (moment !== 'build') tally.alarms++;
+      const report = executeCommands(turn.commands, {
+        sim, digest: before, request: 'Carry out the orders of the council.', commands: hands,
+        selectedTowerId: () => 0, selectTower: () => undefined, focusCamera: () => undefined,
+      });
+      tally.orders += report.carried.length;
+      if (report.done.length) system(`The crew's orders: ${report.done.join('. ')}.`);
+      const not = [...turn.refused, ...report.failed];
+      if (not.length) system(`Not done: ${not.slice(0, 3).join('. ')}.`);
+      if (!report.done.length && !not.length) system('The crew orders nothing for now.');
+      // The battle waits for their words, but not for ever.
+      await Promise.race([Promise.allSettled(said), wait(quick ? 4000 : LAST_WORDS_MS)]);
+      if (mine !== era) return;
+    }
+    deciding = false;
+    rt.hold(false);
+  }
+
+  const module: CouncilModule = {
+    tally,
+    onEvents(events: readonly SimEvent[]) {
+      digests.onEvents(events);
+      for (const e of events) {
+        if (e.type === 'gameOver') {
+          over = true;
+          pending = null;
+          drop();
+          rt.autoplay(false);
+          system(`The crew made ${tally.decided} ${tally.decided === 1 ? 'decision' : 'decisions'} and gave ${tally.orders} ${tally.orders === 1 ? 'order' : 'orders'} that were carried out.${tally.fallbacks ? ` The station's own routines played ${tally.fallbacks} ${tally.fallbacks === 1 ? 'stretch' : 'stretches'}.` : ''}`);
+        } else if (e.type === 'waveClear') {
+          alarmed.clear();
+          if (sim.state.outcome === 'playing') pending = 'build';
+        } else if (e.type === 'coreGrabbed' && e.from === 'hearth') alarm('firstCoreTaken');
+        else if (e.type === 'enemySpawn' && ENEMIES[e.kind].size === 'boss') alarm('bossSpawn');
+        else if (e.type === 'coreLost' && e.remaining === 1) alarm('lastCore');
+      }
+    },
+    update() {
+      // Not behind the loading screen: the watcher should see the field that is being talked about.
+      if (!pending || deciding || over || sim.state.outcome !== 'playing' || rt.services.ui.screen.peek() !== 'mission') return;
+      const moment = pending;
+      pending = null;
+      void decide(moment);
+    },
+    resync() {
+      // What was decided since the checkpoint did not happen: decide again for the field as it stands now.
+      drop();
+      alarmed.clear();
+      pending = sim.state.wave.inProgress ? null : 'build';
+    },
+    dispose() {
+      over = true;
+      drop();
+      releaseHub(rt);
+    },
+  };
+  return module;
+}

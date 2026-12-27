@@ -12,7 +12,7 @@ import { group, mkSandbox, mkSim, plan, run, runUntil, spawn } from '../../sim/t
 import { emptyHud } from '../mission/hud';
 import type { MissionCommands, MissionRuntime } from '../types';
 import { acquireHub, releaseHub } from './hub';
-import { BeatRunner, createCommsModule, createDirectorModule, executeCommands, WavePlanner } from './index';
+import { BeatRunner, createCommsModule, createCouncilModule, createDirectorModule, executeCommands, WavePlanner, type CouncilModule } from './index';
 import { linesInOrder } from './beats';
 import { DigestBuilder } from './digest';
 import { intelAccuracy } from './director';
@@ -66,6 +66,8 @@ function mkRuntime(sim: Sim, ai: AiClient, mission = mkMission(), mode: 'campaig
   const alerts: string[] = [];
   const hudState = { ...emptyHud(), speed: 1 };
   const calls = { intent: '', preview: [] as unknown[] };
+  /** What a module did to the battle itself: stood it still, handed the building to the bot. */
+  const stage = { held: false, bot: [] as (string | boolean)[] };
   const commands = {
     setSpeed: (v: number) => { hudState.paused = v === 0; if (v) hudState.speed = v; }, callNextWave: () => { sim.callNextWave(); }, focusHearth() {},
   } as unknown as MissionCommands;
@@ -82,8 +84,9 @@ function mkRuntime(sim: Sim, ai: AiClient, mission = mkMission(), mode: 'campaig
     },
     registerCommands: (p: Partial<MissionCommands>) => { Object.assign(commands, p); },
     selectedTowerId: () => 0, selectTower() {}, focusCamera() {}, time: () => sim.state.time,
+    hold: (on: boolean) => { stage.held = on; }, autoplay: (bot: string | boolean) => { stage.bot.push(bot); },
   } as unknown as MissionRuntime;
-  return { rt, log, alerts, calls };
+  return { rt, log, alerts, calls, stage };
 }
 
 const ev = (e: Partial<SimEvent> & { type: SimEvent['type'] }): SimEvent => e as SimEvent;
@@ -731,6 +734,103 @@ describe('modules', () => {
 });
 
 // ───────────────────────────────────────────────────────────── orders that are half carried out
+describe('the crew plays', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const SENTRY = { cmd: 'build', tower: 'sentry', near: 'hearth' };
+  /** The three seats of the council, by what each is asked for: a line, or a line with orders. */
+  const seats = (orders: unknown[] | null): Fake => fakeAi({
+    reply: (req) => (req.tag !== 'council' ? undefined : orders === null ? '' : req.json ? { cue: 'steady', text: 'Sentry by the Hearth.', commands: orders } : '[quiet] Thin at the gate.'),
+  });
+  function boot(ai: Fake, crewPlays = true) {
+    const sim = mkSim({ interWaveTime: 1e6 });
+    const r = mkRuntime(sim, ai, mkMission(), 'skirmish');
+    (r.rt.launch as { crewPlays?: boolean }).crewPlays = crewPlays;
+    const council = createCouncilModule(r.rt) as CouncilModule;
+    const frame = async (events: SimEvent[] = [], ms = 100): Promise<void> => {
+      council.onEvents(events);
+      council.update(0.1);
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+    return { ...r, sim, council, frame };
+  }
+
+  it('stands the battle still before the wave, carries out the lead\'s orders and lets it run', async () => {
+    const m = boot(seats([SENTRY]));
+    await m.frame([], 5);
+    expect(m.stage.held).toBe(true);
+    expect(m.sim.state.towers).toHaveLength(0);
+    await m.frame([], 30_000);
+    expect(m.stage.held).toBe(false);
+    expect(m.sim.state.towers.map((t) => t.kind)).toEqual(['sentry']);
+    expect(m.council.tally).toEqual({ decided: 1, alarms: 0, orders: 1, fallbacks: 0 });
+    const said = m.log.map((l) => `${l.speaker}: ${l.text}`);
+    expect(said[0]).toMatch(/^system: The crew holds this Hearth\. You are watching/);
+    expect(said.filter((l) => !l.startsWith('system'))).toEqual(['atlas: Thin at the gate.', 'rook: Sentry by the Hearth.', 'vesta: Sentry by the Hearth.']);
+    expect(said.some((l) => /^system: The crew's orders: .*Sentry/.test(l))).toBe(true);
+    expect(m.stage.bot).toEqual([]);
+    // Nothing new to decide until a wave is over.
+    await m.frame([], 5000);
+    expect(m.council.tally.decided).toBe(1);
+    m.council.dispose();
+  });
+
+  it('lets the station\'s own routines play a stretch the council gave no answer for, and takes the hands back at the next decision', async () => {
+    const m = boot(seats(null));
+    await m.frame([], 20_000);
+    expect(m.stage).toEqual({ held: false, bot: ['competent'] });
+    expect(m.council.tally).toMatchObject({ decided: 0, fallbacks: 1 });
+    expect(m.log.some((l) => l.speaker === 'system' && l.text.startsWith('The crew gave no answer that can be used.'))).toBe(true);
+    await m.frame([ev({ type: 'waveClear', wave: 0, bonus: 0, flawless: true })], 20_000);
+    expect(m.stage.bot).toEqual(['competent', false, 'competent']);
+    expect(m.council.tally.fallbacks).toBe(2);
+    m.council.dispose();
+  });
+
+  it('ties the hands of whoever watches, not those of the crew', async () => {
+    const m = boot(seats([{ cmd: 'nextWave' }]));
+    m.rt.commands.selectBuild('sentry');
+    m.rt.commands.callNextWave();
+    expect(m.alerts.filter((a) => a.startsWith('The crew is playing this one.'))).toHaveLength(2);
+    expect(m.sim.state.wave.inProgress).toBe(false);
+    await m.frame([], 30_000);
+    for (let i = 0; i < 3; i++) m.sim.step();
+    expect(m.sim.state.wave.inProgress).toBe(true); // the crew called it in
+    m.council.dispose();
+  });
+
+  it('decides alone at an alarm, once a wave for each kind, and forgets what it was deciding at a rewind', async () => {
+    const ai = seats([]);
+    const m = boot(ai);
+    await m.frame([], 30_000);
+    const grabbed = ev({ type: 'coreGrabbed', coreId: 1, enemyId: 1, from: 'hearth', x: 0, y: 0, z: 0 });
+    const before = ai.asked.length;
+    await m.frame([grabbed], 30_000);
+    expect(ai.asked.length - before).toBe(1); // the lead alone
+    expect(m.council.tally).toMatchObject({ decided: 2, alarms: 1 });
+    await m.frame([grabbed], 30_000);
+    expect(m.council.tally.decided).toBe(2);
+    await m.frame([ev({ type: 'waveClear', wave: 0, bonus: 0, flawless: false })], 5);
+    expect(m.stage.held).toBe(true);
+    m.council.resync();
+    expect(m.stage.held).toBe(false);
+    await m.frame([], 30_000);
+    expect(m.council.tally.decided).toBe(3); // decided again for the field as it stands, once
+    m.council.dispose();
+  });
+
+  it('is not there unless the crew plays', async () => {
+    const ai = seats([SENTRY]);
+    const m = boot(ai, false);
+    await m.frame([], 30_000);
+    expect(m.stage).toEqual({ held: false, bot: [] });
+    expect(ai.asked).toHaveLength(0);
+    m.rt.commands.callNextWave();
+    expect(m.alerts).toEqual([]);
+  });
+});
+
 describe('an order of which a part fails', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });

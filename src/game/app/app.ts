@@ -91,7 +91,7 @@ async function loadModules(): Promise<MissionModuleFactory[]> {
     const load = Object.values(COMMS)[0];
     if (!load) return [];
     const m = await withTimeout(load(), 15_000, {});
-    return [m.createDirectorModule, m.createCommsModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
+    return [m.createDirectorModule, m.createCommsModule, m.createCouncilModule].filter((f): f is MissionModuleFactory => typeof f === 'function');
   } catch (e) {
     console.error('[app] comms modules failed to load; playing without them', e);
     return [];
@@ -292,6 +292,9 @@ export async function startApp(): Promise<void> {
       const def = await resolving;
       if (my !== flow) return;
       whoSpeaks(def.mode !== 'campaign');
+      // The crew plays, the Warden watches: outside the campaign only, as the crew itself. The result is recorded like any other,
+      // so that the missions of an expansion open one after the other.
+      if (params.crewPlays && def.mode !== 'campaign') def.crewPlays = true;
       if (params.speed !== 1) def.startSpeed = params.speed;
       feed.set({ title: def.mission.name, biome: def.mission.map.biome });
       feed.progress(req.share);

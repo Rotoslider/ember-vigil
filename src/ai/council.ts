@@ -35,6 +35,12 @@ export interface CouncilOptions {
   timeoutMs?: number;
 }
 
+export interface CouncilAsk {
+  signal?: AbortSignal;
+  /** Each line as soon as it is known, so that it can be heard while the next one is being thought of. */
+  onLine?: (line: DialogueLine) => void;
+}
+
 const WORDS = 34;
 /** What the council may order. Selling, speed and the camera are not theirs: a model sells too readily, and the rest is the watcher's. */
 const ALLOWED = new Set(['build', 'upgrade', 'ability', 'nextWave']);
@@ -74,6 +80,8 @@ function facts(d: GameDigest): string {
   return out.join('\n');
 }
 
+type Say = (line: DialogueLine | null | undefined, lines: DialogueLine[]) => void;
+
 export class Council {
   private readonly timeoutMs: number;
 
@@ -82,17 +90,22 @@ export class Council {
   }
 
   /** One round. Null: no model, or nothing usable came back from anyone who gives orders. */
-  async decide(moment: CouncilMoment, d: GameDigest, signal?: AbortSignal): Promise<CouncilTurn | null> {
+  async decide(moment: CouncilMoment, d: GameDigest, { signal, onLine }: CouncilAsk = {}): Promise<CouncilTurn | null> {
     try {
       if (!modelReady(await this.client.status(), 'advisor')) return null;
       const report = `REPORT\n${digestText(d)}\n${facts(d)}`.trim();
-      return moment === 'build' ? await this.build(d, report, signal) : await this.alarm(moment, d, report, signal);
+      const say = (line: DialogueLine | null | undefined, lines: DialogueLine[]): void => {
+        if (!line) return;
+        lines.push(line);
+        onLine?.(line);
+      };
+      return moment === 'build' ? await this.build(d, report, say, signal) : await this.alarm(moment, d, report, say, signal);
     } catch {
       return null;
     }
   }
 
-  private async build(d: GameDigest, report: string, signal?: AbortSignal): Promise<CouncilTurn | null> {
+  private async build(d: GameDigest, report: string, say: Say, signal?: AbortSignal): Promise<CouncilTurn | null> {
     const lines: DialogueLine[] = [];
     const names = { lead: persona('vesta').name, engineer: persona('rook').name, surveyor: persona('atlas').name };
 
@@ -104,14 +117,14 @@ export class Council {
       maxTokens: 140, temperature: 0.7, timeoutMs: this.timeoutMs, tag: 'council', signal,
     });
     const survey = seen && toLine(seen.text, 'atlas', WORDS);
-    if (survey) lines.push(survey);
+    say(survey, lines);
     const heard = survey ? `\n${names.surveyor}: ${survey.text}` : '';
 
     const proposal = await this.orders('rook', d, [
       { role: 'system', content: `${table()}\n\nYou are ${names.engineer}. Propose what to build or upgrade before the next wave, for what is coming and where we are thin. Say it to the others in at most 30 words, then give the orders.\n${ORDERS}\n${SPOKEN('rook')}` },
       { role: 'user', content: `${report}${heard}` },
     ], signal);
-    if (proposal?.line) lines.push(proposal.line);
+    say(proposal?.line, lines);
     const offered = proposal
       ? `\n${names.engineer}: ${proposal.line?.text ?? ''}\n${names.engineer}'s orders: ${JSON.stringify(proposal.commands)}${proposal.refused.length ? `\nOf these the station cannot do: ${proposal.refused.join('; ')}.` : ''}`
       : `\n${names.engineer} has not answered. The orders are yours to write.`;
@@ -120,7 +133,7 @@ export class Council {
       { role: 'system', content: `${table()}\n\nYou are ${names.lead}. You have heard the others. Decide: keep ${names.engineer}'s orders, cut them or change them. The orders you send are what is done, so send the whole list, not only your changes. Say your decision to them in at most 30 words.\n${ORDERS}\n${SPOKEN('vesta')}` },
       { role: 'user', content: `${report}${heard}${offered}` },
     ], signal);
-    if (decision?.line) lines.push(decision.line);
+    say(decision?.line, lines);
 
     // The lead's word stands. Where the lead sent nothing that can be used, the engineer's proposal is carried out.
     const final = decision ?? proposal;
@@ -128,13 +141,15 @@ export class Council {
     return { lines, commands: final.commands, refused: final.refused, by: decision ? 'vesta' : 'rook' };
   }
 
-  private async alarm(moment: Exclude<CouncilMoment, 'build'>, d: GameDigest, report: string, signal?: AbortSignal): Promise<CouncilTurn | null> {
+  private async alarm(moment: Exclude<CouncilMoment, 'build'>, d: GameDigest, report: string, say: Say, signal?: AbortSignal): Promise<CouncilTurn | null> {
     const lead = persona('vesta').name;
     const decision = await this.orders('vesta', d, [
       { role: 'system', content: `${table()}\n\nYou are ${lead}. ALARM: ${ALARM[moment]} Decide at once what to do about it and say it in at most 20 words. An ability that is READY acts now; a tower takes time to build.\n${ORDERS}\n${SPOKEN('vesta')}` },
       { role: 'user', content: report },
     ], signal);
-    return decision ? { lines: decision.line ? [decision.line] : [], commands: decision.commands, refused: decision.refused, by: 'vesta' } : null;
+    const lines: DialogueLine[] = [];
+    say(decision?.line, lines);
+    return decision ? { lines, commands: decision.commands, refused: decision.refused, by: 'vesta' } : null;
   }
 
   /** One seat that gives orders. Null: no answer that is a JSON object. */

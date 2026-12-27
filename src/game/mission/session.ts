@@ -128,7 +128,9 @@ export async function createMissionSession(services: Services, launch: MissionLa
 
   // menus, settings and the loading screen all freeze the battle
   const uncovered = (): boolean => ui.screen.peek() === 'mission' && !ui.pauseMenu.peek();
-  const isPaused = (): boolean => userPaused || !uncovered();
+  /** A module is deciding something (the council): the battle waits, and the player's own pause is left as it is. */
+  let held = false;
+  const isPaused = (): boolean => userPaused || held || !uncovered();
 
   const hudInputs: HudInputs = { speed, paused: false, placing: null, aiming: null, selectedTowerId: 0, hoverEnemyId: 0, hoverTowerId: 0, checkpointAvailable: false, anchor: null };
   function fillHud(): HudInputs {
@@ -346,6 +348,8 @@ export async function createMissionSession(services: Services, launch: MissionLa
       rig.focus(pos, d > 75 ? { distance: 60 } : undefined);
     },
     time: () => s.time,
+    hold: (on) => { held = on; },
+    autoplay: (mode) => { auto = autoplayFor(sim, mode); },
   };
 
   const input = createMissionInput(engine, world, sim, view, {

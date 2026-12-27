@@ -47,6 +47,8 @@ export interface MissionLaunch {
   skirmish?: SkirmishConfig;
   /** Game speed to start at (1 by default; automation may pass 4). */
   startSpeed?: number;
+  /** The crew plays and the Warden watches (src/game/comms/council.ts). Never in the campaign. */
+  crewPlays?: boolean;
 }
 
 /** The in-mission subset of UiCommands, implemented by the session (askAdvisor/talk come from modules). */
@@ -92,6 +94,10 @@ export interface MissionRuntime {
   focusCamera(pos: Vec3): void;
   /** Mission seconds. */
   time(): number;
+  /** Stand the battle still while a module decides something, or let it run again. Apart from the player's own pause. */
+  hold(on: boolean): void;
+  /** Hand the building to the bot (`competent`, as `?autoplay=`), or take it back (false). */
+  autoplay(mode: string | boolean): void;
 }
 
 export interface MissionModule {

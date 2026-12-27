@@ -23,6 +23,8 @@ export interface StartParams {
   won: boolean;
   /** Keep playing when the page is hidden. */
   background: boolean;
+  /** `crew=play`: in skirmishes and expansions the crew plays and the Warden watches (src/game/comms/council.ts). */
+  crewPlays: boolean;
 }
 
 export const randomSeed = (): number => Math.floor(Math.random() * 0xffffffff) >>> 0;
@@ -57,5 +59,6 @@ export function readParams(search: string): StartParams {
     vista: oneOf('vista', ['battle', 'quiet', 'none'] as const, 'battle'),
     won: p.get('result') !== 'defeat',
     background: p.get('background') === '1',
+    crewPlays: p.get('crew') === 'play',
   };
 }
