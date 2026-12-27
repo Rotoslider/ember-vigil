@@ -167,9 +167,12 @@ export interface LessonFacts {
   thieves: { kind: EnemyKind; embers: number }[];
   /** Towers standing at the end, with the kills of each kind. */
   towers: { kind: TowerKind; count: number; kills: number }[];
-  /** Flux in the bank when a wave began, on average over the waves, and at the end. */
+  /**
+   * Flux in the bank when a wave began: on average over the waves, and when the last one began. Not what is there when the
+   * battle is over: by then the last wave has paid its bounty and its bonus, which nobody could have spent.
+   */
   bankAverage: number;
-  bankAtEnd: number;
+  bankAtLastWave: number;
   /** The price of the cheapest tower, so that "unspent" means something. */
   cheapestTower: number;
 }
@@ -178,16 +181,18 @@ const list = (items: string[]): string => (items.length <= 1 ? items.join('') : 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The bank, said so that it cannot be misread: flux that would not have bought the cheapest tower was not sitting unspent, and a
- * model that reads "71 unspent" writes three lessons about it.
+ * The bank, said so that it cannot be misread: flux that would not have bought the cheapest tower was not sitting unspent (a
+ * model that reads "71 unspent" writes three lessons about it), and what a battle ends with is the last wave's bounty and bonus,
+ * which nobody could have spent (a model that reads "815 left at the end" writes about hoarding that never was).
  */
-function bankText(f: Pick<LessonFacts, 'bankAverage' | 'bankAtEnd' | 'cheapestTower'>): string {
-  const avg = Math.round(f.bankAverage), end = Math.round(f.bankAtEnd), cheap = f.cheapestTower;
+function bankText(f: Pick<LessonFacts, 'bankAverage' | 'bankAtLastWave' | 'cheapestTower'>): string {
+  const avg = Math.round(f.bankAverage), last = Math.round(f.bankAtLastWave), cheap = f.cheapestTower;
   const buys = (flux: number): number => (cheap > 0 ? Math.floor(flux / cheap) : 0);
   const during = buys(avg) >= 1
     ? `When a wave began, ${avg} flux sat in the bank on average: enough for ${buys(avg) === 1 ? 'one more of the cheapest tower' : `${buys(avg)} more of the cheapest tower`} (${cheap}) that was not built.`
     : `Flux was spent as it came: ${avg} in the bank on average when a wave began, less than the cheapest tower costs (${cheap}).`;
-  const after = buys(end) >= 1 ? ` At the end ${end} was left unspent.` : ` At the end ${end} was left, too little to build anything.`;
+  // Said only where it adds something: a bank that had grown by the last wave.
+  const after = buys(last) >= 1 && last > avg * 1.5 ? ` When the last wave began it was ${last}.` : '';
   return during + after;
 }
 

@@ -104,7 +104,7 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
       thieves: (Object.keys(stats.byEnemy) as (keyof typeof stats.byEnemy)[]).filter((k) => stats.byEnemy[k].coresTaken > 0).map((kind) => ({ kind, embers: stats.byEnemy[kind].coresTaken })),
       towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
       bankAverage: tally.banks.length ? tally.banks.reduce((n, b) => n + b.flux, 0) / tally.banks.length : sim.state.flux,
-      bankAtEnd: sim.state.flux,
+      bankAtLastWave: tally.banks.at(-1)?.flux ?? sim.state.flux,
       cheapestTower: prices.length ? Math.min(...prices) : 0,
     };
   }

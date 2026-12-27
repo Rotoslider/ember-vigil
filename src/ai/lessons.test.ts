@@ -14,7 +14,7 @@ const facts: LessonFacts = {
   losses: [{ wave: 9, embers: 1, where: 'went out by the east gate' }, { wave: 12, embers: 4, where: 'went out by the east gate' }, { wave: 15, embers: 3, where: 'went out south of the Hearth' }],
   thieves: [{ kind: 'skitter', embers: 1 }, { kind: 'crusher', embers: 4 }, { kind: 'cantor', embers: 3 }],
   towers: [{ kind: 'sentry', count: 12, kills: 310 }, { kind: 'lance', count: 9, kills: 88 }, { kind: 'mortar', count: 7, kills: 141 }],
-  bankAverage: 412, bankAtEnd: 960, cheapestTower: 100,
+  bankAverage: 412, bankAtLastWave: 960, cheapestTower: 100,
 };
 const lesson = (text: string, at = '2026-12-27T18:00:00.000Z'): Lesson => ({ text, at, mission: 'Glass Shelf' });
 const member = (name: string) => ({ name, persona: `${name} is steady and quick, a little wry.` });
@@ -90,15 +90,15 @@ describe('the facts of a battle', () => {
       'Embers lost: 1 in wave 9 (went out by the east gate), 4 in wave 12 (went out by the east gate) and 3 in wave 15 (went out south of the Hearth).',
       'Taken by: Skitter (1), Crusher (4) and Cantor (3).',
       'Towers standing at the end: 12 Sentry, 9 Lance and 7 Mortar. Kills: Sentry 310, Mortar 141 and Lance 88.',
-      'When a wave began, 412 flux sat in the bank on average: enough for 4 more of the cheapest tower (100) that was not built. At the end 960 was left unspent.',
+      'When a wave began, 412 flux sat in the bank on average: enough for 4 more of the cheapest tower (100) that was not built. When the last wave began it was 960.',
     ].join('\n'));
     const left = factsText({ ...facts, outcome: 'abandoned', abandonedInWave: 6, crewPlayed: false, embersKept: 8, losses: [], thieves: [], wavesCleared: 5, minutes: 1 });
     expect(left).toContain('The Warden played; the crew advised.');
     expect(left).toContain('The Warden ended it in wave 6 of 15, undecided: 8 of 8 Embers still kept after 1 minute.');
     expect(left).toContain('No Ember left the map.');
     // Flux that would not have bought anything was not sitting unspent, and is not told as if it were.
-    expect(factsText({ ...facts, bankAverage: 64, bankAtEnd: 71 })).toContain('Flux was spent as it came: 64 in the bank on average when a wave began, less than the cheapest tower costs (100). At the end 71 was left, too little to build anything.');
-    expect(factsText({ ...facts, bankAverage: 130, bankAtEnd: 20 })).toContain('enough for one more of the cheapest tower (100) that was not built. At the end 20 was left, too little to build anything.');
+    expect(factsText({ ...facts, bankAverage: 64, bankAtLastWave: 71 }).split('\n').at(-1)).toBe('Flux was spent as it came: 64 in the bank on average when a wave began, less than the cheapest tower costs (100).');
+    expect(factsText({ ...facts, bankAverage: 130, bankAtLastWave: 140 }).split('\n').at(-1)).toBe('When a wave began, 130 flux sat in the bank on average: enough for one more of the cheapest tower (100) that was not built.');
   });
 });
 

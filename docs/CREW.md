@@ -203,8 +203,9 @@ the same standing: her own advice, no order. It is asked for from the computer t
 computer, and only at the address in the file. If nothing answers within three seconds, the battle goes on with what she has
 learned in the game.
 
-`where` is how she comes to know of it: when the notes are sent (above), each note ends with one sentence that says she may keep
-such a playbook, and where. Nothing has to be written, and nothing makes her write.
+`where` is how she comes to know of it: when the notes are sent (above), her first note after the game server has started ends with
+one sentence that says she may keep such a playbook, and where; a member who keeps one already is not told. Nothing has to be
+written, and nothing makes her write.
 
 ## Where it is kept, and who sees it
 

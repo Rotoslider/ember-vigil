@@ -6,6 +6,7 @@
  * a line in the server's log and nothing for the player.
  */
 import { SEATS, type SeatedCrew } from '../src/core/crew';
+import { keepsPlaybook } from './playbook';
 
 const TIMEOUT_MS = 5000;
 const MAX_TEXT = 1500;
@@ -13,6 +14,11 @@ const MAX_TEXT = 1500;
 /** The last line of a note when the crew file has the members' own playbooks read before a battle (server/playbook.ts). */
 export const playbookLine = (where: string): string =>
   `If you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words and as short as you like: ${where.replace(/[.\s]+$/, '')}. The game reads it before a battle and gives it back to you there; nothing has to be written.`;
+
+/** Members who have been told of the playbook since the server started. */
+const told = new Set<string>();
+/** For tests: as after a start of the server. */
+export const forgetTold = (): void => told.clear();
 
 export interface NotesLeft {
   /** The crew file does not switch the notes on. */
@@ -30,13 +36,17 @@ export async function leaveNotes(crew: SeatedCrew | undefined, notes: unknown, s
     const member = crew.crew[seat];
     const note = typeof given[seat] === 'string' ? (given[seat] as string).trim().slice(0, MAX_TEXT) : '';
     if (!member || !note) return;
-    // Where the file has the playbooks read as well, the note ends by telling her that she may keep one, and where. Nothing has to be written.
-    const text = crew.playbook?.where ? `${note}\n${playbookLine(crew.playbook.where)}` : note;
+    // Where the file has the playbooks read as well, the note ends by telling her that she may keep one, and where: once in a
+    // run of the server, and not at all to a member who keeps one already. The note is shortened to make room for it, since
+    // whoever takes the note may cut it at the same length. Nothing has to be written.
+    const line = crew.playbook?.where && !keepsPlaybook(member.name) && !told.has(member.name) ? playbookLine(crew.playbook.where) : '';
+    const text = line ? `${note.slice(0, Math.max(0, MAX_TEXT - line.length - 1)).trimEnd()}\n${line}` : note;
     try {
       const res = await send(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choom: member.name, text }), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' });
       await res.body?.cancel();
       if (!res.ok) throw new Error(`it answered ${res.status}`);
       out.sent++;
+      if (line) told.add(member.name);
     } catch (e) {
       out.failed++;
       console.warn(`[crew] the note for the seat ${seat} was not taken: ${e instanceof Error ? e.message.slice(0, 120) : 'no answer'}`);

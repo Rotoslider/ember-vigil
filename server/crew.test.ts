@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiClient } from '../src/ai/client';
 import { crewPlays, seatCrew, setCrew } from '../src/core/crew';
 import { createGameServer, type GameServer } from './app';
+import { forgetTold } from './notes';
 import { DEFAULT_CONFIG, loadConfig, loadCrew, type ServerConfig } from './config';
 import { GONE, WAV } from './testkit';
 
@@ -187,13 +188,32 @@ describe('a playbook of her own, read before a battle', () => {
   });
 
   it('is offered to her in the last line of her note, with the place the file names', async () => {
+    forgetTold();
     cfg.crew = { ...seatCrew(file), notes: { url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/api/game/note` }, playbook: { url: homeUrl(), where: 'a file named game.md in your own folder.' } };
     await post('/crew/notes', { notes: { vesta: 'You held the lead.' } });
     expect(sent.at(-1)!.body).toEqual({
       choom: 'Mara',
       text: 'You held the lead.\nIf you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words and as short as you like: a file named game.md in your own folder. The game reads it before a battle and gives it back to you there; nothing has to be written.',
     });
+    // Said once: the note of the next battle is the note alone.
+    await post('/crew/notes', { notes: { vesta: 'You held the lead again.' } });
+    expect(sent.at(-1)!.body).toEqual({ choom: 'Mara', text: 'You held the lead again.' });
+    // A long note is shortened to make room for it: whoever takes the note may cut it at the same length.
+    forgetTold();
+    await post('/crew/notes', { notes: { vesta: `${'A long battle. '.repeat(120)}` } });
+    const long = String(sent.at(-1)!.body.text);
+    expect(long.length).toBeLessThanOrEqual(1500);
+    expect(long.endsWith('nothing has to be written.')).toBe(true);
+    // A member who keeps a playbook already is not told that she may.
+    forgetTold();
+    books.Mara = { ok: true, text: 'Mortars at the east gate first.' };
+    await fetch(`${game.url}/api/crew/playbooks`);
+    await post('/crew/notes', { notes: { vesta: 'You held the lead.' } });
+    expect(sent.at(-1)!.body).toEqual({ choom: 'Mara', text: 'You held the lead.' });
     // Without a place to name, the note says nothing of it.
+    forgetTold();
+    books.Mara = { ok: true, text: '' };
+    await fetch(`${game.url}/api/crew/playbooks`);
     cfg.crew = { ...cfg.crew, playbook: { url: homeUrl(), where: '' } };
     await post('/crew/notes', { notes: { vesta: 'You held the lead.' } });
     expect(sent.at(-1)!.body).toEqual({ choom: 'Mara', text: 'You held the lead.' });

@@ -15,6 +15,13 @@ const TIMEOUT_MS = 3000;
 /** What an answer may weigh: a playbook is a page, not a library. */
 const MAX_BYTES = 64 * 1024;
 
+/**
+ * Who is known to keep a playbook, by name in lower case, as of the last time each was asked. A member who keeps one is not
+ * told again that she may (server/notes.ts).
+ */
+const keeps = new Set<string>();
+export const keepsPlaybook = (name: string): boolean => keeps.has(name.trim().toLowerCase());
+
 export interface PlaybooksRead {
   /** The crew file does not switch the playbooks on. */
   off?: true;
@@ -36,7 +43,7 @@ export async function readPlaybooks(crew: SeatedCrew | undefined, send: typeof f
       if (cut) throw new Error('the answer is too long');
       const body = JSON.parse(data.toString('utf8')) as { text?: unknown };
       const text = cleanPlaybook(body?.text);
-      if (text) out.playbooks[seat] = text;
+      if (text) { out.playbooks[seat] = text; keeps.add(member.name.toLowerCase()); } else keeps.delete(member.name.toLowerCase());
     } catch (e) {
       console.warn(`[crew] the playbook for the seat ${seat} was not read: ${e instanceof Error ? e.message.slice(0, 120) : 'no answer'}`);
     }
