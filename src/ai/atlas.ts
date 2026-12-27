@@ -17,7 +17,8 @@ import type { Pace, Rhythm, Theme } from '../director';
 import { ARCHETYPES, ARCHETYPE_INFO, ELEVATION_STYLES, looseJson } from '../mapgen';
 import type { Archetype, ElevationStyle } from '../mapgen';
 import { COUNTERS } from './advisor';
-import { CUE_GUIDE, SPEECH_RULES, WORLD_PRIMER, personaPrompt } from './personas';
+import { crewIsPlaying } from '../core/crew';
+import { CUE_GUIDE, WORLD_PRIMER, calledAs, persona, personaPrompt, speechRules } from './personas';
 import { clampWords, finite, isObject, oneOf, plain, toLine, type JsonObject } from './text';
 
 export const WEATHERS = ['calm', 'storm', 'dusk', 'night'] as const;
@@ -271,11 +272,20 @@ const THEME_GUIDE: Record<Theme, string> = {
 const RHYTHM_GUIDE: Record<Rhythm, string> = { surges: 'peaks and rests', crescendo: 'builds without a break', twin_peaks: 'a great wave in the middle and one at the end', ambush: 'heavy from the first minute' };
 const guide = (g: Record<string, string>): string => Object.entries(g).map(([k, v]) => `${k} (${v})`).join(', ');
 
-const PLAN_SYSTEM = `${WORLD_PRIMER}
+/**
+ * Who is on this Hearth. With a crew of the player's own (src/core/crew.ts) the expansion is written for them: their names, and
+ * the voice of the Chorus is theirs too. The boss on the field stays the Cantor, which is a kind of enemy.
+ */
+const crewLine = (): string => (crewIsPlaying()
+  ? `The Warden's crew on this Hearth: ${persona('vesta').name} (the tactical lead), ${persona('rook').name} (engineering and stores), ${persona('atlas').name} (survey). ${calledAs('cantor') === 'the Cantor' ? 'The Chorus speaks through the Cantor, endlessly polite.' : `Here the Chorus speaks through ${calledAs('cantor')}, the chair opposite the Warden.`} The story is theirs: write it for these people.`
+  : "The Warden's crew: VESTA (tactics, warm and exact), ROOK (engineering, sardonic), ATLAS (survey, curious).");
 
-You are ATLAS, the survey AI. You design short expansions for this game: a mini-campaign with one story arc, told in few words.
+/** Functions, not constants: who holds the seats is known when the expansion is written. */
+const PLAN_SYSTEM = (): string => `${WORLD_PRIMER}
 
-SETTING: remote Hearth stations on hostile worlds keep a shield lattice up over the colonies. The Chorus is a hive that sings across subspace and learns from every battle; its mouthpiece is the Cantor, endlessly polite. The Warden's crew: VESTA (tactics, warm and exact), ROOK (engineering, sardonic), ATLAS (survey, curious).
+You are ${crewIsPlaying() ? `${persona('atlas').name}, the surveyor of the Hearth` : 'ATLAS, the survey AI'}. You design short expansions for this game: a mini-campaign with one story arc, told in few words.
+
+SETTING: remote Hearth stations on hostile worlds keep a shield lattice up over the colonies. The Chorus is a hive that sings across subspace and learns from every battle; its mouthpiece is the Cantor, endlessly polite. ${crewLine()}
 
 ${KINDS}
 
@@ -298,22 +308,22 @@ Reply in English with one JSON object, compact, without line breaks between fiel
   "mapWish": "the ground in at most 15 words", "waveNotes": "how the attacks should feel; at most 20 words"}]}
 British spelling. No emoji or markdown.`;
 
-const TALK_SYSTEM = `${WORLD_PRIMER}
+const TALK_SYSTEM = (): string => `${WORLD_PRIMER}
 
 ${personaPrompt('vesta', 'rook', 'atlas', 'cantor')}
 
 You write the dialogue of one mission. Few words, subtext, concrete details; every line moves the story or helps the player. The characters talk to the Warden and to each other. No speeches, no exposition dumps, no cliches. At most 26 words per line.
 Beats are written before the battle is fought. Never claim something happened in it (a core taken, who got through, what did the killing) beyond what the trigger itself guarantees.
 Mention only the towers and enemies listed for this mission. What you say about gates, air lanes and waves must match THE GROUND and THE ATTACK exactly.
-${SPEECH_RULES.replace('Only state facts and numbers that are in the report. Never invent units, places or events.', 'Do not invent game mechanics, towers or enemy types.')}
+${speechRules('vesta', 'rook', 'atlas', 'cantor').replace('Only state facts and numbers that are in the report. Never invent units, places or events.', 'Do not invent game mechanics, towers or enemy types.')}
 ${CUE_GUIDE}
 
-Every line is {"speaker": "vesta|rook|atlas|cantor", "cue": "", "text": ""}. Reply with one JSON object, compact, without line breaks or indentation:
+Every line is {"speaker": "vesta|rook|atlas|cantor", "cue": "", "text": ""}.${crewIsPlaying() ? ` These ids are the seats: ${(['vesta', 'rook', 'atlas', 'cantor'] as const).map((s) => `"${s}" is ${calledAs(s)}`).join(', ')}.` : ''} Reply with one JSON object, compact, without line breaks or indentation:
 {"briefing": [3 to 5 lines: the situation, the ground, the new threat or tower],
  "beats": [3 or 4 of {"on": "waveStart|waveClear|firstSeen|firstCoreTaken|coreLost|bossSpawn|victory", "wave": 1, "kind": "enemy id", "lines": [1 to 3 lines]}],
  "debriefWin": [2 to 3 lines: what it meant, a thread to the next mission],
  "debriefLoss": [1 to 2 lines: no blame]}
-"wave" (1-based) only with waveStart and waveClear, "kind" only with firstSeen. The Cantor speaks in at most one beat, never in the briefing.`;
+"wave" (1-based) only with waveStart and waveClear, "kind" only with firstSeen. ${calledAs('cantor').replace(/^the /, 'The ')} speaks in at most one beat, never in the briefing.`;
 
 const TRIGGERS = ['missionStart', 'waveStart', 'waveClear', 'firstSeen', 'firstCoreTaken', 'coreLost', 'bossSpawn', 'victory'] as const;
 const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor'];
@@ -490,14 +500,14 @@ export async function writeExpansion(client: AiClient, prompt: string, opts: Exp
   let outline: ExpansionOutline | undefined;
   try {
     if (!modelReady(await client.status(), 'atlas')) return await fallBack();
-    log('ATLAS is looking past the edge of the map.');
+    log(`${crewIsPlaying() ? persona('atlas').name : 'ATLAS'} is looking past the edge of the map.`);
     const chat = (system: string, user: string, maxTokens: number, temperature = 0.85): ReturnType<AiClient['chat']> =>
       client.chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, maxTokens, temperature, timeoutMs, tag: 'atlas', signal: opts.signal });
     let repairs = 0;
     let arc: ReturnType<typeof readArc> = null;
     for (let go = 0; go < 2 && !arc; go++) {
       if (go) { repairs++; log('That did not hold together. Drawing it again.'); }
-      const plan = await chat(PLAN_SYSTEM, `The Warden's wish: "${wish || 'surprise me'}".\nWrite ${want ?? 'three to five'} missions.`, 2600, go ? 0.5 : 0.85);
+      const plan = await chat(PLAN_SYSTEM(), `The Warden's wish: "${wish || 'surprise me'}".\nWrite ${want ?? 'three to five'} missions.`, 2600, go ? 0.5 : 0.85);
       arc = readArc(objectOf(plan), base, want);
     }
     if (!arc) return await fallBack();
@@ -521,7 +531,7 @@ export async function writeExpansion(client: AiClient, prompt: string, opts: Exp
       const last = i === o.missions.length - 1;
       const user = `EXPANSION: ${o.name}. ${o.blurb}\n${summary}\n\nWRITE MISSION ${i + 1}: ${m.name}, ${m.subtitle}. ${m.waveCount} waves.\nTHE GROUND: ${facts?.[i]?.ground ?? m.mapWish}\nTHE ATTACK: ${m.waveNotes} ${facts?.[i]?.attack ?? ''}\n${fresh}${last ? '\nThis is the finale: the Cantor itself comes in the last wave (use one bossSpawn beat). End the story.' : ''}`;
       for (let go = 0; go < 2; go++) {
-        const talk = await chat(TALK_SYSTEM, user, 1900, go ? 0.6 : 0.85);
+        const talk = await chat(TALK_SYSTEM(), user, 1900, go ? 0.6 : 0.85);
         if (applyTalk(m, objectOf(talk))) { written++; break; }
         if (!talk) break; // no answer at all: asking again would only make the player wait twice
         if (!go) repairs++;

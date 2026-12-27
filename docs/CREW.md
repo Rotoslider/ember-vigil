@@ -12,6 +12,8 @@ your orders.
 | `cantor` | The other side: speaks for the Chorus and writes its waves | THE CANTOR |
 
 Your crew speaks in skirmishes and in expansions. The campaign keeps its own cast: its lines are written and recorded for them.
+A new expansion is written for your crew: the member in the surveyor's seat plans it, and its briefings and lines are theirs. An
+expansion that was written before keeps its words, spoken under your crew's names. The boss on the field stays the Cantor.
 
 ## Set it up
 

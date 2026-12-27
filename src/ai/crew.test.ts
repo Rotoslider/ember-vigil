@@ -4,6 +4,7 @@ import { BARKS, BarkPicker, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, seatCrew, setCrew } from '../core/crew';
 import { Advisor } from './advisor';
+import { writeExpansion } from './atlas';
 import { LlmDirector } from './chorus';
 import { extractJson } from './client';
 import { CONTEXTS, makeDigest } from './fixtures';
@@ -232,5 +233,42 @@ describe('the other side with a crew', () => {
     await new LlmDirector(client).plan(CONTEXTS.sentries());
     expect(system(client)).toContain('THE CANTOR: THE CANTOR speaks for the Chorus');
     expect(system(client)).toContain('"taunt": "what the Cantor says to the Warden"');
+  });
+});
+
+describe('an expansion with a crew', () => {
+  const four = seatCrew({
+    seats: { vesta: 'mara', rook: 'tobias', atlas: 'wren', cantor: 'ilse' },
+    members: {
+      mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', contractions: true },
+      tobias: { name: 'Tobias', persona: 'Blunt, practical, fond of machines and suspicious of waste.' },
+      wren: { name: 'Wren', persona: 'Quiet, exact, pleased by small things. She states what she saw.' },
+      ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous, patient and amused.' },
+    },
+  }).crew;
+
+  it('is written for the people who hold the seats, by the one who surveys', async () => {
+    setCrew(four);
+    const client = fakeClient('{}');
+    const log: string[] = [];
+    await writeExpansion(client, 'the house on the hill, and the battery bank they come for', { seed: 7, onLog: (l) => log.push(l) });
+    const plan = client.calls[0].messages[0].content;
+    expect(plan).toContain('You are Wren, the surveyor of the Hearth.');
+    expect(plan).toContain("The Warden's crew on this Hearth: Mara (the tactical lead), Tobias (engineering and stores), Wren (survey). Here the Chorus speaks through Ilse");
+    expect(plan).toContain('The last boss is the Cantor.'); // the enemy on the field keeps its name
+    expect(plan).not.toMatch(/VESTA|ROOK|ATLAS/);
+    expect(log[0]).toBe('Wren is looking past the edge of the map.');
+    expect(client.calls[0].messages.at(-1)!.content).toContain('the battery bank they come for');
+  });
+
+  it('is written for the cast when no crew plays', async () => {
+    setCrew(four);
+    crewPlays(false);
+    const client = fakeClient('{}');
+    const log: string[] = [];
+    await writeExpansion(client, 'anything', { seed: 7, onLog: (l) => log.push(l) });
+    expect(client.calls[0].messages[0].content).toContain('You are ATLAS, the survey AI.');
+    expect(client.calls[0].messages[0].content).toContain("The Warden's crew: VESTA (tactics, warm and exact)");
+    expect(log[0]).toBe('ATLAS is looking past the edge of the map.');
   });
 });

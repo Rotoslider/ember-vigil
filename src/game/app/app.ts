@@ -528,6 +528,7 @@ export async function startApp(): Promise<void> {
     mirror();
     try {
       await ready;
+      whoSpeaks(true); // an expansion is the crew's ground: it is written for whoever holds the seats
       const made = await createExpansion(ai, wish, {
         onLog: (line) => patch({ log: [...state.expansion.peek().log, line] }),
         onProgress: (f) => { if (f > state.expansion.peek().progress) patch({ progress: f }); },
