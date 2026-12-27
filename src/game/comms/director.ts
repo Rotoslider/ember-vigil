@@ -1,5 +1,5 @@
 /** Director module: the Chorus plans, VESTA reads it, the Cantor gloats, and the Chorus remembers. */
-import { NemesisMemory, VOICE_PRIORITY, placeName, type BattleSummary } from '../../ai';
+import { NemesisMemory, VOICE_PRIORITY, placeName, sidesWithWarden, type BattleSummary } from '../../ai';
 import { crewMember } from '../../core/crew';
 import { ENEMY_KINDS } from '../../core/types';
 import type { DifficultyId, WaveContext, WavePlan } from '../../core/types';
@@ -88,7 +88,7 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
   const tauntOf = (text: string, source: WavePlan['source'], stale = false): string | null => {
     const member = crewMember('cantor');
     if (!member) return stale ? pickTaunt('generic', mission.id, sim.state.wave.index) : text;
-    if (source === 'llm' && !stale) return text;
+    if (source === 'llm' && !stale && !sidesWithWarden(text)) return text;
     const own = member.lines.taunt ?? [];
     return own.length ? own[Math.floor(Math.random() * own.length)] : null;
   };

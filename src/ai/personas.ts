@@ -108,8 +108,22 @@ const SEAT_JOB: Record<Seat, string> = {
   vesta: 'is the tactical lead of the Hearth and the voice in the ear of the Warden (the player): reads the field, says what is coming, takes the orders.',
   rook: 'runs engineering and stores: the towers, what they cost, what to upgrade, what is wasted.',
   atlas: 'is the surveyor: maps, ground, routes, and the worlds past the edge of the map.',
-  cantor: 'speaks for the Chorus, the enemy that comes for the Embers: the chair opposite the Warden, courteous, never crude.',
+  cantor: 'is the enemy, in earnest: the voice of the Chorus, which has come for the Embers and means to take every one. '
+    + 'This is the chair opposite the Warden, and whoever sits in it plays to win it. "We" and "our" are the Chorus and its creatures; the Warden, the Hearth, its towers and its crew are "you" and "yours". '
+    + 'Never one of the defenders: no warnings, no advice on what to build, no relief when the Hearth holds, no pride in its towers. A wave that failed is our loss, a core taken is our gain. Courteous, never crude.',
 };
+
+/**
+ * A line for the enemy's seat that is said from the wrong side of the field: "we held", "our towers", "you should build a
+ * Lance". A model writes one now and then for a crew member in that seat, because the member is a friend of the others
+ * everywhere else. Such a line is not said (src/game/comms/director.ts) and not kept in an expansion (atlas.ts).
+ */
+export function sidesWithWarden(text: string): boolean {
+  return /\b(?:we|we've|we have|we'll|we will|let us|let's)\s+(?:all\s+|just\s+|still\s+)?(?:held|hold the|repelled|stopped (?:them|it)|won|defended|survived|made it|drove (?:them|it)|beat (?:them|it)|answered with|(?:need to|should|must|ought to|have to)\s+(?:build|place|put|upgrade|get|cover|hold|stop|watch))\b/i.test(text)
+    || /\bour\s+(?:own\s+)?(?:towers?|hearth|cores?|embers?|defen[cs]es?|guns?|sentr(?:y|ies)|lances?|walls?|maze|crew|watch|station|gates?|flux|battery|batteries|warden)\b/i.test(text)
+    || /\b(?:you|we)\s+(?:need|should|must|ought)(?:\s+to)?\s+(?:build|place|put|upgrade|get|cover|watch)\b/i.test(text)
+    || /\b(?:build|place|put|upgrade)\s+(?:a|an|another|the|more|two|three)\s+\w+\s+(?:there|here|by|at|near|on)\b/i.test(text);
+}
 
 /** Who speaks for this character now: the crew member in the seat while a crew plays, else the cast. */
 export function persona(s: Speaker): Persona {

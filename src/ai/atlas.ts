@@ -18,7 +18,7 @@ import { ARCHETYPES, ARCHETYPE_INFO, ELEVATION_STYLES, looseJson } from '../mapg
 import type { Archetype, ElevationStyle } from '../mapgen';
 import { COUNTERS } from './advisor';
 import { crewIsPlaying } from '../core/crew';
-import { CUE_GUIDE, WORLD_PRIMER, calledAs, persona, personaPrompt, speechRules } from './personas';
+import { CUE_GUIDE, WORLD_PRIMER, calledAs, persona, personaPrompt, sidesWithWarden, speechRules } from './personas';
 import { clampWords, finite, isObject, oneOf, plain, toLine, type JsonObject } from './text';
 
 export const WEATHERS = ['calm', 'storm', 'dusk', 'night'] as const;
@@ -277,7 +277,7 @@ const guide = (g: Record<string, string>): string => Object.entries(g).map(([k, 
  * the voice of the Chorus is theirs too. The boss on the field stays the Cantor, which is a kind of enemy.
  */
 const crewLine = (): string => (crewIsPlaying()
-  ? `The Warden's crew on this Hearth: ${persona('vesta').name} (the tactical lead), ${persona('rook').name} (engineering and stores), ${persona('atlas').name} (survey). ${calledAs('cantor') === 'the Cantor' ? 'The Chorus speaks through the Cantor, endlessly polite.' : `Here the Chorus speaks through ${calledAs('cantor')}, the chair opposite the Warden.`} The story is theirs: write it for these people.`
+  ? `The Warden's crew on this Hearth: ${persona('vesta').name} (the tactical lead), ${persona('rook').name} (engineering and stores), ${persona('atlas').name} (survey). ${calledAs('cantor') === 'the Cantor' ? 'The Chorus speaks through the Cantor, endlessly polite.' : `Here the Chorus speaks through ${calledAs('cantor')}. ${calledAs('cantor')} is the enemy in this story, in earnest, and not one of the crew: she wants the Embers, and never helps, warns or sides with the Warden.`} The story is theirs: write it for these people.`
   : "The Warden's crew: VESTA (tactics, warm and exact), ROOK (engineering, sardonic), ATLAS (survey, curious).");
 
 /** Functions, not constants: who holds the seats is known when the expansion is written. */
@@ -323,7 +323,7 @@ Every line is {"speaker": "vesta|rook|atlas|cantor", "cue": "", "text": ""}.${cr
  "beats": [3 or 4 of {"on": "waveStart|waveClear|firstSeen|firstCoreTaken|coreLost|bossSpawn|victory", "wave": 1, "kind": "enemy id", "lines": [1 to 3 lines]}],
  "debriefWin": [2 to 3 lines: what it meant, a thread to the next mission],
  "debriefLoss": [1 to 2 lines: no blame]}
-"wave" (1-based) only with waveStart and waveClear, "kind" only with firstSeen. ${calledAs('cantor').replace(/^the /, 'The ')} speaks in at most one beat, never in the briefing.`;
+"wave" (1-based) only with waveStart and waveClear, "kind" only with firstSeen. ${calledAs('cantor').replace(/^the /, 'The ')} speaks in at most one beat, never in the briefing${crewIsPlaying() && calledAs('cantor') !== 'the Cantor' ? `, and only as the enemy: "we" in her mouth is the Chorus, never the crew, and she tells the Warden nothing that helps` : ''}.`;
 
 const TRIGGERS = ['missionStart', 'waveStart', 'waveClear', 'firstSeen', 'firstCoreTaken', 'coreLost', 'bossSpawn', 'victory'] as const;
 const SPEAKERS: readonly Speaker[] = ['vesta', 'rook', 'atlas', 'cantor'];
@@ -339,7 +339,8 @@ function readLines(v: unknown, max: number, ban: readonly Speaker[] = []): Dialo
       const speaker = isObject(l) ? oneOf(l.speaker, SPEAKERS) : undefined;
       return speaker && isObject(l) && !ban.includes(speaker) ? toLine(l.text, speaker, 32, l.cue) : null;
     })
-    .filter((l): l is DialogueLine => l !== null)
+    // A crew member in the enemy's seat does not speak for the defenders, whatever the model wrote for her.
+    .filter((l): l is DialogueLine => l !== null && !(l.speaker === 'cantor' && crewIsPlaying() && calledAs('cantor') !== 'the Cantor' && sidesWithWarden(l.text)))
     .slice(0, max);
 }
 

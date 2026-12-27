@@ -488,6 +488,10 @@ describe('modules', () => {
     crewPlays(true);
     try {
       expect(await taunts(fakeAi(), {})).toEqual([LLM_PLAN.taunt]);
+      // What the model wrote for her from the defenders' side of the field is not said: a line of her own is, or nothing.
+      const friendly = (): Fake => fakeAi({ reply: (req) => (req.tag === 'director' ? { ...LLM_PLAN, taunt: 'We held the west gate well tonight, Warden.' } : undefined) });
+      expect(await taunts(friendly(), { taunt: ['My move, Warden.'] })).toEqual(['My move, Warden.']);
+      expect(await taunts(friendly(), {})).toEqual([]);
       // Without a model the wave is the game's own, and so would its taunt be.
       expect(await taunts(fakeAi({ llm: false }), { taunt: ['My move, Warden.'] })).toEqual(['My move, Warden.']);
       expect(await taunts(fakeAi({ llm: false }), {})).toEqual([]);

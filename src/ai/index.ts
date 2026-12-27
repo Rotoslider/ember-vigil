@@ -14,4 +14,4 @@ export {
   VOICE_PRIORITY, VoiceDirector, subtitleMs, type SpeakOptions, type SpeakOutcome, type Subtitle, type VoiceDirectorOptions,
 } from './voice';
 export { templateExpansion, writeExpansion, type ExpansionMission, type ExpansionOptions, type ExpansionOutline, type GroundPlan, type MissionFacts } from './atlas';
-export { CUE_GUIDE, PERSONAS, SPEECH_RULES, WORLD_PRIMER, personaPrompt, type Persona } from './personas';
+export { CUE_GUIDE, PERSONAS, SPEECH_RULES, WORLD_PRIMER, calledAs, persona, personaPrompt, sidesWithWarden, speechRules, type Persona } from './personas';

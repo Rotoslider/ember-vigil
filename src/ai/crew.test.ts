@@ -9,7 +9,9 @@ import { writeExpansion } from './atlas';
 import { LlmDirector } from './chorus';
 import { extractJson } from './client';
 import { CONTEXTS, makeDigest } from './fixtures';
-import { PERSONAS, SPEECH_RULES, persona, personaPrompt, speechRules } from './personas';
+import { CANTOR_BARKS } from '../content/barks/cantor';
+import { TAUNTS } from '../director/taunts';
+import { PERSONAS, SPEECH_RULES, persona, personaPrompt, sidesWithWarden, speechRules } from './personas';
 import { toLine } from './text';
 
 const crew = seatCrew({
@@ -224,7 +226,8 @@ describe('the other side with a crew', () => {
       const client = fakeClient('{}');
       await new LlmDirector(client).plan(ctx);
       const prompt = system(client);
-      expect(prompt).toContain('Ilse: Ilse speaks for the Chorus');
+      expect(prompt).toContain('Ilse: Ilse is the enemy, in earnest: the voice of the Chorus');
+      expect(prompt).toContain('Never one of the defenders');
       expect(prompt).toContain('"taunt": "what Ilse says to the Warden"');
       expect(prompt).toContain('Contractions are fine.');
       expect(prompt).not.toContain('THE CANTOR');
@@ -271,6 +274,35 @@ describe('an expansion with a crew', () => {
     expect(client.calls[0].messages[0].content).toContain('You are ATLAS, the survey AI.');
     expect(client.calls[0].messages[0].content).toContain("The Warden's crew: VESTA (tactics, warm and exact)");
     expect(log[0]).toBe('ATLAS is looking past the edge of the map.');
+  });
+});
+
+describe('the enemy\'s seat is the enemy', () => {
+  it('tells a line said from the wrong side of the field from one of the Chorus', () => {
+    for (const wrong of [
+      "The Cantor doesn't send waves. It sends questions. We answered with teeth.", 'We held, Warden. Barely.', 'Our towers did well tonight.',
+      'You should build a Lance by the east gate.', 'Put another Sentry there by the Hearth.', "Let's keep the rest of our Embers home.",
+    ]) expect(sidesWithWarden(wrong), wrong).toBe(true);
+    for (const right of [
+      'Your west gate sings to us, Warden.', 'We will take the rest tonight.', 'We can wait. You cannot.', 'You held. We listened to every shot.',
+      'Three Sentries, all facing north. Nobody is watching the sky.', 'Our song has room for eight more voices.', 'We would rather not slow down.',
+    ]) expect(sidesWithWarden(right), right).toBe(false);
+  });
+
+  it('never takes a line that the game ships for the Cantor for one of those', () => {
+    const shipped = [...Object.values(CANTOR_BARKS).flat(), ...Object.values(TAUNTS).flat()].map((l) => l.replace(/^\[[a-z]+\]\s+/, ''));
+    expect(shipped.length).toBeGreaterThan(60);
+    expect(shipped.filter((l) => sidesWithWarden(l))).toEqual([]);
+  });
+
+  it('tells the one who writes an expansion that she is no friend of the crew in it', async () => {
+    setCrew(seatCrew({
+      seats: { atlas: 'wren', cantor: 'ilse' },
+      members: { wren: { name: 'Wren', persona: 'Quiet, exact, pleased by small things. She states what she saw.' }, ilse: { name: 'Ilse', persona: 'Plays the attack, and plays to win. Courteous and patient.' } },
+    }).crew);
+    const client = fakeClient('{}');
+    await writeExpansion(client, 'anything', { seed: 7 });
+    expect(client.calls[0].messages[0].content).toContain('Ilse is the enemy in this story, in earnest, and not one of the crew');
   });
 });
 
