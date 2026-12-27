@@ -17,12 +17,25 @@ const EXTENSIONS: Record<string, string> = {
   'audio/mpeg': 'mp3',
   'audio/flac': 'flac',
 };
+/**
+ * The game's own words, for a recogniser that takes a prompt (Whisper's `prompt`): its towers are then heard as towers, not
+ * "the century" for the Sentry. With the names of a crew of the player's own, which are said in every order to them.
+ */
+export function hearingPrompt(names: readonly string[] = []): string {
+  return 'Ember Vigil, a tower defence game. The Warden gives orders to the crew: build, place, put, upgrade, sell, send the next wave. '
+    + 'Towers: Sentry, Scorch, Lance, Stasis, Rail, Javelin, Mortar, Quake, Arc, Beacon, Drone Bay. '
+    + 'Places: the north gate, the east gate, the south gate, the west gate, the Hearth. Abilities: Orbital Lance, Overclock, Recall Pulse. '
+    + `The crew: ${['VESTA', 'ROOK', 'ATLAS', ...names].join(', ')}.`;
+}
+
 const HEARING_MODEL = /whisper|transcri|parakeet|canary|\basr\b|\bstt\b|speech-to-text|wav2vec|moonshine/i;
 
 export class SttService {
   readonly upstream: Upstream;
+  /** A service that refused the prompt once is not sent it again. */
+  private bare = false;
 
-  constructor(readonly slot: Setup['stt'], private readonly cfg: Pick<ServerConfig['stt'], 'timeoutMs'>, private readonly usage: Usage) {
+  constructor(readonly slot: Setup['stt'], private readonly cfg: Pick<ServerConfig['stt'], 'timeoutMs'>, private readonly usage: Usage, private readonly words = hearingPrompt()) {
     this.upstream = new Upstream({ address: slot.address, key: slot.key, keyOrigin: slot.keyOrigin, label: slot.preset.label, failStatus: 503, fixed: !slot.preset.addressEditable });
   }
 
@@ -89,22 +102,32 @@ export class SttService {
     if (preset.key === 'required' && !this.upstream.hasKey) throw new ServiceError('key', sentence('key', this.upset), { status: 503 });
     const start = performance.now();
     const type = contentType.split(';')[0].trim().toLowerCase();
-    const form = new FormData();
     const blob = new Blob([new Uint8Array(audio)], { type });
     const name = `speech.${EXTENSIONS[type] ?? 'webm'}`;
-    if (this.bridge) form.append('audio', blob, name);
-    else {
-      form.append('file', blob, name);
-      if (model && preset.model !== 'none') form.append('model', model);
-      form.append('response_format', 'json');
-    }
+    const form = (prompt: boolean): FormData => {
+      const f = new FormData();
+      if (this.bridge) f.append('audio', blob, name);
+      else {
+        f.append('file', blob, name);
+        if (model && preset.model !== 'none') f.append('model', model);
+        f.append('response_format', 'json');
+      }
+      if (prompt) f.append('prompt', this.words);
+      return f;
+    };
     let sent = false;
     const leaving = (): void => {
       sent = true;
       this.usage.add('stt', provider, { calls: 1, seconds: audioSeconds(audio) });
     };
     try {
-      const res = await this.upstream.send(this.path, { method: 'POST', body: form }, deadline(this.cfg.timeoutMs, signal), leaving);
+      let res = await this.upstream.send(this.path, { method: 'POST', body: form(!this.bare) }, deadline(this.cfg.timeoutMs, signal), leaving);
+      // A service that will not have a field it does not know is asked again without the prompt, and from then on always.
+      if (!this.bare && (res.status === 400 || res.status === 422)) {
+        await res.body?.cancel();
+        this.bare = true;
+        res = await this.upstream.send(this.path, { method: 'POST', body: form(false) }, deadline(this.cfg.timeoutMs, signal));
+      }
       if (!res.ok) throw await ServiceError.from(res, this.upset);
       const body = (await this.upstream.json(res)) as { text?: unknown } | null;
       if (typeof body?.text !== 'string') throw new ServiceError('empty', `${this.upstream.label} answered without a transcript.`, { status: 503 });

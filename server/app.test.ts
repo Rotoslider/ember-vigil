@@ -251,6 +251,18 @@ describe('stt and status', () => {
     expect(seen[0].body).toContain('name="audio"; filename="speech.webm"');
   });
 
+  it("sends the game's words with the recording, and leaves them out for a service that will not have them", async () => {
+    reply = (_q, res, body) => (body.includes('name="prompt"') ? json(res, 400, { error: 'unknown field: prompt' }) : json(res, 200, { text: 'upgrade the sentry' }));
+    const ai = createAiClient(api());
+    expect(await ai.stt(new Blob([WAV], { type: 'audio/webm' }))).toBe('upgrade the sentry');
+    expect(seen).toHaveLength(2);
+    expect(seen[0].body).toMatch(/name="prompt"\r\n\r\nEmber Vigil, a tower defence game\..*Sentry, Scorch, Lance.*the Hearth/s);
+    expect(seen[1].body).not.toContain('name="prompt"');
+    // Asked once: the next recording goes without them from the start.
+    expect(await ai.stt(new Blob([WAV], { type: 'audio/webm' }))).toBe('upgrade the sentry');
+    expect(seen).toHaveLength(3);
+  });
+
   it('caches probes', async () => {
     reply = (req, res) =>
       req.url === '/v1/models' ? json(res, 200, { data: [{ id: 'm' }] }) : req.url === '/v1/voices' ? json(res, 200, { voices: ['v'] }) : json(res, 400, {});

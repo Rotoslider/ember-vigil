@@ -12,7 +12,7 @@ import { isLoopbackIp, MOST_LISTED } from './net';
 import { presetOf } from './presets';
 import { applyChange, publicConfig, readSaved, resolveSetup, sweep, whereRuns, writeSaved, type SavedServices, type Setup, type Slot } from './setup';
 import { castFrom, stockVoices } from './speech';
-import { SttService } from './stt';
+import { SttService, hearingPrompt } from './stt';
 import { TtsService, type Lane } from './tts';
 import { Usage } from './usage';
 
@@ -128,7 +128,7 @@ export class Services {
       setup,
       llm: old && same([old.setup.llm, old.setup.roles], [setup.llm, setup.roles]) ? old.llm : new LlmRouter(setup, { usage }, this.metrics),
       tts: old && same(old.setup.tts, setup.tts) ? old.tts : new TtsService(this.cfg, setup.tts, { usage, lanes: this.lanes }, old?.tts),
-      stt: old && same(old.setup.stt, setup.stt) ? old.stt : new SttService(setup.stt, this.cfg.stt, usage),
+      stt: old && same(old.setup.stt, setup.stt) ? old.stt : new SttService(setup.stt, this.cfg.stt, usage, hearingPrompt(Object.values(this.cfg.crew?.crew ?? {}).map((m) => m.name))),
     };
   }
 

@@ -936,13 +936,88 @@ describe('PushToTalk', () => {
   }
   const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-  it('records, transcribes and frees the microphone', async () => {
+  it('records, transcribes, and gives the microphone back when the battle is over', async () => {
     const { t, out } = mk();
     await t.start();
     await pause(350);
     t.stop();
-    await pause(5);
-    expect(out).toMatchObject({ text: ['build a sentry'], errors: [], listening: [true, false], closed: 1 });
+    await pause(300);
+    expect(out).toMatchObject({ text: ['build a sentry'], errors: [], listening: [true, false], closed: 0 });
+    t.dispose();
+    expect(out.closed).toBe(1);
+  });
+
+  it('opens the microphone once and starts the next recording at once, before the recogniser has said that it is there', async () => {
+    let opened = 0;
+    let recorders = 0;
+    let answer: (ok: boolean) => void = () => undefined;
+    let slow = false;
+    const base = mk();
+    const stream = { getTracks: () => [{ stop: () => { base.out.closed++; } }] } as unknown as MediaStream;
+    const { t, out } = mk({
+      getStream: async () => { opened++; return stream; },
+      sttReady: () => (slow ? new Promise<boolean>((r) => { answer = r; }) : Promise.resolve(true)),
+      createRecorder: () => {
+        recorders++;
+        const r = { state: 'inactive', mimeType: 'audio/webm', ondataavailable: null as ((e: { data: Blob }) => void) | null, onstop: null as (() => void) | null,
+          start() { r.state = 'recording'; }, stop() { r.state = 'inactive'; r.ondataavailable?.({ data: new Blob(['xx']) }); r.onstop?.(); } };
+        return r as unknown as MediaRecorder;
+      },
+    });
+    await pause(1);
+    await t.start();
+    await pause(350);
+    t.stop();
+    await pause(300);
+    slow = true; // the status check now takes its time: a round trip to the game server and on to the service
+    void t.start();
+    await pause(1);
+    expect(out.listening).toEqual([true, false, true]); // recording already
+    expect([opened, recorders]).toEqual([1, 2]);
+    answer(true);
+    await pause(350);
+    t.stop();
+    await pause(300);
+    expect(out).toMatchObject({ text: ['build a sentry', 'build a sentry'], errors: [] });
+    t.dispose();
+  });
+
+  it('goes on recording for a moment after the key comes up, for the last word', async () => {
+    const states: string[] = [];
+    const { t, out } = mk({
+      createRecorder: () => {
+        const r = { state: 'inactive', mimeType: 'audio/webm', ondataavailable: null as ((e: { data: Blob }) => void) | null, onstop: null as (() => void) | null,
+          start() { r.state = 'recording'; states.push('recording'); }, stop() { r.state = 'inactive'; states.push('stopped'); r.ondataavailable?.({ data: new Blob(['xx']) }); r.onstop?.(); } };
+        return r as unknown as MediaRecorder;
+      },
+    });
+    await t.start();
+    await pause(350);
+    t.stop();
+    await pause(100);
+    expect(states).toEqual(['recording']);
+    expect(out.listening).toEqual([true]);
+    await pause(200);
+    expect(states).toEqual(['recording', 'stopped']);
+    expect(out.text).toEqual(['build a sentry']);
+    t.dispose();
+  });
+
+  it('throws the recording away and says so when the recogniser has gone since the last press', async () => {
+    let there = true;
+    const { t, out } = mk({ sttReady: async () => there });
+    await pause(1);
+    await t.start();
+    await pause(350);
+    t.stop();
+    await pause(300);
+    there = false;
+    await t.start();
+    await pause(400);
+    expect(out.errors).toEqual(['Voice input is offline. You can type to VESTA instead.']);
+    expect(out.text).toEqual(['build a sentry']);
+    expect(out.listening).toEqual([true, false, true, false]);
+    t.dispose();
   });
 
   it('explains every failure', async () => {
@@ -956,7 +1031,7 @@ describe('PushToTalk', () => {
     await deaf.t.start();
     await pause(350);
     deaf.t.stop();
-    await pause(5);
+    await pause(300);
     expect(deaf.out.errors[0]).toContain('did not answer');
   });
 
