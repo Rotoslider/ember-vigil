@@ -21,7 +21,7 @@ import { WORLD_PRIMER, personaPrompt, persona, sidesWithWarden } from './persona
 
 export const LESSONS_KEY = 'crewLessons';
 /** Lessons kept for one member on one side; lessons taken from one battle; the length of one, in characters. */
-export const LESSON_LIMITS = { kept: 5, perBattle: 2, length: 220, words: 4 } as const;
+export const LESSON_LIMITS = { kept: 5, perBattle: 2, length: 220, words: 4, struck: 2 } as const;
 
 export type Side = 'hearth' | 'chorus';
 export const sideOf = (seat: Seat): Side => (seat === 'cantor' ? 'chorus' : 'hearth');
@@ -110,11 +110,12 @@ export function lessonsOf(all: CrewLessons, name: string, seat: Seat): string[] 
 }
 
 /** The store's document with one member's new lessons in it. The old document is left as it is. */
-export function withLessons(all: CrewLessons, name: string, seat: Seat, fresh: readonly Lesson[]): CrewLessons {
+export function withLessons(all: CrewLessons, name: string, seat: Seat, fresh: readonly Lesson[], struck: readonly string[] = []): CrewLessons {
   const key = keyOf(name);
   const before = all[key] ?? { name, hearth: [], chorus: [] };
   const side = sideOf(seat);
-  return { ...all, [key]: { ...before, name, [side]: mergeLessons(before[side], fresh) } };
+  // What she struck goes first: a lesson that a lost battle proved wrong does not stay because nothing new says it again.
+  return { ...all, [key]: { ...before, name, [side]: mergeLessons(before[side].filter((l) => !struck.includes(l.text)), fresh) } };
 }
 
 // ───────────────────────────────────────────────────────────── her own playbook, from home
@@ -237,11 +238,31 @@ export function lessonsRequest(seat: Seat, f: LessonFacts, known: readonly strin
         + `The battle is over. ${name} writes down, for nobody but ${name}, what to remember for the next battle of this game. ${SIDE_TASK[sideOf(seat)](name)}\n`
         + `Write one or two lessons, each a single sentence of at most 28 words, in ${name}'s own words and from ${name}'s seat. Each is concrete and about this game: which wave broke and where, what took the Embers, flux that sat unspent, what worked and is worth doing again. `
         + 'Only what the facts below show. No blame of anyone, nothing private, nothing about anything outside the game, no stage directions.'
-        + (known.length ? `\nAlready written down after earlier battles (do not say these again; write what this battle adds or corrects):\n${known.map((k) => `- ${k}`).join('\n')}` : '')
-        + '\nAnswer with JSON only: {"lessons": ["...", "..."]}',
+        + (known.length ? `\nAlready written down after earlier battles, and in front of ${name} during this one (do not say these again; write what this battle adds or corrects):\n${known.map((k, i) => `${i + 1}. ${k}`).join('\n')}` : '')
+        + (known.length && lostEmbers(f) ? `\nEmbers were lost in this battle. If the facts show that one of the numbered lessons was wrong, or that following it is what cost them, strike it: give its number under "strike". Strike nothing that the facts do not speak against.` : '')
+        + `\nAnswer with JSON only: {"lessons": ["...", "..."]${known.length && lostEmbers(f) ? ', "strike": []' : ''}}`,
     },
     { role: 'user', content: `THE BATTLE\n${factsText(f)}` },
   ];
+}
+
+/** A battle that cost something: only such a one is a reason to strike a lesson. */
+const lostEmbers = (f: Pick<LessonFacts, 'embersKept' | 'embersTotal'>): boolean => f.embersKept < f.embersTotal;
+
+/**
+ * The earlier lessons that the answer strikes, by their words: the numbers under "strike" that name one of the `known`, two at
+ * most from one battle, and none at all after a battle in which no Ember was lost. People unlearn from what went wrong; a
+ * model that could strike after any battle would empty its list by whim.
+ */
+export function struckFrom(json: unknown, known: readonly string[], f: Pick<LessonFacts, 'embersKept' | 'embersTotal'>): string[] {
+  if (!lostEmbers(f) || !isObj(json) || !Array.isArray(json.strike)) return [];
+  const out: string[] = [];
+  for (const n of json.strike) {
+    const text = typeof n === 'number' && Number.isInteger(n) ? known[n - 1] : undefined;
+    if (text && !out.includes(text)) out.push(text);
+    if (out.length >= LESSON_LIMITS.struck) break;
+  }
+  return out;
 }
 
 /** The lessons in a model's answer: cleaned, no two that say the same, at most two. */
@@ -262,20 +283,23 @@ export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission'>, now 
  * One member's lessons from one battle, written by the model of her seat. Empty without a model, or when it gave nothing that
  * can be kept: nothing is made up in its place.
  */
-export function writeLessons(ai: AiClient, seat: Seat, f: LessonFacts, known: readonly string[], signal?: AbortSignal): Promise<Lesson[]> {
-  return askLessons(ai, seat, lessonsRequest(seat, f, known), f.mission, signal);
+export async function writeLessons(ai: AiClient, seat: Seat, f: LessonFacts, known: readonly string[], signal?: AbortSignal): Promise<Lesson[]> {
+  return (await askLessons(ai, seat, lessonsRequest(seat, f, known), f, signal, known)).lessons;
 }
+
+/** What a member wrote after a battle: what is new, and which of her earlier lessons she struck. */
+export interface Written { lessons: Lesson[]; struck: string[] }
 
 /**
  * The same with a request that was made earlier: the requests of a whole crew are written while the crew still holds its
  * seats, and asked one after the other, by which time the player may be in a menu where the cast speaks again.
  */
-export async function askLessons(ai: AiClient, seat: Seat, messages: ChatMessage[], mission: string, signal?: AbortSignal): Promise<Lesson[]> {
+export async function askLessons(ai: AiClient, seat: Seat, messages: ChatMessage[], f: Pick<LessonFacts, 'mission' | 'embersKept' | 'embersTotal'>, signal?: AbortSignal, known: readonly string[] = []): Promise<Written> {
   try {
-    if (!modelReady(await ai.status(), SEAT_MODEL[seat])) return [];
-    const res = await ai.chat({ messages, json: true, maxTokens: 220, temperature: 0.6, timeoutMs: 45_000, tag: 'lessons', as: SEAT_MODEL[seat], signal });
-    return res ? lessonsFrom(res.json, { mission }, new Date(), sideOf(seat)) : [];
+    if (!modelReady(await ai.status(), SEAT_MODEL[seat])) return { lessons: [], struck: [] };
+    const res = await ai.chat({ messages, json: true, maxTokens: 240, temperature: 0.6, timeoutMs: 45_000, tag: 'lessons', as: SEAT_MODEL[seat], signal });
+    return res ? { lessons: lessonsFrom(res.json, f, new Date(), sideOf(seat)), struck: struckFrom(res.json, known, f) } : { lessons: [], struck: [] };
   } catch {
-    return [];
+    return { lessons: [], struck: [] };
   }
 }

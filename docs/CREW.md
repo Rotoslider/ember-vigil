@@ -177,7 +177,9 @@ Embers were lost and where they went out, which kinds of enemy took them, what s
 sat in the bank. One request for each member, on the language model of her seat, after the battle: the debrief does not wait for it.
 
 The game keeps a short list for each member (`crewLessons` in its own store on your computer): the newest first, a lesson that says
-an older one again takes its place, and never more than five. Before the next battle each member gets her list back after her
+an older one again takes its place, and never more than five. After a battle in which Embers were lost she is also shown what she
+had written before, by number, and may strike a lesson that the facts speak against (two at most): a wrong lesson is unlearned the
+way it was learned, by a battle. A battle that cost nothing strikes nothing. Before the next battle each member gets her list back after her
 character text, as her own advice to herself: when the crew plays, when it advises and answers you, and in the enemy's seat, where
 the lessons are about how the others defend and are kept apart from the ones she has on the side of the Hearth. It is advice and
 no order: whatever is ordered in a battle is checked exactly as before.

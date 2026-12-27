@@ -1,8 +1,8 @@
 /** Public surface of src/ai. See README.md. */
 export { mendHeard } from './heard';
 export {
-  LESSONS_KEY, LESSON_LIMITS, PLAYBOOK_MAX, SEAT_MODEL, askLessons, cleanLesson, cleanPlaybook, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf,
-  withLessons, writeLessons, type CrewLessons, type Lesson, type LessonFacts, type MemberLessons,
+  LESSONS_KEY, LESSON_LIMITS, PLAYBOOK_MAX, SEAT_MODEL, askLessons, cleanLesson, cleanPlaybook, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf, struckFrom,
+  withLessons, writeLessons, type CrewLessons, type Lesson, type LessonFacts, type MemberLessons, type Written,
 } from './lessons';
 export { Council, type CouncilAsk, type CouncilMoment, type CouncilOptions, type CouncilTurn } from './council';
 export { createAiClient, extractJson, type AiClientOptions, type ThinkingChatRequest } from './client';

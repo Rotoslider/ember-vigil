@@ -1360,7 +1360,7 @@ describe('the crew learns from its battles', () => {
     await lessonsWritten();
     const asked = ai.asked.filter((r) => r.tag === 'lessons');
     expect(asked.map((r) => r.as)).toEqual(['advisor', 'director']);
-    expect(asked[0].messages[0].content).toContain('- Sentries alone do not hold the south side.');
+    expect(asked[0].messages[0].content).toContain('1. Sentries alone do not hold the south side.');
     expect(asked[0].messages[1].content).toMatch(/Embers lost: 1 in wave 1 \(went out [a-z ]+\)\./);
     expect(asked[0].messages[1].content).toContain(`When a wave began, ${Math.round(m.sim.state.flux)} flux sat in the bank on average`);
     const kept = ai.stored.get(LESSONS_KEY) as CrewLessons;
@@ -1403,6 +1403,18 @@ describe('the crew learns from its battles', () => {
     expect(cast.asked).toHaveLength(0);
     crewPlays(true);
     expect(learnedBy('vesta')).toEqual([]);
+  });
+
+  it('strikes from her list what a battle that cost Embers spoke against', async () => {
+    const ai = fakeAi({ reply: (req) => (req.tag === 'lessons' && req.as === 'advisor' ? { lessons: [], strike: [1] } : req.tag === 'lessons' ? { lessons: [] } : undefined) });
+    ai.stored.set(LESSONS_KEY, { mara: { name: 'Mara', hearth: [{ text: 'Push more Sentries early.', at: '', mission: 'Old Field' }, { text: 'Keep one Javelin for the air lanes.', at: '', mission: 'Old Field' }], chorus: [] } });
+    const m = boot(ai);
+    const lessons = await createLessonsModule(m.rt);
+    const summary = m.sim.summary();
+    void lessons.onEnd?.({ victory: false, summary: { ...summary, wavesCleared: 6, coresKept: summary.coresTotal - 3 } });
+    await lessonsWritten();
+    expect((ai.stored.get(LESSONS_KEY) as CrewLessons).mara.hearth.map((l) => l.text)).toEqual(['Keep one Javelin for the air lanes.']);
+    expect(m.shown.value).toEqual([{ name: 'Mara', hearth: ['Keep one Javelin for the air lanes.'], chorus: [] }]);
   });
 
   it('asks for what each member keeps at home, holds it for this battle only, and goes on without an answer', async () => {

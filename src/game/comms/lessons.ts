@@ -113,13 +113,14 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
   function learn(summary: SimSummary, abandonedInWave?: number): void {
     const f = facts(summary, abandonedInWave);
     // The requests are written now, while the crew holds its seats: by the time the last is asked the player may be in a menu.
-    const asks = SEATS.flatMap((seat) => { const m = crewMember(seat); return m ? [{ seat, name: m.name, messages: lessonsRequest(seat, f, lessonsOf(all, m.name, seat)) }] : []; });
+    const asks = SEATS.flatMap((seat) => { const m = crewMember(seat); const known = m ? lessonsOf(all, m.name, seat) : []; return m ? [{ seat, name: m.name, known, messages: lessonsRequest(seat, f, known) }] : []; });
     writing = (async () => {
       let changed = false;
-      for (const { seat, name, messages } of asks) {
-        const fresh = await askLessons(ai, seat, messages, f.mission);
-        if (!fresh.length) continue;
-        all = withLessons(all, name, seat, fresh);
+      for (const { seat, name, known, messages } of asks) {
+        // What is new, and what she struck of what she had: only a battle that cost Embers lets her strike (ai/lessons.ts).
+        const { lessons: fresh, struck } = await askLessons(ai, seat, messages, f, undefined, known);
+        if (!fresh.length && !struck.length) continue;
+        all = withLessons(all, name, seat, fresh, struck);
         changed = true;
       }
       if (!changed) return;

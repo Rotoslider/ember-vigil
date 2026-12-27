@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AiClient, ChatRequest } from '../core/ai';
 import { crewPlays, seatCrew, setCrew, setLearned, setPlaybooks } from '../core/crew';
 import {
-  LESSON_LIMITS, PLAYBOOK_MAX, SAME_FROM, cleanLesson, cleanPlaybook, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf, withLessons, writeLessons,
+  LESSON_LIMITS, PLAYBOOK_MAX, SAME_FROM, askLessons, cleanLesson, cleanPlaybook, factsText, learnedView, lessonsFrom, lessonsOf, lessonsRequest, mergeLessons, readLessons, sameness, sideOf, struckFrom, withLessons, writeLessons,
   type Lesson, type LessonFacts,
 } from './lessons';
 import { persona } from './personas';
@@ -114,7 +114,7 @@ describe('writing them', () => {
     const system = req.messages[0].content;
     expect(system).toContain('Tobias is steady and quick, a little wry.');
     expect(system).toContain('Tobias was on the side of the Hearth.');
-    expect(system).toContain('- Sentries alone do not hold the south side.');
+    expect(system).toContain('1. Sentries alone do not hold the south side.');
     expect(system).toMatch(/No blame of anyone, nothing private/);
     expect(req.messages[1].content).toContain('Embers lost: 1 in wave 9');
     // The one in the chair opposite writes about the others, on the model that speaks for the enemy.
@@ -127,6 +127,30 @@ describe('writing them', () => {
     await writeLessons(ai, 'cantor', facts, []);
     await writeLessons(ai, 'atlas', facts, []);
     expect(ai.asked.slice(1).map((r) => r.as)).toEqual(['director', 'atlas']);
+  });
+
+  it('lets her strike a lesson that a battle with lost Embers spoke against, by its number, and none after a battle that cost nothing', async () => {
+    const known = ['Push more Sentries early.', 'Spend the bank before the boss wave.', 'Keep one Javelin for the air lanes.'];
+    // A lost battle: the request numbers what she had and says how to strike; the answer strikes the first.
+    const lost = lessonsRequest('vesta', facts, known)[0].content;
+    expect(lost).toContain('1. Push more Sentries early.\n2. Spend the bank before the boss wave.\n3. Keep one Javelin for the air lanes.');
+    expect(lost).toContain('Embers were lost in this battle. If the facts show that one of the numbered lessons was wrong, or that following it is what cost them, strike it');
+    expect(lost).toContain('{"lessons": ["...", "..."], "strike": []}');
+    const ai = fakeAi({ lessons: ['Sentries alone lost the east gate to Crushers; upgrade two Lances before a ninth Sentry.'], strike: [1, 1, 7, 'two', 3, 2] });
+    const got = await askLessons(ai, 'vesta', lessonsRequest('vesta', facts, known), facts, undefined, known);
+    expect(got.struck).toEqual(['Push more Sentries early.', 'Keep one Javelin for the air lanes.']); // two at most, each once, only numbers that name one
+    expect(got.lessons.map((l) => l.text)).toEqual(['Sentries alone lost the east gate to Crushers; upgrade two Lances before a ninth Sentry.']);
+    // In the store the struck ones are gone and the new one leads.
+    let all = withLessons({}, 'Mara', 'vesta', known.map((t) => lesson(t)));
+    all = withLessons(all, 'Mara', 'vesta', got.lessons, got.struck);
+    expect(lessonsOf(all, 'Mara', 'vesta')).toEqual(['Sentries alone lost the east gate to Crushers; upgrade two Lances before a ninth Sentry.', 'Spend the bank before the boss wave.']);
+    // A battle in which no Ember was lost is no reason to strike anything: it is not asked for, and not taken if it comes.
+    const clean = { ...facts, outcome: 'won' as const, embersKept: 8, losses: [], thieves: [] };
+    expect(lessonsRequest('vesta', clean, known)[0].content).not.toContain('strike');
+    expect(struckFrom({ strike: [1, 2] }, known, clean)).toEqual([]);
+    expect(struckFrom({ strike: 'all' }, known, facts)).toEqual([]);
+    // With nothing written down yet there is nothing to strike.
+    expect(lessonsRequest('vesta', facts, [])[0].content).not.toContain('strike');
   });
 
   it('writes nothing without a language model, and nothing in place of an answer that cannot be kept', async () => {
