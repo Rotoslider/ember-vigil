@@ -1,10 +1,10 @@
 /**
  * The crew learns from its battles (src/ai/lessons.ts): this module is the game's side of it.
  *
- * Before a battle it reads what the members have written down so far (`crewLessons` in the game's store) and hands each seat
+ * Before a battle it reads what the members have written down so far (`crewLessons2` in the game's store) and hands each seat
  * the list of the member who holds it, so that her persona carries it (core/crew.ts `setLearned`). During the battle it keeps
- * what the facts need and the simulation does not keep by itself: in which wave Embers left and where, and what sat in the
- * bank when a wave began. After the battle, won, lost, or ended by the Warden once its first wave was over, each member
+ * what the facts need and the simulation does not keep by itself: in which wave Embers left, where, and with which kind of
+ * enemy, and what sat in the bank when a wave began. After the battle, won, lost, or ended by the Warden once its first wave was over, each member
  * writes one or two lessons on the model of her seat, one after the other, and the store is written. The debrief does not
  * wait for that, and without a language model nothing is written.
  *
@@ -14,7 +14,8 @@
  * It is the first module of a battle, so that every later one already speaks with the lessons at hand.
  */
 import { SEATS, crewIsPlaying, crewMember, setLearned, setPlaybooks, type Seat } from '../../core/crew';
-import type { TowerKind } from '../../core/types';
+import { ENEMY_KINDS } from '../../core/types';
+import type { EnemyKind, TowerKind } from '../../core/types';
 import { LESSONS_KEY, askLessons, learnedView, lessonsOf, lessonsRequest, placeName, readLessons, withLessons, type CrewLessons, type LessonFacts } from '../../ai';
 import type { SimEvent, SimSummary } from '../../sim';
 import type { MissionModule, MissionRuntime } from '../types';
@@ -30,14 +31,17 @@ let writing: Promise<void> = Promise.resolve();
 /** For tests: the writing that is under way. */
 export const lessonsWritten = (): Promise<void> => writing;
 
-interface Tally { losses: { wave: number; embers: number; where: string }[]; banks: { wave: number; flux: number }[] }
+interface Tally { losses: { wave: number; embers: number; where: string; kind?: EnemyKind }[]; banks: { wave: number; flux: number }[] }
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 /** The tally that a saved battle brought along (MissionModule.carry); nothing of it is trusted. */
 function carriedTally(raw: unknown): Tally {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as { losses?: unknown; banks?: unknown };
   const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
   return {
-    losses: rows(r.losses).map((l) => ({ wave: Math.max(1, Math.round(num(l.wave))), embers: Math.max(1, Math.round(num(l.embers))), where: typeof l.where === 'string' ? l.where.slice(0, 60) : 'on the field' })).slice(0, 60),
+    losses: rows(r.losses).map((l) => {
+      const kind = ENEMY_KINDS.find((k) => k === l.kind);
+      return { wave: Math.max(1, Math.round(num(l.wave))), embers: Math.max(1, Math.round(num(l.embers))), where: typeof l.where === 'string' ? l.where.slice(0, 60) : 'on the field', ...(kind ? { kind } : {}) };
+    }).slice(0, 60),
     banks: rows(r.banks).map((b) => ({ wave: Math.max(1, Math.round(num(b.wave))), flux: Math.max(0, num(b.flux)) })).slice(0, 200),
   };
 }
@@ -86,10 +90,10 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
     const stats = sim.state.stats;
     const standing = new Map<TowerKind, number>();
     for (const t of sim.state.towers) standing.set(t.kind, (standing.get(t.kind) ?? 0) + 1);
-    const losses = new Map<string, { wave: number; embers: number; where: string }>();
+    const losses = new Map<string, { wave: number; embers: number; where: string; kind?: EnemyKind }>();
     for (const l of tally.losses) {
-      const key = `${l.wave}|${l.where}`;
-      const row = losses.get(key) ?? { wave: l.wave, embers: 0, where: l.where };
+      const key = `${l.wave}|${l.where}|${l.kind ?? ''}`;
+      const row = losses.get(key) ?? { wave: l.wave, embers: 0, where: l.where, ...(l.kind ? { kind: l.kind } : {}) };
       row.embers += l.embers;
       losses.set(key, row);
     }
@@ -102,7 +106,8 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
       minutes: Math.max(1, Math.round(summary.timeSec / 60)),
       losses: [...losses.values()].sort((a, b) => a.wave - b.wave),
       thieves: (Object.keys(stats.byEnemy) as (keyof typeof stats.byEnemy)[]).filter((k) => stats.byEnemy[k].coresTaken > 0).map((kind) => ({ kind, embers: stats.byEnemy[kind].coresTaken })),
-      towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
+      faced: ENEMY_KINDS.filter((k) => stats.byEnemy[k].spawned > 0),
+      towers: [...standing].map(([kind, count]) => ({ kind, count })),
       bankAverage: tally.banks.length ? tally.banks.reduce((n, b) => n + b.flux, 0) / tally.banks.length : sim.state.flux,
       bankAtLastWave: tally.banks.at(-1)?.flux ?? sim.state.flux,
       cheapestTower: prices.length ? Math.min(...prices) : 0,
@@ -133,9 +138,10 @@ export async function createLessonsModule(rt: MissionRuntime): Promise<MissionMo
     onEvents(events: readonly SimEvent[]) {
       for (const e of events) {
         if (e.type === 'waveStart') tally.banks.push({ wave: e.wave + 1, flux: Math.round(sim.state.flux) });
-        else if (e.type === 'coreLost') {
+        else if (e.type === 'enemyExit' && e.carrying > 0) {
+          // A carrier left the map: how many Embers went with it, where, and what kind it was.
           const exit = map.exits.find((x) => x.id === e.exitId);
-          tally.losses.push({ wave: waveNow(), embers: 1, where: exit ? `went out ${placeName(ground, { x: exit.x, z: exit.z })}` : 'went out' });
+          tally.losses.push({ wave: waveNow(), embers: e.carrying, where: exit ? `went out ${placeName(ground, { x: exit.x, z: exit.z })}` : 'went out', kind: e.kind });
         }
       }
     },

@@ -11,9 +11,10 @@ import { persona } from './personas';
 const facts: LessonFacts = {
   mission: 'Sporefall Arbor', kind: 'a skirmish', difficulty: 'warden', crewPlayed: true, outcome: 'lost',
   wavesCleared: 14, waveCount: 15, embersKept: 0, embersTotal: 8, minutes: 23,
-  losses: [{ wave: 9, embers: 1, where: 'went out by the east gate' }, { wave: 12, embers: 4, where: 'went out by the east gate' }, { wave: 15, embers: 3, where: 'went out south of the Hearth' }],
+  losses: [{ wave: 9, embers: 1, where: 'went out by the east gate', kind: 'skitter' }, { wave: 12, embers: 4, where: 'went out by the east gate', kind: 'crusher' }, { wave: 15, embers: 3, where: 'went out south of the Hearth', kind: 'cantor' }],
   thieves: [{ kind: 'skitter', embers: 1 }, { kind: 'crusher', embers: 4 }, { kind: 'cantor', embers: 3 }],
-  towers: [{ kind: 'sentry', count: 12, kills: 310 }, { kind: 'lance', count: 9, kills: 88 }, { kind: 'mortar', count: 7, kills: 141 }],
+  faced: ['skitter', 'thrall', 'crusher', 'cantor'],
+  towers: [{ kind: 'sentry', count: 12 }, { kind: 'lance', count: 9 }, { kind: 'mortar', count: 7 }],
   bankAverage: 412, bankAtLastWave: 960, cheapestTower: 100,
 };
 const lesson = (text: string, at = '2026-12-27T18:00:00.000Z'): Lesson => ({ text, at, mission: 'Glass Shelf' });
@@ -87,15 +88,18 @@ describe('the facts of a battle', () => {
     expect(factsText(facts)).toBe([
       'Sporefall Arbor, a skirmish on warden. The crew played it themselves; the Warden watched.',
       'The Hearth fell: 0 of 8 Embers kept, 14 of 15 waves cleared, 23 minutes.',
-      'Embers lost: 1 in wave 9 (went out by the east gate), 4 in wave 12 (went out by the east gate) and 3 in wave 15 (went out south of the Hearth).',
-      'Taken by: Skitter (1), Crusher (4) and Cantor (3).',
-      'Towers standing at the end: 12 Sentry, 9 Lance and 7 Mortar. Kills: Sentry 310, Mortar 141 and Lance 88.',
+      'The waves brought: Skitter, Thrall, Crusher and Cantor.',
+      'Embers lost: 1 in wave 9, taken by Skitter (went out by the east gate), 4 in wave 12, taken by Crusher (went out by the east gate) and 3 in wave 15, taken by Cantor (went out south of the Hearth).',
+      "Of those that took Embers, the game's own book says: Skitter (took 1): a swarm; flame and splash. Crusher (took 4): enormous, carries two cores; Quake, Lance and Rail, with Stasis to hold it. Cantor (took 3): boss with shield phases; Arc for the shield, Quake and Rail for the rest.",
+      'Towers standing at the end: 12 Sentry, 9 Lance and 7 Mortar.',
       'When a wave began, 412 flux sat in the bank on average: enough for 4 more of the cheapest tower (100) that was not built. When the last wave began it was 960.',
     ].join('\n'));
     const left = factsText({ ...facts, outcome: 'abandoned', abandonedInWave: 6, crewPlayed: false, embersKept: 8, losses: [], thieves: [], wavesCleared: 5, minutes: 1 });
     expect(left).toContain('The Warden played; the crew advised.');
     expect(left).toContain('The Warden ended it in wave 6 of 15, undecided: 8 of 8 Embers still kept after 1 minute.');
-    expect(left).toContain('No Ember left the map.');
+    expect(left).toContain('No Ember left the map: the towers that stood held against everything that came.');
+    // The kills of each kind of tower are not among the facts: read as "the Sentries did the killing", they made a crew build little else.
+    expect(factsText(facts)).not.toMatch(/kills?/i);
     // Flux that would not have bought anything was not sitting unspent, and is not told as if it were.
     expect(factsText({ ...facts, bankAverage: 64, bankAtLastWave: 71 }).split('\n').at(-1)).toBe('Flux was spent as it came: 64 in the bank on average when a wave began, less than the cheapest tower costs (100).');
     expect(factsText({ ...facts, bankAverage: 130, bankAtLastWave: 140 }).split('\n').at(-1)).toBe('When a wave began, 130 flux sat in the bank on average: enough for one more of the cheapest tower (100) that was not built.');
@@ -151,6 +155,19 @@ describe('writing them', () => {
     expect(struckFrom({ strike: 'all' }, known, facts)).toEqual([]);
     // With nothing written down yet there is nothing to strike.
     expect(lessonsRequest('vesta', facts, [])[0].content).not.toContain('strike');
+  });
+
+  it('asks little of a battle that lost nothing: one lesson at most, or none, and never a defence of one kind', async () => {
+    const clean = { ...facts, outcome: 'won' as const, embersKept: 8, losses: [], thieves: [] };
+    const asked = lessonsRequest('rook', clean, [])[0].content;
+    expect(asked).toContain('No Ember was lost, so there is little to learn');
+    expect(asked).toContain('An empty list is a good answer.');
+    expect(asked).toContain('A lesson never tells to build one kind of tower and little else');
+    expect(lessonsRequest('rook', facts, [])[0].content).toContain('A lesson never tells to build one kind of tower and little else');
+    // Two come back: one is kept. None comes back: nothing is kept, and nothing is made up.
+    expect(lessonsFrom({ lessons: ['The Stasis at the bend held the road all battle.', 'Two Javelins were enough for the air lane.'] }, clean).map((l) => l.text)).toEqual(['The Stasis at the bend held the road all battle.']);
+    expect(lessonsFrom({ lessons: [] }, clean)).toEqual([]);
+    expect(await writeLessons(fakeAi({ lessons: [] }), 'rook', clean, [])).toEqual([]);
   });
 
   it('writes nothing without a language model, and nothing in place of an answer that cannot be kept', async () => {

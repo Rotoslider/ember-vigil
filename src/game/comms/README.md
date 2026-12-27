@@ -19,7 +19,7 @@ Either works alone. Everything works without the game server: plans, barks, orde
 | `orders.ts`, `sites.ts` | `executeCommands()`: advisor commands against the sim; `chooseSite()`: where a tower goes |
 | `talk.ts` | `PushToTalk`: microphone, recorder, transcription |
 | `notes.ts` | Notes module: what each member of a crew of the player's own is told of the battle afterwards |
-| `lessons.ts` | Lessons module, the first of a battle: reads what the crew has written down (`crewLessons`) and hands it to the seats (`setLearned`), counts in which wave Embers left and what sat in the bank, and after the battle has each member write a lesson or two (`src/ai/lessons.ts`); the debrief does not wait, and nothing is written without a model. It also asks for the members' own playbooks from home (`ai.playbooks()`, six seconds at most) and holds them for this battle only (`setPlaybooks`) |
+| `lessons.ts` | Lessons module, the first of a battle: reads what the crew has written down (`crewLessons2`) and hands it to the seats (`setLearned`), counts in which wave Embers left and what sat in the bank, and after the battle has each member write a lesson or two (`src/ai/lessons.ts`); the debrief does not wait, and nothing is written without a model. It also asks for the members' own playbooks from home (`ai.playbooks()`, six seconds at most) and holds them for this battle only (`setPlaybooks`) |
 | `digest.ts` | `GameDigest` from the sim: only what the player can see |
 | `hub.ts` | Shared by both modules: the only `VoiceDirector` of the mission, the `Advisor`, the current intel |
 | `dev/live.html` | The real session on the real services, with every AI call timed |

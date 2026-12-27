@@ -1938,20 +1938,23 @@ async function lessons(t) {
     await t.inMission();
   };
   let doc = null;
-  await t.step('a skirmish with the crew: two waves, then the Warden ends it', async () => {
+  await t.step('a skirmish with the crew that goes badly: nothing is built, Embers are carried off, the Warden ends it or the Hearth falls', async () => {
     await t.goto(`${srv.url}/?seed=3`);
     await t.page.mouse.click(960, 540);
     await t.onScreen('title');
     await skirmish();
     await t.key(']'); await t.key(']');
-    await t.bot();
-    await t.until('two waves to be cleared', async () => (await t.sim((s) => s.summary().wavesCleared)) >= 2, { timeout: 240_000, every: 500 });
-    await t.bot(false);
-    await t.abandon();
-    return `${Object.values(names).join(', ')} at the table`;
+    // A battle that lost nothing teaches one thing at most, or nothing: for a lesson from each of them, this one has to cost Embers.
+    const end = await t.until('Embers to be lost and a wave to be over', async () => {
+      const x = await t.sim((s) => ({ outcome: s.state.outcome, lost: s.state.stats.coresLost, cleared: s.summary().wavesCleared }));
+      return x.outcome !== 'playing' || (x.lost >= 2 && x.cleared >= 1) ? x : null;
+    }, { timeout: 300_000, every: 500 });
+    if (end.outcome === 'playing') await t.abandon();
+    else { await t.onScreen('debrief', 60_000); await t.press(/Menu/); await t.onScreen('title'); }
+    return `${Object.values(names).join(', ')} at the table; ${end.lost} Embers lost, ${end.outcome === 'playing' ? 'ended by the Warden' : 'the Hearth fell'}`;
   }, { must: true });
   await t.step('each member writes a lesson or two as herself, on the model of her seat', async () => {
-    doc = await t.until('the lessons to be in the store', async () => { const d = await stored('crewLessons'); return d && Object.keys(d).length >= 4 ? d : null; }, { timeout: 240_000, every: 1500 });
+    doc = await t.until('the lessons to be in the store', async () => { const d = await stored('crewLessons2'); return d && Object.keys(d).length >= 4 ? d : null; }, { timeout: 240_000, every: 1500 });
     const asked = t.requests.filter((r) => r.url.endsWith('/api/chat')).map((r) => JSON.parse(r.body ?? '{}')).filter((b) => b.tag === 'lessons');
     t.check(asked.length === 4 && asked.map((b) => b.as).join() === 'advisor,advisor,atlas,director', `asked ${asked.map((b) => b.as).join()}`);
     for (const [seat, name] of Object.entries(names)) {

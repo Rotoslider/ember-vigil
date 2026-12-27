@@ -2,7 +2,7 @@
  * What a member of the player's own crew has learned from her battles.
  *
  * After a battle each member writes one or two lessons as herself, from the facts of that battle: which wave broke and where,
- * what took the Embers, what flux sat unspent, what worked. The game keeps a short list for each member (`crewLessons` in its
+ * which enemy took the Embers and what answers it, what flux sat unspent. The game keeps a short list for each member (`crewLessons2` in its
  * store): the newest first, a lesson that says an older one again takes its place, and never more than a handful. Before the
  * next battle the list is given to her after her persona (personas.ts, `crewBible`), as her own advice to herself: to the
  * council when the crew plays, to her comments and answers when the player plays, and to the one in the enemy's seat as what
@@ -17,9 +17,15 @@ import type { Seat } from '../core/crew';
 import type { EnemyKind, TowerKind } from '../core/types';
 import type { CrewLearned } from '../core/ui';
 import { ENEMIES, TOWERS } from '../data';
+import { COUNTERS } from './advisor';
 import { WORLD_PRIMER, personaPrompt, persona, sidesWithWarden } from './personas';
 
-export const LESSONS_KEY = 'crewLessons';
+/**
+ * The store's document. `crewLessons` held what was written from the first facts, which named the kills of each kind of tower:
+ * measured, a crew that read "the Sentries did the killing" built Sentries and little else, and lost Embers it had kept
+ * before. Those lessons are not brought along.
+ */
+export const LESSONS_KEY = 'crewLessons2';
 /** Lessons kept for one member on one side; lessons taken from one battle; the length of one, in characters. */
 export const LESSON_LIMITS = { kept: 5, perBattle: 2, length: 220, words: 4, struck: 2 } as const;
 
@@ -165,12 +171,17 @@ export interface LessonFacts {
   embersKept: number;
   embersTotal: number;
   minutes: number;
-  /** Waves in which Embers left the map: the wave (from 1), how many, and where they went out. */
-  losses: { wave: number; embers: number; where: string }[];
+  /** Waves in which Embers left the map: the wave (from 1), how many, where they went out, and which kind of enemy took them. */
+  losses: { wave: number; embers: number; where: string; kind?: EnemyKind }[];
   /** Embers by the kind of enemy that took them. */
   thieves: { kind: EnemyKind; embers: number }[];
-  /** Towers standing at the end, with the kills of each kind. */
-  towers: { kind: TowerKind; count: number; kills: number }[];
+  /** The kinds of enemy that came. */
+  faced: EnemyKind[];
+  /**
+   * Towers standing at the end. Not their kills: a kill goes to whichever tower fires last, the cheap ones fire most, and a
+   * model that reads "Sentry 283, Lance 31" tells itself to build Sentries and nothing else.
+   */
+  towers: { kind: TowerKind; count: number }[];
   /**
    * Flux in the bank when a wave began: on average over the waves, and when the last one began. Not what is there when the
    * battle is over: by then the last wave has paid its bounty and its bonus, which nobody could have spent.
@@ -210,13 +221,12 @@ export function factsText(f: LessonFacts): string {
       ? `The Warden ended it in wave ${f.abandonedInWave ?? f.wavesCleared + 1}${of}, undecided: ${f.embersKept} of ${plural(f.embersTotal, 'Ember')} still kept after ${plural(f.minutes, 'minute')}.`
       : `${f.outcome === 'won' ? 'The Hearth held' : 'The Hearth fell'}: ${f.embersKept} of ${plural(f.embersTotal, 'Ember')} kept, ${f.wavesCleared}${of} waves cleared, ${plural(f.minutes, 'minute')}.`,
   ];
-  if (f.losses.length) out.push(`Embers lost: ${list(f.losses.map((l) => `${l.embers} in wave ${l.wave} (${l.where})`))}.`);
-  else if (lost === 0) out.push('No Ember left the map.');
-  if (f.thieves.length) out.push(`Taken by: ${list(f.thieves.map((t) => `${ENEMIES[t.kind].name} (${t.embers})`))}.`);
-  if (f.towers.length) {
-    const byKills = [...f.towers].sort((a, b) => b.kills - a.kills);
-    out.push(`Towers standing at the end: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}. Kills: ${list(byKills.filter((t) => t.kills > 0).slice(0, 4).map((t) => `${TOWERS[t.kind].name} ${t.kills}`)) || 'none'}.`);
-  } else out.push('No tower stood at the end.');
+  if (f.faced.length) out.push(`The waves brought: ${list(f.faced.map((k) => ENEMIES[k].name))}.`);
+  if (f.losses.length) out.push(`Embers lost: ${list(f.losses.map((l) => `${l.embers} in wave ${l.wave}${l.kind ? `, taken by ${ENEMIES[l.kind].name}` : ''} (${l.where})`))}.`);
+  else if (lost === 0) out.push('No Ember left the map: the towers that stood held against everything that came.');
+  // What answers the ones that got away, by the game's own book: the lesson of a loss is usually there.
+  if (f.thieves.length) out.push(`Of those that took Embers, the game's own book says: ${f.thieves.map((t) => `${ENEMIES[t.kind].name} (took ${t.embers}): ${COUNTERS[t.kind].tip}`).join('. ')}.`);
+  out.push(f.towers.length ? `Towers standing at the end: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.` : 'No tower stood at the end.');
   out.push(bankText(f));
   return out.join('\n');
 }
@@ -236,8 +246,11 @@ export function lessonsRequest(seat: Seat, f: LessonFacts, known: readonly strin
       role: 'system',
       content: `${WORLD_PRIMER}\n\n${personaPrompt(seat)}\n\n`
         + `The battle is over. ${name} writes down, for nobody but ${name}, what to remember for the next battle of this game. ${SIDE_TASK[sideOf(seat)](name)}\n`
-        + `Write one or two lessons, each a single sentence of at most 28 words, in ${name}'s own words and from ${name}'s seat. Each is concrete and about this game: which wave broke and where, what took the Embers, flux that sat unspent, what worked and is worth doing again. `
-        + 'Only what the facts below show. No blame of anyone, nothing private, nothing about anything outside the game, no stage directions.'
+        + (lostEmbers(f)
+          ? `Write one or two lessons, each a single sentence of at most 28 words, in ${name}'s own words and from ${name}'s seat. Each is concrete and about this game: in which wave it broke and where, which enemy took the Embers and what answers that enemy, flux that sat unspent when it was needed. `
+          : `No Ember was lost, so there is little to learn: all this battle shows is that these towers held against these enemies. Write one lesson at most, a single sentence of at most 28 words in ${name}'s own words, about what held and is worth doing again; or none, if nothing here is new. An empty list is a good answer. `)
+        + 'Only what the facts below show. A lesson never tells to build one kind of tower and little else: every kind of enemy has its answer, and a defence of one kind falls to the first enemy that is not its kind. '
+        + 'No blame of anyone, nothing private, nothing about anything outside the game, no stage directions.'
         + (known.length ? `\nAlready written down after earlier battles, and in front of ${name} during this one (do not say these again; write what this battle adds or corrects):\n${known.map((k, i) => `${i + 1}. ${k}`).join('\n')}` : '')
         + (known.length && lostEmbers(f) ? `\nEmbers were lost in this battle. If the facts show that one of the numbered lessons was wrong, or that following it is what cost them, strike it: give its number under "strike". Strike nothing that the facts do not speak against.` : '')
         + `\nAnswer with JSON only: {"lessons": ["...", "..."]${known.length && lostEmbers(f) ? ', "strike": []' : ''}}`,
@@ -265,16 +278,18 @@ export function struckFrom(json: unknown, known: readonly string[], f: Pick<Less
   return out;
 }
 
-/** The lessons in a model's answer: cleaned, no two that say the same, at most two. */
-export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission'>, now = new Date(), side: Side = 'hearth'): Lesson[] {
+/** The lessons in a model's answer: cleaned, no two that say the same, at most two, and at most one after a battle that lost nothing. */
+export function lessonsFrom(json: unknown, f: Pick<LessonFacts, 'mission' | 'embersKept' | 'embersTotal'>, now = new Date(), side: Side = 'hearth'): Lesson[] {
   const raw = isObj(json) && Array.isArray(json.lessons) ? json.lessons : [];
+  // A battle that lost nothing teaches one thing at most.
+  const most = lostEmbers(f) ? LESSON_LIMITS.perBattle : 1;
   const out: Lesson[] = [];
   for (const r of raw) {
     const text = cleanLesson(r);
     // The chair opposite keeps nothing that is said from the Hearth's side ("we should build..."): that is no lesson for the enemy.
     if (side === 'chorus' && sidesWithWarden(text)) continue;
     if (text && !out.some((o) => sameness(o.text, text) >= SAME_FROM)) out.push({ text, at: now.toISOString(), mission: f.mission });
-    if (out.length >= LESSON_LIMITS.perBattle) break;
+    if (out.length >= most) break;
   }
   return out;
 }

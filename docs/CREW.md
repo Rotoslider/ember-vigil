@@ -172,11 +172,18 @@ answers there, the game goes on and says nothing; the server's log has a line.
 ## What the crew learns
 
 A crew gets better the way people do: by remembering what happened. After a battle (won, lost, or ended by you once its first wave
-was over) each member writes down one or two lessons, as herself and from her seat, out of the facts of that battle: in which wave
-Embers were lost and where they went out, which kinds of enemy took them, what stood at the end and what it killed, and how much flux
-sat in the bank. One request for each member, on the language model of her seat, after the battle: the debrief does not wait for it.
+was over) each member writes down what it taught her, as herself and from her seat, out of the facts of that battle: which enemies
+came, in which wave Embers were lost, where they went out and which kind of enemy took them, what the game's own book says answers
+that kind, what stood at the end, and how much flux sat in the bank when a wave began. A battle that lost Embers gives one or two
+lessons; one that lost nothing gives one at most, about what held, or none. One request for each member, on the language model of
+her seat, after the battle: the debrief does not wait for it.
 
-The game keeps a short list for each member (`crewLessons` in its own store on your computer): the newest first, a lesson that says
+The facts leave out how many kills each kind of tower had, on purpose. A kill goes to whichever tower fires last, the cheap ones
+fire most, and a crew that read "the Sentries did the killing" told itself to build Sentries and little else: measured over two
+runs of three battles, it then lost Embers it had kept before (docs/QA.md). For the same reason no lesson may tell to build one
+kind of tower and little else.
+
+The game keeps a short list for each member (`crewLessons2` in its own store on your computer): the newest first, a lesson that says
 an older one again takes its place, and never more than five. After a battle in which Embers were lost she is also shown what she
 had written before, by number, and may strike a lesson that the facts speak against (two at most): a wrong lesson is unlearned the
 way it was learned, by a battle. A battle that cost nothing strikes nothing. Before the next battle each member gets her list back after her
@@ -185,10 +192,10 @@ the lessons are about how the others defend and are kept apart from the ones she
 no order: whatever is ordered in a battle is checked exactly as before.
 
 You can read what they have written under **Settings, What they have learned**, and so watch them change. To make a member forget,
-delete her entry from `crewLessons` in the data folder's store, or the whole document.
+delete her entry from `crewLessons2` in the data folder's store, or the whole document.
 
-Nothing is written without a language model. Whether the lessons change how a crew plays depends on the model: a small local one
-takes its own advice some of the time. The lessons journey (`npm run e2e lessons`) plays a battle with the example crew and shows
+Nothing is written without a language model. The lessons do change how a crew plays: a small local model does what it has told
+itself, for better and for worse, which is why what it is given to learn from matters so much. The lessons journey (`npm run e2e lessons`) plays a battle with the example crew and shows
 what your model writes.
 
 ## A playbook of her own

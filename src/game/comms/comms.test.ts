@@ -1355,13 +1355,14 @@ describe('the crew learns from its battles', () => {
     expect(persona('vesta').bible).toContain('What Mara wrote down after earlier battles, in Mara\'s own words: "Sentries alone do not hold the south side."');
     expect(m.shown.value).toEqual([{ name: 'Mara', hearth: ['Sentries alone do not hold the south side.'], chorus: [] }]);
     // The battle: a wave begins with flux in the bank, and an Ember leaves through the exit.
-    lessons.onEvents([ev({ type: 'waveStart', wave: 0 }), ev({ type: 'coreLost', coreId: 1, exitId: 'X', remaining: 7 })]);
-    void lessons.onEnd?.({ victory: false, summary: { ...m.sim.summary(), wavesCleared: 3 } });
+    lessons.onEvents([ev({ type: 'waveStart', wave: 0 }), ev({ type: 'enemyExit', id: 9, kind: 'crusher', exitId: 'X', carrying: 2 }), ev({ type: 'enemyExit', id: 10, kind: 'thrall', exitId: 'X', carrying: 0 })]);
+    const end = m.sim.summary();
+    void lessons.onEnd?.({ victory: false, summary: { ...end, wavesCleared: 3, coresKept: end.coresTotal - 2 } });
     await lessonsWritten();
     const asked = ai.asked.filter((r) => r.tag === 'lessons');
     expect(asked.map((r) => r.as)).toEqual(['advisor', 'director']);
     expect(asked[0].messages[0].content).toContain('1. Sentries alone do not hold the south side.');
-    expect(asked[0].messages[1].content).toMatch(/Embers lost: 1 in wave 1 \(went out [a-z ]+\)\./);
+    expect(asked[0].messages[1].content).toMatch(/Embers lost: 2 in wave 1, taken by Crusher \(went out [a-z ]+\)\./);
     expect(asked[0].messages[1].content).toContain(`When a wave began, ${Math.round(m.sim.state.flux)} flux sat in the bank on average`);
     const kept = ai.stored.get(LESSONS_KEY) as CrewLessons;
     expect(kept.mara.hearth.map((l) => l.text)).toEqual([...WRITTEN.advisor, 'Sentries alone do not hold the south side.']);
@@ -1439,7 +1440,7 @@ describe('the crew learns from its battles', () => {
     const ai = writer();
     const m = boot(ai, { lessons: { losses: [{ wave: 2, embers: 2, where: 'went out by the gate' }, { wave: 'x' }], banks: [{ wave: 1, flux: 300 }, { wave: 2, flux: 500 }] } });
     const lessons = await createLessonsModule(m.rt);
-    lessons.onEvents([ev({ type: 'coreLost', coreId: 3, exitId: 'X', remaining: 5 })]);
+    lessons.onEvents([ev({ type: 'enemyExit', id: 3, kind: 'dart', exitId: 'X', carrying: 1 })]);
     expect(lessons.carry?.()).toMatchObject({ lessons: { banks: [{ wave: 1, flux: 300 }, { wave: 2, flux: 500 }] } });
     expect((lessons.carry?.() as { lessons: { losses: unknown[] } }).lessons.losses).toHaveLength(3);
     // The simulation stands before its first wave: whatever was counted from that wave on did not happen.
