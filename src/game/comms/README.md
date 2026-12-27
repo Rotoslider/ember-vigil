@@ -52,9 +52,20 @@ line. An answer's text appears at once and its voice follows. After a scripted b
 cloaked and fogged units wait. A burrowed one counts from its dive: its furrow is on screen, and that is when the warning helps.
 
 **Orders** are checked again against the live sim. The log says what really happened ("Order carried out: ..."); if nothing could be
-done, the character's reply is replaced by the reason. "Sell the Sentry" sells the weakest one and "upgrade the Sentry" upgrades the
-best one we can pay for; "the Sentries" or "all" means all. "This one" is the tower selected when the Warden spoke, not when the answer
-arrives. Whatever was asked before a rewind is dropped.
+done, the character's reply is replaced by the reason. If a part of it could not be done, the reply is replaced by the game's own
+words for what was done and the reason for the rest ("Upgrading the Rail, Warden. The rest was not done: there is nothing in sight
+to strike."). In both cases the Advisor is told what was said and done instead (`advisor.amend`), so that the model is never shown
+its own words as if they had come true. A command of the kind
+"sell the Sentry" sells the weakest one and "upgrade the Sentry" upgrades the best one we can pay for; "the Sentries" or "all" means
+all, and so does "them" for an upgrade. "One of the Sentries" is one.
+A tower that was ordered at a place is built on that ground or not at all: on a cell the report puts at that gate or at the Hearth
+("by", "on the road from", "northeast of"), or within six cells of the tower that was named. That tower may be one that the same
+order has just built ("a Quake by the gate and a Stasis next to it"); if it was not built, the second is not put somewhere else. The best covered cell elsewhere is not
+taken in its place: "no Quake: there is no good ground for it by the northeast gate". With a language model the Advisor sends no such command where there are several and the Warden named one: it asks which, and
+carries out the rest of the order.
+"This one" is the tower selected when the Warden spoke, not when the answer arrives. Whatever was asked before a rewind is dropped,
+and the Advisor forgets the exchanges of the timeline that was undone (`advisor.forget`).
+A camera order names the gate as the Warden knows it ("Camera on the northwest gate").
 Orbital Lance is not fired at an empty field.
 
 **Ending.** `onEnd` waits up to 8.5 s for the last words and then stops the voice, so the debrief can use its own.

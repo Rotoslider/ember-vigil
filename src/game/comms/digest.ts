@@ -54,6 +54,7 @@ export class DigestBuilder {
         return {
           id: t.id, kind: t.kind, level: t.level, x: t.cx, z: t.cz, kills: t.kills, damage: Math.round(t.damage),
           builtAt: this.builtAt.get(t.id) ?? s.time, upgradeCost: info?.upgradeCost ?? null, sellValue: info?.sellValue ?? 0,
+          ...(t.state === 'building' || t.state === 'upgrading' ? { busy: t.state } : {}),
         };
       }),
       entrances: mission.map.entrances.map((e) => ({ id: e.id, x: e.x, z: e.z })),

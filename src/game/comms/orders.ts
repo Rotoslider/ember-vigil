@@ -2,14 +2,14 @@
  * Executes AdvisorCommands against the sim. The Advisor has checked them against a digest that is a
  * second old, so everything is checked again here, and the report says only what really happened.
  */
-import { namesSeveral, placeName, resolveNear, type GameDigest } from '../../ai';
+import { gateName, locate, many, namesSeveral, placeName, resolveNear, type DigestTower, type GameDigest } from '../../ai';
 import type { AdvisorCommand } from '../../core/ai';
 import { ABILITY_KINDS, CELL, TOWER_KINDS, type AbilityKind, type TowerKind, type Vec2, type Vec3 } from '../../core/types';
 import { ABILITIES, ENEMIES, TOWERS } from '../../data';
 import type { EnemyState, Sim, TowerState } from '../../sim';
 import type { MissionCommands } from '../types';
 import { canSee } from './digest';
-import { chooseSite } from './sites';
+import { NO_GROUND, chooseSite } from './sites';
 
 export interface ExecutorDeps {
   sim: Sim;
@@ -22,18 +22,31 @@ export interface ExecutorDeps {
   focusCamera(pos: Vec3): void;
 }
 
-export interface OrderReport { done: string[]; failed: string[] }
+export interface OrderReport {
+  done: string[];
+  failed: string[];
+  /** The commands behind `done`. */
+  carried: AdvisorCommand[];
+}
 
 const MARK = ['Mk I', 'Mk II', 'Mk III'];
+/** Cells: how far from the tower named a new one may stand ("a Rail beside the Scorch"). */
+const NEAR_A_TOWER = 6;
 const isOneOf = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 type Which = { which: 'selected' | 'all' | 'kind' | 'id'; tower?: string; id?: number };
 
 export function executeCommands(list: readonly AdvisorCommand[], d: ExecutorDeps): OrderReport {
-  const out: OrderReport = { done: [], failed: [] };
-  if (d.sim.state.outcome !== 'playing') return { done: [], failed: list.length ? ['the battle is over'] : [] };
+  const out: OrderReport = { done: [], failed: [], carried: [] };
+  if (d.sim.state.outcome !== 'playing') return { ...out, failed: list.length ? ['the battle is over'] : [] };
+  /** Towers that this order has built, so that the next one can stand beside them: "a Quake by the gate and a Stasis next to it". */
+  const fresh: DigestTower[] = [];
   for (const c of list.slice(0, 6)) {
-    const [ok, text] = execute(c, d);
+    const n = d.sim.state.towers.length;
+    const [ok, text] = execute(c, fresh.length ? { ...d, digest: { ...d.digest, towers: [...fresh, ...d.digest.towers] } } : d);
     (ok ? out.done : out.failed).push(text);
+    if (ok) out.carried.push(c);
+    const built = ok && c.cmd === 'build' && d.sim.state.towers.length > n ? d.sim.state.towers[d.sim.state.towers.length - 1] : null;
+    if (built) fresh.unshift({ id: built.id, kind: built.kind, level: 0, x: built.cx, z: built.cz, kills: 0, damage: 0 });
   }
   return out;
 }
@@ -44,26 +57,35 @@ function execute(c: AdvisorCommand, d: ExecutorDeps): [ok: boolean, text: string
   switch (c.cmd) {
     case 'build': {
       if (!isOneOf(TOWER_KINDS, c.tower)) return [false, 'I do not know that tower'];
+      // A tower goes on the ground that was named: a cell the report puts at that gate or at the Hearth, or close to the tower
+      // named. The best covered cell elsewhere is not taken in its place.
+      const named = c.near && !c.cell ? locate(c.near, d.digest) : null;
+      const landmark = c.near ? locate(c.near, { ...d.digest, towers: [] }) : null;
+      const on = !named ? undefined
+        : landmark ? (cell: Vec2): boolean => placeName(d.digest, cell).endsWith(landmark.name)
+          : (cell: Vec2): boolean => Math.hypot(cell.x - named.at.x, cell.z - named.at.z) <= NEAR_A_TOWER;
       const site = chooseSite(sim, c.tower, {
-        anchor: c.near ? resolveNear(c.near, d.digest) : null, ...(c.cell ? { exact: c.cell } : {}), lanePressure: d.digest.lanePressure,
+        anchor: c.near ? resolveNear(c.near, d.digest) : null, ...(c.cell ? { exact: c.cell } : {}), lanePressure: d.digest.lanePressure, ...(on ? { on } : {}),
       });
       const name = TOWERS[c.tower].name;
-      if (!site.ok) return [false, `no ${name}: ${site.reason}`];
+      // The tower it was to stand beside was not built, or is gone: it is not put somewhere else.
+      if (c.near && !c.cell && !named) return [false, `no ${name}: what it was to stand beside is not there`];
+      if (!site.ok) return [false, `no ${name}: ${named && site.reason === NO_GROUND ? `there is no good ground for it ${landmark ? 'by' : 'near'} ${named.name}` : site.reason}`];
       if (sim.build(c.tower, site.cx, site.cz) === null) return [false, `the ${name} could not be placed`];
       return [true, `${name} placed ${placeName(d.digest, { x: site.cx, z: site.cz })} for ${Math.round(site.cost)} flux`];
     }
     case 'upgrade': {
       const hits = pick(c, d).filter((t) => t.level < 2 && t.state !== 'building' && t.state !== 'upgrading').sort((a, b) => b.damage - a.damage);
       if (!hits.length) return [false, 'there is nothing to upgrade there'];
-      // "Upgrade the Sentry" means one, the hardest working that we can pay for; the others keep their flux.
-      if (c.which === 'kind' && c.tower && !namesSeveral(d.request, c.tower)) {
+      // "Upgrade the Sentry" means one, the hardest working that we can pay for; the others keep their flux. "Upgrade them" means all.
+      if (c.which === 'kind' && c.tower && !namesSeveral(d.request, c.tower, true)) {
         const one = hits.find((t) => sim.upgrade(t.id));
         return one ? [true, `${TOWERS[one.kind].name} to ${MARK[one.level + 1]} upgrading`] : [false, 'there is not enough flux for the upgrade'];
       }
       const did = hits.filter((t) => sim.upgrade(t.id));
       if (!did.length) return [false, 'there is not enough flux for the upgrade'];
       const left = hits.length - did.length;
-      return [true, `${summary(did, (t) => ` to ${MARK[t.level + 1]}`)} upgrading${left ? `, ${left} more when flux allows` : ''}`];
+      return [true, `${summary(did, (t) => ` to ${MARK[t.level + 1]}`)} upgrading${left ? `, not enough flux for ${left} more` : ''}`];
     }
     case 'sell': {
       let hits = pick(c, d).filter((t) => sim.towerStats(t.id)?.canSell);
@@ -98,7 +120,7 @@ function execute(c: AdvisorCommand, d: ExecutorDeps): [ok: boolean, text: string
         if (!e) return [false, 'there is no such gate'];
         const x = (e.x + 0.5) * CELL, z = (e.z + 0.5) * CELL;
         d.focusCamera({ x, y: sim.heightAt(x, z), z });
-        return [true, `Camera on gate ${e.id}`];
+        return [true, `Camera on ${gateName(d.digest, e.id)}`];
       }
       if (c.what === 'tower') {
         const t = s.towers.find((x) => x.id === Number(c.id));
@@ -129,7 +151,7 @@ function summary(list: readonly TowerState[], each: (t: TowerState) => string): 
   if (list.length === 1) return `${TOWERS[list[0].kind].name}${each(list[0])}`;
   const n = new Map<TowerKind, number>();
   for (const t of list) n.set(t.kind, (n.get(t.kind) ?? 0) + 1);
-  return [...n].map(([k, c]) => `${c} ${TOWERS[k].name}${c > 1 ? 's' : ''}`).join(', ').replace(/Sentrys/g, 'Sentries');
+  return [...n].map(([k, c]) => `${c} ${c > 1 ? many(k) : TOWERS[k].name}`).join(', ');
 }
 
 /** The enemy that matters most: a thief close to the exit, a boss, or whoever is furthest along. */

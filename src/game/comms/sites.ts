@@ -10,7 +10,12 @@ export interface SiteQuery {
   exact?: Vec2;
   /** 0-1 per entrance: lanes that leak deserve more. */
   lanePressure?: Record<string, number>;
+  /** Only cells for which this holds: the ground the Warden named. */
+  on?: (cell: Vec2) => boolean;
 }
+
+/** The reason when no cell of the named ground will do. */
+export const NO_GROUND = 'there is no good ground for it there';
 
 export type Site = { ok: true; cx: number; cz: number; cost: number } | { ok: false; reason: string };
 
@@ -52,7 +57,7 @@ export function chooseSite(sim: Sim, kind: TowerKind, q: SiteQuery = {}): Site {
   const cells: { cx: number; cz: number; score: number }[] = [];
   for (let cz = 0; cz < map.height; cz++) for (let cx = 0; cx < map.width; cx++) {
     const c = cellAt(map, cx, cz);
-    if (!isBuildableChar(c) || sim.towerAt(cx, cz)) continue;
+    if (!isBuildableChar(c) || sim.towerAt(cx, cz) || (q.on && !q.on({ x: cx, z: cz }))) continue;
     const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL;
     let score = 0;
     for (const p of points) {
@@ -78,5 +83,5 @@ export function chooseSite(sim: Sim, kind: TowerKind, q: SiteQuery = {}): Site {
     if (check.ok) return { ok: true, cx: c.cx, cz: c.cz, cost: check.cost };
     if (check.reason && REASON[check.reason]) return { ok: false, reason: REASON[check.reason] };
   }
-  return { ok: false, reason: 'there is no legal cell for it' };
+  return { ok: false, reason: q.on ? NO_GROUND : 'there is no legal cell for it' };
 }

@@ -68,7 +68,7 @@ const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') :
 const byDamage = (s: BattleSummary): BattleSummary['towers'] => [...s.towers].filter((t) => t.built > 0).sort((a, b) => b.damage - a.damage);
 
 /** "Sentries", "Scorches", "Drone Bays". */
-export const many = (k: TowerKind): string => `${TOWERS[k].name}s`.replace(/([^aeiou])ys$/, '$1ies').replace(/(ch|sh|x)s$/, '$1es');
+export const many = (k: TowerKind): string => (/s$/.test(TOWERS[k].name) ? `${TOWERS[k].name} towers` : `${TOWERS[k].name}s`.replace(/([^aeiou])ys$/, '$1ies').replace(/(ch|sh|x)s$/, '$1es'));
 
 /** Habits worth remembering, most telling first. Facts for the LLM and material for the template. */
 export function readHabits(s: BattleSummary): string[] {

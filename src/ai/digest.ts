@@ -20,6 +20,8 @@ export interface DigestTower {
   builtAt?: number;
   upgradeCost?: number | null;
   sellValue?: number;
+  /** Under construction, or on its way to the next mark: it cannot be upgraded until that is done. */
+  busy?: 'building' | 'upgrading';
 }
 
 /** Filled by the game layer; once or twice per second is plenty. All of it is known to the player. */
@@ -78,25 +80,46 @@ export function placeName(d: Pick<GameDigest, 'entrances' | 'hearth'>, p: Vec2):
 }
 
 /**
- * Cell for the free-text `near` of a build command ("north gate", "gate B", "the hearth", "the lance").
- * Null when it names nothing on this map. The game layer picks the best buildable cell around it.
+ * What the free-text `near` of a build command means on this map ("north gate", "gate B", "the hearth", "the lance"), and how the
+ * game says it. Null when it names nothing here.
  */
-export function resolveNear(near: string, d: Pick<GameDigest, 'entrances' | 'hearth' | 'towers'>): Vec2 | null {
+export function locate(near: string, d: Pick<GameDigest, 'entrances' | 'hearth' | 'towers'>): { at: Vec2; name: string } | null {
   const s = near.toLowerCase();
+  const gate = (e: { id: string; x: number; z: number }): { at: Vec2; name: string } => ({ at: { x: e.x, z: e.z }, name: gateName(d, e.id) });
   const id = /\b(?:gate|entrance|lane|portal)\s+([a-z0-9]{1,6})\b/.exec(s)?.[1];
   const exact = d.entrances.find((e) => e.id.toLowerCase() === (id ?? s.trim()));
-  if (exact) return { x: exact.x, z: exact.z };
-  const dir = /\b(north|south)?[\s-]?(east|west)\b|\b(north|south)\b/.exec(s)?.[0].replace(/[\s-]/g, '');
+  if (exact) return gate(exact);
+  const dir = /\b(north|south)?[\s-]?(east|west)(?:ern)?\b|\b(north|south)(?:ern)?\b/.exec(s)?.[0].replace(/[\s-]|ern$/g, '');
   if (dir) {
-    const named = d.entrances.find((e) => gateName(d, e.id) === `the ${dir} gate`)
-      ?? d.entrances.find((e) => compass(e.x - d.hearth.x, e.z - d.hearth.z).includes(dir));
-    if (named) return { x: named.x, z: named.z };
+    // "The north gate" where gates stand to the northwest and the northeast is neither of them: the Warden has to say which.
+    const partly = d.entrances.filter((e) => compass(e.x - d.hearth.x, e.z - d.hearth.z).includes(dir));
+    const named = d.entrances.find((e) => gateName(d, e.id) === `the ${dir} gate`) ?? (partly.length === 1 ? partly[0] : undefined);
+    if (named) return gate(named);
   }
-  if (/hearth|core|cage|centre|center|base/.test(s)) return { ...d.hearth };
+  if (/hearth|core|cage|centre|center|base/.test(s)) return { at: { ...d.hearth }, name: 'the Hearth' };
   const t = d.towers.find((x) => s.includes(x.kind) || s.includes(TOWERS[x.kind].name.toLowerCase()));
-  if (t) return { x: t.x, z: t.z };
-  if (/gate|entrance/.test(s) && d.entrances.length === 1) return { x: d.entrances[0].x, z: d.entrances[0].z };
+  if (t) return { at: { x: t.x, z: t.z }, name: `the ${TOWERS[t.kind].name}` };
+  if (/gate|entrance/.test(s) && d.entrances.length === 1) return gate(d.entrances[0]);
   return null;
+}
+
+/** The gate or the Hearth that a cell is told by: "the Hearth" for "northeast of the Hearth", "the north gate" for "on the road from the north gate". */
+export const areaOf = (d: Pick<GameDigest, 'entrances' | 'hearth'>, p: Vec2): string => placeName(d, p).replace(/^(?:by |on the road from |\w+ of )/, '');
+
+/** Cell for the free-text `near` of a build command. The game layer picks the best buildable cell around it. */
+export const resolveNear = (near: string, d: Pick<GameDigest, 'entrances' | 'hearth' | 'towers'>): Vec2 | null => locate(near, d)?.at ?? null;
+
+/**
+ * The towers that stand at a gate or at the Hearth, as the report words it: "the Scorch by the Hearth" is one whose line says
+ * "by the Hearth"; if there is none, one that is placed from there ("northeast of the Hearth", "on the road from the north gate").
+ * Null when the place is not on this map.
+ */
+export function towersAt(place: string, kind: TowerKind | undefined, d: Pick<GameDigest, 'entrances' | 'hearth' | 'towers'>): { name: string; hits: DigestTower[] } | null {
+  const where = locate(place, { ...d, towers: [] });
+  if (!where) return null;
+  const mine = d.towers.filter((t) => !kind || t.kind === kind);
+  const close = mine.filter((t) => placeName(d, t) === `by ${where.name}`);
+  return { name: where.name, hits: close.length ? close : mine.filter((t) => placeName(d, t).endsWith(` ${where.name}`)) };
 }
 
 const MARK = ['Mk I', 'Mk II', 'Mk III'];
@@ -134,7 +157,7 @@ export function digestText(d: GameDigest): string {
   if (d.towers.length) {
     lines.push(`Towers:\n${d.towers.slice(0, 40).map((t) =>
       `id ${t.id}: ${TOWERS[t.kind].name} ${markName(t.level)} ${placeName(d, t)}, ${t.kills} kills, ${Math.round(t.damage)} damage` +
-      `${t.upgradeCost ? `, upgrade ${t.upgradeCost}` : t.upgradeCost === null ? ', fully upgraded' : ''}${d.selectedTowerId === t.id ? ' (SELECTED)' : ''}`).join('\n')}`);
+      `${t.busy === 'building' ? ', being built' : t.busy ? `, upgrading to ${markName(t.level + 1)}` : t.upgradeCost ? `, upgrade ${t.upgradeCost}` : t.upgradeCost === null ? ', fully upgraded' : ''}${d.selectedTowerId === t.id ? ' (SELECTED)' : ''}`).join('\n')}`);
     const air = d.towers.filter(canHitAir);
     lines.push(`Anti-air: ${air.length} of ${d.towers.length} towers can hit flyers${air.length ? ` (${[...new Set(air.map((t) => TOWERS[t.kind].name))].join(', ')})` : ''}.`);
   } else lines.push('Towers: none built.');

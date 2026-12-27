@@ -4,10 +4,10 @@ export { LlmDirector, TAUNT_MAX_WORDS, adapts, buildDirectorPrompt, type Directo
 export {
   Advisor, COUNTERS, recommend, type AdvisorLineMeta, type AdvisorOptions, type AdvisorSituation,
 } from './advisor';
-export { digestText, gateName, placeName, resolveNear, type DigestTower, type GameDigest } from './digest';
-export { checkCommands, describeCommand, isQuestion, namesSeveral, parseOrder, quickOrder, type CheckedCommands } from './orders';
+export { digestText, gateName, locate, placeName, resolveNear, type DigestTower, type GameDigest } from './digest';
+export { checkCommands, describeCommand, describeCommands, isOrder, isQuestion, namesSeveral, parseOrder, quickOrder, type CheckedCommands } from './orders';
 export {
-  MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory, mergeMemories, readHabits, type BattleSummary, type NemesisEntry, type RecallContext,
+  MAX_MEMORIES, NEMESIS_KEY, NemesisMemory, heuristicMemory, many, mergeMemories, readHabits, type BattleSummary, type NemesisEntry, type RecallContext,
 } from './nemesis';
 export {
   VOICE_PRIORITY, VoiceDirector, subtitleMs, type SpeakOptions, type SpeakOutcome, type Subtitle, type VoiceDirectorOptions,

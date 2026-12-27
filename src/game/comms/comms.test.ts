@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { gateName } from '../../ai';
 import type { AiClient, ChatRequest, ChatResult } from '../../core/ai';
 import { ABILITY_KINDS, CELL, DEFAULT_SETTINGS, ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
 import type { DialogueBeat, MissionDef, WavePlan } from '../../core/types';
@@ -162,6 +163,49 @@ describe('orders on a real sim', () => {
     }
   });
 
+  it('builds on the ground that was named, or not at all', () => {
+    // Seen in the page: "Build a Quake by the northeast gate" put the Quake by the Hearth, where it covers more road.
+    const sim = mkSandbox({ startFlux: 100000 });
+    const gate = gateName(deps(sim).digest, 'B');
+    let built = 0;
+    for (;;) {
+      const r = executeCommands([{ cmd: 'build', tower: 'sentry', near: 'gate b' }], deps(sim));
+      if (r.failed.length) { expect(r.failed).toEqual([`no Sentry: there is no good ground for it by ${gate}`]); break; }
+      // Every one of them stands where the report says "by" that gate or "on the road from" it, however full the ground gets.
+      expect(r.done[0]).toMatch(new RegExp(`^Sentry placed (?:by|on the road from) ${gate} for \\d+ flux$`));
+      if (++built > 400) throw new Error('the ground never fills');
+    }
+    expect(built).toBeGreaterThan(3);
+    // Beside a tower: within a few cells of it.
+    const lone = mkSandbox({ startFlux: 100000 });
+    const first = lone.build('lance', 2, 2)!;
+    executeCommands([{ cmd: 'build', tower: 'sentry', near: 'lance' }], deps(lone));
+    const [a, b] = lone.state.towers;
+    expect(a.id).toBe(first);
+    expect(Math.hypot(a.cx - b.cx, a.cz - b.cz)).toBeLessThanOrEqual(6);
+  });
+
+  it('builds beside the tower that the same order has just built', () => {
+    // "Quake by the gate and a Stasis next to it": the Quake is not in the report yet when the Stasis is placed (the tester's case:
+    // the second half was refused with "I do not know that place").
+    const sim = mkSandbox();
+    const r = executeCommands([{ cmd: 'build', tower: 'quake', near: 'gate b' }, { cmd: 'build', tower: 'stasis', near: 'quake' }], deps(sim));
+    expect(r.failed).toEqual([]);
+    const [quake, stasis] = sim.state.towers;
+    expect([quake.kind, stasis.kind]).toEqual(['quake', 'stasis']);
+    expect(Math.hypot(quake.cx - stasis.cx, quake.cz - stasis.cz)).toBeLessThanOrEqual(6);
+    // With a Quake standing elsewhere, it is still the new one that the Stasis stands beside.
+    const two = mkSandbox();
+    two.build('quake', 2, 2);
+    executeCommands([{ cmd: 'build', tower: 'quake', near: 'gate b' }, { cmd: 'build', tower: 'stasis', near: 'quake' }], deps(two));
+    const [, fresh, beside] = two.state.towers;
+    expect(Math.hypot(fresh.cx - beside.cx, fresh.cz - beside.cz)).toBeLessThanOrEqual(6);
+    // A tower that was to stand beside one that is not there is not put somewhere else.
+    const none = mkSandbox();
+    expect(executeCommands([{ cmd: 'build', tower: 'stasis', near: 'quake' }], deps(none))).toMatchObject({ done: [], failed: ['no Stasis: what it was to stand beside is not there'] });
+    expect(none.state.towers).toHaveLength(0);
+  });
+
   it('finds a legal site for every tower, honours an exact cell, and says why not', () => {
     const sim = mkSandbox();
     for (const k of TOWER_KINDS) expect(chooseSite(sim, k).ok, k).toBe(true);
@@ -196,6 +240,9 @@ describe('orders on a real sim', () => {
     run(sim, 20);
     expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim, 'Upgrade the Sentry')).done).toEqual(['Sentry to Mk II upgrading']);
     expect(sim.state.towers.filter((t) => t.state === 'upgrading')).toHaveLength(1);
+    // "Them" says several, for an upgrade: the other two follow.
+    expect(executeCommands([{ cmd: 'upgrade', which: 'kind', tower: 'sentry' }], deps(sim, 'upgrade them')).done).toEqual(['2 Sentries upgrading']);
+    expect(sim.state.towers.filter((t) => t.state === 'upgrading')).toHaveLength(3);
   });
 
   it('sells one unless the Warden said several', () => {
@@ -204,6 +251,14 @@ describe('orders on a real sim', () => {
     sim.build('sentry', 3, 2);
     sim.build('sentry', 4, 2);
     executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'sell the sentry'));
+    expect(sim.state.towers).toHaveLength(2);
+    // "Them" is not enough for a sale: one.
+    executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'sell them'));
+    expect(sim.state.towers).toHaveLength(1);
+    sim.build('sentry', 2, 2);
+    // "One of the Sentries" is one of them (seen in the page: both were sold).
+    sim.build('sentry', 3, 2);
+    executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'Sell one of the Sentries'));
     expect(sim.state.towers).toHaveLength(2);
     executeCommands([{ cmd: 'sell', which: 'kind', tower: 'sentry' }], deps(sim, 'sell the sentries'));
     expect(sim.state.towers).toHaveLength(0);
@@ -229,8 +284,9 @@ describe('orders on a real sim', () => {
     const sim = mkSandbox();
     const d = deps(sim);
     const r = executeCommands([{ cmd: 'speed', value: 2 }, { cmd: 'nextWave' }, { cmd: 'nextWave' }, { cmd: 'focus', what: 'entrance', id: 'B' }], d);
-    expect(r.done).toEqual(['Speed 2×', 'Wave 1 called in', 'Camera on gate B']);
+    expect(r.done).toEqual(['Speed 2×', 'Wave 1 called in', 'Camera on the northeast gate']);
     expect(r.failed).toEqual(['this wave is still running']);
+    expect(r.carried).toEqual([{ cmd: 'speed', value: 2 }, { cmd: 'nextWave' }, { cmd: 'focus', what: 'entrance', id: 'B' }]);
     expect(d.looked[0].x).toBeCloseTo((SAMPLE_MAP_A.entrances[1].x + 0.5) * CELL);
   });
 });
@@ -577,8 +633,12 @@ describe('modules', () => {
     m.mods.forEach((x) => x.dispose());
   });
 
+  /** The earlier exchanges that went along with the last message to the model. */
+  const replayed = (ai: Fake): unknown[] => ai.asked.filter((r) => r.json && r.tag === 'advisor').at(-1)!.messages.slice(2, -1).filter((x) => x.role === 'assistant').map((x) => JSON.parse(x.content) as unknown);
+
   it('drops an order that was given before a rewind', async () => {
-    const m = await boot(fakeAi({ delay: 1500, reply: order('Building a Sentry.', [{ cmd: 'build', tower: 'sentry' }]) }), mkMission(), mkSandbox());
+    const ai = fakeAi({ delay: 1500, reply: order('Building a Sentry.', [{ cmd: 'build', tower: 'sentry' }]) });
+    const m = await boot(ai, mkMission(), mkSandbox());
     m.rt.commands.askAdvisor('build a sentry');
     m.rt.commands.askAdvisor('build another sentry');
     await m.play(0.5);
@@ -590,6 +650,15 @@ describe('modules', () => {
     m.rt.commands.askAdvisor('build a sentry');
     await m.play(3);
     expect(m.sim.state.towers).toHaveLength(1);
+    // The model is not told of orders that the rewind undid.
+    expect(replayed(ai)).toEqual([]);
+    m.rt.commands.askAdvisor('and another');
+    await m.play(3);
+    expect(replayed(ai)).toEqual([{ speaker: 'vesta', text: 'Building a Sentry.', commands: [{ cmd: 'build', tower: 'sentry' }] }]);
+    m.mods.forEach((x) => x.resync());
+    m.rt.commands.askAdvisor('and one more');
+    await m.play(3);
+    expect(replayed(ai)).toEqual([]);
     m.mods.forEach((x) => x.dispose());
   });
 
@@ -629,6 +698,39 @@ describe('modules', () => {
     await m.play(6);
     expect(m.log.some((l) => l.text.includes('Firing'))).toBe(false);
     expect(m.log.some((l) => l.text.includes('no loose cores'))).toBe(true);
+    // Nor is the model shown its own words as if they had come true.
+    m.rt.commands.askAdvisor('Why not?');
+    await m.play(3);
+    expect(replayed(ai)).toEqual([{ speaker: 'vesta', text: 'I could not do that, Warden: there are no loose cores to recall.', commands: [] }]);
+  });
+});
+
+// ───────────────────────────────────────────────────────────── orders that are half carried out
+describe('an order of which a part fails', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('is answered with what was done and what was not, not with the reply that was written before', async () => {
+    // The tester's case: "Orbital lance away. Rail upgraded." and under it "Not done: there is nothing in sight to strike."
+    const ai = fakeAi({ reply: (r) => (r.json && r.tag === 'advisor' ? { speaker: 'rook', text: 'Recall pulse away. Sentry going up by the Hearth.', commands: [{ cmd: 'ability', ability: 'recall_pulse' }, { cmd: 'build', tower: 'sentry', near: 'hearth' }] } : undefined) });
+    const sim = mkSandbox();
+    const r = mkRuntime(sim, ai, mkMission());
+    const pending = Promise.all([createDirectorModule(r.rt), createCommsModule(r.rt)]);
+    await vi.advanceTimersByTimeAsync(20);
+    const mods = await pending;
+    r.rt.commands.askAdvisor('ok, the pulse, and one more Sentry at the Hearth');
+    for (let t = 0; t < 6; t += 0.1) {
+      for (let i = 0; i < 3; i++) sim.step();
+      const events = sim.drainEvents();
+      for (const m of mods) { m.onEvents(events); m.update(0.1); }
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    const texts = r.log.map((l) => l.text);
+    expect(sim.state.towers.map((t) => t.kind)).toEqual(['sentry']);
+    expect(texts.some((t) => t.includes('Recall pulse away'))).toBe(false);
+    expect(texts).toContain('Building a Sentry near the Hearth, Warden. The rest was not done: there are no loose cores to recall.');
+    expect(texts.some((t) => t.startsWith('Order carried out: Sentry placed'))).toBe(true);
+    mods.forEach((x) => x.dispose());
   });
 });
 

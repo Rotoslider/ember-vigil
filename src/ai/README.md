@@ -22,7 +22,7 @@ const advisor = new Advisor(ai, {
 const plan = await director.plan(ctx, signal);
 const intel = await advisor.intel(ctx, plan, 0.8);
 advisor.update(digest);                                 // 1-2 times per second
-const reply = await advisor.ask(text, digest);          // speak reply, then run reply.commands in order
+const reply = await advisor.ask(text, digest);          // speak reply, then run reply.commands in order; advisor.amend() if not all could be done
 await nemesis.record(summary);                          // after the mission; entry.text = DebriefData.nemesisNote
 const outline = await writeExpansion(ai, wish, { onLog });
 ```
@@ -32,9 +32,9 @@ const outline = await writeExpansion(ai, wish, { onLog });
 | File | Exports | Notes |
 |---|---|---|
 | `chorus.ts` | `LlmDirector`, `buildDirectorPrompt` | `lastTrace` says what happened on the last call. |
-| `advisor.ts` | `Advisor` (`update`, `notify`, `intel`, `ask`, `noteSpeech`, `reset`, `setUseLlm`), `recommend`, `COUNTERS` | |
-| `digest.ts` | `GameDigest`, `gateName`, `placeName`, `resolveNear`, `digestText` | The snapshot the game layer fills. |
-| `orders.ts` | `checkCommands`, `parseOrder`, `quickOrder`, `describeCommand`, `isQuestion` | |
+| `advisor.ts` | `Advisor` (`update`, `notify`, `intel`, `ask`, `amend`, `forget`, `noteSpeech`, `reset`, `setUseLlm`), `recommend`, `COUNTERS` | |
+| `digest.ts` | `GameDigest`, `gateName`, `placeName`, `resolveNear`, `locate`, `towersAt`, `digestText` | The snapshot the game layer fills. |
+| `orders.ts` | `checkCommands`, `plainOrder`, `parseOrder`, `quickOrder`, `describeCommand`, `isQuestion`, `isOrder`, `isLook`, `fits`, `claimsDeed` | |
 | `nemesis.ts` | `NemesisMemory` (`load`, `record`, `recall`, `all`, `clear`), `BattleSummary` | Store key `nemesis`, 30 entries. |
 | `voice.ts` | `VoiceDirector` (`speak`, `speakAll`, `prewarm`, `skip`, `clear`, `setVoices`, `speaking`), `VOICE_PRIORITY`; `withBuiltinSpeech`, `builtinSpeech`, `builtinEar`, `voicesChanged` | The second half is the browser's own speech, see below. |
 | `atlas.ts` | `writeExpansion`, `templateExpansion`, `ExpansionOutline` | |
@@ -61,13 +61,149 @@ const outline = await writeExpansion(ai, wish, { onLog });
 - Core losses and bosses always use authored barks: a model would be a second late.
 - Call `noteSpeech(text)` when scripted dialogue or a taunt plays, so the two keep quiet around it.
 - `notify()` is for what a digest cannot show: `stratagem`, `placementRefused`, `towerJammed`, `bossPhase`...
-- Questions never produce spending commands. `sell` needs the Warden's own words to ask for it: "take down that Husk" and
-  "never sell the Lance" do not. A sale pays for what is built in the same order, and is withheld when that still cannot be paid. If every
-  command is refused, the model's text is replaced: it was written before the check.
+- Questions, thanks and remarks change nothing on the field (`isQuestion`, `isRemark`). `sell` needs the Warden's own words to
+  order it: "take down that Husk", "drop the Sentry" and "never sell the Lance" do not, and neither does a sale that is only thought
+  about ("I would sell the Scorch if I were you", "we may have to sell it", `hedgedSale`). The words of an order that was asked back
+  about count with the answer ("Sell the Scorch", "Which one?", "The one by the Hearth"); a "no" is not an answer. A sale that was
+  not asked for is dropped, and the Warden is told: "I sell nothing unless you say sell", also beside what else is carried out. With
+  a new tower of the same kind it was a move, of which neither half is done ("a tower cannot be moved, only sold and built again").
+  A sale pays for what is built in the same order, and is withheld when that still cannot be paid. If every command is refused, the
+  model's text is replaced: it was written before the check.
+- A polite request is an order, not a question: "Can I have another Sentry at the Hearth?", "Could we put a Scorch by the gate?",
+  "Can we pause for a moment?", and so is an order with the condition that the game checks anyway ("If we have enough flux, build a
+  Rail by the north gate"). "Can we upgrade the Sentry?", "How about a Mortar by the gate?" and "Shall we sell the Scorch?" are
+  questions. A question that a model took for an order (it sent a command) is not carried out and not confirmed: its reply stands
+  only if it is advice or a question ("A Sentry by the Hearth would help"); otherwise the game offers what the model would do ("Shall
+  I build a Sentry near the Hearth, Warden?", for a sale "Shall I sell the Lance, Warden? Say it once more to confirm."), and the
+  answer to that is an order. With no command, an answer about what was done before stands ("Already done, Warden. The Sentry is
+  upgraded"), and one that says the thing is being done now does not (`claimsNow`: "Nothing new was done, Warden. Give it as an
+  order and I will carry it out."). A reply to thanks that came with commands gets "Nothing new was done, Warden.".
+- Two readers of the Warden's own words, both without a model. `plainOrder` takes a message only when every part of it is an order
+  it knows, with nothing left over: "Build a Sentry by the Hearth", "Could you put two Sentries at the north gate, please?", "Upgrade
+  the Scorch by the Hearth and the Sentry", "Sell the Lance, then build a Rail by the north gate", "Two Sentries by the Hearth",
+  "Sentry by the Hearth" (a tower and its place), "Build a Sentry and a Scorch by the north gate" (both there), "Quake by the gate and
+  a Stasis next to it" or "with a Stasis in front of it" (on the same ground; beside the Quake itself where no ground was named),
+  "Upgrade both Sentries at the east gate", "Sell everything by the Hearth" (the towers that the report puts by it, each by its
+  number; with a number, as far as the number says: one "by" the gate and one "on the road from" it are both), "Sell that one you
+  just built" or "the last one" (the tower with the highest number), "Scrap the oldest one" (the one with the lowest).
+  "Upgrade both", "upgrade them" and "upgrade those two" are read by the game straight after an order that built two or three
+  towers of one kind and nothing else: they are those towers (`Advisor.justBuilt`). At any other time they are the model's to read,
+  held to the number said.
+  "Build", "construct" and "buy" always mean a new tower; "put", "place", "make", "add", "drop", "give me" do so only with "a",
+  "another" or a number, so "Make the Lance shoot the boss first", "Put the Scorch closer to the gate", "Drop the Sentry" and "Build
+  up the Sentry" are not orders to build. A wish ("I want", "we need", "I would like") or a polite request ("can I have") is one only
+  with its place: "I want a Scorch at the Hearth" is, "We need another Lance" may be a remark. A place must be a gate, the Hearth or
+  a tower. `parseOrder` is `plainOrder` first and then a reading by keywords ("The Scorch is useless, sell it", "Don't wait, build a
+  Rail now!", "We need another Lance", "place sentry by the north gate"); it holds to the same rule about new towers, and the tower
+  to build is the one after the verb ("Build a Scorch near the Sentry" is a Scorch).
+- The keyword reader is obeyed only in a game without a model. Where a model was asked and did not answer (it timed out, wrote no
+  JSON, or sent a command without a reply around it), an order that `plainOrder` reads is carried out, a question gets the prepared
+  answer, and anything else gets "I did not catch that, Warden. Say it again?".
+- The reply never confirms what will not happen, and nothing happens that the Warden did not order (`Advisor.settle`):
+  - Where `plainOrder` reads the message, that is the order: it is carried out as it reads, or refused with the reason the check
+    gives, whatever the model sent. The model only fills in what the words leave open (`refine`): the place of a tower that was
+    ordered without one, which of two gates "the gate" is (if it names one gate and no other, for as many towers as were ordered),
+    which of several towers of the kind named (if it names one by its number). It adds nothing: no second tower, no upgrade beside
+    a build, no other tower or place than the one named. What it left out of the order is carried out all the same, so an untrue
+    "we cannot afford it" does not stand. The reply is the model's where its commands came to the same thing and its words fit them,
+    or where they began with a plain yes such as "Done."; otherwise the game says what it does ("Building a Sentry near the Hearth,
+    Warden.").
+  - A sale of one tower that `plainOrder` reads ("Sell the Lance", "sell this one" with a tower selected, "Sell the Scorch by the
+    Hearth") is carried out on the Warden's words. The game asks first, by the tower's name, "Shall I sell the Sentry by the north
+    gate, Warden? Say it once more to confirm.", where the model read the words otherwise (it sent a sale for another tower or spoke
+    of another tower), where it put the sale to the Warden ("Are you certain?", "Your call"), and where a part of the order cannot
+    be done ("We have no Stasis. Shall I sell the Quake, Warden? ..."). A model that asks which tower where the words say which is
+    not asked about. Saying it again is enough, and the answer to the question sells that tower and no other. A sale in other words
+    ("sell it then") that the reply puts on another tower or at another place than the command is held in the same way.
+  - Any other message is left to the model, and its commands are held against the Warden's words (`checkCommands`):
+    - Where the words plainly name a kind of order ("put a Sentry ...", "upgrade ...", "pause"), a command of another kind is not
+      part of it: "Put a Sentry on the left" answered with an upgrade upgrades nothing. Words that name none ("yes", "go ahead", "the
+      same for the others") lean on what was said before, and there the model's reading stands; as the first words of a battle, or
+      the first after a rewind, they lean on nothing, and what a model makes of them is not carried out ("There is no order before
+      this one to go by, Warden.").
+    - Where the words name new towers ("a Scorch", "two Sentries", "... and one at the other gate"), a model builds those and as
+      many of them: "ok, a Scorch then" answered with a Sentry, or with two Scorches, builds no Sentry and one Scorch. A tower named
+      as standing ("next to the Sentry") is none, and where no new tower is named ("another one there") the kind is the model's to
+      know.
+    - A model that sends commands while its reply leaves the deed to the Warden ("A Sentry by the gate, one hundred flux. Your
+      call.", "Shall I build it?") has nothing carried out: the reply stands as the question it is. A reply that says a thing is
+      done and asks about another ("Sentry is up. Shall I upgrade the Lance as well?") is not such a question.
+    - A `focus` is for words about looking (`isLook`: show, look, where, camera ...). No other message moves the view or changes
+      which tower is selected, whatever it is: "Tell the Lance to go for the big ones" with a look at the Lance does neither.
+    - A place the Warden names is where the tower goes: the model's other place gives way to it. A place that is not on the map
+      ("on the left", "between the gates", "at the front", "the southern gate" where there is none) builds nothing: "I do not know
+      that place", or "I need to know which gate" for "the gate" with two of them and for "the north gate" with one to the northwest
+      and one to the northeast. Words after "on", "at" and "by" that are no place ("at once") are none, and a place from the talk
+      before ("the other gate", "the same spot") is the model's to know. A tower that is said to stand somewhere ("that one there by
+      the Hearth") stands there, or the model's choice is not taken.
+    - "Swap", "replace" and "move" have no command, and a sale and a new tower in their place are not what was said: neither is
+      done ("a tower cannot be swapped, only sold and built again"), unless the words also say sell.
+    - "Both" and "the two" are two towers: a command that comes to another number is not carried out ("I need to know which two
+      of the 4 Sentries"). `"which":"all"` with a kind is that kind, and without one it needs the word: "upgrade them" is not
+      "upgrade everything" ("I need to know which towers").
+    - An upgrade or a sale is for a tower of a kind the words name, if they name one, and not for one they rule out: "not this
+      one, the Scorch" with the Sentry selected does not upgrade the Sentry ("I need to know which tower").
+    - Where the words point ("Upgrade this one before the wave is here") and the model's upgrade is for another tower, the
+      pointing decides; with nothing selected, no tower is taken ("no tower is selected"). "Not this one" does not point at the
+      selected tower. "It" and "that one" may be the tower just spoken of, which only the model knows: they are never read as the
+      selected tower while a model answers.
+  - The model's words stand beside the commands only if they fit them (`fits`): they speak of no building, upgrade, sale, pause,
+    wave or setting that is not among the commands, of nothing as cancelled or moved, of no other tower than the one built, upgraded
+    or sold, of no other place than where that is done ("on the left" for a tower by the Hearth, "the Scorch by the Hearth" for the
+    one by the gate; a tower ordered without a place has none that a reply could know), of no other number ("All six upgraded"
+    beside four, "Sentries going up" beside one) and of no other speed ("set to triple" at four times), and they do not promise
+    for later what is done at once ("I will call the next wave once this one is cleared"). Each command is held against the sentences that speak of it. Otherwise the game says what it does. A question the
+    model asks beside a command stands ("Sentry is up. Which Scorch are we upgrading?").
+  - With no command at all, a reply that says a thing is done (`claimsDeed`: built, upgraded, sold, set, paused, fired, shown) does
+    not stand, whatever the message was: "Nothing was done, Warden. I can build, ...", or the reason the keyword reader knows ("no
+    tower is selected"); that reader is not obeyed here. For a bare "yes" it is "Nothing new was done, Warden.", since what the
+    reply speaks of may have been done before. A model that sent nothing but a look for words that are not about looking has taken
+    them for an order it has no command for: there "I have it focused on the heaviest threat" does not stand either (`claimsAim`).
+    What the model declined in its own words stands; a claim after a decline does not ("There is no Stasis to sell. Sentry is
+    upgraded and ready"), though after a decline only what is said to be done to the field counts, not what is explained ("I can
+    focus the view on it"). The reason that a tower is at its limit stands where the report says the same (`atLimit`: "Already
+    done, Warden. The Lance is fully upgraded" with the Lance at Mk III). What a reply asks, advises or reports as going on anyway
+    is not a claim ("Where do you want it placed, Warden?", "I recommend placing a Scorch", "It is still being built").
+- An order that could mean two towers chooses none with a model: "Upgrade the Scorch" with two of them and no place named, also
+  when the model sends a command for each, and "Put a Javelin beside the Scorch" with Scorches at two places. The model's question
+  stands, or the game asks ("Which Scorch shall I upgrade, Warden? The one by the Hearth, or the one by the gate?"). The rest of the
+  order is carried out. "Upgrade a Scorch" and "sell one of the Sentries" leave the choice to the game, and it is one tower: a part
+  ("one of", "two of", "either of") is never read as all of them. "Upgrade them" says several: a command for the kind upgrades all
+  of them (`namesSeveral`). A sale is not widened by "them". Without a model the weakest is sold and the best is
+  upgraded. The model's question also stands where the check itself would have to ask ("no tower is selected", "I will not sell
+  everything at once", "I do not know that place", "I need to know which gate").
+- A command's tower is the one named: an `id` that belongs to no tower of the kind given in `tower` is ignored, and the kind decides
+  (with several of the kind the reason names them: "I need to know which Scorch, the one by the Hearth or the one by the gate").
+  An `id` that is no tower's, with no kind beside it, is refused with "I need to know which tower".
+  `"which":"kind"` with the `id` of one tower of that kind is that tower, unless the Warden named several ("the Scorches").
+  The game's own readers pass the place of a tower on as `at` ("the Scorch by the Hearth"): it is the one tower the report puts
+  there (`towersAt`), or with `several` all of them, or the command is refused ("there is one Scorch by the north gate, not two").
+- A build whose `near` is not on the map is refused when the Warden named a place ("I do not know that place"): nothing is built
+  somewhere else. A place only the model thought of is dropped. A `near` that names the kind of a tower built earlier in the same
+  order is that tower ("a Rail by the gate with a Stasis beside it"); the game layer places it beside the new one.
+- A speed is 1, 2 or 4: any other is refused ("the game runs at normal, double or four times speed"), not rounded, and so is
+  the nearest speed for "half speed" or "triple speed". The orbital lance is refused while no enemy is in sight, before the reply
+  is written.
+- "Show me the Hearth", "Show me the northwest gate", "Show me the Javelin", "Show me the biggest threat" never reach the model
+  (`quickOrder`), like "pause" and "send the next wave". A gate the reflex cannot name on this map ("the other gate") goes to the
+  model, which has the conversation. In a model's `focus` command `"what":"gate"` means `entrance`, and so does `"what":"threat"`
+  with a gate for its `id` where the Warden spoke of a gate or no enemy is on the field ("show me the leak"), and `"what":"tower"`
+  with a gate for its `id`. What cannot be shown
+  is refused with the reason ("we have no Javelin").
+- The last three exchanges go along with each message to the model as they were answered: who spoke, the words, and the commands
+  that went to the game, also for orders that never reached the model and for prepared answers. Call `amend(reply, text, commands)`
+  when the game could not carry out all of a reply, with what was said and done in its place, and `forget()` after a rewind.
+  An answer that arrives after `reset()` or `forget()` is not remembered.
+- At most four commands are carried out for one message. When a reply holds more ("Sell everything" as six sales), the first four are
+  carried out and the reply is the game's own: what is done, and "The rest will have to wait: I can take 4 orders at a time."
+  "Upgrade everything" sent once for each tower is one command.
+- A tower that is being built or upgraded has `busy` in the digest. The report says so instead of a price or "fully upgraded", and an
+  upgrade of it is refused. A reason about one tower names it: "the Sentry by the Hearth is still being upgraded".
 - Commands are legal when returned but the game should still check: flux can change before they run, and
   `upgrade` with `kind` or `all` only guarantees the cheapest one is affordable.
 - A build command has at most one of `near` and `cell`. `resolveNear(near, digest)` gives a cell to search around;
-  with neither, choose a spot yourself.
+  with neither, choose a spot yourself. `describeCommand` names a place as `locate` knows it ("near the northwest gate", "near the
+  Scorch"), or not at all.
 
 **Voice**
 - Call `AudioApi.resume()` from a user gesture first. A line that never ends is dropped after its length plus 4 s.

@@ -1,5 +1,5 @@
 /** Comms module: scripted dialogue, live commentary, alerts, questions, orders and push-to-talk. */
-import { VOICE_PRIORITY, type AdvisorSituation } from '../../ai';
+import { VOICE_PRIORITY, describeCommands, type AdvisorSituation } from '../../ai';
 import { BARKS, enemySeen, towerBuilt, type BarkSituation } from '../../content';
 import type { DialogueBeat, DialogueLine, DialogueTrigger, EnemyKind, TowerKind } from '../../core/types';
 import { ENEMY_KINDS, TOWER_KINDS } from '../../core/types';
@@ -190,15 +190,19 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
     }
     let line: DialogueLine = { speaker: reply.speaker, text: reply.text, ...(reply.cue ? { cue: reply.cue } : {}) };
     if (reply.commands.length) {
+      const before = scene();
       const report = executeCommands(reply.commands, {
-        sim, digest: scene(), request: text, commands: rt.commands,
+        sim, digest: before, request: text, commands: rt.commands,
         selectedTowerId: () => at.selected, selectTower: (id) => rt.selectTower(id), focusCamera: (p) => rt.focusCamera(p),
       });
       if (report.done.length) hud.pushComms({ speaker: 'system', text: `Order carried out: ${report.done.join('. ')}.`, kind: 'system' });
       if (report.failed.length) {
-        if (report.done.length) hud.pushComms({ speaker: 'system', text: `Not done: ${report.failed.join('. ')}.`, kind: 'system' });
-        // The reply was written as if it had worked.
-        else line = { speaker: reply.speaker, text: `I could not do that, Warden: ${report.failed[0]}.` };
+        // The reply was written as if all of it had worked: the game says what was done, and what was not.
+        if (report.done.length) {
+          hud.pushComms({ speaker: 'system', text: `Not done: ${report.failed.join('. ')}.`, kind: 'system' });
+          line = { speaker: reply.speaker, text: `${describeCommands(report.carried, before, text).join('. ')}, Warden. The rest was not done: ${report.failed[0]}.` };
+        } else line = { speaker: reply.speaker, text: `I could not do that, Warden: ${report.failed[0]}.` };
+        advisor.amend(reply, line.text, report.carried);
       }
     }
     hub.answer(line);
@@ -276,6 +280,7 @@ export async function createCommsModule(rt: MissionRuntime): Promise<MissionModu
       timeline++;
       // Whatever was being said belongs to the timeline that was undone.
       hub.silence();
+      advisor.forget();
       covered.clear();
       intelAt = -1;
       intelTold = -1;

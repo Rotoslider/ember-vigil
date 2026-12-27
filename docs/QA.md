@@ -109,6 +109,19 @@ What a new player would notice
 - The top bar overlapped both sides in a 1024×768 window.
 - Opening the campaign map in the first instant said that the mission archive had failed to load.
 
+Talking to the characters
+- **An order in plain words could do something else than it said.** With a language model answering, "Make the Sentry shoot the strongest
+  first" could buy a second Sentry, "Build a Scorch near the Sentry" could build a Sentry, "upgrade that one by the northwest gate" could
+  upgrade the selected tower, "Sell one of the Sentries" could sell both, "Build a Quake by the northeast gate" could put it by the
+  Hearth, and a reply could say "Done" where nothing was done. Now the Warden's own words decide. An order the game can read by itself is
+  carried out as it reads, or refused with the reason, whatever the model sent; the model only fills in what the words leave open. A sale
+  needs the word for it, a question, thanks or a remark changes nothing, the view moves only for words about looking, and a reply that
+  does not fit what was done gives way to the game's own words. The rules, with their examples: `src/ai/README.md`.
+  Measured on 26 December in the real page with a local language model: 103 battles of scripted talk, 1,505 messages, of them 745 plain
+  orders and 188 questions and remarks; and 51 battles more (840 messages) without the page. No question or remark changed the field,
+  nothing was built, upgraded or sold that the words did not order, and no reply confirmed what did not happen. The messages were written
+  by testers and are kept out of the repository with the recordings; a second, independent reading of the final code was not made.
+
 ## Still open, by how much it would bother a player
 
 1. **No online AI provider was ever called.** There were no keys. What the game sends them follows their documentation and was tried
@@ -205,6 +218,13 @@ changes the state colours in battle and menus and adds second cues; eight times 
 
 In the final run the bot won all thirteen missions on Warden. Loading a mission took 3 to 5 s, the first boot 10 s, and battles at 8× ran
 at 17 ms a frame (95th percentile 17 to 33 ms). Balance is measured by `tools/balance`.
+
+9. **What a language model may still get wrong when you talk to it.** The game holds its commands to your words, not its talk. It may
+   promise what the game cannot do: "upgrade the Lance when the wave is over" was once answered "Will do", and there are no orders for
+   later; "Tell me where you want it and I will move it", and a tower cannot be moved. An order that names two places which are not the
+   same ("Javelin close to the Hearth, near the Mortar", with the Mortar by a gate) is built at one of them, and the reply says which.
+   How well orders are understood was measured with one local model only, run in LM Studio; a smaller model will ask back or decline
+   more often, but it cannot build, upgrade or sell what you did not order.
 
 ## The graphics device and slow frames
 
