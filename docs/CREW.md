@@ -79,6 +79,10 @@ while something graver is waiting or being said, and an alert cuts it. A member 
 - **Everything else** is asked of the language model as the member: comments on a wave, the intel, answers to you, the first sight
   of an enemy, the words before the battle, the other side's taunts. Where the member brought a line of their own for the moment,
   that line and the model take turns.
+- **A member's own lines come in turn.** Of the lines brought for one moment, none is said again before all the others of that
+  moment have been said, through the whole battle and not wave by wave: of three, any three in a row are the three. A moment that
+  a long battle has seven times will still bring each line round, so write three or four for the moments that come often (a core
+  taken, a core lost). The taunts of a member in the seat opposite are taken the same way.
 - **The other side's taunts** are the member's when the model wrote them as the member. The prepared taunts are the Cantor's own
   words: a member in that seat says a line from `"taunt"` under `lines` instead, or nothing.
 - **The seat opposite is the enemy, in earnest.** Whoever sits there is told so in every prompt: "we" is the Chorus, the Warden and
@@ -198,14 +202,28 @@ with her own tools, whenever she likes. The game only reads it. Switch that on i
 Before a battle the game server asks that address once for each seated member, `GET <url>?choom=<her name>`, and expects
 `{ "text": "..." }`, with an empty text when she keeps none; any program of yours that answers so will do. What comes back is
 cleaned like any text from outside: headings, list marks, code and brackets go, a sentence that speaks to a machine and not about
-play is left out, and at most 1,200 characters are kept. It is held for that battle only and given to her after her lessons, with
-the same standing: her own advice, no order. It is asked for from the computer that runs the game, only for a battle played at that
-computer, and only at the address in the file. If nothing answers within three seconds, the battle goes on with what she has
-learned in the game.
+play is left out. It is held for that battle only and given to her after her lessons, with the same standing: her own advice, no
+order. It is asked for from the computer that runs the game, only for a battle played at that computer, and only at the address in
+the file. If nothing answers within three seconds, the battle goes on with what she has learned in the game.
 
-`where` is how she comes to know of it: when the notes are sent (above), her first note after the game server has started ends with
-one sentence that says she may keep such a playbook, and where; a member who keeps one already is not told. Nothing has to be
-written, and nothing makes her write.
+**Only the first 4,000 characters are read.** Whatever comes after them is lost to the battle. That length is about a thousand
+tokens, and it rides along on every request of her seat for the whole battle: each comment, each answer, each plan of the other
+side, and when the crew plays, each of the council's requests, which carry the three of them, so up to three thousand tokens more
+on each. A local model reads that in a moment; with a model that is paid by the token it is part of what a battle costs. The
+answer may say that it was cut and how long the playbook really was (`"cut": true, "length": 4612`); the game counts for itself
+when it is sent more.
+
+`where` is how she comes to know of it. When the notes are sent (above), her first note after the game server has started ends with
+this, unless she keeps a playbook already:
+
+> If you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words: *(what
+> `where` says)*. Only the first 4,000 characters are read; whatever comes after them is lost. Check the length before you save
+> it, and shorten it first if it is over. Put that rule in the first line of the playbook itself, so that it is in front of you
+> every time you write there. The game reads it before a battle and gives it back to you there; nothing has to be written.
+
+And when the playbook she keeps was longer than what is read, her note of that battle says so, every time, with the numbers: "Your
+playbook was 4,612 characters; only the first 4,000 were read. Shorten it before the next battle." Nothing has to be written, and
+nothing makes her write.
 
 ## Where it is kept, and who sees it
 

@@ -1,7 +1,7 @@
 /** A crew of the player's own in the prompts: their names and characters while they play, the cast otherwise. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEEPEST_DUCK, crewLevel } from '../audio/voicefx';
-import { BARKS, BarkPicker, ownLines } from '../content/barks';
+import { BARKS, BarkPicker, LineBag, ownLines } from '../content/barks';
 import type { AiClient, ChatRequest, ChatResult } from '../core/ai';
 import { crewPlays, readCrew, seatCrew, setCrew } from '../core/crew';
 import { Advisor } from './advisor';
@@ -144,6 +144,43 @@ describe('prepared lines with a crew', () => {
     // Whoever may speak: the one who brought a line does.
     expect(picker.pick('victory', null, { next: () => 0.99 })).toEqual({ speaker: 'vesta', text: 'Still lit.' });
     expect(picker.pick('victory', null, rng, ['vesta'])!.speaker).not.toBe('vesta');
+  });
+
+  it('says none of a member\'s own lines again before the others of that moment have been said, through the whole battle', () => {
+    setCrew(seatCrew({
+      seats: { vesta: 'mara' },
+      members: { mara: { name: 'Mara', persona: 'Steady and quick, a little wry. She calls the player Warden.', lines: { coreTaken: ['One.', 'Two.', 'Three.'], coreLost: ['Gone.', 'We keep the rest.'], lastCore: ['Three.', 'Last one.'] } } },
+    }).crew);
+    // Any dice: a moment that comes thirty times in a lost battle, with other moments between.
+    for (let seed = 1; seed <= 25; seed++) {
+      let x = seed * 7919;
+      const dice = { next: () => (x = (x * 48271) % 2147483647) / 2147483647 };
+      const picker = new BarkPicker();
+      const three: string[] = [];
+      const two: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        three.push(picker.pick('coreTaken', 'vesta', dice)!.text);
+        if (i % 2) two.push(picker.pick('coreLost', 'vesta', dice)!.text);
+      }
+      // Of three lines, any three in a row are the three: none comes back before both others were said.
+      for (let i = 0; i + 3 <= three.length; i++) expect(new Set(three.slice(i, i + 3)).size, `seed ${seed} at ${i}: ${three.slice(i, i + 3).join(' ')}`).toBe(3);
+      // Of two, they take turns.
+      for (let i = 1; i < two.length; i++) expect(two[i], `seed ${seed}`).not.toBe(two[i - 1]);
+    }
+    // Two moments in quick succession do not say the same words: "Three." was just said for one, so the other says its second line.
+    const picker = new BarkPicker();
+    expect(picker.pick('coreTaken', 'vesta', { next: () => 0.99 })!.text).toBe('Three.');
+    expect(picker.pick('lastCore', 'vesta', rng)!.text).toBe('Last one.');
+    // A single line is all there is to say.
+    const bag = new LineBag();
+    expect([0, 1, 2].map(() => bag.next('k', ['Only this.'], rng))).toEqual([0, 0, 0]);
+    expect(bag.next('none', [], rng)).toBe(-1);
+    // The enemy's seat takes its own taunts the same way: eight lines, and any eight in a row are the eight.
+    const taunts = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    let y = 99;
+    const dice = { next: () => (y = (y * 48271) % 2147483647) / 2147483647 };
+    const said = Array.from({ length: 40 }, () => taunts[bag.next('taunt', taunts, dice, 'cantor')]);
+    for (let i = 0; i + 8 <= said.length; i++) expect(new Set(said.slice(i, i + 8)).size).toBe(8);
   });
 
   it('is the cast\'s when the crew does not play', () => {

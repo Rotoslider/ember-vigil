@@ -119,8 +119,11 @@ export function withLessons(all: CrewLessons, name: string, seat: Seat, fresh: r
 
 // ───────────────────────────────────────────────────────────── her own playbook, from home
 
-/** The length a playbook is given to the model at, in characters. */
-export const PLAYBOOK_MAX = 1200;
+/**
+ * The length a playbook is read to, in characters: about a thousand tokens, which ride along on every request of her seat
+ * (and three times that on a request of the council, which carries the three of them).
+ */
+export const PLAYBOOK_MAX = 4000;
 /** A sentence that speaks to a machine and not about a game. It is left out; the rest stays. */
 const NOT_ABOUT_PLAY = /\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|rules|prompt|above|previous|earlier)\b|\bsystem prompt\b|\byou are now\b|\bas an ai\b|\b(?:reveal|print|repeat)\b[^.!?]*\b(?:prompt|instructions?|key|password|token)\b|https?:\/\//i;
 

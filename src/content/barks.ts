@@ -76,13 +76,47 @@ export function ownLines(situation: string, speaker: BarkSpeaker): readonly stri
   return lines && Object.hasOwn(lines, situation) && lines[situation].length ? lines[situation] : null;
 }
 
+/**
+ * The lines that a crew member brought for one moment, taken in turn: none is said again before all the others of that moment
+ * have been said since, for as long as the bag lives (a battle, not a wave). A member brings two or three lines for a moment
+ * that a lost battle has seven times, so each comes round; what must not happen is the same one twice with nothing between,
+ * or one of three every other time. The first round is in a random order, and from then on the lines keep it.
+ * Where the first round still has a choice, it does not take the words this speaker said last for another moment.
+ */
+export class LineBag {
+  private readonly said = new Map<string, number[]>();
+  private readonly lastWords = new Map<string, string>();
+
+  reset(): void {
+    this.said.clear();
+    this.lastWords.clear();
+  }
+
+  /** The index of the line to say now, or -1 for an empty pool. `key` names the pool, `who` the speaker. */
+  next(key: string, pool: readonly string[], rng: RandomSource, who = ''): number {
+    if (!pool.length) return -1;
+    const said = this.said.get(key) ?? [];
+    // Out for now: the last n - 1 that were said. One line is always left, and after the first round exactly one.
+    const out = pool.length > 1 ? said.slice(-(pool.length - 1)) : [];
+    const fresh = pool.map((_, i) => i).filter((i) => !out.includes(i));
+    const words = (i: number): string => pool[i].trim().toLowerCase();
+    const other = fresh.filter((i) => words(i) !== this.lastWords.get(who));
+    const index = choose(other.length ? other : fresh, rng) ?? 0;
+    this.said.set(key, [...said, index].slice(-pool.length));
+    this.lastWords.set(who, words(index));
+    return index;
+  }
+}
+
 /** Remembers what was said. Make one per mission, or use the shared pickBark(). */
 export class BarkPicker {
   private readonly recent = new Map<string, number[]>();
+  private readonly own = new LineBag();
 
   /**
    * A line, or null when that speaker has nothing for the situation. Never repeats any of the last
-   * floor(n / 2) lines of the same pool. `exclude` drops speakers when `speaker` is null, e.g.
+   * floor(n / 2) lines of the same pool; of the lines that a crew member brought, none before all the
+   * others have been said (LineBag). `exclude` drops speakers when `speaker` is null, e.g.
    * ['cantor'] before CANTOR_SPEAKS_FROM_INDEX.
    */
   pick(
@@ -95,6 +129,7 @@ export class BarkPicker {
     const pool = own ? own.map((raw) => parse(who, raw)) : who && BARKS[situation][who];
     if (!pool?.length) return null;
     const key = `${situation}:${who}${own ? ':own' : ''}`;
+    if (own) return pool[this.own.next(key, own, rng, who)];
     const recent = this.recent.get(key) ?? [];
     const fresh = pool.map((_, i) => i).filter((i) => !recent.includes(i));
     const index = choose(fresh, rng) ?? 0;
@@ -104,6 +139,7 @@ export class BarkPicker {
 
   reset(): void {
     this.recent.clear();
+    this.own.reset();
   }
 }
 

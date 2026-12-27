@@ -6,6 +6,7 @@ import type { DifficultyId, WaveContext, WavePlan } from '../../core/types';
 import type { HudWave } from '../../core/ui';
 import { Rng, clamp } from '../../core/util';
 import { ENEMIES } from '../../data';
+import { LineBag } from '../../content/barks';
 import { pickTaunt, previewOf, type PreviewEntry } from '../../director';
 import type { Sim, SimEvent, SimSummary } from '../../sim';
 import type { MissionModule, MissionRuntime } from '../types';
@@ -85,12 +86,14 @@ export async function createDirectorModule(rt: MissionRuntime): Promise<MissionM
    * What is said for this taunt. A crew member in the Cantor's seat (src/core/crew.ts) says what the model wrote as them, or else
    * a line they brought under "taunt", or nothing: the prepared taunts are the Cantor's own words.
    */
+  const ownTaunts = new LineBag();
   const tauntOf = (text: string, source: WavePlan['source'], stale = false): string | null => {
     const member = crewMember('cantor');
     if (!member) return stale ? pickTaunt('generic', mission.id, sim.state.wave.index) : text;
     if (source === 'llm' && !stale && !sidesWithWarden(text)) return text;
+    // Her own taunts in turn: none again before the others have been said, across the battle (content/barks.ts, LineBag).
     const own = member.lines.taunt ?? [];
-    return own.length ? own[Math.floor(Math.random() * own.length)] : null;
+    return own.length ? own[ownTaunts.next('taunt', own, { next: Math.random }, 'cantor')] : null;
   };
 
   const blank = (text: string): void => {

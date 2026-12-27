@@ -193,7 +193,10 @@ describe('a playbook of her own, read before a battle', () => {
     await post('/crew/notes', { notes: { vesta: 'You held the lead.' } });
     expect(sent.at(-1)!.body).toEqual({
       choom: 'Mara',
-      text: 'You held the lead.\nIf you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words and as short as you like: a file named game.md in your own folder. The game reads it before a battle and gives it back to you there; nothing has to be written.',
+      text: 'You held the lead.\nIf you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words: a file named game.md in your own folder. '
+        + 'Only the first 4,000 characters are read; whatever comes after them is lost. Check the length before you save it, and shorten it first if it is over. '
+        + 'Put that rule in the first line of the playbook itself, so that it is in front of you every time you write there. '
+        + 'The game reads it before a battle and gives it back to you there; nothing has to be written.',
     });
     // Said once: the note of the next battle is the note alone.
     await post('/crew/notes', { notes: { vesta: 'You held the lead again.' } });
@@ -217,6 +220,28 @@ describe('a playbook of her own, read before a battle', () => {
     cfg.crew = { ...cfg.crew, playbook: { url: homeUrl(), where: '' } };
     await post('/crew/notes', { notes: { vesta: 'You held the lead.' } });
     expect(sent.at(-1)!.body).toEqual({ choom: 'Mara', text: 'You held the lead.' });
+  });
+
+  it('tells her in her next note when her playbook was longer than what is read, every time, with the numbers', async () => {
+    forgetTold();
+    const page = 'Mortars at the east gate first. ';
+    cfg.crew = { ...seatCrew(file), notes: { url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/api/game/note` }, playbook: { url: homeUrl(), where: 'a file named game.md in your own folder' } };
+    const told = async (): Promise<string> => { await fetch(`${game.url}/api/crew/playbooks`); await post('/crew/notes', { notes: { vesta: 'You held the lead.' } }); return String(sent.at(-1)!.body.text); };
+    // Her home cut it and says how long it really was.
+    books.Mara = { ok: true, text: page.repeat(125), cut: true, length: 4612, limit: 4000 };
+    const line = 'You held the lead.\nYour playbook was 4,612 characters; only the first 4,000 were read. Shorten it before the next battle.';
+    expect(await told()).toBe(line);
+    expect(await told()).toBe(line); // not once: it is lost every time
+    // A home that cuts without saying the length.
+    books.Mara = { text: page.repeat(125), cut: true };
+    expect(await told()).toBe('You held the lead.\nYour playbook was longer than 4,000 characters; only the first 4,000 were read. Shorten it before the next battle.');
+    // A home that sends all of it: the game reads the first 4,000 and counts the rest itself.
+    books.Mara = { text: page.repeat(150) };
+    expect((await (await fetch(`${game.url}/api/crew/playbooks`)).json() as { playbooks: { vesta: string } }).playbooks.vesta.length).toBeLessThanOrEqual(4000);
+    expect(await told()).toBe('You held the lead.\nYour playbook was 4,800 characters; only the first 4,000 were read. Shorten it before the next battle.');
+    // Shortened: the note is the note again.
+    books.Mara = { ok: true, text: page.repeat(100), cut: false, length: 3200, limit: 4000 };
+    expect(await told()).toBe('You held the lead.');
   });
 });
 

@@ -6,14 +6,24 @@
  * a line in the server's log and nothing for the player.
  */
 import { SEATS, type SeatedCrew } from '../src/core/crew';
-import { keepsPlaybook } from './playbook';
+import { PLAYBOOK_MAX } from '../src/ai/lessons';
+import { keepsPlaybook, playbookTooLong } from './playbook';
 
 const TIMEOUT_MS = 5000;
 const MAX_TEXT = 1500;
 
 /** The last line of a note when the crew file has the members' own playbooks read before a battle (server/playbook.ts). */
 export const playbookLine = (where: string): string =>
-  `If you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words and as short as you like: ${where.replace(/[.\s]+$/, '')}. The game reads it before a battle and gives it back to you there; nothing has to be written.`;
+  `If you want to bring something of your own to the next battle, you may keep a playbook for this game, in your own words: ${where.replace(/[.\s]+$/, '')}. `
+  + `Only the first ${count(PLAYBOOK_MAX)} characters are read; whatever comes after them is lost. Check the length before you save it, and shorten it first if it is over. `
+  + 'Put that rule in the first line of the playbook itself, so that it is in front of you every time you write there. '
+  + 'The game reads it before a battle and gives it back to you there; nothing has to be written.';
+
+/** What her note says when her playbook was longer than what is read: every time, with the numbers where the home gave them. */
+export const tooLongLine = (over: { length: number; read: number }): string =>
+  `Your playbook was ${over.length > 0 ? `${count(over.length)} characters` : `longer than ${count(over.read)} characters`}; only the first ${count(over.read)} were read. Shorten it before the next battle.`;
+
+const count = (n: number): string => n.toLocaleString('en-US');
 
 /** Members who have been told of the playbook since the server started. */
 const told = new Set<string>();
@@ -40,7 +50,10 @@ export async function leaveNotes(crew: SeatedCrew | undefined, notes: unknown, s
     // run of the server, and not at all to a member who keeps one already. The note is shortened to make room for it, since
     // whoever takes the note may cut it at the same length. Nothing has to be written.
     const line = crew.playbook?.where && !keepsPlaybook(member.name) && !told.has(member.name) ? playbookLine(crew.playbook.where) : '';
-    const text = line ? `${note.slice(0, Math.max(0, MAX_TEXT - line.length - 1)).trimEnd()}\n${line}` : note;
+    // And when the one she keeps was longer than what is read, the note says so: every time, since it is lost every time.
+    const over = crew.playbook ? playbookTooLong(member.name) : undefined;
+    const tail = [over ? tooLongLine(over) : '', line].filter(Boolean).join('\n');
+    const text = tail ? `${note.slice(0, Math.max(0, MAX_TEXT - tail.length - 1)).trimEnd()}\n${tail}` : note;
     try {
       const res = await send(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choom: member.name, text }), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' });
       await res.body?.cancel();

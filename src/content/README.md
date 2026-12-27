@@ -7,7 +7,7 @@ Pure data plus a few helpers. No three.js, no DOM. Import from `src/content`. St
 | `types.ts` | `MissionScript`, `MissionDraft`, `MapBrief`, `WaveBrief`, `CodexEntry`, `Tip`, line helpers `vesta() rook() atlas() cantor() beat()` |
 | `missions/chapterN.ts` | The hand-written drafts |
 | `campaign.ts` | `CHAPTERS`, `MISSION_SCRIPTS`, `MISSION_SCRIPTS_BY_ID`, `CAMPAIGN_META`, `STARTING_TOWERS`, `STARTING_CODEX`, `missionFromScript()` |
-| `barks.ts`, `barks/` | Offline line pools: `pickBark()`, `BarkPicker`, `BARKS`, `SITUATIONS` (each key documents when to fire it) |
+| `barks.ts`, `barks/` | Offline line pools: `pickBark()`, `BarkPicker`, `BARKS`, `SITUATIONS` (each key documents when to fire it). `LineBag`: the lines a crew member brought for a moment are taken in turn, none again before all the others of that moment have been said, for the whole battle |
 | `codex.ts`, `codex/` | `CODEX`, `codexEntry(id)`, `unlockedCodex(ids, category?)` |
 | `tips.ts` | `TIPS`, `pickTip(rng, previous?)` |
 
