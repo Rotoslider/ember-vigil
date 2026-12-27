@@ -4,10 +4,11 @@
 
 <!-- videos -->
 **Videos**
-- [They are not here for you. They are here for the cores.](https://youtu.be/sNEjgvJp7ps) The core that floats home, in 45 seconds.
-- [Ask this tower defense anything. It answers.](https://youtu.be/ceIIYW52Nb0) Talking to the station's minds, in 41 seconds.
+- [From start-up to the first victory](https://youtu.be/eLsgNNZE-ds) The whole first mission, a boss on the ice and a look at skirmish, in ten and a half minutes.
 - [Good morning, Warden. Your first briefing](https://youtu.be/DFbQn_ynCO8) The station, the cores and the Chorus, in four and a half minutes.
 - [Settings: what each one changes, and why](https://youtu.be/9kD4NS2enlk) Every setting shown at work, in seven and a half minutes.
+- [They are not here for you. They are here for the cores.](https://youtu.be/sNEjgvJp7ps) The core that floats home, in 45 seconds.
+- [Ask this tower defense anything. It answers.](https://youtu.be/ceIIYW52Nb0) Talking to the station's minds, in 41 seconds.
 
 Aliens come to steal your energy cores. Shoot the thief and the core floats home by itself, unless another one grabs it on the way.
 
