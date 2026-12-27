@@ -104,6 +104,26 @@ describe('core lifecycle', () => {
     expect(exit.exitId).toBe('X');
   });
 
+  it('counts the Embers that are lost by the kind that took them: carriers are one thing, Embers another', () => {
+    const sim = mkSandbox();
+    const crusher = spawn(sim, 'crusher', 'B');
+    place(sim, crusher, 16, 13);
+    runUntil(sim, () => crusher.carrying > 0, 60);
+    const thrall = spawn(sim, 'thrall', 'B');
+    place(sim, thrall, 16, 13);
+    runUntil(sim, () => sim.state.stats.coresLost >= 3 || sim.state.outcome !== 'playing', 400);
+    const by = sim.state.stats.byEnemy;
+    // One Crusher left with two Embers and one Thrall with one: two carriers, three Embers.
+    expect(by.crusher).toMatchObject({ escapedWithCore: 1, coresTaken: 2 });
+    expect(by.thrall).toMatchObject({ escapedWithCore: 1, coresTaken: 1 });
+    expect(Object.values(by).reduce((n, e) => n + e.coresTaken, 0)).toBe(sim.state.stats.coresLost);
+    // A snapshot from before they were counted this way is taken up and counted from nothing.
+    const old = sim.snapshot();
+    for (const e of Object.values(old.state.stats.byEnemy)) delete (e as { coresTaken?: number }).coresTaken;
+    sim.restore(old);
+    expect(sim.state.stats.byEnemy.crusher.coresTaken).toBe(0);
+  });
+
   it('Recall Pulse rushes loose cores home and refuses when none are loose', () => {
     const sim = mkSandbox();
     expect(sim.useAbility('recall_pulse', 0, 0)).toBe(false);

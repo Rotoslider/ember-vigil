@@ -323,7 +323,11 @@ export interface SimStats {
   earlySeconds: number;
   damageByType: Record<DamageType, number>;
   byTower: Record<TowerKind, { built: number; kills: number; damage: number }>;
-  byEnemy: Record<EnemyKind, { spawned: number; killed: number; escaped: number; escapedWithCore: number; reachedHearth: number }>;
+  /**
+   * `escapedWithCore` counts the carriers that left the map with Embers, `coresTaken` the Embers that left with them: a Crusher
+   * leaves with two and a Cantor with three. The `coresTaken` of all kinds add up to `coresLost`.
+   */
+  byEnemy: Record<EnemyKind, { spawned: number; killed: number; escaped: number; escapedWithCore: number; coresTaken: number; reachedHearth: number }>;
 }
 
 export type Outcome = 'playing' | 'victory' | 'defeat';

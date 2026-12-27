@@ -30,8 +30,11 @@ export interface BattleFacts {
   waveCount: number;
   /** Towers standing at the end, and the kills of each kind. */
   towers: { kind: TowerKind; count: number; kills: number }[];
-  /** Kinds that left the map carrying Embers: how many carriers of each. One carrier can take more than one Ember. */
-  thieves: { kind: EnemyKind; carriers: number }[];
+  /**
+   * Kinds that left the map carrying Embers: how many carriers of each, and how many Embers they took between them (a Crusher
+   * leaves with two, a Cantor with three). `embers` is missing where the battle was not counted that way.
+   */
+  thieves: { kind: EnemyKind; carriers: number; embers?: number }[];
   /** Embers that left the map, all carriers together. */
   embersGone: number;
   /** The council's own count, when the crew played. */
@@ -76,9 +79,13 @@ export function battleNote(seat: Seat, f: BattleFacts): string {
     out.push(`${f.abandonedInWave ? 'Standing when it ended' : 'Standing at the end'}: ${list(f.towers.map((t) => `${t.count} ${TOWERS[t.kind].name}`))}.${best.kills > 0 ? ` The ${TOWERS[best.kind].name} did the most killing (${best.kills}).` : ''}`);
   } else out.push(f.abandonedInWave ? 'No tower stood yet.' : 'No tower stood at the end.');
   if (f.thieves.length) {
-    // Carriers, not Embers: a Crusher leaves with two and a Cantor with three, so the Embers are counted beside them.
+    // By Embers, so that the line adds up to what was lost: a Crusher leaves with two and a Cantor with three. Where the Embers
+    // of each kind are not known, or do not account for every Ember that is gone, the carriers are named and the Embers beside them.
     const carriers = f.thieves.reduce((n, t) => n + t.carriers, 0);
-    out.push(`Who carried Embers off the field: ${list(f.thieves.map((t) => plural(t.carriers, ENEMIES[t.kind].name)))}${f.embersGone > 0 ? (carriers === 1 ? `, with ${plural(f.embersGone, 'Ember')}` : `, ${plural(f.embersGone, 'Ember')} between them`) : ''}.`);
+    const byEmbers = f.thieves.every((t) => t.embers !== undefined) && f.thieves.reduce((n, t) => n + (t.embers ?? 0), 0) === f.embersGone;
+    out.push(byEmbers
+      ? `Embers carried off the field, by the kind that took them: ${list(f.thieves.map((t) => `${ENEMIES[t.kind].name} (${t.embers})`))}.`
+      : `Who carried Embers off the field: ${list(f.thieves.map((t) => plural(t.carriers, ENEMIES[t.kind].name)))}${f.embersGone > 0 ? (carriers === 1 ? `, with ${plural(f.embersGone, 'Ember')}` : `, ${plural(f.embersGone, 'Ember')} between them`) : ''}.`);
   }
   if (f.crewPlayed && f.council) out.push(f.council);
   const mine = (f.said[seat] ?? []).slice(-QUOTES);
@@ -119,7 +126,7 @@ export function createNotesModule(rt: MissionRuntime): MissionModule {
       crewPlayed: launch.crewPlays === true, summary, waveCount: launch.waveCount || summary.wavesCleared,
       ...(abandonedInWave ? { abandonedInWave } : {}),
       towers: [...standing].map(([kind, count]) => ({ kind, count, kills: stats.byTower[kind]?.kills ?? 0 })),
-      thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, carriers: stats.byEnemy[kind].escapedWithCore })),
+      thieves: (Object.keys(stats.byEnemy) as EnemyKind[]).filter((k) => stats.byEnemy[k].escapedWithCore > 0).map((kind) => ({ kind, carriers: stats.byEnemy[kind].escapedWithCore, embers: stats.byEnemy[kind].coresTaken })),
       embersGone: stats.coresLost,
       council: comms.find((c) => c.kind === 'system' && c.text.startsWith('The crew made '))?.text ?? '',
       said,

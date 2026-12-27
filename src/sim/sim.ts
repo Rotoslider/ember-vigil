@@ -308,6 +308,8 @@ export function createSim(opts: SimOptions): Sim {
       const st = deepClone(snap.state);
       for (const k of Object.keys(state) as (keyof SimState)[]) delete (state as unknown as Record<string, unknown>)[k];
       Object.assign(state, st);
+      // A snapshot from before the Embers were counted by the kind that took them: counted from nothing, never from "not a number".
+      for (const k of Object.keys(state.stats.byEnemy) as (keyof typeof state.stats.byEnemy)[]) state.stats.byEnemy[k].coresTaken ??= 0;
       ctx.priv = deepClone(snap.priv) as SimPrivate;
       ctx.rng.state = snap.rng >>> 0;
       ctx.events = [];

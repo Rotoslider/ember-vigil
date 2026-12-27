@@ -103,6 +103,7 @@ export function loseCores(ctx: Ctx, e: EnemyState, exitId: string): void {
     c.state = 'lost';
     c.carrierId = 0;
     ctx.state.stats.coresLost++;
+    ctx.state.stats.byEnemy[e.kind].coresTaken++;
     ctx.priv.wave.coresLost++;
     let remaining = 0;
     for (let j = 0; j < cores.length; j++) if (cores[j].state !== 'lost') remaining++;

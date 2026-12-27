@@ -1582,6 +1582,8 @@ describe('NemesisMemory', () => {
     expect(e).toMatchObject({ source: 'heuristic', towers: ['lance', 'sentry', 'stasis'] });
     expect(e.text).toMatch(/Glacier Line.*Lances.*Darts took 3 Embers/);
     expect(heuristicMemory(makeSummary({ towers: [], leakers: [], favouredArea: undefined, averageBank: 0 }))).toContain('little to study');
+    // By Embers and not by carriers: the one that left with three took more than the two that left with one each.
+    expect(heuristicMemory(makeSummary({ leakers: [{ kind: 'skitter', escapedWithCore: 2, reachedHearth: 3, coresTaken: 2 }, { kind: 'cantor', escapedWithCore: 1, reachedHearth: 1, coresTaken: 3 }] }))).toContain('Our Cantors took 3 Embers from it.');
   });
   it('keeps thirty, never dropping the newest, and prefers relevant ones', async () => {
     const client = fakeClient(null);

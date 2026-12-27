@@ -28,7 +28,8 @@ export interface BattleSummary {
   /** Share of towers (0-1) near the Hearth or near a gate, in words: "at the Hearth", "by the north gate". */
   favouredArea?: string;
   /** Kinds that did best against the Warden. */
-  leakers?: { kind: EnemyKind; escapedWithCore: number; reachedHearth: number }[];
+  /** `escapedWithCore`: carriers that left with Embers; `coresTaken`: the Embers they left with (one carrier can take several). */
+  leakers?: { kind: EnemyKind; escapedWithCore: number; reachedHearth: number; coresTaken?: number }[];
   /** Average banked flux; high values mean hoarding. */
   averageBank?: number;
   towersSold?: number;
@@ -98,11 +99,13 @@ export function readHabits(s: BattleSummary): string[] {
 /** Memory written without the LLM. */
 export function heuristicMemory(s: BattleSummary): string {
   const habits = readHabits(s).slice(0, 2);
-  const thief = [...(s.leakers ?? [])].filter((l) => l.escapedWithCore > 0).sort((a, b) => b.escapedWithCore - a.escapedWithCore)[0];
+  // By Embers, not by carriers: one Cantor that left with three took more than two Skitters.
+  const took = (l: NonNullable<BattleSummary['leakers']>[number]): number => l.coresTaken ?? l.escapedWithCore;
+  const thief = [...(s.leakers ?? [])].filter((l) => l.escapedWithCore > 0).sort((a, b) => took(b) - took(a))[0];
   const lost = s.coresTotal - s.coresKept;
   const first = `At ${s.mapName} the Warden ${habits.length ? list(habits) : 'gave us little to study'}.`;
   const second = thief
-    ? `Our ${ENEMIES[thief.kind].name}s took ${plural(thief.escapedWithCore, 'Ember')} from it.`
+    ? `Our ${ENEMIES[thief.kind].name}s took ${plural(took(thief), 'Ember')} from it.`
     : s.victory ? (lost > 0 ? `It kept ${s.coresKept} of ${s.coresTotal} Embers.` : 'We left with nothing.')
       : `Its light went out on verse ${s.wavesCleared + 1}.`;
   return `${first} ${second}`;

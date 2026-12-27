@@ -232,8 +232,8 @@ class BattleTracker {
       damageByType,
       ...(area && towers.length >= 3 && area[1] / towers.length >= 0.4 ? { favouredArea: area[0] } : {}),
       leakers: Object.entries(stats.byEnemy).filter(([, e]) => e.escapedWithCore > 0 || e.reachedHearth > 0)
-        .map(([kind, e]) => ({ kind: kind as NonNullable<BattleSummary['leakers']>[number]['kind'], escapedWithCore: e.escapedWithCore, reachedHearth: e.reachedHearth }))
-        .sort((a, b) => b.escapedWithCore - a.escapedWithCore || b.reachedHearth - a.reachedHearth).slice(0, 4),
+        .map(([kind, e]) => ({ kind: kind as NonNullable<BattleSummary['leakers']>[number]['kind'], escapedWithCore: e.escapedWithCore, reachedHearth: e.reachedHearth, coresTaken: e.coresTaken }))
+        .sort((a, b) => b.coresTaken - a.coresTaken || b.escapedWithCore - a.escapedWithCore || b.reachedHearth - a.reachedHearth).slice(0, 4),
       averageBank: this.samples ? Math.round(this.bank / this.samples) : 0,
       towersSold: this.sold, wavesCalledEarly: this.early.size,
       bestIntents: [...this.lost].sort((a, b) => b[1] - a[1]).map(([w]) => this.intents.get(w) ?? '').filter(Boolean).slice(0, 3),

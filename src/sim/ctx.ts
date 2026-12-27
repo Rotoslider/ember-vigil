@@ -130,7 +130,7 @@ export function newStats(): SimStats {
   const byTower = {} as SimStats['byTower'];
   for (const k of TOWER_KINDS) byTower[k] = { built: 0, kills: 0, damage: 0 };
   const byEnemy = {} as SimStats['byEnemy'];
-  for (const k of ENEMY_KINDS) byEnemy[k] = { spawned: 0, killed: 0, escaped: 0, escapedWithCore: 0, reachedHearth: 0 };
+  for (const k of ENEMY_KINDS) byEnemy[k] = { spawned: 0, killed: 0, escaped: 0, escapedWithCore: 0, coresTaken: 0, reachedHearth: 0 };
   return {
     kills: 0, escaped: 0, escapedWithCore: 0, coresLost: 0, fluxEarned: 0, fluxSpent: 0, towersBuilt: 0, towersSold: 0,
     wavesCleared: 0, flawlessWaves: 0, threatKilled: 0, earlySeconds: 0, damageByType, byTower, byEnemy,
