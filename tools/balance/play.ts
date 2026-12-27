@@ -76,6 +76,10 @@ export interface RunRecord {
   coresTotal: number;
   wavesCleared: number;
   waveCount: number;
+  /** The wave in play (counted from 1) when the first core left the map for good. Null: none did. */
+  firstLossWave: number | null;
+  /** The same for the last core lost: in a defeat, the wave that ended the battle. */
+  lastLossWave: number | null;
   timeSec: number;
   score: number;
   banked: number;
@@ -195,6 +199,8 @@ export async function play(job: Job): Promise<RunRecord> {
   const rows: WaveRow[] = [];
   let reached = 0;
   let lost = 0;
+  let firstLossWave: number | null = null;
+  let lastLossWave: number | null = null;
   let waveStart = 0;
   let units = 0;
   const close = (): void => {
@@ -239,7 +245,12 @@ export async function play(job: Job): Promise<RunRecord> {
         case 'coreGrabbed': say(`core ${e.coreId} grabbed from ${e.from}`); break;
         case 'enemyDeath': { const b = bosses.get(e.id); if (b) { b.end = 'killed'; b.endHull = 0; say(`BOSS DOWN: ${e.kind}`); } break; }
         case 'enemyExit': { const b = bosses.get(e.id); if (b) { b.end = 'escaped'; say(`boss ${e.kind} left with ${e.carrying} cores, ${Math.round(100 * b.endHull)}% hull`); } break; }
-        case 'coreLost': lost++; say(`CORE LOST, ${e.remaining} left`); break;
+        case 'coreLost':
+          lost++;
+          lastLossWave = s.wave.index + 1;
+          firstLossWave ??= lastLossWave;
+          say(`CORE LOST, ${e.remaining} left`);
+          break;
         case 'waveStart':
           plans[e.source] = (plans[e.source] ?? 0) + 1;
           if (job.keepPlans) ran.push(structuredClone(sim.getWavePlan(e.wave)!));
@@ -280,7 +291,7 @@ export async function play(job: Job): Promise<RunRecord> {
   return {
     mission: m.id, source: m.source, difficulty: job.difficulty, skill: job.skill, seed: job.seed, favour: job.favour?.kind, push: job.push?.kind,
     director: `${heuristic ? 'heuristic' : mode}${llm ? '+llm' : ''}`, plans, llmMisses: llm ? misses : undefined,
-    victory: sum.victory, finished: s.outcome !== 'playing', coresKept: sum.coresKept, coresTotal: sum.coresTotal, wavesCleared: sum.wavesCleared, waveCount: m.waveCount,
+    victory: sum.victory, finished: s.outcome !== 'playing', coresKept: sum.coresKept, coresTotal: sum.coresTotal, wavesCleared: sum.wavesCleared, waveCount: m.waveCount, firstLossWave, lastLossWave,
     timeSec: Math.round(sum.timeSec), score: sum.score, banked: Math.round(s.flux), earned: Math.round(s.stats.fluxEarned), spent: Math.round(s.stats.fluxSpent),
     towers: s.towers.length, upgrades: bot.stats.upgrades, sells: bot.stats.sells, earlyCalls: bot.stats.earlyCalls,
     abilities: bot.stats.abilities.orbital_lance + bot.stats.abilities.overclock + bot.stats.abilities.recall_pulse,

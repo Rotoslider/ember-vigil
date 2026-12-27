@@ -14,6 +14,7 @@ npx tsx tools/balance/worth.ts enemies --share 0.3 --diff nightmare  # does each
 npx tsx tools/balance/run.ts --mission c4m3 --pairs --bosses         # how each boss ended
 npx tsx tools/balance/run.ts --mission c3m1 --diff veteran --skill competent --seeds 3 --llm
 npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 8 --json out.json && npx tsx tools/balance/report.ts out.json
+npx tsx tools/balance/report.ts out.json --seeds               # wins by mission, then every seed, the worst first
 npx tsx tools/balance/run.ts --help
 ```
 
@@ -34,6 +35,9 @@ npx tsx tools/balance/run.ts --help
 - Runs are spread over worker threads: about 340 runs in 1.5 to 4 minutes on 12 cores, depending on what else is running.
   `--json file` writes full records (per wave, tower and enemy).
 - Four seeds are noisy: ±1 win and ±1 core mean nothing. Different maps vary far more than seeds do.
+- A mission that is fine on average can still have one seed that is a wall. Each record holds `firstLossWave` and `lastLossWave`
+  (the wave in play when the first and the last core left the map), and `report.ts --seeds` lists every run by them: the most cores
+  lost first, then the earliest first loss, whether the battle was won or not. With n seeds, one game is 1/n of a cell.
 
 ## Skill levels
 

@@ -2,6 +2,7 @@
  * Marks a saved run against the targets, as Markdown (the ladder in CAMPAIGN.md):
  *   npx tsx tools/balance/run.ts --mission campaign --pairs --seeds 8 --json out.json
  *   npx tsx tools/balance/report.ts out.json
+ *   npx tsx tools/balance/report.ts out.json --seeds    # wins by mission, then every seed, the worst first
  */
 import { readFileSync } from 'node:fs';
 import type { RunRecord } from './play';
@@ -43,7 +44,57 @@ export function markdown(records: RunRecord[]): string {
   ].join('\n');
 }
 
+const pairOf = (r: RunRecord): string => `${r.difficulty} ${r.skill}`;
+
+/** Wins by mission and pairing, without the marks: "18/20 (90%)". The last row is the whole campaign. */
+export function winRateTable(records: RunRecord[]): string {
+  const keys = Object.keys(TARGETS).filter((k) => records.some((r) => pairOf(r) === k));
+  const cell = (g: RunRecord[]): string => {
+    if (!g.length) return '-';
+    const wins = g.filter((r) => r.victory).length;
+    return `${wins}/${g.length} (${Math.round((100 * wins) / g.length)}%)`;
+  };
+  const row = (name: string, g: RunRecord[]): string => `| ${name} | ${keys.map((k) => cell(g.filter((r) => pairOf(r) === k))).join(' | ')} |`;
+  return [
+    `| mission | ${keys.map((k) => TARGETS[k].title).join(' | ')} |`, `|---|${keys.map(() => '---').join('|')}|`,
+    ...[...groupBy(records, (r) => r.mission)].map(([id, g]) => row(id, g)), row('all', records),
+  ].join('\n');
+}
+
+/** Cores that left the map for good. */
+export const coresLost = (r: RunRecord): number => r.coresTotal - r.coresKept;
+
+/**
+ * The worst run first: the most cores lost, then the earliest first loss, then the earliest end, then the seed. Won or lost is
+ * not a key, so a battle that lost everything by wave 5 stands above one that fell at wave 14, and a win that kept one core
+ * above a win that kept all.
+ */
+export function worstFirst(a: RunRecord, b: RunRecord): number {
+  const never = Number.MAX_SAFE_INTEGER;
+  return coresLost(b) / b.coresTotal - coresLost(a) / a.coresTotal
+    || (a.firstLossWave ?? never) - (b.firstLossWave ?? never)
+    || (a.lastLossWave ?? never) - (b.lastLossWave ?? never)
+    || a.seed - b.seed;
+}
+
+/** Every run of one mission as a row, pairing by pairing in the order of the targets, the worst seed of each first. */
+export function seedTable(records: RunRecord[]): string {
+  const keys = Object.keys(TARGETS);
+  const order = (r: RunRecord): number => { const i = keys.indexOf(pairOf(r)); return i < 0 ? keys.length : i; };
+  const rows = [...records].sort((a, b) => order(a) - order(b) || pairOf(a).localeCompare(pairOf(b)) || worstFirst(a, b)).map((r) => {
+    const end = r.victory ? `held all ${r.waveCount}` : r.finished ? `fell on wave ${r.lastLossWave ?? r.wavesCleared + 1} of ${r.waveCount}` : 'no outcome';
+    return `| ${r.difficulty} | ${r.skill} | ${r.seed} | ${r.victory ? 'won' : 'lost'} | ${r.firstLossWave ?? '-'} | ${coresLost(r)} of ${r.coresTotal} | ${end} |`;
+  });
+  return ['| difficulty | bot | seed | result | first core lost on wave | cores lost | end |', '|---|---|---|---|---|---|---|', ...rows].join('\n');
+}
+
+/** The win rates, then one table a mission with every seed. */
+export function seedReport(records: RunRecord[]): string {
+  return [winRateTable(records), ...[...groupBy(records, (r) => r.mission)].map(([id, g]) => `### ${id}\n\n${seedTable(g)}`)].join('\n\n');
+}
+
 if (process.argv[1]?.endsWith('report.ts')) {
-  const records = process.argv.slice(2).flatMap((f) => JSON.parse(readFileSync(f, 'utf8')) as RunRecord[]);
-  console.log(markdown(records));
+  const args = process.argv.slice(2);
+  const records = args.filter((f) => !f.startsWith('--')).flatMap((f) => JSON.parse(readFileSync(f, 'utf8')) as RunRecord[]);
+  console.log(args.includes('--seeds') ? seedReport(records) : markdown(records));
 }
