@@ -7,8 +7,7 @@ import { FrameGovernor, GOVERNOR } from '../../render/governor';
 import { describeDevice } from '../../render/device';
 import {
   CARD_SHARE, FrameWindow, GAP_MS, HANDED_OUT_FPS, LOST_MS, NOTED_KEY, QUALITY_FPS, SETTLE_MS, SLOW_FPS, WINDOW_MS, beingFilmed, deviceNoted, noteDevice, performanceReport, shortAgent,
-  slowNotice, startQuality,
-} from './performance';
+  slowNotice, startQuality, SOUND_LOST_S, soundNotice } from './performance';
 import type { ReportInput, SlowFacts } from './performance';
 import { hasQuality, sanitizeSettings, settingsToSave } from './persist';
 
@@ -560,5 +559,18 @@ describe('the performance report', () => {
     expect(text).not.toMatch(/DESKTOP|jsmith|\d+\.\d+\.\d+\.\d+|https?:|localhost|[A-Z]:\\|\/home\/|\/Users\/|6778|AppleWebKit|llm|voice|key/i);
     expect(text.split('\n')).toHaveLength(15);
     for (const line of text.split('\n').slice(1)) expect(line).toMatch(/^[A-Z][a-z ]+: \S/);
+  });
+});
+
+describe('sound that dropped out', () => {
+  it('is told of once it is more than a click, in words that do not blame the battle', () => {
+    expect(soundNotice(0)).toBeNull();
+    expect(soundNotice(SOUND_LOST_S - 0.01)).toBeNull();
+    expect(soundNotice(Number.NaN)).toBeNull();
+    const text = soundNotice(SOUND_LOST_S);
+    expect(text).toMatch(/^The sound dropped out for a moment: this computer was too busy/);
+    expect(text).toMatch(/Another program working hard beside the game/);
+    expect(text!.length).toBeLessThan(160);
+    expect(text).not.toMatch(/[.—]$/);
   });
 });

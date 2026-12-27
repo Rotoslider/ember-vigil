@@ -193,6 +193,11 @@ export interface VoicePlayback {
 export interface AudioApi {
   /** Must be called from a user gesture once. */
   resume(): Promise<void>;
+  /**
+   * What the browser counted as lost because its output was not fed in time, since the page was loaded: how often, and how many
+   * seconds of sound. Null where the browser does not count (src/audio/output.ts).
+   */
+  outputGaps?(): { gaps: number; lostSec: number } | null;
   setVolumes(v: { master: number; sfx: number; music: number; voice: number }): void;
   /** One-shot synthesized SFX by id (see SFX_IDS exported from src/audio). Positional if `pos` given. */
   sfx(id: string, opts?: { pos?: Vec3; gain?: number; pitch?: number }): void;

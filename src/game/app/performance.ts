@@ -163,6 +163,19 @@ export function slowNotice(f: SlowFacts): string | null {
   return slow && f.resolutionScale > 0.5 ? 'The game is running slowly. A lower Resolution scale will help: press Esc, then Settings, Graphics' : null;
 }
 
+/** Sound lost in one stretch of battle from which on the player is told, seconds. Less than this is a click, not a drop-out. */
+export const SOUND_LOST_S = 0.25;
+
+/**
+ * What a battle tells about the sound of this computer: said once in a battle, when the browser has counted this much sound as
+ * lost because its output was not fed in time (src/audio/output.ts). The game cannot know what kept the computer busy; it can say
+ * that it was not the battle's own sound that failed.
+ */
+export function soundNotice(lostSec: number): string | null {
+  if (!(lostSec >= SOUND_LOST_S)) return null;
+  return 'The sound dropped out for a moment: this computer was too busy to keep it fed. Another program working hard beside the game is the usual cause';
+}
+
 /**
  * Has the player seen what Settings says about this graphics device? Kept in the browser, by the device's name: the device belongs to
  * this browser on this computer, the saved settings may be shared with others, and the name is to leave the page for nowhere.

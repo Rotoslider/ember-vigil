@@ -1,4 +1,6 @@
 /** `createAudio()` — assembles mixer, sound bank, SFX player, music engine and voice chain into the AudioApi. */
+import { OUTPUT_BUFFER_S, readOutput } from './output';
+import type { OutputGaps } from './output';
 import type { AudioApi, MusicState, SfxCueHandle, SfxLoopHandle, VoicePlayback } from '../core/engine';
 import type { Speaker, Vec3 } from '../core/types';
 import { SoundBank } from './bank';
@@ -20,6 +22,9 @@ export interface AudioDebugInfo {
   stats: { played: number; dropped: number; stolen: number; culled: number };
   music: MusicInfo;
   speaking: Speaker | null;
+  /** The output buffer in ms, and what the browser counted as lost because the output was not fed in time (output.ts). */
+  outputBufferMs: number;
+  output: OutputGaps | null;
 }
 
 /** AudioApi plus a few module-local extras (see README "contract requests"). */
@@ -44,7 +49,8 @@ export interface CreateAudioOptions {
 }
 
 export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
-  const ctx = new AudioContext({ latencyHint: 'interactive' });
+  // Not the smallest buffer the browser has: a busy computer must be able to keep the audio thread waiting for a moment (output.ts).
+  const ctx = new AudioContext({ latencyHint: OUTPUT_BUFFER_S });
   const mixer = createMixer(ctx);
   const bank = new SoundBank(ctx, { worker: opts.worker });
   bank.preloadAll();
@@ -129,11 +135,13 @@ export function createAudio(opts: CreateAudioOptions = {}): AudioApiEx {
     stopAllSfx(fadeSec) {
       player.stopAll(fadeSec);
     },
+    outputGaps: () => readOutput(ctx),
     debug() {
       return {
         contextState: ctx.state, sampleRate: ctx.sampleRate, bank: bank.progress,
         oneShots: player.activeOneShots, loopsReal: player.activeLoops, loopsTotal: player.totalLoops, loopIds: player.loopIds(),
         stats: { ...player.stats }, music: music.info(), speaking: voice.current(),
+        outputBufferMs: Math.round(ctx.baseLatency * 1000), output: readOutput(ctx),
       };
     },
     dispose() {

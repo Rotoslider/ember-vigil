@@ -32,6 +32,11 @@ Things to know:
 - One loop per enemy is fine: loops are virtualised (24 real voices, per-id caps, loudest and most important win).
 - The listener is the point on the ground the camera looks at, not the camera itself; zooming out widens and lowers the field.
 - `await audio.whenReady()` waits for the whole bank. It renders in a Worker, takes seconds, and UI sounds come first.
+- The output buffer is asked for at about 43 ms (`OUTPUT_BUFFER_S`, output.ts), four times the browser's smallest: sound that is not
+  mixed when the device wants it is silence for the whole output, and the audio thread of a Chromium browser on Linux often has no
+  more priority than any other program. `audio.outputGaps()` gives the browser's own count of what was lost that way since the page
+  was loaded (`AudioContext.playbackStats`; null where the browser has none), and `debug()` holds it with the buffer's size. The app
+  tells the player once in a battle when a quarter of a second or more was lost in one stretch (`soundNotice`, app/performance.ts).
 
 | File | Role |
 | --- | --- |
@@ -39,6 +44,7 @@ Things to know:
 | `sfx/*.ts`, `sfx/ids.ts` | One `def(id, category, options, recipe)` per sound; music drum kit in `sfx/drums.ts` |
 | `bank.ts`, `bank.worker.ts` | Renders all variations off-thread, loudness-normalised to each def's `level`; also prepares voice lines (`prepareVoice`) |
 | `player.ts` | Positional model, 64-voice budget, priority stealing, repeat guards, loop virtualisation |
+| `output.ts` | The size of the output buffer, and the browser's count of sound that was lost because the output was not fed in time |
 | `mixer.ts`, `impulses.ts` | Buses, generated reverbs, voice ducking with a speech-band dip, cue dips, pause filter, compressor, limiter, soft clip, ceiling |
 | `music/data.ts` | The score as data: progressions, themes, grooves, bass lines, arps, state arrangements, stingers |
 | `music/engine.ts`, `music/band.ts` | 16th-note sequencer and the synth voices |

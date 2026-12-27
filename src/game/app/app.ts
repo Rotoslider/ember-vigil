@@ -33,7 +33,7 @@ import { linesInOrder } from '../comms/beats';
 import { createNarrator } from './narrator';
 import type { Narrator } from './narrator';
 import { randomSeed, readParams } from './params';
-import { FrameWindow, NOTICE_SECONDS, beingFilmed, deviceNoted, noteDevice, performanceReport, slowNotice, startQuality } from './performance';
+import { FrameWindow, NOTICE_SECONDS, beingFilmed, deviceNoted, noteDevice, performanceReport, slowNotice, soundNotice, startQuality } from './performance';
 import type { FrameCost, SlowFacts } from './performance';
 import { PROFILE_KEY, SETTINGS_KEY, createSaver, hasQuality, memoryStore, newProfile, sanitizeProfile, sanitizeSettings, settingsToSave, withTimeout } from './persist';
 import type { SavedSettings } from './persist';
@@ -699,12 +699,34 @@ export async function startApp(): Promise<void> {
   const filmed = beingFilmed(window);
   let noticed = false;
   const facts: SlowFacts = { fps: 0, steady: true, device: engine.device, quality: engine.quality, resolutionScale: 1, hold: engine.frameRateHold, gpuMs: -1, byGame: false, seen: false };
+  // The same for the sound: what the browser counted as lost in one stretch of battle that ran (audio/output.ts, soundNotice).
+  // A stretch ends with a pause or a hidden page, where lost sound is nobody's loss; one notice in a battle.
+  let soundOf: MissionSession | null = null;
+  let soundToldTo: MissionSession | null = null;
+  let soundBase = 0;
+  let soundAt = 0;
+  function watchSound(ms: number): void {
+    soundAt += ms;
+    if (soundAt < 1000 || !session) return;
+    soundAt = 0;
+    const out = audio.outputGaps?.();
+    if (!out) return;
+    if (soundOf !== session) { soundOf = session; soundBase = out.lostSec; return; }
+    const lost = out.lostSec - soundBase;
+    const text = soundToldTo === session || filmed ? null : soundNotice(lost);
+    if (!text) return;
+    soundToldTo = session;
+    console.warn(`[audio] the output was not fed in time: ${lost.toFixed(2)} s of sound lost in this stretch of the battle`);
+    (session.runtime.hud as AlertHud).pushAlert(text, 'warn', undefined, NOTICE_SECONDS);
+  }
   engine.onFrameTime((ms) => {
     const hud = state.hud.peek();
     if (!fightOn() || state.screen.peek() !== 'mission' || hud.paused || document.hidden) {
       battleFrames.stop();
+      soundOf = null;
       return;
     }
+    watchSound(ms);
     battleFrames.add(ms);
     if (battleFrames.frames === 0) return;
     readCost(battleCost);

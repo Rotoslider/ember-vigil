@@ -123,6 +123,23 @@ Talking to the characters
   nothing was built, upgraded or sold that the words did not order, and no reply confirmed what did not happen. The messages were written
   by testers and are kept out of the repository with the recordings; a second, independent reading of the final code was not made.
 
+Sound that dropped out (27 December)
+- **In a long, heavy battle the whole sound was gone for a moment, voices and music with it, more than once.** It is not the mix. The
+  heaviest recorded battle, replayed through the real mixer with the battle stood still and let go four times and voices over it, has
+  no silence, no value that is not a number, and the compressors never go further than 6 dB (glue) and 2 dB (limiter). A battle
+  played live in a headless browser with a monitor on the master output (20 readings a second: level, the context's state, its clock
+  against the wall clock, both compressors) was clean for 7.5 minutes up to 29 towers at 4×. Then a build and a second browser were
+  started beside it, and within 45 seconds the audio clock fell behind the wall clock 14 times, for 0.3 to 1.4 seconds each, down
+  to 17% of real time, while the context said "running" throughout. That is the drop-out: the output is not fed in time and
+  everything is silent until the audio thread catches up. On the computer where it was heard, the audio threads of the Chromium
+  browsers run with ordinary priority (the sound server's and Firefox's have realtime priority), the game asked for the browser's
+  smallest buffer (10.7 ms), and test runs were working on the same computer while the battles were played.
+  Done about it: the buffer is now about 43 ms (`OUTPUT_BUFFER_S`), so a wait of that length is no longer heard, and the game reads
+  the browser's own count of lost sound and says so once in a battle ("The sound dropped out for a moment: this computer was too
+  busy to keep it fed...") with the amount in the console. Not shown: that the drop-outs which were heard had this cause and no
+  other. Nobody listened; the notice is there so that the next one says which it was. If it comes without the notice, the sound was
+  lost after the browser: the sound server or the device.
+
 ## Still open, by how much it would bother a player
 
 1. **No online AI provider was ever called.** There were no keys. What the game sends them follows their documentation and was tried
