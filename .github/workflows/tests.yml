@@ -24,6 +24,11 @@ jobs:
     name: ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # GitHub is often short of Mac runners. A job that has waited fifteen minutes for one is dropped without running a single step,
+    # and that alone marked the whole run as failed: 17 of 54 Mac jobs at the end of December 2026, against one run in which a test
+    # really failed there. So a Mac job no longer decides the run. The price: a real failure on a Mac shows only on the run's page,
+    # as a red job in a green run, and sends no mail. Look at the Mac jobs there after a change that touches files or paths.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:

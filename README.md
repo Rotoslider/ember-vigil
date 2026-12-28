@@ -762,7 +762,8 @@ and the crew can play a battle itself while you watch: [docs/CREW.md](docs/CREW.
   is not part of Windows: `findstr` does its work in the Command Prompt, `Select-String` in PowerShell.
 - The tests and tools were written and run on Linux. A check on GitHub runs the types, the tests and the build on Linux, Windows and
   macOS at every push, and on Windows it types a few of the lines of this page in PowerShell and in the Command Prompt. It passes on
-  all three. The journeys have run on Linux; two of them, `first-run` and `services`, have also passed on one Windows PC.
+  all three. A Mac job does not decide the result of a run, because GitHub often has no Mac free and drops the job unrun: the page of a
+  run shows how its Mac jobs ended. The journeys have run on Linux; two of them, `first-run` and `services`, have also passed on one Windows PC.
   [docs/QA.md](docs/QA.md) has the list.
 - `npm run readme` writes the tables of this page and of the guide from the game's data. A test fails when they are out of date.
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5: set the environment variable `BLENDER` to the path of the program).
