@@ -135,9 +135,13 @@ function envPort(v: string | undefined): number | undefined {
 
 const noSlash = (s: string): string => s.replace(/\/+$/, '');
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = path.join(PROJECT_ROOT, 'config')): ServerConfig {
+/**
+ * `configDir` holds the game's files (ai.config.json, voice-takes.json), `ownDir` the player's own (ai.local.json, crew.local.json).
+ * In a clone they are one folder. The desktop app keeps the player's outside the installed app (desktop/folders.ts).
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = path.join(PROJECT_ROOT, 'config'), ownDir = configDir): ServerConfig {
   let cfg = mergeConfig(DEFAULT_CONFIG, readJson(path.join(configDir, 'ai.config.json')));
-  const localFile = path.join(configDir, 'ai.local.json');
+  const localFile = path.join(ownDir, 'ai.local.json');
   const local = readJson(localFile);
   keepPrivate(localFile, local);
   cfg = mergeConfig(cfg, local);
@@ -182,7 +186,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, configDir = pat
   cfg.stt.url = fill('stt', cfg.stt.provider, cfg.stt.url, sttUrl !== undefined);
   // "off" seats nobody: for a recording or a test that wants the cast although this computer has a crew.
   const crewFile = env.EV_CREW_FILE?.trim();
-  cfg.crew = crewFile && /^(off|none|false|0)$/i.test(crewFile) ? seatCrew(undefined) : loadCrew(crewFile ? path.resolve(crewFile) : path.join(configDir, 'crew.local.json'));
+  cfg.crew = crewFile && /^(off|none|false|0)$/i.test(crewFile) ? seatCrew(undefined) : loadCrew(crewFile ? path.resolve(crewFile) : path.join(ownDir, 'crew.local.json'));
   return cfg;
 }
 

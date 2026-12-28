@@ -1,0 +1,17 @@
+{
+  "name": "ember-vigil-desktop",
+  "version": "1.0.0",
+  "description": "The tools that make the desktop app of EMBER VIGIL. The game itself needs none of them: see ../README.md.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  },
+  "allowScripts": {
+    "electron-winstaller": false,
+    "esbuild": false
+  }
+}

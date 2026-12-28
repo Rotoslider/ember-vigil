@@ -78,6 +78,8 @@ project's Vite does (`xfwd`); without it, whoever reaches the proxy and sends `H
 
 Keys can also come from `EV_LLM_KEY` or an `apiKey` in `ai.local.json`; they follow the same rules and are never copied into `services.json`.
 When `ai.local.json` holds a key, its mode is set to 0600 at start (not on Windows, which has no file modes). A `services.json` of a newer version is copied to `services.v<N>.json` without its keys.
+In the desktop app (`desktop/`) the same rules hold in another place: `<dataDir>` and the folder of `ai.local.json` and `crew.local.json` are in the
+application data of the user, never in the installed app (`loadConfig(env, configDir, ownDir)`, `desktop/folders.ts`).
 In development, and in a copy without a build, Vite serves the project folder on its own port. `server.fs.allow` in `vite.config.ts` names what pages are made of,
 and nothing else is handed out, wherever `EV_DATA_DIR` points. `devserver.test.ts` starts it in a folder with brackets in its name and asks for the keys.
 

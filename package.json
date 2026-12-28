@@ -20,7 +20,9 @@
     "models": "node tools/build-models.mjs",
     "readme": "tsx tools/readme.ts",
     "record": "node tools/record/record.mjs",
-    "voices": "tsx tools/voices.ts"
+    "voices": "tsx tools/voices.ts",
+    "app": "node desktop/build.mjs",
+    "app:smoke": "node desktop/smoke.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

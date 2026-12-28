@@ -397,6 +397,42 @@ Not tested
 - The newer HTML parser that `overrides` in `package.json` asks for was installed, built with and tested on Linux with Node 24 only. The
   check on GitHub runs Windows, macOS and Node 22.12 at the next push.
 
+## The desktop app
+
+`npm run app` makes the game as an app that needs no Node, Git or browser: Electron 45 around the built game (`desktop/`). The game
+server runs inside the app on a free port of 127.0.0.1 (the port of the last start when it is free, so that what the page keeps in the
+browser is found again), one window shows it, and closing the window stops the server. The player's files are in a folder
+`EMBER VIGIL` in the application data of the user and never in the installed app (`desktop/folders.ts`). The window has no Node and
+no bridge into the app, loads nothing but the game's own address, hands web links to the system's browser, and is given the
+microphone, never the camera (`desktop/rules.ts`). It is also allowed to write text to the clipboard, which the two Copy buttons
+of the game need; every other permission is refused. `desktop/folders.test.ts` and `desktop/rules.test.ts` run with `npm test`.
+
+**Tried, on Ubuntu 24.04 on 2026-12-28.** `npm run app smoke` builds the game, makes the AppImage (158 MB, 40 seconds) and starts it
+as a player would, but with Chromium's display in memory, so no window appears, and with a scratch folder for everything it keeps
+(`desktop/smoke.mjs`). From outside, through Chromium's debugging port, it sees that the page is the game's own on 127.0.0.1, that
+the click on the boot screen leads to the title screen, that the data folder is in the scratch folder, and that closing the window
+ends the app with exit code 0 and leaves nothing answering on the port. That takes 50 seconds, most of it because the processor draws.
+The same passed with the image unpacked and not mounted (`APPIMAGE_EXTRACT_AND_RUN=1`, as on GitHub), and the app reached the
+title screen when started with `--no-sandbox`. The AppImage uses the newer runtime that electron-builder offers as a beta, which needs
+no libfuse2: this computer has none.
+
+**Not tried.**
+
+- Nobody has seen the app in a window on a screen. Whether it gets the fast graphics card, how many frames it gives beside a browser,
+  sound, the microphone, `F11`, and a link that opens in the system's browser are all still to look at.
+- The Windows installer and the two DMGs were never built and never started: they can only be made on Windows and on a Mac, which
+  `.github/workflows/packages.yml` does. That workflow has not run yet; its syntax was checked against GitHub's schema, no more.
+  How long the start without a window takes on GitHub's computers is not known; it is allowed fifteen minutes.
+- What the README says Windows SmartScreen and macOS show is what Microsoft and Apple describe for an unsigned app, not what was seen
+  here. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts nothing; that it
+  is enough has not been seen either. On a Mac the first use of the microphone should bring the system's own question.
+- On Ubuntu 24.04 and later a program started from the desktop may not make the user namespaces that Chromium's sandbox needs. The
+  launcher that electron-builder puts into the AppImage tries `unshare -Ur true` and, where that fails, starts the app with
+  `--no-sandbox`. The session of this test was allowed to make them, so the launcher did not take that way here; the flag was given
+  by hand instead. A double-click on a real desktop is still to do.
+- Other Linux distributions. Saves of a clone are not taken over by the app: its `data` folder is another one.
+- There is no updater: a new version is a new download, and the saves stay where they are.
+
 ## Trying it by hand: a checklist
 
 1. `npm run build`, `npm start`, open http://127.0.0.1:8787. If you use AI services, set them up first under **Settings, Minds, AI services** and test them there;
@@ -414,6 +450,9 @@ Not tested
 11. On a computer with two graphics chips: does **Graphics device** name the fast one? If it names the built-in one, does the game start on
     Low, does the first battle say so and why, does the text under the name lead to the right place in Windows, and is the fast card named
     after the browser has been restarted? Is the notice gone at the next visit once Settings has been open?
+12. The desktop app (`npm run app`, then the file in `desktop/out`): does it start by a double-click, with sound? Does **Graphics device**
+    name the fast card? Does holding `V` open the microphone, `F11` fill the screen, and the link under an online service open in your
+    browser? After closing the window, is nothing of it left running, and are the saves there at the next start?
 
 ## What the full run did not cover
 

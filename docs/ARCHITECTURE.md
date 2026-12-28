@@ -22,6 +22,7 @@ Read first: `docs/DESIGN.md` (what the game is), `docs/ASSET_SPEC.md` (model con
 | `src/world/` | `buildWorld(map, ctx)` → WorldApi: terrain, platform kit, dressing, water/lava, reactive field, power level. | core, assets, materials |
 | `src/audio/` | `createAudio()` → AudioApi: synthesized SFX, generative adaptive music, voice FX chains. | core |
 | `server/` | Local game server (port 8787): LLM/TTS/STT proxy, disk cache, JSON store. | config |
+| `desktop/` | The desktop app (`npm run app`): Electron's main process with the game server inside it, where the app keeps the player's files, what its window may do, the package build and its smoke test. Has its own `package.json`; nothing else imports it. | server |
 | `src/ai/` | `createAiClient()` → AiClient; Chorus LLM director, VESTA/ROOK advisor, nemesis memory, ATLAS prompts. | core, director |
 | `src/mapgen/` | Procedural map generator, validator/repair, ATLAS (LLM) map authoring. | core |
 | `src/ui/` | Preact UI: design system, menus, HUD. Talks only to `UiBridge`. | core |

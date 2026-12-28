@@ -1,0 +1,61 @@
+# What `npm run app` hands to electron-builder: an AppImage for Linux, a DMG for each kind of Mac, a one-click installer for Windows.
+# The app is one bundled file (build/app, written by build.mjs) beside the built game and the two config files the game ships.
+appId: com.embervigil.game
+productName: EMBER VIGIL
+copyright: Copyright (c) 2026 Ember Vigil contributors
+artifactName: EMBER-VIGIL-${version}-${os}-${arch}.${ext}
+icon: icon.png
+
+directories:
+  app: build/app
+  output: out
+  buildResources: .
+files:
+  - main.mjs
+  - package.json
+# Outside the archive of the app, so that the game server reads them as ordinary files. Source maps are for developers.
+extraResources:
+  - from: ../dist
+    to: dist
+    filter: ['**/*', '!**/*.map']
+  - from: ../config
+    to: config
+    filter: [ai.config.json, voice-takes.json, crew.example.json]
+  - from: ../LICENSE
+    to: LICENSE.ember-vigil.txt
+asar: true
+# The app has no packages of its own, so there is nothing to install or compile for it.
+npmRebuild: false
+nodeGypRebuild: false
+# Nothing is published from here: .github/workflows/packages.yml attaches the files to a draft release.
+publish: null
+
+linux:
+  target: [{ target: AppImage, arch: [x64] }]
+  executableName: ember-vigil
+  # The window and its entry in the menu of a desktop carry one name (desktopName in the app's package.json, build.mjs).
+  syncDesktopName: true
+  category: Game
+  synopsis: A 3D core-defense tower defense game
+# The newer AppImage runtime needs no libfuse2, which Ubuntu has not installed since 22.04. electron-builder's default still does.
+toolsets:
+  appimage: 1.0.3
+
+mac:
+  target: [{ target: dmg, arch: [x64, arm64] }]
+  category: public.app-category.strategy-games
+  # Not signed with a Developer ID. "-" is a signature without an identity: an Apple-silicon Mac starts nothing that has none at all.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Hold the talk key to speak to VESTA. The microphone is closed at all other times.
+dmg:
+  sign: false
+
+win:
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false

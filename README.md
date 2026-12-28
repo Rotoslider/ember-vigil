@@ -89,6 +89,44 @@ need `npm.cmd` in PowerShell as well ([For developers](#for-developers)).
   and `package.json` says so, so npm has nothing to list and nothing for you to approve.
 - **"looking for funding"** and **"new version of npm available"** are notices.
 
+### Or download the app
+
+A release that carries the app needs none of the above: no Node, no Git, no terminal, no browser. Take the file for your computer from
+the [releases page](https://github.com/Rotoslider/ember-vigil/releases). It is the same game in a window of its own, and it asks the
+system for the fast graphics card by itself.
+
+| Your computer | File | Then |
+|---|---|---|
+| Windows | `EMBER-VIGIL-<version>-win-x64.exe` | Double-click it. It installs for your account without questions and starts the game; afterwards the game is in the Start menu. |
+| Mac with Apple silicon (M1 and later) | `EMBER-VIGIL-<version>-mac-arm64.dmg` | Open it and drag EMBER VIGIL into Applications. |
+| Mac with an Intel processor | `EMBER-VIGIL-<version>-mac-x64.dmg` | The same. |
+| Linux | `EMBER-VIGIL-<version>-linux-x86_64.AppImage` | Allow it to run as a program (in the file's properties, or `chmod +x` and its name), then double-click it. Nothing is installed. |
+
+The apps are not signed with a bought certificate, so Windows and macOS stop the first start and ask. That is what they do with every
+program whose maker has not paid for one; it says nothing about this file. Take the file from the releases page of this project only.
+
+- **Windows** shows a blue window, "Windows protected your PC", from Microsoft Defender SmartScreen, with "Unknown publisher". Press
+  **More info**, then **Run anyway**. Before that, the browser may say the file is not commonly downloaded: choose to keep it.
+- **macOS** says that Apple could not verify that EMBER VIGIL is free of malware, and offers **Done** and **Move to Trash**. Press
+  **Done**, open **System Settings**, **Privacy & Security**, scroll down to **Security** and press **Open Anyway** next to the name
+  of the game; macOS offers that for about an hour after the refused start, and asks for your password. On macOS 14 and older,
+  hold Control, click the app, choose **Open**, and **Open** again. Should macOS say instead that the app "is damaged and can't be
+  opened", it is not damaged: type this in Terminal, then start it again.
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/EMBER VIGIL.app"
+  ```
+
+- **Linux** asks nothing. On Ubuntu 24.04 and later the system does not let a downloaded program use the isolation that Chromium
+  wants for its pages, and the app then starts without it; the window shows the game's own pages and nothing from the internet.
+
+The app keeps your saves, settings, keys and voice cache in a folder `EMBER VIGIL` in your own application data, never in the installed
+app, so an update or a removal leaves them alone: `%APPDATA%\EMBER VIGIL` on Windows, `~/Library/Application Support/EMBER VIGIL` on a
+Mac, `~/.config/EMBER VIGIL` on Linux. Where this page or the guides name `data/` or `config/` in the game's folder, the app has
+`data` and `config` in that folder: `config/ai.local.json` and `config/crew.local.json` go there. `F11` switches the whole screen on
+and off. The app plays on its own computer only; to play from another device at home, run the game from a copy as above.
+The Mac and Windows apps have not been started by anyone yet: [docs/QA.md](docs/QA.md), "The desktop app".
+
 ## What you need
 
 | | |
@@ -792,6 +830,10 @@ Lines that a language model writes during a battle cannot be prepared. More: [do
   of the lines of this page in PowerShell and in the Command Prompt. What was tested, on which systems, and what is still open:
   [docs/QA.md](docs/QA.md).
 - `npm run readme` writes the tables of this page and of the guide from the game's data. A test fails when they are out of date.
+- `npm run app` makes the desktop app for the system it runs on, in `desktop/out`: an AppImage, a DMG for each kind of Mac, or a
+  Windows installer. `npm run app smoke` also starts the Linux one without a window, up to the title screen. The tools for it
+  (Electron, electron-builder) are installed into `desktop/` at the first run, about 120 MB; playing from a copy never needs them.
+  Pushing a version tag makes all three on GitHub and attaches them to a draft release (`.github/workflows/packages.yml`).
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5: set the environment variable `BLENDER` to the path of the program).
 - `npx tsx tools/balance/run.ts` plays the game headless with bots and prints win rates.
 - Dev pages (with `npm start dev`): `/dev/mission.html` (battle sandbox), `/dev/world.html`

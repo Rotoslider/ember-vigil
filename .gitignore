@@ -21,3 +21,7 @@ __pycache__/
 /docs/briefs/
 /docs/progress/
 /videos/
+
+# The desktop app: its bundled file and the packages (`npm run app`)
+/desktop/build/
+/desktop/out/
