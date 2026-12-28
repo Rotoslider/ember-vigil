@@ -183,12 +183,25 @@ What a crew learns from (27 December)
    Longer sittings were not tried.
 5. A real microphone was not tried: push to talk was tested with Chrome's artificial one.
 6. Voices, music and effects were checked by measurement and by a speech recogniser; there was no systematic listening test.
-7. macOS and browsers other than Chrome were not tried. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
+7. Safari and Edge were not tried, and no journey has run on a Mac. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
    3440×1440), by its owner and not by a scripted journey. At first it ran at 11 to 16 frames a second on Low: the browser was drawing with
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game now says which graphics device
    it is drawing with and starts on Low with built-in graphics, but none of that has been seen on such a computer: see "The graphics device
    and slow frames" below. How the game runs on cards slower than these is not known.
+
+   On a Mac (Apple M3 Ultra, macOS 15, Node 24) its owner installed the game from the README's lines and played a skirmish of 15 waves
+   in Firefox and again in Chrome, on 28 December 2026. In Chrome, in a window of 3440×1352 on High, the last wave ran at 48 frames
+   a second with "Hold frame rate" at its floor of 70%: the performance report gave 23.1 ms of graphics time and 2.8 ms of processor time a frame, 393
+   draw calls and 3.2 million triangles. So the chip is the limit there, at least a fifth behind the RTX 4000 Ada, which held 60 at the same settings.
+   That Mac was also running the language model and both voice engines for the game, on the same chip; how much of the frame time
+   that takes was not measured. In Firefox the report cannot give the graphics time and names every Apple chip "Apple M1 or
+   similar". The game calls an Apple chip "kind not known" and so starts on Ultra there, which this one does not hold.
+
+   One thing showed on the Mac that every fresh copy with a slow voice engine has: the expressive voice engine needed a little over five seconds for
+   a new line, and an ordinary remark waits five seconds for its sound before it goes out as text. ROOK's remarks were therefore read
+   and not heard, while VESTA's answers (sixteen seconds) and the Cantor's taunts (twelve, and fetched a wave ahead) were spoken. A
+   line that came too late is kept, so it is spoken the next time; `npm run voices` prepares them all beforehand.
 8. **On Windows and macOS the tests pass in the check on GitHub; of the journeys, two have run on Windows and none on macOS.** On the owner's Windows PC
    (PowerShell, Node 24, npm 12) the game runs. `npm test` gave 867 passed and 5 failed there, and the same on GitHub's Windows; on
    macOS one test failed. `npm run e2e -- --clone` stopped on the PC with "Unknown cli flag: --clone". Everything below was repaired on
