@@ -363,6 +363,8 @@ export interface CheckOptions {
   own?: boolean;
   /** What the commands would do if they were ordered, for an offer: "Shall I build a Sentry near the Hearth, Warden?" */
   offer?: boolean;
+  /** The orders are a crew's own and the crew may sell (src/ai/council.ts): a sale among them needs no words of the Warden's. */
+  sells?: boolean;
 }
 
 /**
@@ -371,7 +373,7 @@ export interface CheckOptions {
  * A model's commands are held against the words: a kind of order they do not name, a place they do not name, a tower that they
  * name as standing, more towers than the number they give.
  */
-export function checkCommands(raw: unknown, d: GameDigest, request: string, earlier = '', { own = false, offer = false }: CheckOptions = {}): CheckedCommands {
+export function checkCommands(raw: unknown, d: GameDigest, request: string, earlier = '', { own = false, offer = false, sells = false }: CheckOptions = {}): CheckedCommands {
   const commands: AdvisorCommand[] = [];
   let refused: string[] = [];
   /** Reasons that belong to the upgrades and to the sales, which go with them if those are not carried out after all. */
@@ -380,7 +382,7 @@ export function checkCommands(raw: unknown, d: GameDigest, request: string, earl
   const asking = !offer && isQuestion(request);
   const words = orderPart(request).toLowerCase();
   const sale = (said: string): boolean => sales(said).some((x) => x.plain || !/\b(?:them|those|these|everything|everyone)\b/.test(x.object));
-  const mayBeSale = offer || sale(request) || (earlier !== '' && sale(earlier));
+  const mayBeSale = offer || sells || sale(request) || (earlier !== '' && sale(earlier));
   /** The kinds of order the words name. Where they name none plainly ("yes", "go ahead", "the other one too"), it is left to the model. */
   const kinds = Object.keys(FAMILY) as Family[];
   const said = own || offer || !kinds.some((f) => PLAINLY[f].test(words)) ? [] : kinds.filter((f) => FAMILY[f].test(words));

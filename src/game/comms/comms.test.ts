@@ -808,6 +808,24 @@ describe('the crew plays', () => {
     m.council.dispose();
   });
 
+  it('sells a tower on the crew\'s own order between waves, beside what the sale helps to pay for', async () => {
+    // The first council builds a Sentry; the next one sells it, by its id, and builds a Scorch.
+    let sentry: number | undefined;
+    const ai = fakeAi({
+      reply: (req) => (req.tag !== 'council' ? undefined : !req.json ? '[quiet] Thin at the gate.'
+        : { cue: 'steady', text: 'As ordered.', commands: sentry === undefined ? [SENTRY] : [{ cmd: 'build', tower: 'scorch', near: 'hearth' }, { cmd: 'sell', which: 'id', id: sentry }] }),
+    });
+    const m = boot(ai);
+    await m.frame([], 30_000);
+    expect(m.sim.state.towers.map((t) => t.kind)).toEqual(['sentry']);
+    sentry = m.sim.state.towers[0].id;
+    await m.frame([cleared], 30_000);
+    expect(m.sim.state.towers.map((t) => t.kind)).toEqual(['scorch']);
+    expect(m.log.some((l) => l.speaker === 'system' && /^The crew's orders: .*Sentry.* sold for \d+ flux/.test(l.text))).toBe(true);
+    expect(m.council.tally).toEqual({ decided: 2, alarms: 0, orders: 3, fallbacks: 0 });
+    m.council.dispose();
+  });
+
   it('lets a wave\'s end play out before the council speaks: nothing is frozen, and the reward text has had its time', async () => {
     const ai = seats([SENTRY]);
     const m = boot(ai);

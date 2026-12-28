@@ -82,12 +82,12 @@ describe('the council between waves', () => {
   it('holds the orders to the field: what we cannot pay for or may not do is dropped, with the reason', async () => {
     const { client } = table({
       surveyor: null, engineer: null,
-      lead: reply('Rails everywhere, and sell that idle Scorch.', [{ cmd: 'build', tower: 'rail', near: 'hearth' }, { cmd: 'sell', which: 'id', id: 4 }, { cmd: 'speed', value: 4 }, SENTRY]),
+      lead: reply('Rails everywhere, and faster.', [{ cmd: 'build', tower: 'rail', near: 'hearth' }, { cmd: 'speed', value: 4 }, SENTRY]),
     });
     const turn = await new Council(client).decide('build', makeDigest({ flux: 150 }));
     expect(turn!.commands).toEqual([expect.objectContaining({ cmd: 'build', tower: 'sentry' })]);
     expect(turn!.refused.join(' | ')).toMatch(/Rail/);
-    expect(turn!.refused.join(' | ')).toContain('the council does not sell');
+    expect(turn!.refused.join(' | ')).toContain('the council leaves speed and the camera to whoever watches');
   });
 
   it('says outright what the box can pay for, and carries out the proposal when none of the lead\'s orders can be done', async () => {
@@ -134,6 +134,63 @@ describe('the council at an alarm', () => {
     expect(asked.map((a) => a.seat)).toEqual(['lead']);
     expect(asked[0].req.messages[0].content).toContain('ALARM: The first core has just been taken');
     expect(turn).toMatchObject({ by: 'vesta', commands: [{ cmd: 'ability', ability: 'recall_pulse' }] });
+  });
+});
+
+describe('the council sells', () => {
+  // In the report of the fixture: id 4 is a Scorch that has done next to nothing (a sale returns 113), ids 1 and 2 are Sentries (75 each).
+  const lead = (text: string, commands: unknown[]) => table({ surveyor: null, engineer: null, lead: reply(text, commands) });
+  const RAIL = { cmd: 'build', tower: 'rail', near: 'hearth' };
+
+  it('sells a tower by its id to pay for what the box alone could not', async () => {
+    const { client } = lead('The Scorch goes. A Rail by the Hearth for the Husks.', [RAIL, { cmd: 'sell', which: 'id', id: 4 }]);
+    const turn = await new Council(client).decide('build', makeDigest({ flux: 190 }));
+    expect(turn!.commands).toEqual([expect.objectContaining({ cmd: 'sell', which: 'id', id: 4 }), expect.objectContaining({ cmd: 'build', tower: 'rail' })]);
+    expect(turn!.refused).toEqual([]);
+    // Without the sale the Rail is not paid for, and the sale is not carried out for nothing.
+    const without = await new Council(lead('A Rail by the Hearth.', [RAIL]).client).decide('build', makeDigest({ flux: 190 }));
+    expect(without!.commands).toEqual([]);
+  });
+
+  it('does not carry out a sale that pays for nothing in the same orders', async () => {
+    const { client } = lead('That Scorch is furniture. Sell it.', [{ cmd: 'sell', which: 'id', id: 4 }]);
+    const turn = await new Council(client).decide('build', makeDigest());
+    expect(turn!.commands).toEqual([]);
+    expect(turn!.refused).toEqual(['the council sells only to pay for a build or an upgrade in the same orders']);
+  });
+
+  it('sells two towers at most, and each only by its id', async () => {
+    const { client } = lead('Clear the lot and start again.', [
+      { cmd: 'sell', which: 'id', id: 2 }, { cmd: 'sell', id: 4 }, { cmd: 'sell', which: 'id', id: 2 }, { cmd: 'sell', which: 'id', id: 1 },
+      { cmd: 'sell', which: 'kind', tower: 'sentry' }, { cmd: 'sell', which: 'all' }, SENTRY,
+    ]);
+    const turn = await new Council(client).decide('build', makeDigest());
+    expect(turn!.commands).toEqual([expect.objectContaining({ cmd: 'sell', id: 2 }), expect.objectContaining({ cmd: 'sell', id: 4 }), expect.objectContaining({ cmd: 'build', tower: 'sentry' })]);
+    expect(turn!.refused).toEqual(['the council sells at most 2 towers at a time', 'a sale needs the id of one tower']);
+  });
+
+  it('is told what each sale returns, and that nothing can be sold where the mission forbids it', async () => {
+    const { client, asked } = lead('Sentry by the Hearth.', [SENTRY]);
+    await new Council(client).decide('build', makeDigest());
+    expect(asked[2].req.messages[0].content).toContain('{"cmd":"sell","which":"id","id":12}');
+    expect(asked[2].req.messages[0].content).toContain('at most 2 towers at a time; a sale on its own is not carried out.');
+    expect(asked[2].req.messages[1].content).toContain('A sale returns, by id: 1: 75, 2: 75, 3: 165, 4: 113, 5: 113.');
+
+    const fixed = makeDigest({ towers: makeDigest().towers.map((t) => ({ ...t, sellValue: 0 })) });
+    const none = lead('Sell the Scorch, Sentry by the Hearth.', [{ cmd: 'sell', which: 'id', id: 4 }, SENTRY]);
+    const turn = await new Council(none.client).decide('build', fixed);
+    expect(none.asked[2].req.messages[1].content).toContain('Nothing can be sold here.');
+    expect(turn!.commands).toEqual([expect.objectContaining({ cmd: 'build', tower: 'sentry' })]);
+    expect(turn!.refused).toEqual(['the Scorch cannot be sold here']);
+  });
+
+  it('sells nothing at an alarm, and is not offered the sale there', async () => {
+    const { client, asked } = table({ lead: reply('Pulse it home, and sell the Scorch.', [{ cmd: 'sell', which: 'id', id: 4 }, { cmd: 'ability', ability: 'recall_pulse' }]) });
+    const turn = await new Council(client).decide('bossSpawn', makeDigest());
+    expect(turn!.commands).toEqual([{ cmd: 'ability', ability: 'recall_pulse' }]);
+    expect(turn!.refused).toEqual(['at an alarm the council does not sell, and it leaves speed and the camera to whoever watches']);
+    expect(asked[0].req.messages[0].content).not.toContain('"cmd":"sell"');
+    expect(asked[0].req.messages[1].content).not.toContain('A sale returns');
   });
 });
 

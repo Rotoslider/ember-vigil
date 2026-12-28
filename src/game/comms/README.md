@@ -93,7 +93,8 @@ spoken. The wave (or, at an alarm, the battle) goes on when the last has been sp
 voices hang. Above 2x only the lead is voiced, and it waits 8 s for her at most. No usable answer: `rt.autoplay('competent')` until the next decision, a line in
 the log, and a count at the end (`CouncilTally`). A rewind drops what was being decided and decides again. The watcher's `selectBuild`,
 `aimAbility`, `upgradeSelected`, `sellSelected` and `callNextWave` are replaced by a notice; the council keeps the original
-`callNextWave`. The council may build, upgrade, fire abilities and call a wave; it does not sell. A tower that finds no ground where it
+`callNextWave`. The council may build, upgrade, fire abilities and call a wave, and between waves sell: two towers at most, by id, and only beside a
+build or an upgrade of the same orders (`MAX_SALES`, src/ai/council.ts); never at an alarm. A tower that finds no ground where it
 was ordered goes on the best ground there is (`carryOut`).
 
 **Lines written a moment ago** (the model's comments, answers, council lines) have no speech yet. One of up to 170 letters is fetched

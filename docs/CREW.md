@@ -118,7 +118,9 @@ does the same for one visit, and lets the original cast play where there is no c
 - **At an alarm in a wave** (the first core taken in it, a boss, the last core) the battle itself stands still, since it must not run
   while the lead decides. She decides alone, and may fire an ability. The effects wind down for those seconds and the music plays on,
   open and at its level: this is not your pause, and it does not sound like one.
-- The crew builds, upgrades, fires abilities and calls waves in. It does not sell.
+- The crew builds, upgrades, fires abilities and calls waves in. Between waves it may also sell, the way a player does: at most two
+  towers in one round of orders, each named singly, and only beside a build or an upgrade in the same orders that the sale helps to pay
+  for. A sale on its own is not carried out, and nothing is sold at an alarm. The report tells them what each tower would return.
 - **Where the council gives no answer that can be used** (no language model, a timeout), the station's own routines play until the
   next decision. The log says so, and at the end it counts the crew's decisions, its orders and those stretches.
 - **You keep** the camera, the speed, the pause and the radio; you can talk to them. Building, upgrading, selling, abilities and
