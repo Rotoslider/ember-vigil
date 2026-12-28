@@ -24,15 +24,16 @@ jobs:
     name: ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # GitHub is often short of Mac runners. A job that has waited fifteen minutes for one is dropped without running a single step,
-    # and that alone marked the whole run as failed: 17 of 54 Mac jobs at the end of December 2026, against one run in which a test
-    # really failed there. So a Mac job no longer decides the run. The price: a real failure on a Mac shows only on the run's page,
-    # as a red job in a green run, and sends no mail. Look at the Mac jobs there after a change that touches files or paths.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The Mac is an Intel one. GitHub is often short of Apple-silicon Macs: a job that has waited fifteen minutes for one is
+        # dropped without running a single step, and that alone marked the whole run as failed (17 of 54 Mac jobs at the end of
+        # December 2026, against one run in which a test really failed there). `continue-on-error` does not cover a job that never
+        # started: tried, and the run still failed. What these jobs are for, the files, paths and tools of macOS, is the same on
+        # both kinds of Mac. Should GitHub retire this label, the job waits and is dropped in the same way: take the newest Intel
+        # one from its list of runners, or `macos-latest` again if the shortage is over.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
         node: ['22.12', '24']
     steps:
       - uses: actions/checkout@v7
