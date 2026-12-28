@@ -13,7 +13,7 @@
 
 Aliens come to steal your energy cores. Shoot the thief and the core floats home by itself, unless another one grabs it on the way.
 
-EMBER VIGIL is a 3D tower defence game for one player that runs in your browser. You are the Warden of a lonely station. In its middle stands the
+EMBER VIGIL is a 3D tower defence game for one player that runs in your browser, on Windows, macOS and Linux. You are the Warden of a lonely station. In its middle stands the
 Hearth, the cage with the Ember cores that keep the lights on. Wave after wave, the aliens (the Chorus) walk in, take a core and carry it out. You build towers beside the
 road, or in its way as a maze. A core is lost only when it is carried off the map.
 
@@ -38,7 +38,8 @@ More tables (every mark of every tower, every wave of the campaign, kill times):
 
 ## Run it
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, [Git](https://git-scm.com/downloads), and Chrome or Edge.
+You need [Node.js](https://nodejs.org) 22.12 or newer, [Git](https://git-scm.com/downloads), and a current Chrome, Edge, Brave or Firefox. The
+lines below are the same on Windows, macOS and Linux.
 
 Get a copy and go into its folder. Without Git: press **Code**, **Download ZIP** at the top of this page, unpack it, and open a terminal
 in the unpacked folder.
@@ -76,27 +77,37 @@ npm start 8900
 
 and open http://127.0.0.1:8900. The environment variable `EV_PORT` does the same. `npm start dev` runs with hot reload instead.
 
-On Windows the lines of this section are typed the same way in the Command Prompt and in PowerShell. Should PowerShell refuse to run `npm`
+Type them in Terminal on a Mac or on Linux, and on Windows in the Command Prompt or in PowerShell. Should PowerShell refuse to run `npm`
 with a message about scripts being disabled, type `npm.cmd` instead. Further down, some lines for developers have ` -- ` in them: those
 need `npm.cmd` in PowerShell as well ([For developers](#for-developers)).
 
 `npm install` ends with a few lines of its own. None of them needs anything from you:
 
 - **"found 0 vulnerabilities"**. Should npm ever count some here, do not run the `npm audit fix --force` it then suggests: that swaps a
-  tool of `npm run build` for an older one that does not work here. The six it used to count were in a part of that tool which this game
-  does not use; `overrides` in `package.json` now asks for the mended version of that part.
-- **Install scripts**: newer versions of npm do not run the script that a package brings for its own install unless the project allows it,
-  and list at the end which ones they left out. Two packages here bring one: esbuild, and fsevents, which is installed on a Mac only. The
-  game needs neither, so `package.json` says not to run them (`allowScripts`), and npm has nothing to list and nothing for you to approve.
+  tool of `npm run build` for an older one that does not work here.
+- **Install scripts**: newer versions of npm list the packages whose install scripts they did not run. The game needs none of them
+  and `package.json` says so, so npm has nothing to list and nothing for you to approve.
 - **"looking for funding"** and **"new version of npm available"** are notices.
 
 ## What you need
 
 | | |
 |---|---|
-| Browser | Chrome or Edge with WebGL2. The game was tested in Chrome on Linux. It has been installed and played on one Windows computer and on one Mac with an Apple chip, there in Chrome and in Firefox. Safari and other browsers have not been tried. |
-| Graphics card | A discrete one or a large Apple chip, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). Two cards and one Apple chip have been tried. A very fast one (NVIDIA RTX PRO 6000 Max-Q) holds 60 frames a second on Ultra at 2560×1440 in a heavy battle, and 49 to 59 at 3840×2160. An NVIDIA RTX 4000 Ada at 3440×1440 on Windows gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" drawing at 70 to 75% of the resolution. An Apple M3 Ultra in Chrome at 3440×1352 gives 48 on High in the last wave of a long skirmish, with "Hold frame rate" at 70%, on a Mac that was also running the language model and the voices for the game. The Windows computer's built-in Intel graphics gave 11 to 16 on Low. The game starts on Ultra, so go down to High or Medium if it stutters. Where the browser draws with built-in graphics or without a graphics card, it starts on Low instead and says so in the first battle. |
+| System | Windows, macOS or Linux. |
+| Browser | A current Chrome, Edge, Brave or Firefox. Safari has not been tried. |
+| Graphics | A separate graphics card, or an Apple chip of the larger kind, and the browser has to be using it: see [If the game runs slowly](#if-the-game-runs-slowly). The game starts on Ultra, so go down to High or Medium if it stutters. Where the browser draws with built-in graphics or without a graphics card, it starts on Low instead and says so in the first battle. |
 | Disk | About 550 MB: the game with its models 210, `npm install` 190, `npm run build` 150. |
+
+Frame rates in a heavy battle:
+
+| Graphics | Window | Quality | Frames a second |
+|---|---|---|---|
+| NVIDIA RTX PRO 6000 Max-Q | 2560×1440 | Ultra | 60 |
+| | 3840×2160 | Ultra | 49 to 59 |
+| NVIDIA RTX 4000 Ada | 3440×1440 | Ultra | 35 to 60 |
+| | | High, with "Hold frame rate" drawing at 70 to 75% | 60 |
+| Apple M3 Ultra | 3440×1352 | High, with "Hold frame rate" drawing at 70% | 48, while the same Mac ran the language models and the voices for the game |
+| Intel graphics built into the processor | 3440×1440 | Low | 11 to 16 |
 
 What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
 
@@ -104,7 +115,8 @@ What was tested and how, and what is still open: [docs/QA.md](docs/QA.md).
 
 `F3` in a battle shows the frame rate. If it is far below what the computer's graphics card should manage, first find out whether the
 browser is using that card at all. Laptops and some desktop computers have two: a small one built into the processor and a separate, fast
-one. The game asks for the fast one, but on Windows, Chrome and Edge decide for themselves and often take the small one.
+one. The game asks for the fast one, but on Windows, Chrome and Edge decide for themselves and often take the small one. A Mac with an
+Apple chip has one, so there is nothing to choose.
 
 The game shows which one it got:
 
@@ -118,23 +130,22 @@ The game shows which one it got:
   resolution. It does not take the 30 frames a second that a display or television at 30 Hz, or a browser saving energy, hands out
   for a slow computer.
 - **Copy performance report**, also under **Graphics and controls**, puts a short text on the clipboard: graphics device, browser, settings
-  and the frame rate of the last battle. Paste it where you ask for help. The game sends it nowhere.
+  and the frame rate of the last battle. Paste it where you ask for help. The game sends it nowhere. Firefox does not let a page
+  measure the graphics card's time, and the report says so in place of the number.
 
-The browser has a page of its own for this: open `chrome://gpu` (in Edge `edge://gpu`) and look for the line marked `*ACTIVE*`, or the
-line `GL_RENDERER`.
+The browser has a page of its own for this: open `chrome://gpu` (in Edge `edge://gpu`, in Brave `brave://gpu`) and look for the line
+marked `*ACTIVE*`, or the line `GL_RENDERER`. In Firefox it is `about:support`, under **Graphics**.
 
 - **It names Intel, or "AMD Radeon(TM) Graphics", and the computer has an NVIDIA or Radeon card**: in Windows open **Settings**, **System**,
   **Display**, **Graphics**. Add the browser to the list of apps (`chrome.exe` or `msedge.exe`), open its **Options** and choose
   **High performance**. Windows names the graphics it will use beside that choice: if it names the same built-in graphics again, the
   computer has no other. Then close every window of the browser and start it again. On a desktop computer, also see that the monitor's
   cable goes into the graphics card and not into the socket on the motherboard. On a laptop with Linux, many desktops offer
-  **Launch using Discrete Graphics Card** when you right-click the browser's icon; nobody has tried that with this game yet.
+  **Launch using Discrete Graphics Card** when you right-click the browser's icon.
 - **It names SwiftShader or "Microsoft Basic Render Driver"**: the browser is drawing without a graphics card. In the browser's settings,
   under **System**, switch on **Use graphics acceleration when available** and restart the browser.
 - **It names the right card**: go down in the game's **Settings** under **Graphics and controls**: **Quality** first, then
-  **Resolution scale**. The game starts on Ultra; with built-in graphics, or none, on Low. That holds while no Quality is saved. A Quality
-  you chose stays on any graphics device, and so does the Ultra that earlier versions of the game saved along with every other setting,
-  chosen or not: under built-in graphics **Settings** then says that Low is much faster.
+  **Resolution scale**. The game starts on Ultra; with built-in graphics, or none, on Low. A Quality you chose yourself stays.
 
 ## How a battle goes
 
@@ -661,7 +672,7 @@ They change the rules of a skirmish, and multiply its score. Above, **Night Raid
 
 ![The expansions screen, where ATLAS takes commissions](docs/media/expansions.jpg)
 
-Describe a campaign in a sentence, and ATLAS writes it: three to five missions with maps, waves, a twist and dialogue. It needs a language model, and took one to three
+Describe a campaign in a sentence, and ATLAS writes it: three to five missions with maps, waves, a twist and dialogue. It needs a language model, and takes one to three
 minutes with a local one. Finished campaigns stay on your computer and play without it.
 
 ## The characters
@@ -696,12 +707,33 @@ services add to the game, each on its own, chosen in the game under **Settings, 
 
 Any other server with an OpenAI-style interface works through "Another server". The programs may run on another computer in your network, the
 one with the graphics card for example: [how to point the game at it](docs/AI_SERVICES.md#a-program-on-another-computer-in-the-house). Keys stay on the computer that runs the game and are sent
-only to the provider they belong to. The online providers have not been tried with a real key; the **Test** button says whether yours works.
+only to the provider they belong to. The **Test** button says whether a provider and your key work; the online ones follow their
+documentation ([how they were checked](docs/AI_SERVICES.md#how-the-providers-were-checked)).
 What is sent to whom, step-by-step setups and how much a mission uses:
 [docs/AI_SERVICES.md](docs/AI_SERVICES.md). Configuration by file or environment variable: [server/README.md](server/README.md).
 
 The four seats can be given to a crew of your own, with their names, characters, lines and voices, for skirmishes and expansions,
 and the crew can play a battle itself while you watch: [docs/CREW.md](docs/CREW.md).
+
+### Preparing the voices ahead of time
+
+A voice program on your own computer can need several seconds for a line it has not spoken before, and a remark that waits too long
+for its sound is shown as text only. Every line is kept once it has been spoken, and is heard at once from then on. To have the
+whole script ready before you play, leave the game running (`npm start`) and type in a second terminal, in the game's folder:
+
+```bash
+npm run voices
+```
+
+It speaks every scripted line once, about 1,200 of them, in the voices chosen on the AI services screen. It skips what is already
+kept and can be stopped and started again. With a voice program on your own computer the whole script takes one to two hours.
+
+- `npm run voices rook` prepares one character: `vesta`, `rook`, `atlas` or `cantor`.
+- `npm run voices dry` lists what is missing and speaks nothing.
+- After you give a character another voice, run it again: a kept line belongs to the voice that spoke it.
+- With an online voice provider it asks for the word `paid` first (`npm run voices paid`): the script is about 82,000 letters.
+
+Lines that a language model writes during a battle cannot be prepared. More: [docs/VOICES.md](docs/VOICES.md).
 
 ## Settings worth knowing
 
@@ -747,12 +779,8 @@ and the crew can play a battle itself while you watch: [docs/CREW.md](docs/CREW.
   `npm run e2e by-hand vesta`, `npm run e2e first-run services clone`, `npm run e2e list`, `npm run voices rook check`,
   `npm run readme check`. Only an option with a value still stands after ` -- `, as in
   `npm run e2e all-missions -- --missions c2m3,c5m1`. Such a line works in the Command Prompt. In PowerShell type `npm.cmd` in
-  place of `npm` for it. On many computers `npm` is a PowerShell script there, and PowerShell then keeps the two dashes for itself
-  and splits `a,b` in two. npm then takes the options that follow for its own. One that it does not know stops npm 12: if you read
-  "Unknown cli flag", the dashes were lost on the way. npm 11 warns and starts the tool without it; `npm run e2e`, `npm run voices`
-  and `npm run readme` notice that and stop. An option that npm has itself is kept by both, and the tool runs without it: `--only`
-  is one (npm warns that its value is invalid), `--verbose` another. `npx` is such a script too: type `npx.cmd` in place of `npx`
-  when a line has a comma in it.
+  place of `npm` for it, and `npx.cmd` in place of `npx` when a line has a comma in it: PowerShell otherwise keeps the two dashes for
+  itself and splits `a,b` in two. If you read "Unknown cli flag", the dashes were lost on the way.
 - Many lines in the documents end in a note after a `#`. bash and PowerShell leave the note out. The Command Prompt has no such notes
   and passes them on as words: type a line only up to its `#` there. `npm start`, `npm run e2e`, `npm run voices` and
   `npm run readme` leave the note out by themselves.
@@ -760,11 +788,9 @@ and the crew can play a battle itself while you watch: [docs/CREW.md](docs/CREW.
   then `npm test`, in the Command Prompt `set EV_PERF=1` and then `npm test`; both hold until the window is closed. `&&` between two
   commands: the Command Prompt and PowerShell 7 know it, in Windows PowerShell 5.1 type the two commands one after the other. `grep`
   is not part of Windows: `findstr` does its work in the Command Prompt, `Select-String` in PowerShell.
-- The tests and tools were written and run on Linux. A check on GitHub runs the types, the tests and the build on Linux, Windows and
-  macOS at every push, and on Windows it types a few of the lines of this page in PowerShell and in the Command Prompt. It passes on
-  all three. The Mac there is an Intel one, because GitHub is often short of Apple-silicon Macs and then drops the job unrun, which
-  fails the run; on Apple-silicon Macs the same steps have passed in every run that got one since 26 December 2026. The journeys have run on Linux; two of them, `first-run` and `services`, have also passed on one Windows PC.
-  [docs/QA.md](docs/QA.md) has the list.
+- A check on GitHub runs the types, the tests and the build on Linux, Windows and macOS at every push, and on Windows it types a few
+  of the lines of this page in PowerShell and in the Command Prompt. What was tested, on which systems, and what is still open:
+  [docs/QA.md](docs/QA.md).
 - `npm run readme` writes the tables of this page and of the guide from the game's data. A test fails when they are out of date.
 - `npm run models` rebuilds every model from the scripts in `assets/blender` (needs Blender 4.5: set the environment variable `BLENDER` to the path of the program).
 - `npx tsx tools/balance/run.ts` plays the game headless with bots and prints win rates.

@@ -183,7 +183,8 @@ What a crew learns from (27 December)
    Longer sittings were not tried.
 5. A real microphone was not tried: push to talk was tested with Chrome's artificial one.
 6. Voices, music and effects were checked by measurement and by a speech recogniser; there was no systematic listening test.
-7. Safari and Edge were not tried, and no journey has run on a Mac. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
+7. The owner has played the game in Chrome, Brave and Firefox on Windows, macOS and Linux. Safari and Edge were not tried, and no
+   journey has run on a Mac. On Windows the game was installed and played on one computer (NVIDIA RTX 4000 Ada,
    3440×1440), by its owner and not by a scripted journey. At first it ran at 11 to 16 frames a second on Low: the browser was drawing with
    the processor's built-in Intel graphics. With Windows told to use the NVIDIA card for the browser (README, "If the game runs slowly") it
    gives 35 to 60 on Ultra, and 60 on High with "Hold frame rate" at 70 to 75% of the resolution. The game now says which graphics device
