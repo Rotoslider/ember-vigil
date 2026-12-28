@@ -105,6 +105,26 @@ What holds, and it is the step between difficulties, not single missions:
   core, and 13 of them fall on the last wave.
 - No seed stands out: wins per seed over the 65 cells run from 40 to 55.
 
+**The cells share their dice** (worked out from the same 6,500 runs on 2026-12-28). A run's seed feeds three sets of dice: each wave's
+plan, from the seed and the wave number alone (`planSeed` and the seed of the wave's context in `src/sim/waves.ts`); the bot's own, from
+the seed alone (`play.ts`); and the battle's running stream (each enemy's place in its lane, its speed, its ability timers), which two
+games share only until they differ. Nothing is rolled when a mission is set up, and the map does not depend on the seed. The first two
+sets are the same in every mission and every column, so the 65 games of one seed are not 65 separate games:
+- Wins per seed go together between Veteran and the two Nightmare columns: r = 0.23 and 0.23 with Veteran, 0.21 between the two
+  Nightmare bots. Recruit and Warden are won too nearly always to show anything.
+- Most of it comes from different missions on the same seed (covariance 0.23 to 0.38) and less from the same mission (0.10 to 0.12),
+  as dice that do not know the mission would give.
+- Wins per seed spread with a standard deviation of 2.92, against 2.31 for 65 separate games. Seed 102 is the lowest: 40 of 65
+  (Veteran 10 of 13, Nightmare 0 and 4). That is 2.7 deviations under the mean, about where the worst of a hundred seeds lands, and its
+  first cores fall in the same waves as everyone's: an unkind run of rolls, not a fault.
+- Each cell is still 100 different seeds, so every mark above stands. Inside one column the wins per seed spread 7%, 26% and 9% wider
+  (Veteran, Nightmare competent, Nightmare expert) than separate games would, which 100 seeds cannot tell from chance.
+- Not measured: which of the two shared sets carries it. A run in which every column has dice of its own would tell: a small change to
+  `play.ts` and about fifteen minutes on six threads.
+
+For a retune this is a help: compare two settings on the same seeds, and the shared dice cancel. Only do not read one column's hard
+seeds as that column's own, nor count the marks of a row of cells as separate findings.
+
 Left as it is for now. These are bots: the competent one is steadier than a new player, and Warden is where most people start. If it
 is retuned, the lever is the step between the difficulties in `src/data/difficulty.ts`, not the waves. Try a step without changing
 the game with `--set` (the commands at the top of the README), on `--mission study` first and then on the campaign with 100 seeds, and compare with this table.
