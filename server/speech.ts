@@ -137,8 +137,15 @@ function voiceRow(v: unknown): Voices[number] | null {
 export async function listVoices(c: Casting, up: Upstream, timeoutMs: number): Promise<Voices> {
   const { kind } = c.preset;
   const path = kind === 'elevenlabs' ? '/v2/voices?page_size=100' : kind === 'gemini' ? '/voices?language_code=en-US&type=prebuilt&page_size=200' : kind === 'choom' ? c.bridge.voicesPath : '/audio/voices';
-  const body = await up.getJson(path, timeoutMs);
-  const rows = Array.isArray(body) ? body : list(obj(body).voices ?? obj(body).data);
+  const rowsOf = (body: unknown): unknown[] => (Array.isArray(body) ? body : list(obj(body).voices ?? obj(body).data));
+  const rows = rowsOf(await up.getJson(path, timeoutMs).catch(async (err: unknown) => {
+    // Some servers of the OpenAI kind keep their list one step up, at /v1/voices, and speak at the usual place. Only a list that is not
+    // there is looked for again, and only voices count as an answer: otherwise the player is told what the usual place said.
+    if (kind !== 'openai' || !(err instanceof ServiceError) || err.code !== 'address') throw err;
+    const above = await up.getJson('/voices', timeoutMs).catch(() => null);
+    if (!rowsOf(above).some((row) => voiceRow(row))) throw err;
+    return above;
+  }));
   const found = new Map<string, Voices[number]>();
   for (const row of rows) {
     const raw = voiceRow(row);

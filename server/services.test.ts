@@ -633,6 +633,43 @@ describe('voices', () => {
     expect(await (await post('/tts', line)).json()).toMatchObject({ code: 'voice', error: 'No voice is picked for ROOK yet. Pick one from the list.' });
   });
 
+  it('of an OpenAI-style server that keeps its list one step up: asked at /voices when /audio/voices is not there', async () => {
+    one.reply = (req, res) => (req.method !== 'GET' ? wav(res) : req.url === '/v1/voices' ? json(res, 200, { voices: ['sable', 'wren'] }) : json(res, 404, {}));
+    expect(await ai.services.voices(custom(one))).toMatchObject({ ok: true, voices: [{ id: 'sable' }, { id: 'wren' }], cast: { vesta: 'sable' } });
+    expect(one.seen.map((s) => s.url)).toEqual(['/v1/audio/voices', '/v1/voices']);
+    // Neither is there: what the usual place answered is what the player is told, and nothing else is tried.
+    one.reply = (_q, res) => json(res, 404, {});
+    expect(await ai.services.voices(custom(one))).toMatchObject({ ok: false, code: 'address', message: expect.stringContaining('not the kind of service') as string });
+    expect(one.seen.map((s) => s.url).slice(2)).toEqual(['/v1/audio/voices', '/v1/voices']);
+    // Something else that answers there is not a list of voices.
+    one.reply = (req, res) => (req.url === '/v1/voices' ? json(res, 200, { hello: 'there' }) : json(res, 404, {}));
+    expect(await ai.services.voices(custom(one))).toMatchObject({ ok: false, code: 'address' });
+    // A list that is there but refused is not looked for elsewhere.
+    one.reply = (_q, res) => json(res, 401, {});
+    expect(await ai.services.voices(custom(one))).toMatchObject({ ok: false });
+    expect(one.seen.map((s) => s.url).slice(6)).toEqual(['/v1/audio/voices']);
+  });
+
+  it('of a private bridge that a file names: picked again on the screen, it is found at the address the screen showed for it', async () => {
+    cfg.tts = { ...DEFAULT_CONFIG.tts, provider: 'choom', baseUrl: one.base, voices: { rook: { voice: 'Flint', engine: 'expressive' } } };
+    one.reply = (req, res) => (req.method === 'GET' ? json(res, 200, { voices: ['Flint', 'linnet'] }) : wav(res));
+    await restart();
+    // The player tried another program first. The bridge stays on offer, with the address from the file.
+    const tried = await save({ tts: { provider: 'kokoro', address: two.base } });
+    expect(tried.presets.find((p) => p.service === 'tts' && p.id === 'choom')).toMatchObject({ address: one.base });
+    // The screen sends what differs from what it shows, and this address does not: the change names the provider alone.
+    expect(await ai.services.voices({ provider: 'choom' })).toMatchObject({ ok: true, voices: [{ id: 'Flint' }, { id: 'linnet' }] });
+    const back = await save({ tts: { provider: 'choom' } });
+    expect(back.tts).toMatchObject({ provider: 'choom', address: one.base });
+    expect((await post('/tts', line)).status).toBe(200);
+    expect(await readFile(file(), 'utf8')).not.toContain(one.base); // it goes on following the file
+    // Hearing has a bridge of the same kind.
+    cfg.stt = { ...cfg.stt, url: `${one.base}/stt`, format: 'choom' };
+    await restart();
+    await save({ stt: custom(two) });
+    expect((await save({ stt: { provider: 'choom' } })).stt).toMatchObject({ provider: 'choom', address: `${one.base}/stt` });
+  });
+
   it('of ElevenLabs: key header, format in the query, direction as a tag, samples wrapped as WAV', async () => {
     one.reply = (_q, res) => wav(res, PCM, 'audio/pcm');
     await save({ tts: { provider: 'elevenlabs', key: KEY } });

@@ -328,12 +328,16 @@ async function applyOne(service: ServiceId, change: ServiceChange, saved: Partia
   if (!preset) throw bad('There is no such provider.');
   if (preset.kind === 'off' || preset.kind === 'browser') return { provider, address: '', model: '' };
   const same = provider === now.provider;
-  const typed = preset.addressEditable && change.address !== undefined ? change.address : same ? now.address : preset.address;
+  const known = files.provider === provider;
+  // A private bridge has no usual address but the one a file names, and that is what the screen shows for it (publicPresets): a change that
+  // picks the bridge and leaves the address alone does not repeat it. Without this the player was told to enter the address that the field already showed.
+  const usual = preset.rare && known ? files.address : preset.address;
+  const typed = preset.addressEditable && change.address !== undefined ? change.address : same ? now.address : usual;
   const whole = preset.kind === 'choom' || preset.id === 'whispercpp';
   // An address that did not change is left alone: one from a file may have a path of its own.
-  const address = same && typed === now.address && typed ? typed : tidyAddress(typed, { version: preset.version, whole });
+  const untouched = typed !== '' && (same ? typed === now.address : preset.rare && known && typed === files.address);
+  const address = untouched ? typed : tidyAddress(typed, { version: preset.version, whole });
   const model = (change.model ?? (same ? now.model : (preset.defaultModel ?? ''))).trim();
-  const known = files.provider === provider;
   const out: Saved = { provider, ...(known && files.address === address ? {} : { address }), ...(known && files.model === model ? {} : { model }) };
   const origin = originOf(address);
   if (change.key === null) return { ...out, key: '', keyOrigin: '' };

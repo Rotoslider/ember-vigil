@@ -694,7 +694,8 @@ services add to the game, each on its own, chosen in the game under **Settings, 
 | Voices | the characters speak | your browser's voices, Kokoro, Speaches, Chatterbox, LocalAI | ElevenLabs, Google Gemini |
 | Hearing | talking to VESTA (hold `V`) | your browser's recognition, Speaches, whisper.cpp, LocalAI | Groq, OpenAI |
 
-Any other server with an OpenAI-style interface works through "Another server". Keys stay on the computer that runs the game and are sent
+Any other server with an OpenAI-style interface works through "Another server". The programs may run on another computer in your network, the
+one with the graphics card for example: [how to point the game at it](docs/AI_SERVICES.md#a-program-on-another-computer-in-the-house). Keys stay on the computer that runs the game and are sent
 only to the provider they belong to. The online providers have not been tried with a real key; the **Test** button says whether yours works.
 What is sent to whom, step-by-step setups and how much a mission uses:
 [docs/AI_SERVICES.md](docs/AI_SERVICES.md). Configuration by file or environment variable: [server/README.md](server/README.md).

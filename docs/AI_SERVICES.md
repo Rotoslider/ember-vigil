@@ -71,11 +71,39 @@ Better voices later: install **Kokoro-FastAPI** (its page on GitHub explains how
 **Ollama** works in place of LM Studio. If its answers stop half-way or make no sense, it gives the model too little room for text; its setting
 is called `OLLAMA_CONTEXT_LENGTH`, and 16384 is enough.
 
-If the program runs on another computer in the house, allow access from the network in that program, and enter that computer's
-address, for example `192.168.1.20:1234`.
+If the program runs on another computer in the house, the one with the graphics card for example, see
+[A program on another computer in the house](#a-program-on-another-computer-in-the-house).
 
 If a program of your own wants a key, pick **Another server** or change the address, paste the key, and press **Ask this server for its models**. The key goes to that
 address when you press this, **Test**, **Hear** or **Save**, and not before: a mistyped address does not get it.
+
+## A program on another computer in the house
+
+The language model, the voices and the hearing can each run on another computer than the game, often the one with the graphics card. The
+game's computer then only asks it.
+
+1. **On the other computer**, let the program answer the network. Many answer only their own computer until they are told otherwise: LM
+   Studio has a switch *Serve on Local Network*, Ollama wants `OLLAMA_HOST=0.0.0.0`, and many voice programs have a setting called *host*,
+   where `0.0.0.0` means everybody in your network. If that computer has a firewall, let the program's port through.
+2. **Find that computer's address** in its network settings. It looks like `192.168.1.20`.
+3. **On the computer that runs the game**, open **AI services** and pick the program: for voices **Kokoro**, **Speaches**, **Chatterbox** or
+   **LocalAI**, and **Another server** for anything else. In the address, put the other computer's address where `localhost` stands and keep
+   the number after the colon: `192.168.1.20:8880`. You may leave out `http://`; the game adds it.
+4. Press **Test**. For voices, the list of that program's voices appears: pick one for each character, press **Hear**, then **Save**.
+
+If the test fails, its sentence says which half is wrong. "Nothing answered" means that the program is not running there, answers only its
+own computer (step 1), or a firewall is in the way. To make sure, open the same address in a browser on the game's computer: when the
+browser gets no answer either, the fault is not in the game. "Something answered, but it is not the kind of service the game expects" means
+that the computer was reached, and that the number after the colon belongs to another program or the address needs more behind it.
+
+**Another server** fits every voice program that speaks in the OpenAI way. At that address the game asks `/v1/audio/speech` for the
+sound, as a WAV file, and `/v1/audio/voices` for the list of voices, or `/v1/voices` where that is not there. If the program has no
+list at all, type the name of a voice beside each character. A program with more than one engine has each under a path of its own: enter
+the address up to `/v1`, for example `192.168.1.20:8004/expressive/v1`.
+
+The lines are fetched ahead as for a program on the game's own computer, and each is kept once it was spoken, so a line is only slow the first
+time. The address can also be written into a file, for a copy of the game that should always use it:
+[server/README.md](../server/README.md).
 
 ## Your browser's own voices and hearing
 
@@ -197,6 +225,7 @@ The screen says what is wrong in one sentence. The most common ones:
 | It says | Do this |
 |---|---|
 | Nothing answered at this address | Is the program running, and has its server been started? Is the number after the colon right? |
+| Something answered at this address, but it is not the kind of service the game expects | The computer was reached, but not the program: check the number after the colon and what follows it. For a program on another computer, see [above](#a-program-on-another-computer-in-the-house). |
 | … refused the key | Copy it again, all of it. Some providers need a minute before a new key works. |
 | … has no credit left | Add credit on the provider's page. A new account often starts with none. |
 | … for one day is used up | Free amounts start again the next day. Wait, take a paid plan, or pick another model. |
