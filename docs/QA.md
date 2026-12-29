@@ -421,7 +421,8 @@ three minutes: the AppImage (158 MB), the Windows installer (150 MB) and the two
 passed on GitHub's Linux computer as well, with the title screen after 90 seconds. A run without a tag keeps the packages with the
 run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only and has not run.
 
-**Played by the owner, 2026-12-28**, with the packages of that run.
+**Played by the owner, 2026-12-28**, with the packages of that run, which came to the Windows computer and the Mac over a shared
+folder, not by a download in a browser there.
 
 - Windows 11: the installer ran and the game started. With the language model and the voices (Chatterbox) set up, a game on High
   played well.
@@ -440,9 +441,9 @@ run for seven days and makes no release. The job that attaches them to a draft r
   computer, the microphone, `F11`, and a link that opens in the system's browser: the owner's report names none of them.
 - The DMG for Intel Macs was built and never started.
 - What the README says Windows SmartScreen and macOS show is what Microsoft and Apple describe for an unsigned app, not what was
-  seen: the owner's Mac showed no warning, and none is reported from Windows. That does not show that a download from the releases
-  page brings none. Both systems ask about a file that a browser marked as downloaded, and whether these files carried that mark
-  is not known. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts
+  seen: the owner's Mac showed no warning, and none is reported from Windows. Both systems ask only about a file that a browser
+  marked as downloaded, and these files came over a shared folder, so what a player meets after a download from the releases page
+  is still unseen. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts
   nothing. On a Mac the first use of the microphone should bring the system's own question.
 - On Ubuntu 24.04 and later a program started from the desktop may not make the user namespaces that Chromium's sandbox needs. The
   launcher that electron-builder puts into the AppImage tries `unshare -Ur true` and, where that fails, starts the app with

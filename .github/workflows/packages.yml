@@ -102,10 +102,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # Stands above the notes that GitHub writes, on the page the packages are downloaded from.
+          NOTE: >-
+            **The very first start of the app is slow.** The game builds its shaders for your graphics card, and the window answers
+            sluggishly until the title screen shows the map behind it. Later starts are quicker. Which file is for your computer,
+            and how to open an app that is not signed:
+            [Or download the app](${{ github.server_url }}/${{ github.repository }}#or-download-the-app).
         run: |
           ls -l packages
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" packages/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "EMBER VIGIL ${GITHUB_REF_NAME#v}" --generate-notes
+            gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "EMBER VIGIL ${GITHUB_REF_NAME#v}" --notes "$NOTE" --generate-notes
           fi
