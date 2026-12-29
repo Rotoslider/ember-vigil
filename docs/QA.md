@@ -416,20 +416,39 @@ The same passed with the image unpacked and not mounted (`APPIMAGE_EXTRACT_AND_R
 title screen when started with `--no-sandbox`. The AppImage uses the newer runtime that electron-builder offers as a beta, which needs
 no libfuse2: this computer has none.
 
+**Built on GitHub, 2026-12-28.** `.github/workflows/packages.yml` was started by hand on `main` and made all three, each job in under
+three minutes: the AppImage (158 MB), the Windows installer (150 MB) and the two DMGs (336 MB together). The start without a window
+passed on GitHub's Linux computer as well, with the title screen after 90 seconds. A run without a tag keeps the packages with the
+run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only and has not run.
+
+**Played by the owner, 2026-12-28**, with the packages of that run.
+
+- Windows 11: the installer ran and the game started. With the language model and the voices (Chatterbox) set up, a game on High
+  played well.
+- A Mac with an M3 Ultra: installed from the DMG, without a warning from macOS. With the language model and the voices set up the
+  same way, a game on Medium ran at 70 frames a second.
+- Ubuntu 24.04, the computer the app was made on: the AppImage in a window played without a fault.
+- On Windows and on the Mac the first start was slow: the window answered sluggishly until the title screen showed the map behind
+  it. The likely cause, not measured: at a first start nothing is kept yet. The game builds its shader programs before the first
+  frame (`src/game/app/warmup.ts`), and Chromium keeps built programs on disk only from then on. The app has a profile of its own,
+  so what a browser on the same computer had kept does not count, and Windows and macOS also examine a new program when it first
+  starts. Whether anything in the app makes it slower than a first visit in a browser has not been looked at.
+
 **Not tried.**
 
-- Nobody has seen the app in a window on a screen. Whether it gets the fast graphics card, how many frames it gives beside a browser,
-  sound, the microphone, `F11`, and a link that opens in the system's browser are all still to look at.
-- The Windows installer and the two DMGs were never built and never started: they can only be made on Windows and on a Mac, which
-  `.github/workflows/packages.yml` does. That workflow has not run yet; its syntax was checked against GitHub's schema, no more.
-  How long the start without a window takes on GitHub's computers is not known; it is allowed fifteen minutes.
-- What the README says Windows SmartScreen and macOS show is what Microsoft and Apple describe for an unsigned app, not what was seen
-  here. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts nothing; that it
-  is enough has not been seen either. On a Mac the first use of the microphone should bring the system's own question.
+- Whether the app gets the fast graphics card on a computer with two, how many frames it gives beside a browser on the same
+  computer, the microphone, `F11`, and a link that opens in the system's browser: the owner's report names none of them.
+- The DMG for Intel Macs was built and never started.
+- What the README says Windows SmartScreen and macOS show is what Microsoft and Apple describe for an unsigned app, not what was
+  seen: the owner's Mac showed no warning, and none is reported from Windows. That does not show that a download from the releases
+  page brings none. Both systems ask about a file that a browser marked as downloaded, and whether these files carried that mark
+  is not known. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts
+  nothing. On a Mac the first use of the microphone should bring the system's own question.
 - On Ubuntu 24.04 and later a program started from the desktop may not make the user namespaces that Chromium's sandbox needs. The
   launcher that electron-builder puts into the AppImage tries `unshare -Ur true` and, where that fails, starts the app with
-  `--no-sandbox`. The session of this test was allowed to make them, so the launcher did not take that way here; the flag was given
-  by hand instead. A double-click on a real desktop is still to do.
+  `--no-sandbox`. The session of the test without a window was allowed to make them, so the launcher did not take that way there;
+  the flag was given by hand instead. The owner's start on the desktop worked; which of the two ways the launcher took was not
+  looked at.
 - Other Linux distributions. Saves of a clone are not taken over by the app: its `data` folder is another one.
 - There is no updater: a new version is a new download, and the saves stay where they are.
 

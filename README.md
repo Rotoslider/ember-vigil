@@ -102,8 +102,9 @@ system for the fast graphics card by itself.
 | Mac with an Intel processor | `EMBER-VIGIL-<version>-mac-x64.dmg` | The same. |
 | Linux | `EMBER-VIGIL-<version>-linux-x86_64.AppImage` | Allow it to run as a program (in the file's properties, or `chmod +x` and its name), then double-click it. Nothing is installed. |
 
-The apps are not signed with a bought certificate, so Windows and macOS stop the first start and ask. That is what they do with every
-program whose maker has not paid for one; it says nothing about this file. Take the file from the releases page of this project only.
+The apps are not signed with a bought certificate, so Windows and macOS may stop the first start and ask. That is what they do with a
+downloaded program whose maker has not paid for one; it says nothing about this file. Take the file from the releases page of this
+project only.
 
 - **Windows** shows a blue window, "Windows protected your PC", from Microsoft Defender SmartScreen, with "Unknown publisher". Press
   **More info**, then **Run anyway**. Before that, the browser may say the file is not commonly downloaded: choose to keep it.
@@ -125,7 +126,10 @@ app, so an update or a removal leaves them alone: `%APPDATA%\EMBER VIGIL` on Win
 Mac, `~/.config/EMBER VIGIL` on Linux. Where this page or the guides name `data/` or `config/` in the game's folder, the app has
 `data` and `config` in that folder: `config/ai.local.json` and `config/crew.local.json` go there. `F11` switches the whole screen on
 and off. The app plays on its own computer only; to play from another device at home, run the game from a copy as above.
-The Mac and Windows apps have not been started by anyone yet: [docs/QA.md](docs/QA.md), "The desktop app".
+
+The very first start is slower than the later ones: the window answers sluggishly until the title screen shows the map behind it.
+The app has been played on Windows 11, on a Mac with Apple silicon and on Ubuntu 24.04; what is still untried is in
+[docs/QA.md](docs/QA.md), "The desktop app".
 
 ## What you need
 
