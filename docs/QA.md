@@ -419,7 +419,8 @@ no libfuse2: this computer has none.
 **Built on GitHub, 2026-12-28.** `.github/workflows/packages.yml` was started by hand on `main` and made all three, each job in under
 three minutes: the AppImage (158 MB), the Windows installer (150 MB) and the two DMGs (336 MB together). The start without a window
 passed on GitHub's Linux computer as well, with the title screen after 90 seconds. A run without a tag keeps the packages with the
-run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only and has not run.
+run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only: it ran for
+`v1.1.0` the same day and made the draft with the four files, the note on the slow first start standing above GitHub's own notes.
 
 **Played by the owner, 2026-12-28**, with the packages of that run, which came to the Windows computer and the Mac over a shared
 folder, not by a download in a browser there.
