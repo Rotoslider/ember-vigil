@@ -422,7 +422,9 @@ passed on GitHub's Linux computer as well, with the title screen after 90 second
 run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only: it ran for
 `v1.1.0` the same day and made the draft with the four files, the note on the slow first start standing above GitHub's own notes.
 In those runs the downloads kept with a run were one zip for each system, both DMGs in one. The workflow now uploads each
-package as a file of its own that is not zipped (`archive: false`); that form has not run yet.
+package as a file of its own that is not zipped (`archive: false`). A run started by hand on `main` kept the four that way: the
+download of the installer begins with the two letters of a Windows program, not with those of a zip. The release job has not
+run with files uploaded like this.
 
 **Played by the owner, 2026-12-28**, with the packages of that run, which came to the Windows computer and the Mac over a shared
 folder, not by a download in a browser there.
