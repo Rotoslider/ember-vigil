@@ -4,6 +4,7 @@
 # None of the packages is signed with a bought certificate (README, "Or download the app"). The Mac app carries a signature
 # without an identity, without which an Apple-silicon Mac starts nothing.
 # "Run workflow" on the Actions page makes the same packages from a branch and keeps them with the run for a week, without a release.
+# With the run, each package is a download of its own under its own file name, and not in a zip.
 name: Packages
 
 on:
@@ -33,9 +34,9 @@ jobs:
         # The Mac is an Intel one and makes the package for both kinds of Mac: Apple-silicon Macs are often not to be had here
         # (tests.yml says how often). Nothing is compiled for the app, so the other kind needs no Mac of its own.
         include:
-          - { name: Linux AppImage, os: ubuntu-latest, kind: linux, files: 'desktop/out/*.AppImage' }
-          - { name: Windows installer, os: windows-latest, kind: windows, files: 'desktop/out/*.exe' }
-          - { name: macOS DMG, os: macos-26-intel, kind: mac, files: 'desktop/out/*.dmg' }
+          - { name: Linux AppImage, os: ubuntu-latest, file: 'desktop/out/*.AppImage' }
+          - { name: Windows installer, os: windows-latest, file: 'desktop/out/*.exe' }
+          - { name: macOS DMG, os: macos-26-intel, file: 'desktop/out/*-mac-arm64.dmg', second: 'desktop/out/*-mac-x64.dmg' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,12 +76,21 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: npm run app:smoke
 
+      # One file for each upload, as it is: who wants the package for one kind of Mac does not fetch the other, and nothing is
+      # to be unpacked. Without a zip the download has the name of the file, so no name is given here.
       - uses: actions/upload-artifact@v7
         with:
-          name: ember-vigil-${{ matrix.kind }}
-          path: ${{ matrix.files }}
+          path: ${{ matrix.file }}
+          archive: false
           if-no-files-found: error
-          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ matrix.second }}
+        with:
+          path: ${{ matrix.second }}
+          archive: false
+          if-no-files-found: error
           retention-days: 7
 
   release:
@@ -95,7 +105,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: packages
-          pattern: ember-vigil-*
+          pattern: EMBER-VIGIL-*
           merge-multiple: true
 
       - name: Attach the packages to the release of this tag
@@ -109,9 +119,15 @@ jobs:
             and how to open an app that is not signed:
             [Or download the app](${{ github.server_url }}/${{ github.repository }}#or-download-the-app).
         run: |
-          ls -l packages
+          ls -lR packages
+          # Wherever the download put them: the AppImage, the installer and the two DMGs, and nothing else.
+          mapfile -t files < <(find packages -type f | sort)
+          if [ "${#files[@]}" -ne 4 ]; then
+            echo "Expected 4 packages, found ${#files[@]}"
+            exit 1
+          fi
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" packages/* --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "EMBER VIGIL ${GITHUB_REF_NAME#v}" --notes "$NOTE" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --title "EMBER VIGIL ${GITHUB_REF_NAME#v}" --notes "$NOTE" --generate-notes
           fi

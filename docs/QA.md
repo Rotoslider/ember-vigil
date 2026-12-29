@@ -421,6 +421,8 @@ three minutes: the AppImage (158 MB), the Windows installer (150 MB) and the two
 passed on GitHub's Linux computer as well, with the title screen after 90 seconds. A run without a tag keeps the packages with the
 run for seven days and makes no release. The job that attaches them to a draft release runs for a version tag only: it ran for
 `v1.1.0` the same day and made the draft with the four files, the note on the slow first start standing above GitHub's own notes.
+In those runs the downloads kept with a run were one zip for each system, both DMGs in one. The workflow now uploads each
+package as a file of its own that is not zipped (`archive: false`); that form has not run yet.
 
 **Played by the owner, 2026-12-28**, with the packages of that run, which came to the Windows computer and the Mac over a shared
 folder, not by a download in a browser there.
@@ -436,16 +438,22 @@ folder, not by a download in a browser there.
   so what a browser on the same computer had kept does not count, and Windows and macOS also examine a new program when it first
   starts. Whether anything in the app makes it slower than a first visit in a browser has not been looked at.
 
+**Downloaded in a browser by the owner, 2026-12-28**, from the page of a run. The files that came over the shared folder had
+brought no warning on either system, because both ask only about a file that a browser marked as downloaded.
+
+- The Mac: macOS stopped the first start with its security message, and the app ran after the owner allowed it.
+- Windows 11: SmartScreen showed its warning, and the installer then ran as before. It put the app over the copy that was
+  installed already, and the settings were kept.
+
 **Not tried.**
 
 - Whether the app gets the fast graphics card on a computer with two, how many frames it gives beside a browser on the same
   computer, the microphone, `F11`, and a link that opens in the system's browser: the owner's report names none of them.
 - The DMG for Intel Macs was built and never started.
-- What the README says Windows SmartScreen and macOS show is what Microsoft and Apple describe for an unsigned app, not what was
-  seen: the owner's Mac showed no warning, and none is reported from Windows. Both systems ask only about a file that a browser
-  marked as downloaded, and these files came over a shared folder, so what a player meets after a download from the releases page
-  is still unseen. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac starts
-  nothing. On a Mac the first use of the microphone should bring the system's own question.
+- The words of the two warnings and the steps past them stand in the README as Microsoft and Apple describe them for an unsigned
+  app. The owner met both warnings and got past both, but did not compare them word for word; the message that the app "is
+  damaged" was not met. The Mac app has a signature without an identity (`identity: "-"`), without which an Apple-silicon Mac
+  starts nothing. On a Mac the first use of the microphone should bring the system's own question.
 - On Ubuntu 24.04 and later a program started from the desktop may not make the user namespaces that Chromium's sandbox needs. The
   launcher that electron-builder puts into the AppImage tries `unshare -Ur true` and, where that fails, starts the app with
   `--no-sandbox`. The session of the test without a window was allowed to make them, so the launcher did not take that way there;
